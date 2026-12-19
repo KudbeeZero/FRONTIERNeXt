@@ -8,13 +8,14 @@
  * /api/weapons/fire. The engagement resolves synchronously server-side; the
  * toast reports whether the shot reached its target or was intercepted.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Crosshair, X, Zap } from "lucide-react";
 import type { LandParcel } from "@shared/schema";
 import { useGameState } from "@/hooks/useGameState";
 import { useWeaponCatalog, useFireWeapon } from "@/hooks/useWeapons";
 import { eligibleStrikes, hasOwnedOffensiveWeapons, type SourceParcel, type StrikeOption } from "@/lib/weaponStrike";
 import { useToast } from "@/hooks/use-toast";
+import { serverNow } from "@/lib/serverClock";
 
 export function StrikePanel({
   playerId,
@@ -40,6 +41,13 @@ export function StrikePanel({
     [gameState?.parcels, playerId],
   );
 
+  // Ticks so the reload countdown moves while the panel is open.
+  const [now, setNow] = useState(() => serverNow());
+  useEffect(() => {
+    const id = setInterval(() => setNow(serverNow()), 1_000);
+    return () => clearInterval(id);
+  }, []);
+
   const options: StrikeOption[] = useMemo(
     () =>
       catalog.data
@@ -48,9 +56,11 @@ export function StrikePanel({
             ownedParcels,
             { lat: target.lat, lng: target.lng },
             catalog.data.profile.loadout,
+            catalog.data.profile.lastFired,
+            now,
           )
         : [],
-    [catalog.data, ownedParcels, target.lat, target.lng],
+    [catalog.data, ownedParcels, target.lat, target.lng, now],
   );
 
   const onFire = (opt: StrikeOption) => {

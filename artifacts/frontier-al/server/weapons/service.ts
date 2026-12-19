@@ -18,6 +18,8 @@ import {
   validateBuild,
   inRange,
   greatCircleKm,
+  reloadRemainingMs,
+  formatReload,
   ALL_WEAPONS,
   MAX_WEAPON_UPGRADE_TIER,
   type AttributeBuild,
@@ -152,11 +154,18 @@ export async function recordWeaponNft(
 
 // ── Fire / deploy (runtime) ───────────────────────────────────────────────────
 
-export async function fireWeapon(
-  storage: IStorage,
-  store: EngagementStore,
-  args: { playerId: string; specId: string; sourceParcelId: string; targetParcelId: string },
-): Promise<Engagement> {
+type FireArgs = { playerId: string; specId: string; sourceParcelId: string; targetParcelId: string };
+
+export async function fireWeapon(storage: IStorage, store: EngagementStore, args: FireArgs): Promise<Engagement> {
+  if (!store.claimFire(args.playerId)) throw new Error("Your last shot is still launching. Try again.");
+  try {
+    return await launchShot(storage, store, args);
+  } finally {
+    store.releaseFire(args.playerId);
+  }
+}
+
+async function launchShot(storage: IStorage, store: EngagementStore, args: FireArgs): Promise<Engagement> {
   const { playerId, specId, sourceParcelId, targetParcelId } = args;
   const spec = getWeapon(specId);
   if (!spec) throw new Error("Unknown weapon");
@@ -174,6 +183,10 @@ export async function fireWeapon(
   // unchanged. Once at least one weapon is equipped, only equipped specs fire.
   if (profile.loadout.length > 0 && !profile.loadout.includes(specId)) {
     throw new Error(`${spec.name} is not equipped — add it to your loadout first.`);
+  }
+  const reloading = reloadRemainingMs(spec, profile.lastFired?.[specId], Date.now());
+  if (reloading > 0) {
+    throw new Error(`${spec.name} is reloading — ready in ${formatReload(reloading)}.`);
   }
   // Fire the best (highest-tier) copy the player owns; its tier scales damage.
   const upgradeTier = Math.max(0, ...ownedOfSpec.map((w) => w.upgradeTier ?? 0));
@@ -212,7 +225,10 @@ export async function fireWeapon(
       if (distanceKm > spec.rangeKm * 0.6) stats.longRangeHits += 1;
       if (spec.cepM <= 10) stats.precisionHits += 1;
     }
-    await storage.updateWeaponProfile(playerId, { stats });
+    await storage.updateWeaponProfile(playerId, {
+      stats,
+      lastFired: { ...profile.lastFired, [specId]: engagement.launchTs },
+    });
 
     // Credit the intercepting battery's owner.
     if (engagement.status === "intercepted" && engagement.interceptedByBatteryId) {
