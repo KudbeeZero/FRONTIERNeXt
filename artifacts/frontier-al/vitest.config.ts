@@ -12,10 +12,14 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "client", "src"),
       "@shared": path.resolve(__dirname, "shared"),
+      "@assets": path.resolve(__dirname, "attached_assets"),
     },
   },
   test: {
     environment: "node",
-    include: ["client/src/**/*.test.{ts,tsx}"],
+    include: [
+      "client/src/**/*.{test,spec}.{ts,tsx}",
+      "client/tests/**/*.{test,spec}.{ts,tsx}",
+    ],
   },
 });

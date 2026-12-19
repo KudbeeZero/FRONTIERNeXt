@@ -3,42 +3,29 @@
  *
  * SSR smoke for the Battle Planner page (`@/pages/battle-planner`).
  * Uses `renderToStaticMarkup` to prove the page mounts without throwing
- * when wrapped in the minimal query-client + wallet stubs.
+ * with a real query client and a mocked, disconnected wallet hook.
  *
  * NOT covered (future DOM harness): full planner interaction flow,
  * wallet connect/disconnect, attack mutation success/error branches.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import BattlePlannerPage from "@/pages/battle-planner";
 
-function installWalletStub(): void {
-  (globalThis as any).txnlab = {
-    useWallet: () => ({
-      wallets: [],
-      activeWallet: null,
-      connect: () => Promise.resolve(),
-      disconnect: () => Promise.resolve(),
-      isConnected: false,
-      address: null,
-    }),
-  };
-}
+vi.mock("@/hooks/useWallet", () => ({
+  useWallet: () => ({ isConnected: false }),
+}));
 
 describe("BattlePlannerPage", () => {
-  beforeEach(() => {
-    installWalletStub();
-  });
-
-  it("renders without throwing", () => {
+  it("renders the loading state without throwing", () => {
     const queryClient = new QueryClient();
     const html = renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
         <BattlePlannerPage />
       </QueryClientProvider>,
     );
-    expect(html).toContain("battle-planner");
+    expect(html).toContain("Loading battle planner");
   });
 });
