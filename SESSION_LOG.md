@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #280
-- **PR Title:** ops(server): deploy HALT_DB=true to put database in dormant state (#280)
-- **Merge SHA:** 91c192c10082f2348645666c2b4527ecc34988be
-- **Date/Time (UTC):** 2026-07-22T02:27:05Z
-- **Files Changed:** artifacts/frontier-al/client/src/components/mission-control/generated.ts,artifacts/frontier-al/client/src/components/mission-control/testTotals.json,artifacts/frontier-al/session-notes/2026-07-22-deploy-halt-db-dormant.md,docs/HANDOFF.md
+- **PR Number:** #281
+- **PR Title:** fix(planner): distinct target parcel on /battle-planner
+- **Merge SHA:** e16ab28a6ec44500b44d42bd427d95d3ad02f858
+- **Date/Time (UTC):** 2026-12-19T11:22:57Z
+- **Files Changed:** artifacts/frontier-al/client/src/lib/plannerPageState.test.ts,artifacts/frontier-al/client/src/lib/plannerPageState.ts,artifacts/frontier-al/client/src/pages/battle-planner.tsx,artifacts/frontier-al/session-notes/2026-12-19-battle-planner-page-wiring.md,docs/HANDOFF.md,docs/audits/fix-battle-planner-page-wiring.md
