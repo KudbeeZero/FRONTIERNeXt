@@ -33,6 +33,7 @@ import { useOrbitalEngine } from "@/hooks/useOrbitalEngine";
 import { useWallet } from "@/hooks/useWallet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { readDraft, writeDraft, clearDraft } from "@/hooks/usePlannerDraft";
+import { showsPlotSurface } from "@/lib/plotSurfaces";
 import { TEST_GLOBE } from "@/lib/testMode";
 import { useBlockchainActions } from "@/hooks/useBlockchainActions";
 import { useGameSocket, useLiveWorldEvents } from "@/hooks/useGameSocket";
@@ -1787,7 +1788,7 @@ export function GameLayout() {
           delegates to MobilePlotSheet internally on mobile (see its own
           isMobile switch), so enabling it here is what actually makes the
           mobile terminal-readout and LandSheet fixes (above) reachable. */}
-      {activeTab === "map" && selectedParcel && showSelectedPlotPanel && (
+      {showsPlotSurface(activeTab, isMobile) && selectedParcel && showSelectedPlotPanel && (
         <SelectedPlotPanel
           parcel={selectedParcel}
           player={player}
@@ -1813,7 +1814,7 @@ export function GameLayout() {
           MobilePlotSheet). Previously, closing the full sheet also cleared
           the selected parcel, which caused a double-close effect: one tap
           on the X closed both the full sheet AND the underlying plot card. */}
-      {activeTab === "map" && selectedParcel && showFullLandSheet && (
+      {showsPlotSurface(activeTab, isMobile) && selectedParcel && showFullLandSheet && (
         <LandSheet
           parcel={selectedParcel}
           player={player}

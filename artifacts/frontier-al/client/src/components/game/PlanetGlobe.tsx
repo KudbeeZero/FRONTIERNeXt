@@ -385,7 +385,10 @@ export default function PlanetGlobe({
       </div>
       {/* end globe-hud-layer */}
 
+      {/* Mobile only. On desktop this card sat underneath the right menu, so
+          SelectedPlotPanel is the one plot card there. */}
       {selectedParcel && (
+        <div className="md:hidden">
         <ParcelHUD
           parcel={selectedParcel}
           currentPlayerId={currentPlayerId}
@@ -399,6 +402,7 @@ export default function PlanetGlobe({
           onDeliverNft={onDeliverNft}
           isDeliveringNft={isDeliveringNft}
         />
+        </div>
       )}
 
       <button
