@@ -5,21 +5,19 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** Deploy database kill switch — `HALT_DB = 'true'` in `fly.toml` — **DONE & MERGED** (PR #280 `e65aa3b`, 2026-07-22).
-  - Set `HALT_DB = 'true'` in `fly.toml` `[env]` block. When deployed (`fly deploy`), the server stops ALL DB reads/writes and background tasks. `/api` → 503; `/health` → 200. Zero data transfer from Postgres (cheap health-check pings only).
-  - Documented `HALT_DB` in `ENV_VARS.md` and `DEPLOYMENT_ENV_CHECKLIST.md` (was missing after PR #279).
-  - Reversible: change to `'false'`, unset, or remove the line → normal operation.
-  - Verify gate green: `check` exit 0; `test:server` 719/719; `test` 10/10. CI green on head `e65aa3b`: Typecheck & server tests ✅ + Cloudflare Pages ✅.
-- **🔴 OWNER ACTION STILL REQUIRED — ROTATE the exposed GitHub token (from PR #278).** The mission-control generator historically committed an authenticated `remote.origin.url` into `generated.ts`. Code is fixed, but the token in git history is compromised. Revoke/rotate that token in GitHub. Git history was intentionally not rewritten.
-- **🔴 OWNER ACTION: `fly deploy`** to activate the kill switch. The code + config are merged; deployment is manual.
+- **Unit:** Battle Planner page origin/target wiring fix — branch `claude/relaxed-franklin-tqyz4z` (PR below).
+  - Bug: `/battle-planner` sent the ORIGIN parcel as `targetParcelId`. Now separate target state, owned parcels can't be targets, draft hydrates once. Helpers in `client/src/lib/plannerPageState.ts` (7 tests).
+  - Gate: `check` clean; `test:server` 719; `test` 17. React wiring untested (no DOM harness).
+- **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
+- **🔴 OWNER ACTION: `fly deploy`** to activate `HALT_DB=true` (PR #280).
 
 ## LAST RESULT
-- **Shipped:** Deploy `HALT_DB = 'true'` — PR #280 `e65aa3b` (2026-07-22). Sets the kill switch in `fly.toml`; when deployed, all DB reads/writes stop, background tasks idle, `/api` returns 503, `/health` returns 200. Gate green: `check` exit 0; `test:server` 719/719; `test` 10/10. CI green on `e65aa3b`.
+- Planner page fix as above. Discovered `client/tests/**` specs are in no vitest include → CI never runs them.
 
 ## NEXT
-- **Owner must `fly deploy`** to activate the dormant state. Until deployed, the DB runs normally.
-- Resume feature roadmap — Battle Planner planner UI, or faction economy / treasury / equity / contribution-ledger foundation, per `PRODUCTION_READINESS_ROADMAP.md`. Owner approval required before any sub-plot combat application-code PR.
-- Owner-only follow-up (separate lane, NOT an app-code PR): reconfigure ASCEND ASA `764083761` on-chain URL to a valid endpoint. This is an OWNER-SIGNED ON-CHAIN ACTION (Algosdk `asset_config` tx signed by the ASA manager).
+- Add `client/tests/**/*.spec.*` to the client vitest include (+ `@assets` alias) so existing planner specs run in CI.
+- Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
+- Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager).
 
 ## 🛑 HARD RULES / off-limits (absolute)
 - No funds/ASA/transfer code toward mainnet without **`/mainnet-gate` PASS + `algo-auditor` PASS** (both required).

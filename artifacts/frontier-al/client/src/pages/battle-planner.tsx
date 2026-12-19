@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { BattlePlanner } from "@/components/game/BattlePlanner";
 import { useGameState, useAttack, useCurrentPlayer } from "@/hooks/useGameState";
 import { useWallet } from "@/hooks/useWallet";
@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { readDraft, writeDraft, clearDraft } from "@/hooks/usePlannerDraft";
 import { serverNow } from "@/lib/serverClock";
 import { safeUuid } from "@/lib/safeUuid";
+import { resolveInitialSource, resolveTarget, buildAttackPayload } from "@/lib/plannerPageState";
 import type { Player, LandParcel, Battle } from "@shared/schema";
 
 export default function BattlePlannerPage() {
@@ -16,6 +17,8 @@ export default function BattlePlannerPage() {
   const { toast } = useToast();
 
   const [sourceParcelId, setSourceParcelId] = useState<string | null>(null);
+  const [targetParcelId, setTargetParcelId] = useState<string | null>(null);
+  const hydrated = useRef(false);
   const [troops, setTroops] = useState(1);
   const [extraIron, setExtraIron] = useState(0);
   const [extraFuel, setExtraFuel] = useState(0);
@@ -29,29 +32,30 @@ export default function BattlePlannerPage() {
   );
   const battles: Battle[] = gameState?.battles ?? [];
 
+  // Hydrate once from the saved draft (origin + target), then never overwrite user input.
   useEffect(() => {
-    if (!sourceParcelId && ownedParcels.length > 0) {
-      setSourceParcelId(ownedParcels[0].id);
-    }
-  }, [sourceParcelId, ownedParcels]);
-
-  useEffect(() => {
+    if (hydrated.current || !player || ownedParcels.length === 0) return;
+    hydrated.current = true;
     const draft = readDraft();
-    if (draft) {
-      if (draft.plannerSourceParcelId) setSourceParcelId(draft.plannerSourceParcelId);
-      if (draft.selectedCommanderId) {
-        const cmd = player?.commanders?.find((c) => c.id === draft.selectedCommanderId);
-        if (cmd) {
-          setTroops(1);
-        }
-      }
+    setSourceParcelId(resolveInitialSource(ownedParcels, draft?.plannerSourceParcelId));
+    if (resolveTarget(allParcels, draft?.selectedParcelId, player.id)) {
+      setTargetParcelId(draft!.selectedParcelId);
     }
-  }, [readDraft, player]);
+  }, [player, ownedParcels, allParcels]);
 
   const selectedParcel: LandParcel | null = useMemo(
-    () => allParcels.find((p) => p.id === sourceParcelId) ?? null,
-    [allParcels, sourceParcelId],
+    () => (player ? resolveTarget(allParcels, targetParcelId, player.id) : null),
+    [allParcels, targetParcelId, player],
   );
+
+  const persist = (patch: { target?: string | null; source?: string | null }) => {
+    const draft = readDraft();
+    writeDraft({
+      selectedParcelId: patch.target !== undefined ? patch.target : (draft?.selectedParcelId ?? null),
+      plannerSourceParcelId: patch.source !== undefined ? patch.source : (draft?.plannerSourceParcelId ?? null),
+      selectedCommanderId: draft?.selectedCommanderId ?? null,
+    });
+  };
 
   const handleAttack = async (
     attackTroops: number,
@@ -71,16 +75,17 @@ export default function BattlePlannerPage() {
     const idempotencyKey = safeUuid();
 
     attackMutation.mutate(
-      {
-        attackerId: player.id,
-        targetParcelId: selectedParcel.id,
-        troopsCommitted: attackTroops,
-        resourcesBurned: { iron, fuel },
-        crystalBurned: crystal,
+      buildAttackPayload({
+        playerId: player.id,
+        target: selectedParcel,
+        troops: attackTroops,
+        iron,
+        fuel,
+        crystal,
         commanderId,
         sourceParcelId: sourceId,
         idempotencyKey,
-      },
+      }),
       {
         onSuccess: () => {
           toast({ title: "Attack Deployed", description: "Battle will resolve in 10 minutes." });
@@ -96,8 +101,7 @@ export default function BattlePlannerPage() {
 
   const handleTroopsChange = (n: number) => {
     setTroops(n);
-    const draft = readDraft();
-    writeDraft({ ...draft, selectedCommanderId: draft?.selectedCommanderId ?? null, selectedParcelId: selectedParcel?.id ?? null, plannerSourceParcelId: sourceParcelId });
+    persist({});
   };
 
   if (gameLoading || !player) {
@@ -116,18 +120,14 @@ export default function BattlePlannerPage() {
         ownedParcels={ownedParcels}
         selectedParcel={selectedParcel}
         onSelectTarget={(id) => {
-          const p = allParcels.find((p) => p.id === id);
-          if (p) {
-            setSourceParcelId(ownedParcels[0]?.id ?? null);
-            const draft = readDraft();
-            writeDraft({ ...draft, selectedParcelId: id, plannerSourceParcelId: ownedParcels[0]?.id ?? null, selectedCommanderId: draft?.selectedCommanderId ?? null });
-          }
+          if (!resolveTarget(allParcels, id, player.id)) return;
+          setTargetParcelId(id);
+          persist({ target: id });
         }}
         sourceParcelId={sourceParcelId}
         onSourceParcelChange={(id) => {
           setSourceParcelId(id);
-          const draft = readDraft();
-          writeDraft({ ...draft, plannerSourceParcelId: id, selectedParcelId: selectedParcel?.id ?? null, selectedCommanderId: draft?.selectedCommanderId ?? null });
+          persist({ source: id });
         }}
         troops={troops}
         onTroopsChange={handleTroopsChange}
