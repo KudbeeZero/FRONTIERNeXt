@@ -5,7 +5,7 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** globe surface + hidden globe controls — branch `fix/globe-surface`, PR open. **Merge only after the owner approves the new look.**
+- **Unit:** globe surface + hidden globe controls — branch `fix/globe-surface`, owner approved the look; squash-merged once checks pass.
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
 - **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
@@ -16,9 +16,8 @@
 - #282-#285 merged before this (client specs in CI, reload loop, battle planner, desktop menus).
 
 ## NEXT
-1. Owner decides on the globe look, then merge.
-2. Plot dot colours (biome data) do not appear to match the painted continents. A duplicate small plot card sits behind the right panel. `GlobeAtmosphere` and `GlobeSpaceProps` are never imported.
-3. From an owner-supplied report, **unverified**: no WebGL context-loss recovery (no handler found); weapon damage never settles; broken image paths; missing weapon/faction art.
+1. Plot dot colours (biome data) do not appear to match the painted continents. A duplicate small plot card sits behind the right panel. `GlobeAtmosphere` and `GlobeSpaceProps` are never imported.
+2. From an owner-supplied report, **unverified**: no WebGL context-loss recovery (no handler found); weapon damage never settles; broken image paths; missing weapon/faction art.
 - Armory works but takes several seconds to load. Local dev notes: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows.
 - Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
 - Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager). Root `CLAUDE.md` says the ASA id is `755818217`; confirm which is live first.

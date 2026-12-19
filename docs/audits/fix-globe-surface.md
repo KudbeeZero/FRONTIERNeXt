@@ -1,7 +1,7 @@
 # Self-audit — fix/globe-surface
 
 ## Verdict
-PASS on checks. Merge waits for the owner to approve the look. Client rendering and layout only.
+PASS. The owner approved the look on 2026-12-19. Client rendering and layout only.
 
 ## Claims vs evidence
 | Claim | Evidence |
