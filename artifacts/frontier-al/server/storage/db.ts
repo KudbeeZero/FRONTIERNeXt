@@ -1048,7 +1048,8 @@ export class DbStorage implements IStorage {
       const [row] = await tx
         .select({ weaponProfile: playersTable.weaponProfile })
         .from(playersTable)
-        .where(eq(playersTable.id, playerId));
+        .where(eq(playersTable.id, playerId))
+        .for("update"); // concurrent patches must not drop each other's fields
       if (!row) throw new Error("Player not found");
       const base = row.weaponProfile ?? createDefaultProfile();
       const merged = recomputeDerived({ ...base, ...patch, updatedAt: Date.now() });

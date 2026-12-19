@@ -12,7 +12,7 @@
  * the client never disagrees with the server's own range check in `fireWeapon`.
  */
 import type { WeaponSpec } from "@shared/weapons";
-import { isDefenseSpec, greatCircleKm } from "@shared/weapons";
+import { isDefenseSpec, greatCircleKm, reloadRemainingMs, formatReload } from "@shared/weapons";
 
 export interface Geo {
   lat: number;
@@ -88,6 +88,8 @@ export function eligibleStrikes(
   ownedParcels: SourceParcel[],
   target: Geo,
   loadout: string[] = [],
+  lastFired: Record<string, number> = {},
+  now: number = Date.now(),
 ): StrikeOption[] {
   const offensiveOwned = entries.filter(
     (e) => e.owned && !isDefenseSpec(e.spec) && (loadout.length === 0 || loadout.includes(e.spec.id)),
@@ -105,7 +107,9 @@ export function eligibleStrikes(
         reason: "You hold no territory to fire from.",
       };
     }
-    const canFire = near.distanceKm <= e.spec.rangeKm;
+    const inRange = near.distanceKm <= e.spec.rangeKm;
+    const reloading = reloadRemainingMs(e.spec, lastFired[e.spec.id], now);
+    const canFire = inRange && reloading === 0;
     return {
       spec: e.spec,
       fireCost: e.fireCost,
@@ -114,6 +118,8 @@ export function eligibleStrikes(
       canFire,
       reason: canFire
         ? null
+        : inRange
+        ? `Reloading — ready in ${formatReload(reloading)}`
         : `Out of range — ${Math.round(near.distanceKm)}km > ${e.spec.rangeKm}km reach.`,
     };
   });

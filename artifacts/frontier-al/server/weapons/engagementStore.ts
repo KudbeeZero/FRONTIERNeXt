@@ -90,6 +90,23 @@ function hashSeed(s: string): number {
 export class EngagementStore {
   private engagements = new Map<string, Engagement>();
   private batteries = new Map<string, DefenseBattery>();
+  private firing = new Set<string>();
+
+  // ── One shot at a time per player ───────────────────────────────────────────
+
+  /**
+   * Claim the player's trigger; false if a shot of theirs is still being saved.
+   * Without it two simultaneous requests would both pass the reload check.
+   */
+  claimFire(playerId: string): boolean {
+    if (this.firing.has(playerId)) return false;
+    this.firing.add(playerId);
+    return true;
+  }
+
+  releaseFire(playerId: string): void {
+    this.firing.delete(playerId);
+  }
 
   // ── Defensive batteries ─────────────────────────────────────────────────────
 

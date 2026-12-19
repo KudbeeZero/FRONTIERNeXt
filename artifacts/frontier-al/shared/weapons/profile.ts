@@ -44,6 +44,8 @@ export interface PlayerWeaponProfile {
   unlockedAnimations: string[];
   /** Cumulative combat stats feeding badge progression. */
   stats: WeaponStats;
+  /** When each weapon (by spec id) last fired; drives its reload time. */
+  lastFired?: Record<string, number>;
   updatedAt: number;
 }
 
@@ -76,6 +78,20 @@ export function recomputeDerived(profile: PlayerWeaponProfile): PlayerWeaponProf
     badges,
     unlockedAnimations: resolveUnlockedAnimations(badges),
   };
+}
+
+// ── Reload ───────────────────────────────────────────────────────────────────
+
+/** Time left before a weapon that last fired at `lastFiredTs` can fire again. */
+export function reloadRemainingMs(spec: { cooldownMs: number }, lastFiredTs: number | undefined, now: number): number {
+  return lastFiredTs === undefined ? 0 : Math.max(0, lastFiredTs + spec.cooldownMs - now);
+}
+
+/** "24m 10s", "45s". Rounds up, so it never reads 0s while still reloading. */
+export function formatReload(ms: number): string {
+  const seconds = Math.ceil(ms / 1000);
+  const minutes = Math.floor(seconds / 60);
+  return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
 }
 
 // ── Zod action schemas (validated by server/routes.ts) ────────────────────────
