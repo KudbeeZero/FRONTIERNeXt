@@ -356,7 +356,8 @@ export interface Battle {
 
 export interface GameEvent {
   id: string;
-  type: "mine" | "upgrade" | "attack" | "battle_resolved" | "ai_action" | "purchase" | "build" | "claim_ascend" | "mint_avatar" | "special_attack" | "deploy_drone" | "deploy_satellite" | "orbital_event" | "terraform";
+  type: "mine" | "upgrade" | "attack" | "battle_resolved" | "ai_action" | "purchase" | "build" | "claim_ascend" | "mint_avatar" | "special_attack" | "deploy_drone" | "deploy_satellite" | "orbital_event" | "terraform" | "weapon_hit";
+  /** Who acted. For "weapon_hit": the owner of the plot that was hit. */
   playerId: string;
   parcelId?: string;
   battleId?: string;

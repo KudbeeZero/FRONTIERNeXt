@@ -258,6 +258,22 @@ export function rowToEvent(row: EventRow): GameEvent {
   };
 }
 
+/** How many recent weapon hits the game state always carries. */
+export const WEAPON_HIT_HISTORY = 50;
+
+export function weaponHitDescription(plotId: number, attackerName: string, before: number, after: number): string {
+  return `Plot #${plotId} was hit by ${attackerName}'s missile: influence ${before}% → ${after}%.`;
+}
+
+/**
+ * Adds weapon hits to the newest-events list, newest first. The list is short and
+ * shared, so without this other activity pushes a hit out before its owner sees it.
+ */
+export function withWeaponHits(recent: GameEvent[], hits: GameEvent[]): GameEvent[] {
+  const byId = new Map([...recent, ...hits].map((e) => [e.id, e]));
+  return Array.from(byId.values()).sort((a, b) => b.timestamp - a.timestamp);
+}
+
 export function computeLeaderboard(playerRows: PlayerRow[], parcelRows: Pick<ParcelRow, "ownerId">[]): LeaderboardEntry[] {
   const countByOwner = new Map<string, number>();
   for (const p of parcelRows) {

@@ -34,6 +34,7 @@ import { useWallet } from "@/hooks/useWallet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { readDraft, writeDraft, clearDraft } from "@/hooks/usePlannerDraft";
 import { showsPlotSurface } from "@/lib/plotSurfaces";
+import { weaponHitNotice } from "@/lib/weaponHitNotice";
 import { TEST_GLOBE } from "@/lib/testMode";
 import { useBlockchainActions } from "@/hooks/useBlockchainActions";
 import { useGameSocket, useLiveWorldEvents } from "@/hooks/useGameSocket";
@@ -341,6 +342,17 @@ export function GameLayout() {
     }
   }, [player, showGamerTag, gamerTagDismissed]);
 
+
+  // Tell the owner about missile hits, including ones that landed while away.
+  // It stays until closed: the intro screen covers the first seconds after load.
+  useEffect(() => {
+    if (!player || !gameState?.events) return;
+    const key = `weapon_hits_seen:${player.id}`;
+    const notice = weaponHitNotice(gameState.events, player.id, Number(localStorage.getItem(key)) || 0);
+    if (!notice) return;
+    localStorage.setItem(key, String(notice.seenUpTo));
+    toast({ title: notice.title, description: notice.description, variant: "destructive", duration: Infinity });
+  }, [gameState?.events, player?.id]);
 
   const selectedParcel = gameState?.parcels.find((p) => p.id === selectedParcelId) || null;
   const activeBattleCount = gameState?.battles.filter(b => b.status === "pending").length || 0;

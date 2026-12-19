@@ -115,6 +115,9 @@ import {
   rowToPlayer,
   rowToBattle,
   rowToEvent,
+  WEAPON_HIT_HISTORY,
+  weaponHitDescription,
+  withWeaponHits,
   rowToSubParcel,
   rowToLootBox,
   computeLeaderboard,
@@ -455,11 +458,13 @@ export class DbStorage implements IStorage {
     await this.initialize();
     await this.resolveBattles();
 
-    const [allParcels, allPlayers, allBattles, recentEvents, [meta], allSubParcels, currentSeason] = await Promise.all([
+    const [allParcels, allPlayers, allBattles, recentEvents, weaponHits, [meta], allSubParcels, currentSeason] = await Promise.all([
       this.db.select().from(parcelsTable),
       this.db.select().from(playersTable),
       this.db.select().from(battlesTable),
       this.db.select().from(gameEventsTable).orderBy(desc(gameEventsTable.ts)).limit(50),
+      this.db.select().from(gameEventsTable).where(eq(gameEventsTable.type, "weapon_hit"))
+        .orderBy(desc(gameEventsTable.ts)).limit(WEAPON_HIT_HISTORY),
       this.db.select().from(gameMeta).where(eq(gameMeta.id, 1)),
       this.db.select({
         parentPlotId: subParcelsTable.parentPlotId,
@@ -521,7 +526,7 @@ export class DbStorage implements IStorage {
       }),
       players:            allPlayers.map((r) => rowToPlayer(r, ownerMap.get(r.id) ?? [])),
       battles:            allBattles.map(rowToBattle),
-      events:             recentEvents.map(rowToEvent),
+      events:             withWeaponHits(recentEvents.map(rowToEvent), weaponHits.map(rowToEvent)),
       leaderboard:        computeLeaderboard(allPlayers, allParcels),
       currentTurn:        meta?.currentTurn ?? 1,
       lastUpdateTs:       Number(meta?.lastUpdateTs ?? 0),
@@ -1907,6 +1912,7 @@ export class DbStorage implements IStorage {
       // Row lock so two missiles landing together both count.
       const [row] = await tx
         .select({
+          plotId:       parcelsTable.plotId,
           ownerId:      parcelsTable.ownerId,
           influence:    parcelsTable.influence,
           improvements: parcelsTable.improvements,
@@ -1920,7 +1926,16 @@ export class DbStorage implements IStorage {
       if (influence === row.influence) return false;
 
       await tx.update(parcelsTable).set({ influence }).where(eq(parcelsTable.id, parcelId));
-      await this.bumpLastTs(Date.now(), tx);
+      const [attacker] = await tx.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, attackerId));
+      const now = Date.now();
+      await this.addEvent({
+        type:        "weapon_hit",
+        playerId:    row.ownerId,
+        parcelId,
+        description: weaponHitDescription(row.plotId, attacker?.name ?? "an unknown attacker", row.influence, influence),
+        timestamp:   now,
+      }, tx);
+      await this.bumpLastTs(now, tx);
       return true;
     });
   }

@@ -5,19 +5,20 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** one visible plot card — branch `fix/desktop-plot-card` (squash-merged once checks pass).
+- **Unit:** message to the owner on a missile hit — branch `feat/weapon-hit-notice` (squash-merged once checks pass).
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
 - **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
-- The hidden plot card is fixed: desktop keeps one card (now with "Weapon Strike", up on any right-menu tab); on phones the mission banner no longer covers it. Checked in a local browser, not on production.
+- A missile hit now pops up a message for the plot's owner (also for hits made while away). Checked with real Postgres in a local browser, not on production.
+- #290: the hidden plot card is fixed: desktop keeps one card (now with "Weapon Strike", up on any right-menu tab); on phones the mission banner no longer covers it. Checked in a local browser, not on production.
 - #289: missiles now damage the target on arrival: `damage/20` influence less defense, floor 20, other owners only. Verified by test and by a real shot on a local server (100 → 77, once). Not on production.
 - #288 (healing ran only during battles), #287, #286, #282-#285 merged before it.
 
 ## NEXT
 1. Plot dot colours do not appear to match the painted continents. `GlobeAtmosphere` and `GlobeSpaceProps` are never imported.
 2. From an owner-supplied report, **unverified**: broken image paths; missing weapon/faction art.
-- Weapon follow-ups (not asked for yet): no message to the plot owner on a hit; no fire cooldown; in-flight shots are lost on restart; `feat/combat-convergence` in the roadmap.
+- Weapon follow-ups (not asked for yet): no fire cooldown; in-flight shots are lost on restart; `feat/combat-convergence` in the roadmap.
 - Armory works but takes several seconds to load. Local dev notes: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows.
 - Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
 - Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager). Root `CLAUDE.md` says the ASA id is `755818217`; confirm which is live first.
