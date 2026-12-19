@@ -233,10 +233,11 @@ export function ParcelHUD({ parcel, currentPlayerId, playerMap, onAttack, onMine
     <div
       className="absolute z-30 pointer-events-none"
       style={{
-        top: 72,
+        // Below the mission banner (ObjectiveHud), which covered the header.
+        top: 130,
         right: 16,
         width: "min(300px, calc(100vw - 32px))",
-        maxHeight: "calc(100vh - 160px)",
+        maxHeight: "calc(100vh - 210px)",
         display: "flex",
         flexDirection: "column",
       }}

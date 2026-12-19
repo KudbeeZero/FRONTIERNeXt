@@ -10,7 +10,7 @@
  */
 
 import { useState } from "react";
-import { X, MapPin, Shield, Trees, Mountain, Flame, Droplets, Snowflake, Zap, GripHorizontal, Minus } from "lucide-react";
+import { X, MapPin, Shield, Trees, Mountain, Flame, Droplets, Snowflake, Zap, GripHorizontal, Minus, Crosshair } from "lucide-react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ import { MobilePlotSheet } from "./MobilePlotSheet";
 import { PlotTerminalReadout } from "./PlotTerminalReadout";
 import { DEFAULT_DESKTOP_POSITION, type PanelPositionHint } from "@/lib/plotPanelPosition";
 import { ZClass } from "@/lib/uiLayers";
+import { canWeaponStrike } from "@/lib/plotSurfaces";
+import { StrikePanel } from "./globe/StrikePanel";
 import { biomeColors } from "@shared/schema";
 import type { LandParcel, Player, BiomeType } from "@shared/schema";
 
@@ -127,6 +129,9 @@ function DesktopPlotPanel({
   // only grabbing the header moves the card.
   const dragControls = useDragControls();
 
+  // Held as a plot id so selecting another plot closes the strike window.
+  const [strikingPlotId, setStrikingPlotId] = useState<string | null>(null);
+
   let ownershipBadge: { label: string; className: string };
   if (isOwnedByPlayer) {
     ownershipBadge = { label: "Owned by You", className: "bg-green-500/20 text-green-400 border-green-500/30" };
@@ -141,6 +146,7 @@ function DesktopPlotPanel({
   // Portal to <body> so the card has its OWN stacking context and can never be
   // trapped behind an ancestor's transform/blur or the right tab rail.
   return createPortal(
+    <>
     <AnimatePresence>
       {isOpen && minimized && (
         <motion.button
@@ -331,6 +337,18 @@ function DesktopPlotPanel({
               </Button>
             )}
 
+            {canWeaponStrike(parcel.ownerId, player?.id ?? null) && (
+              <Button
+                size="lg"
+                variant="outline"
+                className="w-full font-display uppercase tracking-widest border-red-500/40 text-red-400 hover:bg-red-500/10"
+                onClick={() => setStrikingPlotId(parcel.id)}
+                data-testid="desktop-panel-strike-btn"
+              >
+                <Crosshair className="w-4 h-4 mr-2" /> Weapon Strike
+              </Button>
+            )}
+
             {isEnemyOwned && onOpenFullSheet && (
               <Button
                 size="lg"
@@ -345,7 +363,12 @@ function DesktopPlotPanel({
           </div>
         </motion.div>
       )}
-    </AnimatePresence>,
+    </AnimatePresence>
+    {/* Outside the draggable card, whose transform would trap the fixed overlay. */}
+    {isOpen && strikingPlotId === parcel.id && player && (
+      <StrikePanel playerId={player.id} target={parcel} onClose={() => setStrikingPlotId(null)} />
+    )}
+    </>,
     document.body,
   );
 }

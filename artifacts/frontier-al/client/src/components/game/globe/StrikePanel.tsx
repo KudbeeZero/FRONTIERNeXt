@@ -81,7 +81,7 @@ export function StrikePanel({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
+      className="fixed inset-0 z-[58] flex items-end justify-center sm:items-center"
       onClick={onClose}
     >
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" />
