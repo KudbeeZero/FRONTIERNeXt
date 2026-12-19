@@ -1,3 +1,4 @@
+import { fetchEconomics } from "@/lib/fetchEconomics";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { LandingNav, LandingFooter, CookieConsentBanner, Starfield, SHARED_CSS } from "./landing-shared";
@@ -21,7 +22,7 @@ type EconomicsSnapshot = {
 function useEconomicsSnapshot() {
   return useQuery<EconomicsSnapshot>({
     queryKey: ["/api/economics"],
-    queryFn: () => fetch(resolveApiUrl("/api/economics")).then((r) => r.json()),
+    queryFn: fetchEconomics,
     staleTime: 30_000,
   });
 }
