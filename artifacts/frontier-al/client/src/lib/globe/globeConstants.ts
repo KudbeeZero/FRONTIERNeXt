@@ -86,6 +86,9 @@ export const FLY_DONE_SQ  = 0.0004;
 // ── PlotOverlay sizing ────────────────────────────────────────────────────────
 export const FILL_SIZE   = GLOBE_RADIUS * 0.022;
 export const BORDER_SIZE = GLOBE_RADIUS * 0.026;
+/** Unclaimed plots are small dots so the planet art shows; claimed ones are full tiles. */
+export const UNOWNED_FILL_SCALE = 0.3;
+export const UNOWNED_BORDER_SCALE = 0;
 
 // ── SubParcel sizing ──────────────────────────────────────────────────────────
 export const SUB_FILL_SIZE   = GLOBE_RADIUS * 0.018;  // visible 3×3 cell fill

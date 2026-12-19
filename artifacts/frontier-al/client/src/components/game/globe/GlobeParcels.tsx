@@ -21,6 +21,8 @@ import {
   ARCHETYPE_COLORS,
   FILL_SIZE,
   BORDER_SIZE,
+  UNOWNED_FILL_SCALE,
+  UNOWNED_BORDER_SCALE,
   SUB_FILL_SIZE,
   SUB_BORDER_SIZE,
   SUB_SPACING,
@@ -282,8 +284,8 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
         borderColor.multiplyScalar(FOG_DIM_HIDDEN);
       }
 
-      const fillScale   = isSelected ? 1.12 : isHovered ? 1.06 : isOwned ? 1.0 : 0.85;
-      const borderScale = isSelected ? 1.15 : isHovered ? 1.08 : isOwned ? 1.0 : 0.85;
+      const fillScale   = isSelected ? 1.12 : isHovered ? 1.06 : isOwned ? 1.0 : UNOWNED_FILL_SCALE;
+      const borderScale = isSelected ? 1.15 : isHovered ? 1.08 : isOwned ? 1.0 : UNOWNED_BORDER_SCALE;
 
       applyInstance(fillMeshRef.current,   i, fillPos,   FILL_SIZE   * sizeVar * fillScale,   fillColor);
       applyInstance(borderMeshRef.current, i, borderPos, BORDER_SIZE * sizeVar * borderScale, borderColor);
@@ -340,8 +342,8 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
         borderColor.multiplyScalar(FOG_DIM_HIDDEN);
       }
 
-      const fillScale   = isOwned ? 1.0 : 0.85;
-      const borderScale = isOwned ? 1.0 : 0.85;
+      const fillScale   = isOwned ? 1.0 : UNOWNED_FILL_SCALE;
+      const borderScale = isOwned ? 1.0 : UNOWNED_BORDER_SCALE;
       applyInstance(fillMeshRef.current,   i, fillPos,   FILL_SIZE   * sizeVar * fillScale,   fillColor);
       applyInstance(borderMeshRef.current, i, borderPos, BORDER_SIZE * sizeVar * borderScale, borderColor);
     }
@@ -420,7 +422,6 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
       <instancedMesh ref={borderMeshRef} args={[undefined, undefined, PLOT_COUNT]} renderOrder={1}>
         <planeGeometry args={[1.0, 1.0]} />
         <meshBasicMaterial
-          vertexColors
           transparent
           opacity={0.75}
           depthWrite={false}
@@ -435,7 +436,6 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
       <instancedMesh ref={fillMeshRef} args={[undefined, undefined, PLOT_COUNT]} renderOrder={2}>
         <planeGeometry args={[1.0, 1.0]} />
         <meshBasicMaterial
-          vertexColors
           transparent
           opacity={0.88}
           depthWrite={false}
@@ -450,7 +450,6 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
         <Html
           position={fillPositions3D[hoveredIdx]}
           center
-          distanceFactor={8}
           zIndexRange={[20, 0]}
           style={{ pointerEvents: "none" }}
         >
@@ -586,7 +585,6 @@ export function SubParcelOverlay({ parcels, currentPlayerId }: SubParcelOverlayP
       <instancedMesh ref={borderMeshRef} args={[undefined, undefined, MAX_SUB_TILES]} renderOrder={3}>
         <planeGeometry args={[1.0, 1.0]} />
         <meshBasicMaterial
-          vertexColors
           transparent
           opacity={0.80}
           depthTest={false}
@@ -598,7 +596,6 @@ export function SubParcelOverlay({ parcels, currentPlayerId }: SubParcelOverlayP
       <instancedMesh ref={fillMeshRef} args={[undefined, undefined, MAX_SUB_TILES]} renderOrder={4}>
         <planeGeometry args={[1.0, 1.0]} />
         <meshBasicMaterial
-          vertexColors
           transparent
           opacity={0.90}
           depthTest={false}

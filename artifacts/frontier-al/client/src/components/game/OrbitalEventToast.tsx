@@ -34,10 +34,12 @@ function formatCountdown(ms: number): string {
 }
 
 interface OrbitalEventToastProps {
+  /** Keeps the notices clear of the desktop side panels. */
+  className?: string;
   events: OrbitalEvent[];
 }
 
-export function OrbitalEventToast({ events }: OrbitalEventToastProps) {
+export function OrbitalEventToast({ events, className = "" }: OrbitalEventToastProps) {
   const [now, setNow] = useState(Date.now());
 
   // Update countdown every second
@@ -55,7 +57,7 @@ export function OrbitalEventToast({ events }: OrbitalEventToastProps) {
 
   return (
     <div
-      className="absolute top-16 right-3 z-20 flex flex-col gap-2 pointer-events-none"
+      className={`absolute top-16 right-3 z-20 flex flex-col gap-2 pointer-events-none ${className}`}
       aria-label="Orbital event notifications"
     >
       {active.map((event) => {

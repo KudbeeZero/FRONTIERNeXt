@@ -137,7 +137,7 @@ export function GlobeCompass({ controlsRef }: { controlsRef: { current: OrbitCon
   return (
     <div
       style={{
-        position: "absolute", top: 12, right: 12, zIndex: 30,
+        position: "absolute", top: 36, right: 12, zIndex: 30,
         display: "flex", flexDirection: "column", alignItems: "center", gap: 2,
         pointerEvents: "none", userSelect: "none",
       }}

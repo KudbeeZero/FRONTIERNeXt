@@ -1379,6 +1379,7 @@ export function GameLayout() {
               onBuild={() => { /* LandSheet handles upgrades — stay on map */ }}
               onPurchase={handlePurchase}
               className="absolute inset-0 w-full h-full"
+              hudClassName={dashboardOn ? "" : "md:top-16 md:left-60 md:right-60 lg:left-72 lg:right-72"}
               battles={gameState.battles}
               livePulses={livePulses}
               orbitalEvents={orbitalEvents}
@@ -1439,7 +1440,9 @@ export function GameLayout() {
         )}
       </div>
 
-      {impactEvents.length > 0 && <OrbitalEventToast events={impactEvents} />}
+      {impactEvents.length > 0 && (
+        <OrbitalEventToast events={impactEvents} className={dashboardOn ? "" : "md:top-44 md:right-[15.75rem] lg:right-[18.75rem]"} />
+      )}
 
 
       {/* Morale debuff warning badge */}
