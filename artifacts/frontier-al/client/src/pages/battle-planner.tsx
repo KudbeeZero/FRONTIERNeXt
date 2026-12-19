@@ -11,9 +11,9 @@ import type { Player, LandParcel, Battle } from "@shared/schema";
 
 export default function BattlePlannerPage() {
   const { data: gameState, isLoading: gameLoading } = useGameState();
-  const player = useCurrentPlayer();
+  const { isConnected, address } = useWallet();
+  const player = useCurrentPlayer(address);
   const attackMutation = useAttack();
-  const { isConnected } = useWallet();
   const { toast } = useToast();
 
   const [sourceParcelId, setSourceParcelId] = useState<string | null>(null);
