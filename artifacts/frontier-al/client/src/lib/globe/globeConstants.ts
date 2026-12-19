@@ -18,22 +18,10 @@ export const COLOR_BATTLE         = new THREE.Color("#ff0055"); // hot pink-red 
 export const COLOR_SELECTED       = new THREE.Color("#ffe566"); // bright gold — selected plot highlight
 export const COLOR_BORDER_OWNED   = new THREE.Color("#ffffff"); // white outline on owned
 export const COLOR_BORDER_UNOWNED = new THREE.Color("#4fc3f7"); // bright cyan grid — visible on all terrain
+// Unclaimed dots are one colour on purpose: a plot's biome comes from its
+// latitude, not the painted planet, so biome colours contradicted the map.
+export const COLOR_UNOWNED        = new THREE.Color("#a9bfd4"); // muted pale blue
 export const COLOR_SUBDIVIDED     = new THREE.Color(0x1a3a5c); // dark-blue tint for subdivided macro-plots
-
-// ── Biome colors — neon zone aesthetic ───────────────────────────────────────
-// forest   = Storm Belt    | desert   = Canyon Zone  | mountain = AI Nexus
-// plains   = Launch Dist.  | water    = Aquatic Rift | tundra   = Ice Sector
-// volcanic = Volcanic Core | swamp    = Arena District
-export const BIOME_COLORS: Record<string, THREE.Color> = {
-  forest:   new THREE.Color("#39ff14"), // Storm Belt → electric green
-  desert:   new THREE.Color("#ff8a00"), // Canyon Zone → signal orange
-  mountain: new THREE.Color("#c000ff"), // AI Nexus → ion purple
-  plains:   new THREE.Color("#00ffd5"), // Launch District → orbital teal
-  water:    new THREE.Color("#00ccff"), // Aquatic Rift → neon cyan
-  tundra:   new THREE.Color("#bfe9ff"), // Ice Sector → pale blue
-  volcanic: new THREE.Color("#ff5a36"), // Volcanic Core → hot orange-red
-  swamp:    new THREE.Color("#ff4dca"), // Arena District → neon magenta
-};
 
 // ── Sub-parcel archetype colors ───────────────────────────────────────────────
 // resource = industrial orange | trade = gold | energy = electric cyan | fortress = military red
