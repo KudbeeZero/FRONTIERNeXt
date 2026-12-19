@@ -87,6 +87,11 @@ export interface IStorage {
   switchCommander(playerId: string, commanderIndex: number): Promise<CommanderAvatar>;
 
   resolveBattles(): Promise<Battle[]>;
+  /**
+   * Lower a plot's influence for a missile that arrived. Does nothing (false) on
+   * unowned plots, the attacker's own plots, or plots already at the floor.
+   */
+  applyWeaponDamage(parcelId: string, attackerId: string, damage: number): Promise<boolean>;
   /** Pending battles whose resolveTs is still in the future (active countdown) — for battle_tick. */
   getActiveBattles(): Promise<Battle[]>;
   /** Resolved battles where the player was attacker or defender — for battle-stats aggregation. */

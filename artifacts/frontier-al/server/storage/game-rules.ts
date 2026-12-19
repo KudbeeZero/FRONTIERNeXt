@@ -23,7 +23,11 @@ import {
   MAX_SAME_ARCHETYPE_PER_GRID,
   calculateAscendPerDay,
 } from "@shared/schema";
-import { INFLUENCE_YIELD_THRESHOLD } from "../engine/battle/tuning.js";
+import {
+  INFLUENCE_YIELD_THRESHOLD,
+  INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL,
+  WEAPON_DAMAGE_PER_INFLUENCE,
+} from "../engine/battle/tuning.js";
 import { parcels as parcelsTable, players as playersTable, battles as battlesTable, gameEvents as gameEventsTable, subParcels as subParcelsTable, lootBoxInventory as lootBoxTable } from "../db-schema";
 
 export type ParcelRow     = typeof parcelsTable.$inferSelect;
@@ -122,6 +126,25 @@ export function rowToParcel(row: ParcelRow): LandParcel {
     metadataVersion:     (row as any).metadataVersion ?? 1,
     visualStateRevision: (row as any).visualStateRevision ?? 0,
   };
+}
+
+/**
+ * Influence a plot has left after a missile hit. Turrets, shields and fortresses
+ * reduce the loss as they do in battle; at least 1 is lost. A missile never
+ * takes a plot below the influence it needs to keep earning ASCEND.
+ */
+export function influenceAfterWeaponHit(
+  current: number,
+  damage: number,
+  improvements: ReadonlyArray<{ type: string; level?: number }>,
+): number {
+  if (current <= INFLUENCE_YIELD_THRESHOLD) return current;
+  const defenseLevels = improvements
+    .filter((i) => ["turret", "shield_gen", "fortress"].includes(i.type))
+    .reduce((sum, i) => sum + (i.level ?? 1), 0);
+  const protection = Math.max(0, 1 - defenseLevels * INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL);
+  const loss = Math.max(1, Math.round((damage / WEAPON_DAMAGE_PER_INFLUENCE) * protection));
+  return Math.max(INFLUENCE_YIELD_THRESHOLD, current - loss);
 }
 
 /** How often the passive influence repair sweep does any work. */

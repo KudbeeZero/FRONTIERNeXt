@@ -78,7 +78,7 @@ import {
 } from "@shared/schema";
 import type { FacilityType, DefenseImprovementType } from "@shared/schema";
 import { generateFibonacciSphere, sphereDistance, type PlotCoord } from "../sphereUtils";
-import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS } from "./game-rules";
+import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit } from "./game-rules";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
@@ -1218,6 +1218,16 @@ export class MemStorage implements IStorage {
       const points = passiveRepairPoints(parcel.influenceRepairRate, from, now);
       parcel.influence = Math.min(100, parcel.influence + points);
     }
+  }
+
+  async applyWeaponDamage(parcelId: string, attackerId: string, damage: number): Promise<boolean> {
+    const parcel = this.parcels.get(parcelId);
+    if (!parcel?.ownerId || parcel.ownerId === attackerId) return false;
+    const influence = influenceAfterWeaponHit(parcel.influence, damage, parcel.improvements ?? []);
+    if (influence === parcel.influence) return false;
+    parcel.influence = influence;
+    this.lastUpdateTs = Date.now();
+    return true;
   }
 
   async resolveBattles(): Promise<Battle[]> {

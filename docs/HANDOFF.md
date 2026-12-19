@@ -5,17 +5,18 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** plot healing only ran when a battle resolved — branch `fix/passive-influence-repair` (squash-merged once checks pass).
+- **Unit:** weapon damage settlement (M2-1) — branch `feat/weapon-damage-settlement` (squash-merged once checks pass).
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
 - **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
-- Passive repair now runs on the game tick at the plot's rate (default 2/day, Bunker +5), player plots only. Old code also added all time since last activity on each pass. Verified by test and on a local Postgres; not on production.
-- #287 (rebuild globe after lost 3D context), #286 (globe colours, owner approved), #282-#285 before it.
+- Missiles now damage the target on arrival: `damage/20` influence less defense, floor 20, other owners only. Verified by test and by a real shot on a local server (100 → 77, once). Not on production.
+- #288 (healing ran only during battles), #287, #286, #282-#285 merged before it.
 
 ## NEXT
-1. **Weapon damage settlement (M2-1), owner approved the plan:** apply on impact; target plot loses `damage/20` influence reduced by defense (min 1); floor 20 (never stops income); owned plots not owned by attacker (players and AI); intercepted = nothing; no ownership/funds change; resolver math untouched. Confirmed: `engagementStore.settle()` is called only by tests. Restart loses in-flight shots (accepted for now). AI plots do not passively heal (mining only).
-2. Plot dot colours do not appear to match the painted continents. A duplicate small plot card sits behind the right panel. `GlobeAtmosphere` and `GlobeSpaceProps` are never imported. Owner report, **unverified**: broken image paths; missing weapon/faction art.
+1. Plot dot colours do not appear to match the painted continents. A duplicate small plot card sits behind the right panel. `GlobeAtmosphere` and `GlobeSpaceProps` are never imported.
+2. From an owner-supplied report, **unverified**: broken image paths; missing weapon/faction art.
+- Weapon follow-ups (not asked for yet): no message to the plot owner on a hit; no fire cooldown; in-flight shots are lost on restart; `feat/combat-convergence` in the roadmap.
 - Armory works but takes several seconds to load. Local dev notes: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows.
 - Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
 - Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager). Root `CLAUDE.md` says the ASA id is `755818217`; confirm which is live first.

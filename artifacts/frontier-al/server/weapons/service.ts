@@ -204,9 +204,9 @@ export async function fireWeapon(
     const distanceKm = greatCircleKm(from, to);
     const stats = { ...profile.stats };
     stats.shotsFired += 1;
-    // A shot that wasn't intercepted reaches its target — credit the hit. (The
-    // engagement is resolved synchronously at launch: it is either "intercepted"
-    // or "in_flight" en route to impact; there is no later server tick.)
+    // A shot that wasn't intercepted reaches its target — credit the hit now.
+    // (Interception is resolved synchronously at launch; damage to the plot is
+    // applied on arrival by settlement.ts.)
     if (engagement.status !== "intercepted") {
       stats.kills += 1;
       if (distanceKm > spec.rangeKm * 0.6) stats.longRangeHits += 1;
