@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #291
-- **PR Title:** feat(weapons): tell the owner when a missile hits their plot
-- **Merge SHA:** fe4efe52a2585737b84048f8321f3c54755ca305
-- **Date/Time (UTC):** 2026-12-19T22:37:14Z
-- **Files Changed:** artifacts/frontier-al/client/src/components/game/BattlesPanel.tsx,artifacts/frontier-al/client/src/components/game/GameLayout.tsx,artifacts/frontier-al/client/src/components/game/WarRoomPanel.tsx,artifacts/frontier-al/client/src/components/ui/toast.tsx,artifacts/frontier-al/client/src/lib/weaponHitNotice.spec.ts,artifacts/frontier-al/client/src/lib/weaponHitNotice.ts,artifacts/frontier-al/server/storage/db.ts,artifacts/frontier-al/server/storage/game-rules.ts,artifacts/frontier-al/server/storage/mem.ts,artifacts/frontier-al/server/weapons/settlement.spec.ts,artifacts/frontier-al/session-notes/2026-12-19-hit-message.md,artifacts/frontier-al/shared/schema.ts,docs/HANDOFF.md,docs/audits/feat-weapon-hit-notice.md
+- **PR Number:** #292
+- **PR Title:** feat(weapons): enforce each weapon's reload time
+- **Merge SHA:** 0d1ed021233789edba4ba3d514652f13791245f7
+- **Date/Time (UTC):** 2026-12-19T23:24:43Z
+- **Files Changed:** artifacts/frontier-al/client/src/components/game/globe/StrikePanel.tsx,artifacts/frontier-al/client/src/lib/weaponReload.spec.ts,artifacts/frontier-al/client/src/lib/weaponStrike.ts,artifacts/frontier-al/server/storage/db.ts,artifacts/frontier-al/server/weapons/engagementStore.ts,artifacts/frontier-al/server/weapons/reload.spec.ts,artifacts/frontier-al/server/weapons/service.ts,artifacts/frontier-al/session-notes/2026-12-19-weapon-reload.md,artifacts/frontier-al/shared/weapons/profile.ts,docs/HANDOFF.md,docs/audits/feat-weapon-reload.md
