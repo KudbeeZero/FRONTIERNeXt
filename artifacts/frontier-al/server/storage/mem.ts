@@ -78,7 +78,7 @@ import {
 } from "@shared/schema";
 import type { FacilityType, DefenseImprovementType } from "@shared/schema";
 import { generateFibonacciSphere, sphereDistance, type PlotCoord } from "../sphereUtils";
-import { biomeFromLatitude } from "./game-rules";
+import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS } from "./game-rules";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
@@ -101,6 +101,8 @@ export class MemStorage implements IStorage {
   private currentTurn: number;
   private lastUpdateTs: number;
   private initialized: boolean = false;
+  /** End of the window the last repair sweep covered; null until the first tick. */
+  private lastRepairTs: number | null = null;
   private plotCoords: PlotCoord[] = [];
   private ascendCirculating: number = 0;
 
@@ -1201,8 +1203,26 @@ export class MemStorage implements IStorage {
     return commTerminalLevel(Array.from(this.parcels.values()), playerId);
   }
 
+  /** Same rule as DbStorage: player plots, rate per day, time since the last sweep only. */
+  private repairInfluence(now: number): void {
+    const from = this.lastRepairTs;
+    if (from === null) {
+      this.lastRepairTs = now;
+      return;
+    }
+    if (now - from < PASSIVE_REPAIR_SWEEP_MS) return;
+    this.lastRepairTs = now;
+
+    for (const parcel of Array.from(this.parcels.values())) {
+      if (parcel.ownerType !== "player" || (parcel.influence ?? 100) >= 100) continue;
+      const points = passiveRepairPoints(parcel.influenceRepairRate, from, now);
+      parcel.influence = Math.min(100, parcel.influence + points);
+    }
+  }
+
   async resolveBattles(): Promise<Battle[]> {
     const now = Date.now();
+    this.repairInfluence(now);
     const resolvedBattles: Battle[] = [];
 
     for (const battle of Array.from(this.battles.values())) {

@@ -124,6 +124,21 @@ export function rowToParcel(row: ParcelRow): LandParcel {
   };
 }
 
+/** How often the passive influence repair sweep does any work. */
+export const PASSIVE_REPAIR_SWEEP_MS = 60_000;
+
+/**
+ * Whole influence points owed to a plot for the window (fromTs, toTs] at
+ * `ratePerDay`. Points fall on fixed clock boundaries, so consecutive windows
+ * add up to the daily rate however the day is split — influence is an integer
+ * column, so fractions cannot be stored on the plot.
+ */
+export function passiveRepairPoints(ratePerDay: number, fromTs: number, toTs: number): number {
+  if (!(ratePerDay > 0) || toTs <= fromTs) return 0;
+  const pointsAt = (ts: number) => Math.floor((ts * ratePerDay) / 86_400_000);
+  return pointsAt(toTs) - pointsAt(fromTs);
+}
+
 /**
  * Live ASCEND accrued on a parcel since its last claim — the exact formula
  * DbStorage.claimAscend() pays out, including the influence-yield gate.

@@ -126,6 +126,8 @@ import {
   toMicroASCEND,
   canAssignArchetype,
   computeArchetypeFactionBonus,
+  passiveRepairPoints,
+  PASSIVE_REPAIR_SWEEP_MS,
   type ParcelRow,
   type BattleRow,
 } from "./game-rules";
@@ -199,50 +201,51 @@ export class DbStorage implements IStorage {
     });
   }
 
+  /** End of the window the last repair sweep covered; null until the first tick. */
+  private lastRepairTs: number | null = null;
+
   /**
-   * Applies passive influence repair to all parcels owned by human players
-   * that are below 100 and have not been repaired recently.
-   * Called from the game tick — safe to run every 15 seconds (rate-limited
-   * internally by influenceRepairRate which is points-per-DAY).
+   * Passive influence repair for damaged, player-owned plots at
+   * `influenceRepairRate` points per day. Runs from the game tick, at most once
+   * per PASSIVE_REPAIR_SWEEP_MS. Only time since the previous sweep counts, so
+   * nothing is owed for time the server was down.
    */
   private async repairInfluence(now: number): Promise<void> {
-    const damaged = await this.db
-      .select()
-      .from(parcelsTable)
-      .where(
-        and(
-          eq(parcelsTable.ownerType, "player"),
-          sql`${parcelsTable.influence} < 100`
-        )
-      );
+    const from = this.lastRepairTs;
+    if (from === null) {
+      this.lastRepairTs = now;
+      return;
+    }
+    if (now - from < PASSIVE_REPAIR_SWEEP_MS) return;
+    // Claimed before the first await so an overlapping tick cannot heal twice.
+    this.lastRepairTs = now;
 
-    if (damaged.length === 0) return;
+    try {
+      // One transaction, so a retry after a failure cannot heal a plot twice.
+      await this.db.transaction(async (tx) => {
+        const damaged = await tx
+          .select({ id: parcelsTable.id, rate: parcelsTable.influenceRepairRate })
+          .from(parcelsTable)
+          .where(
+            and(
+              eq(parcelsTable.ownerType, "player"),
+              sql`${parcelsTable.influence} < 100`
+            )
+          );
 
-    const MS_PER_DAY = 86_400_000;
-
-    for (const row of damaged) {
-      // Use lastMineTs as the elapsed reference — it reflects actual player
-      // activity. Falls back to lastAscendClaimTs for plots never mined.
-      const lastActivity = Math.max(
-        Number(row.lastMineTs) || 0,
-        Number(row.lastAscendClaimTs) || 0
-      );
-      const elapsedMs = now - lastActivity;
-      if (elapsedMs <= 0) continue;
-
-      // 24 pts/day = 1 pt/hr passive repair.
-      // One lost battle (15 dmg) fully repairs in ~15 hrs idle.
-      const repairRate = (row as any).influenceRepairRate ?? 24.0;
-      const repairAmount = (elapsedMs / MS_PER_DAY) * repairRate;
-      const currentInfluence = (row as any).influence ?? 100;
-      const newInfluence = Math.min(100, currentInfluence + repairAmount);
-
-      if (newInfluence - currentInfluence >= 0.5) {
-        await this.db
-          .update(parcelsTable)
-          .set({ influence: Math.round(newInfluence) })
-          .where(eq(parcelsTable.id, row.id));
-      }
+        for (const row of damaged) {
+          const points = passiveRepairPoints(row.rate, from, now);
+          if (points === 0) continue;
+          // Relative update: never overwrites a change made since the read.
+          await tx
+            .update(parcelsTable)
+            .set({ influence: sql`LEAST(100, ${parcelsTable.influence} + ${points})` })
+            .where(eq(parcelsTable.id, row.id));
+        }
+      });
+    } catch (error) {
+      this.lastRepairTs = from; // retry the same window next tick
+      console.warn("[repairInfluence] failed:", error instanceof Error ? error.message : error);
     }
   }
 
@@ -1901,6 +1904,9 @@ export class DbStorage implements IStorage {
     await this.initialize();
     const now = Date.now();
 
+    // Before the early return below: repair must not depend on a battle being due.
+    await this.repairInfluence(now);
+
     // Fetch all pending battles whose resolveTs has passed.
     const pending = await this.db.select().from(battlesTable)
       .where(and(eq(battlesTable.status, "pending"), lt(battlesTable.resolveTs, now)));
@@ -2177,8 +2183,6 @@ export class DbStorage implements IStorage {
       });
     }
 
-    // Passive influence repair — runs on the same cadence as battle resolution
-    await this.repairInfluence(now);
     return resolved;
   }
 
