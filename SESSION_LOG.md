@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #283
-- **PR Title:** fix(client): stop the dev-mode reload loop at the faction picker
-- **Merge SHA:** dd949366f238188b1a81c56bc07007e2032e6a3a
-- **Date/Time (UTC):** 2026-12-19T12:00:02Z
-- **Files Changed:** artifacts/frontier-al/client/src/components/game/GameLayout.tsx,artifacts/frontier-al/client/tests/gamelayout-entry.spec.tsx,artifacts/frontier-al/session-notes/2026-12-19-dev-mode-redirect-loop.md,docs/HANDOFF.md,docs/audits/fix-dev-mode-redirect-loop.md
+- **PR Number:** #284
+- **PR Title:** fix(planner): render /battle-planner for connected players
+- **Merge SHA:** 23b710596337f9801b9bed2bde5eb9a079023395
+- **Date/Time (UTC):** 2026-12-19T12:11:04Z
+- **Files Changed:** artifacts/frontier-al/client/src/pages/battle-planner.tsx,artifacts/frontier-al/client/tests/battle-planner-page.spec.tsx,docs/HANDOFF.md,docs/audits/fix-battle-planner-player.md
