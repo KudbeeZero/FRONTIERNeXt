@@ -13,7 +13,7 @@ import { MemStorage } from "../storage/mem";
 import { influenceAfterWeaponHit } from "../storage/game-rules";
 import { EngagementStore, type Engagement } from "./engagementStore";
 import { settleDueImpacts } from "./settlement";
-import type { LandParcel, Player } from "@shared/schema";
+import type { GameEvent, LandParcel, Player } from "@shared/schema";
 
 const storage = new MemStorage();
 const taken = new Set<string>();
@@ -105,6 +105,47 @@ describe("settleDueImpacts", () => {
 
     expect(await settleDueImpacts(storage, store, e.impactTs + 1_000)).toBe(1);
     expect(target.influence).toBe(92);
+  });
+});
+
+describe("weapon hit notice", () => {
+  const hitsOn = async (parcelId: string) =>
+    (await storage.getGameState()).events.filter((e) => e.type === "weapon_hit" && e.parcelId === parcelId);
+
+  it("records one event addressed to the plot's owner", async () => {
+    const store = new EngagementStore();
+    const target = await plot(defender.id);
+    const e = shoot(store, target);
+    await settleDueImpacts(storage, store, e.impactTs);
+
+    const hits = await hitsOn(target.id);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].playerId).toBe(defender.id);
+    expect(hits[0].description).toBe(
+      `Plot #${target.plotId} was hit by ${attacker.name}'s missile: influence 100% → 92%.`,
+    );
+  });
+
+  it("records nothing when the plot loses no influence", async () => {
+    const store = new EngagementStore();
+    const target = await plot(defender.id, 20);
+    const e = shoot(store, target);
+    await settleDueImpacts(storage, store, e.impactTs);
+
+    expect(await hitsOn(target.id)).toHaveLength(0);
+  });
+
+  it("stays in the game state after newer activity fills the event list", async () => {
+    const store = new EngagementStore();
+    const target = await plot(defender.id);
+    const e = shoot(store, target);
+    await settleDueImpacts(storage, store, e.impactTs);
+    const feed = (storage as unknown as { events: GameEvent[] }).events;
+    for (let i = 0; i < 60; i++) {
+      feed.push({ id: `filler-${i}`, type: "ai_action", playerId: "ai", description: "…", timestamp: Date.now() + i });
+    }
+
+    expect(await hitsOn(target.id)).toHaveLength(1);
   });
 });
 

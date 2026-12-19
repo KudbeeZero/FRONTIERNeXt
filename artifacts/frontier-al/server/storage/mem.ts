@@ -78,7 +78,7 @@ import {
 } from "@shared/schema";
 import type { FacilityType, DefenseImprovementType } from "@shared/schema";
 import { generateFibonacciSphere, sphereDistance, type PlotCoord } from "../sphereUtils";
-import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit } from "./game-rules";
+import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit, weaponHitDescription, withWeaponHits, WEAPON_HIT_HISTORY } from "./game-rules";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
@@ -289,7 +289,10 @@ export class MemStorage implements IStorage {
       })),
       players: Array.from(this.players.values()),
       battles: Array.from(this.battles.values()),
-      events: this.events.slice(-50).reverse(),
+      events: withWeaponHits(
+        this.events.slice(-50),
+        this.events.filter((e) => e.type === "weapon_hit").slice(-WEAPON_HIT_HISTORY),
+      ),
       leaderboard: await this.getLeaderboard(),
       currentTurn: this.currentTurn,
       lastUpdateTs: this.lastUpdateTs,
@@ -1225,8 +1228,22 @@ export class MemStorage implements IStorage {
     if (!parcel?.ownerId || parcel.ownerId === attackerId) return false;
     const influence = influenceAfterWeaponHit(parcel.influence, damage, parcel.improvements ?? []);
     if (influence === parcel.influence) return false;
+    const now = Date.now();
+    this.events.push({
+      id: randomUUID(),
+      type: "weapon_hit",
+      playerId: parcel.ownerId,
+      parcelId,
+      description: weaponHitDescription(
+        parcel.plotId,
+        this.players.get(attackerId)?.name ?? "an unknown attacker",
+        parcel.influence,
+        influence,
+      ),
+      timestamp: now,
+    });
     parcel.influence = influence;
-    this.lastUpdateTs = Date.now();
+    this.lastUpdateTs = now;
     return true;
   }
 

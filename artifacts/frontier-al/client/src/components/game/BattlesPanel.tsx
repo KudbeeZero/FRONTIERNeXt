@@ -156,6 +156,7 @@ function EventItem({ event }: { event: GameEvent }) {
         return <div className="w-2 h-2 rounded-full bg-primary" />;
       case "purchase":
         return <div className="w-2 h-2 rounded-full bg-primary" />;
+      case "weapon_hit":
       case "attack":
         return <div className="w-2 h-2 rounded-full bg-destructive" />;
       case "battle_resolved":

@@ -125,6 +125,7 @@ function EventItem({ event }: { event: GameEvent }) {
     switch (event.type) {
       case "mine": return <div className="w-2 h-2 rounded-full bg-iron" />;
       case "upgrade": return <div className="w-2 h-2 rounded-full bg-fuel" />;
+      case "weapon_hit":
       case "attack": return <div className="w-2 h-2 rounded-full bg-destructive" />;
       case "battle_resolved": return <CheckCircle2 className="w-3 h-3 text-success" />;
       case "ai_action": return <Bot className="w-3 h-3 text-muted-foreground" />;
