@@ -5,18 +5,19 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** Run the client specs in CI — PR #282, branch `chore/client-tests-in-ci` (squash-merged once CI is green).
-  - `vitest.config.ts` now includes `client/src` and `client/tests` `*.{test,spec}.{ts,tsx}` + `@assets` alias. Client suite went from 2 files / 17 tests to 80 / 544.
-  - Fixed the one stale spec (`battle-planner-page.spec.tsx`): mocks the wallet hook, asserts the loading state.
-  - Gate: `check` clean; `test:server` 719 passed / 26 skipped (coverage gate passed); `test` 544.
+- **Unit:** Dev-mode reload loop — branch `fix/dev-mode-redirect-loop` (squash-merged once CI is green).
+  - `GameLayout` redirected a dev visitor with no session to `/`, which mounts `GameLayout`: endless reload, faction picker unusable. Redirect removed.
+  - Gate: `check` clean; `test:server` 719 passed / 26 skipped; `test` 545. Browser run: picker → Enter → Skip tag → game.
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
 - **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
-- CI config unit above. It exposed a live bug (below): `/battle-planner` never renders the planner.
+- Loop fix above. PR #282 (client specs in CI) merged before it.
 
 ## NEXT
-- **Fix `/battle-planner`:** `pages/battle-planner.tsx` calls `useCurrentPlayer()` with no wallet address, so `player` is always null and a connected user sees "Connect your wallet". Pass `useWallet().address`, like `pages/armory.tsx`. Failing-first test: render with a connected wallet + matching player, expect `data-testid="battle-planner"`.
+- **Fix `/battle-planner`:** `pages/battle-planner.tsx` calls `useCurrentPlayer()` with no wallet address, so `player` is always null and a connected user sees "Connect your wallet". Pass `useWallet().address`, like `pages/armory.tsx`. Failing-first test: connected wallet + matching player renders `data-testid="battle-planner"`.
+- **Fix `/landing` crash:** `/api/economics` fetches don't check `r.ok`, so a 503 (no chain config) throws `toLocaleString` of undefined in `HypeTicker`, `TokenSection`, `LandingFooter`.
+- Local dev: `pnpm dev` keeps reloading (Vite HMR socket fails beside the game socket); the workspace excludes Windows native binaries and `reusePort` is unsupported on Windows.
 - Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
 - Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager).
 

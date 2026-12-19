@@ -37,6 +37,15 @@ const h = vi.hoisted(() => ({
     walletStatus: "disconnected" as string,
   },
   gameState: { data: undefined as unknown, isLoading: false, error: null as unknown },
+  devMode: false,
+}));
+
+vi.mock("@/lib/devSession", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/devSession")>()),
+  get DEV_MODE() {
+    return h.devMode;
+  },
+  devSessionActive: () => false,
 }));
 
 // ── Wallet / SDK boundary (construction touches window/IndexedDB) ────────────
@@ -109,6 +118,8 @@ describe("GameLayout entry state (/game, real component)", () => {
   beforeEach(() => {
     h.wallet = { address: null, isConnected: false, isAuthenticated: false, balance: 0, walletStatus: "disconnected" };
     h.gameState = { data: undefined, isLoading: false, error: null };
+    h.devMode = false;
+    vi.unstubAllGlobals();
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   });
 
@@ -119,6 +130,23 @@ describe("GameLayout entry state (/game, real component)", () => {
     // Did not fall through to the main shell or an error.
     expect(html).not.toContain('data-testid="game-layout"');
     expect(html).not.toContain('data-testid="game-error"');
+  });
+
+  // "/" mounts the game itself, so redirecting there from the game reloads forever.
+  it("does not redirect a dev-mode visitor who has no dev session yet", () => {
+    h.devMode = true;
+    const replace = vi.fn();
+    const storage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("sessionStorage", storage);
+    vi.stubGlobal("window", {
+      localStorage: storage,
+      sessionStorage: storage,
+      location: { replace, hostname: "localhost", pathname: "/game", search: "" },
+    });
+    const html = renderGame();
+    expect(replace).not.toHaveBeenCalled();
+    expect(html).toContain('data-testid="wallet-gate"');
   });
 
   it("renders the connection-error entry state when game state fails to load", () => {
