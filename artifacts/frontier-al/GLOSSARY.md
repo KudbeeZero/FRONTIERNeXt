@@ -78,7 +78,7 @@
 
 ### I
 
-- **Influence** — A plot attribute affected by Shield Generators (reduces influence damage) and Bunkers (repair rate).
+- **Influence** — A plot's condition, 0–100. Lowered by lost battles and by missile hits (damage ÷ 20, less with turrets, shields or a fortress; a missile never takes it below 20, the minimum to earn ASCEND). Recovers 2 a day on player plots, +5 per Bunker, and +2 per mining round.
 - **Iron** — A core resource for defense and attacks; richest in Mountain and Volcanic biomes.
 
 ### K

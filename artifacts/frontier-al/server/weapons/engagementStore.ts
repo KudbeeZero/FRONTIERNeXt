@@ -233,6 +233,11 @@ export class EngagementStore {
     this.batteries.clear();
   }
 
+  /** Engagements that have reached their target and are not yet settled. */
+  due(now: number = Date.now()): Engagement[] {
+    return [...this.engagements.values()].filter((e) => e.status === "in_flight" && now >= e.impactTs);
+  }
+
   /**
    * C-1 fix: Settle a completed engagement by marking it as impacted and returning
    * its payload. Caller must apply the damage to the target parcel and persist state.

@@ -73,3 +73,5 @@ export const BASE_INFLUENCE_DAMAGE = 15;
 export const INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL = 0.04;
 export const MIN_INFLUENCE_DAMAGE = 3;
 export const INFLUENCE_YIELD_THRESHOLD = 20;
+/** A missile hit costs the target plot (weapon damage / this) influence, before defense. */
+export const WEAPON_DAMAGE_PER_INFLUENCE = 20;

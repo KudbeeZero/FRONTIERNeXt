@@ -127,6 +127,7 @@ import {
   canAssignArchetype,
   computeArchetypeFactionBonus,
   passiveRepairPoints,
+  influenceAfterWeaponHit,
   PASSIVE_REPAIR_SWEEP_MS,
   type ParcelRow,
   type BattleRow,
@@ -1897,6 +1898,30 @@ export class DbStorage implements IStorage {
       await this.bumpLastTs(now, tx);
 
       return newCommander;
+    });
+  }
+
+  async applyWeaponDamage(parcelId: string, attackerId: string, damage: number): Promise<boolean> {
+    await this.initialize();
+    return this.db.transaction(async (tx) => {
+      // Row lock so two missiles landing together both count.
+      const [row] = await tx
+        .select({
+          ownerId:      parcelsTable.ownerId,
+          influence:    parcelsTable.influence,
+          improvements: parcelsTable.improvements,
+        })
+        .from(parcelsTable)
+        .where(eq(parcelsTable.id, parcelId))
+        .for("update");
+      if (!row?.ownerId || row.ownerId === attackerId) return false;
+
+      const influence = influenceAfterWeaponHit(row.influence, damage, (row.improvements ?? []) as { type: string; level?: number }[]);
+      if (influence === row.influence) return false;
+
+      await tx.update(parcelsTable).set({ influence }).where(eq(parcelsTable.id, parcelId));
+      await this.bumpLastTs(Date.now(), tx);
+      return true;
     });
   }
 

@@ -17,6 +17,7 @@ import { resolveAiTurnIntervalMs, resolveDebuffCleanupIntervalMs } from "./util/
 import { runDebuffCleanup } from "./util/debuffCleanup";
 import * as weaponService from "./weapons/service";
 import { engagementStore } from "./weapons/engagementStore";
+import { settleDueImpacts } from "./weapons/settlement";
 import { mintWeaponNft, attemptWeaponDelivery } from "./services/chain/weapon";
 import { ascendMetadataHandler } from "./routes/ascendMetadata";
 import {
@@ -2699,6 +2700,12 @@ export async function registerRoutes(
   setInterval(() => {
     if (!isDbHalted()) engagementStore.prune();
   }, 30_000).unref();
+
+  // Apply damage from missiles that have arrived. No DB work unless one is due;
+  // must run well inside the fade window, after which prune() drops the shot.
+  setInterval(guardInterval(async () => {
+    if ((await settleDueImpacts(storage, engagementStore)) > 0) markDirty();
+  }), 1_000).unref();
 
   // Read a player's armory: full catalog annotated with unlock/own state + costs.
   app.get("/api/weapons/catalog", async (req, res) => {
