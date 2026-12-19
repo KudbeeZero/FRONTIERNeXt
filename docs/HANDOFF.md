@@ -5,17 +5,18 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** Battle Planner page origin/target wiring fix — branch `claude/relaxed-franklin-tqyz4z` (PR below).
-  - Bug: `/battle-planner` sent the ORIGIN parcel as `targetParcelId`. Now separate target state, owned parcels can't be targets, draft hydrates once. Helpers in `client/src/lib/plannerPageState.ts` (7 tests).
-  - Gate: `check` clean; `test:server` 719; `test` 17. React wiring untested (no DOM harness).
+- **Unit:** Run the client specs in CI — PR #282, branch `chore/client-tests-in-ci` (squash-merged once CI is green).
+  - `vitest.config.ts` now includes `client/src` and `client/tests` `*.{test,spec}.{ts,tsx}` + `@assets` alias. Client suite went from 2 files / 17 tests to 80 / 544.
+  - Fixed the one stale spec (`battle-planner-page.spec.tsx`): mocks the wallet hook, asserts the loading state.
+  - Gate: `check` clean; `test:server` 719 passed / 26 skipped (coverage gate passed); `test` 544.
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
-- **🔴 OWNER ACTION: `fly deploy`** to activate `HALT_DB=true` (PR #280).
+- **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
-- Planner page fix as above. Discovered `client/tests/**` specs are in no vitest include → CI never runs them.
+- CI config unit above. It exposed a live bug (below): `/battle-planner` never renders the planner.
 
 ## NEXT
-- Add `client/tests/**/*.spec.*` to the client vitest include (+ `@assets` alias) so existing planner specs run in CI.
+- **Fix `/battle-planner`:** `pages/battle-planner.tsx` calls `useCurrentPlayer()` with no wallet address, so `player` is always null and a connected user sees "Connect your wallet". Pass `useWallet().address`, like `pages/armory.tsx`. Failing-first test: render with a connected wallet + matching player, expect `data-testid="battle-planner"`.
 - Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
 - Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager).
 
