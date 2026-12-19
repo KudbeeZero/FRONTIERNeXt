@@ -10,7 +10,7 @@
   - Fixed the one stale spec (`battle-planner-page.spec.tsx`): mocks the wallet hook, asserts the loading state.
   - Gate: `check` clean; `test:server` 719 passed / 26 skipped (coverage gate passed); `test` 544.
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
-- **🔴 OWNER ACTION: `fly deploy`** to activate `HALT_DB=true` (PR #280).
+- **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
 - CI config unit above. It exposed a live bug (below): `/battle-planner` never renders the planner.
