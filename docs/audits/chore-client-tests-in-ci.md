@@ -3,7 +3,7 @@
 **Verdict: PASS** (self-audit, non-funds test-config unit)
 
 ## PR / branch / commit
-Branch `chore/client-tests-in-ci`, based on `a6b9043`. PR number and head SHA: see the PR.
+Branch `chore/client-tests-in-ci`, based on `a6b9043`. PR #282; code commit is the first commit on the branch.
 
 ## Claims vs evidence
 | Claim | Evidence | Status |

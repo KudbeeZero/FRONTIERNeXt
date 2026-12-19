@@ -5,7 +5,7 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** Run the client specs in CI — branch `chore/client-tests-in-ci`.
+- **Unit:** Run the client specs in CI — PR #282, branch `chore/client-tests-in-ci` (squash-merged once CI is green).
   - `vitest.config.ts` now includes `client/src` and `client/tests` `*.{test,spec}.{ts,tsx}` + `@assets` alias. Client suite went from 2 files / 17 tests to 80 / 544.
   - Fixed the one stale spec (`battle-planner-page.spec.tsx`): mocks the wallet hook, asserts the loading state.
   - Gate: `check` clean; `test:server` 719 passed / 26 skipped (coverage gate passed); `test` 544.
