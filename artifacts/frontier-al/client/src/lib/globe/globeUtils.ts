@@ -6,9 +6,9 @@ import {
   GLOBE_RADIUS,
   GOLDEN_ANGLE,
   POLAR_EXCLUSION_LAT,
-  BIOME_COLORS,
   COLOR_PLAYER,
   COLOR_ENEMY,
+  COLOR_UNOWNED,
   SIZE_VARIANTS,
   ARC_LIFT_BASE,
   ARC_LIFT_SCALE,
@@ -82,10 +82,7 @@ export function getPlotColor(
   ownerFaction?: EffectiveFaction,
 ): THREE.Color {
   if (!parcel) return new THREE.Color(0x1a2a3a); // fallback dark blue-grey
-  if (!parcel.ownerId) {
-    const biomeCol = BIOME_COLORS[parcel.biome];
-    return biomeCol ? biomeCol.clone() : new THREE.Color(0x1a2a3a);
-  }
+  if (!parcel.ownerId) return COLOR_UNOWNED.clone();
   const playerCol = colors?.player ?? COLOR_PLAYER;
   const enemyCol  = colors?.enemy ?? COLOR_ENEMY;
   if (currentPlayerId && parcel.ownerId === currentPlayerId) return playerCol.clone();
