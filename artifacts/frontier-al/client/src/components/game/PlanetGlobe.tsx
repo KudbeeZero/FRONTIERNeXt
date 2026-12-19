@@ -31,6 +31,7 @@ import { GlobeIncomingTelegraph } from "./globe/GlobeIncomingTelegraph";
 import { GlobeMusterLayer } from "./globe/GlobeMusterLayer";
 import { GlobeCinematicCamera } from "./globe/GlobeCinematicCamera";
 import { BattleSoundLayer } from "./globe/BattleSoundLayer";
+import { useContextRecovery } from "@/lib/globe/contextRecovery";
 import { AttackPathPreview } from "./globe/AttackPathPreview";
 import { GlobeHUD, GlobeCompass, PlayerLegend, ParcelHUD } from "./globe/GlobeHUD";
 import { GlobeColorSettings } from "./globe/GlobeColorSettings";
@@ -276,6 +277,7 @@ export default function PlanetGlobe({
   plannerTargetParcel,
 }: PlanetGlobeProps) {
   const controlsRef = useRef<OrbitControlsImpl>(null!);
+  const { canvasKey, onCanvas } = useContextRecovery();
   const prefs = useVisualPrefs();
   const [observerOffset, setObserverOffset] = useState(0);
   const battleScarSeed = useBattleScarSeed();
@@ -294,6 +296,8 @@ export default function PlanetGlobe({
   return (
     <div className={className} style={{ position: "relative", width: "100%", height: "100%", background: "#000000" }}>
       <Canvas
+        key={canvasKey}
+        onCreated={({ gl }) => onCanvas(gl.domElement)}
         camera={{ position: [0, 0, GLOBE_RADIUS * 3.8], fov: 45, near: 0.5, far: 200 }}
         gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
         style={{ background: "#000000", touchAction: "none" }}
