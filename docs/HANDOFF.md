@@ -5,19 +5,18 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** Dev-mode reload loop — branch `fix/dev-mode-redirect-loop` (squash-merged once CI is green).
-  - `GameLayout` redirected a dev visitor with no session to `/`, which mounts `GameLayout`: endless reload, faction picker unusable. Redirect removed.
-  - Gate: `check` clean; `test:server` 719 passed / 26 skipped; `test` 545. Browser run: picker → Enter → Skip tag → game.
+- **Unit:** `/battle-planner` renders for connected players — branch `fix/battle-planner-player` (squash-merged once checks pass). The page called `useCurrentPlayer()` without the wallet address.
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
 - **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
-- Loop fix above. PR #282 (client specs in CI) merged before it.
+- Planner fix above. #282 (client specs in CI) and #283 (dev-mode reload loop) merged before it.
 
-## NEXT
-- **Fix `/battle-planner`:** `pages/battle-planner.tsx` calls `useCurrentPlayer()` with no wallet address, so `player` is always null and a connected user sees "Connect your wallet". Pass `useWallet().address`, like `pages/armory.tsx`. Failing-first test: connected wallet + matching player renders `data-testid="battle-planner"`.
-- **Fix `/landing` crash:** `/api/economics` fetches don't check `r.ok`, so a 503 (no chain config) throws `toLocaleString` of undefined in `HypeTicker`, `TokenSection`, `LandingFooter`.
-- Local dev: `pnpm dev` keeps reloading (Vite HMR socket fails beside the game socket); the workspace excludes Windows native binaries and `reusePort` is unsupported on Windows.
+## NEXT (owner priority: desktop menus correct and working; audited at 1366x650)
+1. Menu layout: rail tab labels truncate ("COMMAN...", "INVENTO...") and INTEL wraps alone; Academy cards too narrow for the rail; floating activity-log button covers rail content.
+2. Top-bar Help button has no click handler (owner to choose what it opens).
+3. `/api/economics` fetches don't check `r.ok`: with no chain config, `/landing`, `/privacy-policy` crash and the Economy tab is half blank.
+- Armory works but takes several seconds to load. Local dev notes: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows.
 - Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
 - Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager).
 
