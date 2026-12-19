@@ -13,7 +13,7 @@ export function GlobeColorSettings() {
   const [open, setOpen] = useState(false);
 
   return (
-    <div style={{ position: "absolute", left: 12, bottom: 24, zIndex: 30 }}>
+    <div style={{ position: "absolute", left: 12, bottom: 24, zIndex: 30, pointerEvents: "auto" }}>
       {open && (
         <div
           style={{

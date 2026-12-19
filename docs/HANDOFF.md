@@ -5,21 +5,22 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** desktop menus + Help popup — branch `fix/desktop-menus` (squash-merged once checks pass).
+- **Unit:** globe surface + hidden globe controls — branch `fix/globe-surface`, owner approved the look; squash-merged once checks pass.
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
 - **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
-- Desktop menus, checked in a browser at 1366x650: side-panel tabs in a 4-column grid with no cut-off names; Academy cards readable; activity-log button clear of the panel; Help opens a popup above the Mission banner; missing `/api/economics` no longer crashes `/landing` or `/privacy-policy` (Economy tab shows a load error instead).
-- Not checked: other screen sizes, buttons inside each panel, Economy tab with real chain data.
-- #282 (client specs in CI), #283 (dev-mode reload loop), #284 (battle planner for players) merged before it.
+- Plot tiles were rendering black (`vertexColors` on a plane with no colour data) and the planet texture was not converted back from linear colour. Both fixed; unclaimed plots are now small dots so the map art shows.
+- Settings, zoom, compass, legend and event notices sat under the desktop side panels; they are now in the gap between them.
+- Checked in headless software WebGL at 1366x650 only. Owned-by-you tiles not seen (dev player owns none).
+- #282-#285 merged before this (client specs in CI, reload loop, battle planner, desktop menus).
 
-## NEXT (globe visuals)
-1. From an owner-supplied report, **claims unverified — check each first**: surface over-exposed (`GlobeTerrain.tsx` EXPOSURE/FLOOR/saturation), neon biome colours (`globeConstants.tsx`), possible z-fighting (`GlobeParcels.tsx`), no WebGL context-loss recovery. **Owner picks surface brightness from before/after screenshots.**
-2. Also reported, unverified: weapon damage never settles; broken image paths; missing weapon/faction art.
+## NEXT
+1. Plot dot colours (biome data) do not appear to match the painted continents. A duplicate small plot card sits behind the right panel. `GlobeAtmosphere` and `GlobeSpaceProps` are never imported.
+2. From an owner-supplied report, **unverified**: no WebGL context-loss recovery (no handler found); weapon damage never settles; broken image paths; missing weapon/faction art.
 - Armory works but takes several seconds to load. Local dev notes: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows.
 - Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
-- Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager).
+- Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager). Root `CLAUDE.md` says the ASA id is `755818217`; confirm which is live first.
 
 ## 🛑 HARD RULES / off-limits (absolute)
 - No funds/ASA/transfer code toward mainnet without **`/mainnet-gate` PASS + `algo-auditor` PASS** (both required).

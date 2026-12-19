@@ -35,13 +35,10 @@ export function GlobeTerrain() {
 
     void main() {
       vec4 dayCol = texture2D(albedoMap, vUv);
-      // Brightness tuning: saturation boost x1.5, exposure x2.0 (was 1.4), plus a
-      // small ambient floor so dark texels never read as pure black. Bump EXPOSURE
-      // or FLOOR if the globe is still too dark; lower them if it blows out.
-      float EXPOSURE = 2.0;
-      float FLOOR = 0.50;
-      vec3 boosted = boostSat(dayCol.rgb, 1.5) * EXPOSURE + FLOOR;
-      gl_FragColor = vec4(min(boosted, vec3(1.0)), 1.0);
+      // The sampler returns linear colour (the texture is sRGB), so it has to be
+      // converted back on output or the painted art renders far too dark.
+      gl_FragColor = vec4(boostSat(dayCol.rgb, 1.1), 1.0);
+      #include <colorspace_fragment>
     }
   `;
 

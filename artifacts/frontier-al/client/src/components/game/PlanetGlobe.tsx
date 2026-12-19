@@ -237,6 +237,8 @@ interface PlanetGlobeProps {
   streamMode?: boolean;
   /** Increment to force a camera re-fly even when coordinates haven't changed. */
   flyRequestId?: number;
+  /** Insets the on-globe controls so side panels drawn over the globe do not cover them. */
+  hudClassName?: string;
   /** NFT claim props forwarded to ParcelHUD */
   nftInfo?: { assetId: number; inCustody: boolean } | null;
   onDeliverNft?: () => void;
@@ -266,6 +268,7 @@ export default function PlanetGlobe({
   activeBattleCount = 0,
   streamMode = false,
   flyRequestId,
+  hudClassName = "",
   nftInfo,
   onDeliverNft,
   isDeliveringNft,
@@ -319,6 +322,7 @@ export default function PlanetGlobe({
         />
       </Canvas>
 
+      <div className={`absolute inset-0 pointer-events-none ${hudClassName}`} data-testid="globe-hud-layer">
       {prefs.observerMode && !streamMode && (
         <div style={{
           position: "absolute", top: 12, left: "50%", transform: "translateX(-50%)",
@@ -343,7 +347,7 @@ export default function PlanetGlobe({
       {/* Zoom buttons */}
       <div style={{
         position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)",
-        zIndex: 30, display: "flex", flexDirection: "column", gap: 4,
+        zIndex: 30, display: "flex", flexDirection: "column", gap: 4, pointerEvents: "auto",
       }}>
         {(["+", "−"] as const).map((label, i) => (
           <button
@@ -374,6 +378,8 @@ export default function PlanetGlobe({
       <PlayerLegend />
 
       {!streamMode && <GlobeColorSettings />}
+      </div>
+      {/* end globe-hud-layer */}
 
       {selectedParcel && (
         <ParcelHUD
