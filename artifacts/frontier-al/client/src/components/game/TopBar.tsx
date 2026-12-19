@@ -1,4 +1,5 @@
-import { Sun, Moon, HelpCircle, Menu, FlaskConical, Pickaxe, Fuel, Gem, Zap, Flag, LayoutGrid } from "lucide-react";
+import { HelpDialog } from "./HelpDialog";
+import { Sun, Moon, Menu, FlaskConical, Pickaxe, Fuel, Gem, Zap, Flag, LayoutGrid } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -165,9 +166,7 @@ export function TopBar({ isConnected, className, mobileMenuContent, mobileResour
             )} />
           </div>
         </Link>
-        <Button variant="ghost" size="icon" className="hidden sm:flex" data-testid="button-help">
-          <HelpCircle className="w-5 h-5" />
-        </Button>
+        <HelpDialog />
 
         {playerFactionId && (
           <Badge

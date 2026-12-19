@@ -100,7 +100,7 @@ function Catalog({ onOpen, passedSet }: { onOpen: (id: string) => void; passedSe
       <p className="mt-1 text-xs text-slate-400">
         Interactive how-to-play courses. Take any of them, any time — repeat as often as you like.
       </p>
-      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
         {CURRICULUM.map((m) => {
           const isPassed = passedSet.has(m.id);
           return (
@@ -109,7 +109,7 @@ function Catalog({ onOpen, passedSet }: { onOpen: (id: string) => void; passedSe
             onClick={() => onOpen(m.id)}
             className="rounded-lg border border-slate-700/60 bg-slate-900/40 p-3 text-left transition-colors hover:border-cyan-600/60 hover:bg-slate-900/70"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <span className="font-semibold text-slate-100">{m.title}</span>
               <div className="flex items-center gap-1.5">
                 {isPassed && (

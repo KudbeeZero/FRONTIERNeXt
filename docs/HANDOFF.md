@@ -5,17 +5,18 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** `/battle-planner` renders for connected players — branch `fix/battle-planner-player` (squash-merged once checks pass). The page called `useCurrentPlayer()` without the wallet address.
+- **Unit:** desktop menus + Help popup — branch `fix/desktop-menus` (squash-merged once checks pass).
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
 - **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
-- Planner fix above. #282 (client specs in CI) and #283 (dev-mode reload loop) merged before it.
+- Desktop menus, checked in a browser at 1366x650: side-panel tabs in a 4-column grid with no cut-off names; Academy cards readable; activity-log button clear of the panel; Help opens a popup above the Mission banner; missing `/api/economics` no longer crashes `/landing` or `/privacy-policy` (Economy tab shows a load error instead).
+- Not checked: other screen sizes, buttons inside each panel, Economy tab with real chain data.
+- #282 (client specs in CI), #283 (dev-mode reload loop), #284 (battle planner for players) merged before it.
 
-## NEXT (owner priority: desktop menus correct and working; audited at 1366x650)
-1. Menu layout: rail tab labels truncate ("COMMAN...", "INVENTO...") and INTEL wraps alone; Academy cards too narrow for the rail; floating activity-log button covers rail content.
-2. Top-bar Help button has no click handler (owner to choose what it opens).
-3. `/api/economics` fetches don't check `r.ok`: with no chain config, `/landing`, `/privacy-policy` crash and the Economy tab is half blank.
+## NEXT (globe visuals)
+1. From an owner-supplied report, **claims unverified — check each first**: surface over-exposed (`GlobeTerrain.tsx` EXPOSURE/FLOOR/saturation), neon biome colours (`globeConstants.tsx`), possible z-fighting (`GlobeParcels.tsx`), no WebGL context-loss recovery. **Owner picks surface brightness from before/after screenshots.**
+2. Also reported, unverified: weapon damage never settles; broken image paths; missing weapon/faction art.
 - Armory works but takes several seconds to load. Local dev notes: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows.
 - Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
 - Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager).

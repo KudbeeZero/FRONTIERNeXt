@@ -1,3 +1,4 @@
+import { fetchEconomics } from "@/lib/fetchEconomics";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
@@ -99,7 +100,7 @@ export default function LandingUpdates() {
 
   const { data: worldData } = useQuery<{ ownedParcelCount?: number; totalBurned?: number; inGameCirculating?: number }>({
     queryKey: ["/api/economics"],
-    queryFn: () => fetch(resolveApiUrl("/api/economics")).then(r => r.json()),
+    queryFn: fetchEconomics,
     staleTime: 30_000, refetchInterval: 30_000,
   });
 

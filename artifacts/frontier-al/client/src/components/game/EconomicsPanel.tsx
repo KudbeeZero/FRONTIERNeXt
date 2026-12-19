@@ -1,4 +1,4 @@
-import { resolveApiUrl } from "@/lib/queryClient";
+import { fetchEconomics } from "@/lib/fetchEconomics";
 import { fmtSupply as fmt } from "@/lib/fmtSupply";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -118,7 +118,7 @@ interface EconomicsPanelProps {
 export function EconomicsPanel({ className }: EconomicsPanelProps) {
   const { data, isLoading, error, refetch, isFetching } = useQuery<EconomicsData>({
     queryKey: ["/api/economics"],
-    queryFn: () => fetch(resolveApiUrl("/api/economics")).then(r => r.json()),
+    queryFn: fetchEconomics,
     refetchInterval: 30_000,
   });
 

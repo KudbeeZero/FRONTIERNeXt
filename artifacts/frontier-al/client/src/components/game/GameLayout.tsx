@@ -55,7 +55,14 @@ import { SelectedPlotPanel } from "./SelectedPlotPanel";
 import { sendPaymentTransaction, batchOptInToASAs } from "@/lib/algorand";
 import algosdk from "algosdk";
 import { ActivityFeed } from "./ActivityFeed";
+import { RAIL_TABS } from "@/lib/railTabs";
 import { isRailTab, resolveRailTab, type RailTab } from "@/lib/panelNav";
+
+const RAIL_ICONS: Record<RailTab, React.ElementType> = {
+  battles: Swords, armory: Crosshair, university: GraduationCap, commander: Shield,
+  inventory: Package, leaderboard: Trophy, trade: ArrowLeftRight, factions: Flag,
+  markets: Coins, economics: BarChart3, intel: Radar,
+};
 
 export function GameLayout() {
   const wallet = useWallet();
@@ -1515,23 +1522,11 @@ export function GameLayout() {
       >
         <div
           className="grid border-b border-border shrink-0"
-          style={{ gridTemplateColumns: "repeat(5, 1fr)", gap: 1 }}
+          style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: 1 }}
         >
-          {(
-            [
-              { id: "battles",     icon: Swords,          label: "War"      },
-              { id: "armory",      icon: Crosshair,       label: "Armory"   },
-              { id: "university",  icon: GraduationCap,   label: "Academy"  },
-              { id: "commander",   icon: Shield,          label: "Commander"},
-              { id: "inventory",   icon: Package,         label: "Inventory"},
-              { id: "leaderboard", icon: Trophy,          label: "Rankings" },
-              { id: "trade",       icon: ArrowLeftRight,  label: "Trade"    },
-              { id: "factions",    icon: Flag,            label: "Factions" },
-              { id: "markets",     icon: Coins,           label: "Markets"  },
-              { id: "economics",   icon: BarChart3,       label: "Economy" },
-              { id: "intel",       icon: Radar,            label: "Intel"    },
-            ] as const satisfies readonly { id: RailTab; icon: React.ElementType; label: string }[]
-          ).map(({ id, icon: Icon, label }) => (
+          {RAIL_TABS.map(({ id, label }) => {
+            const Icon = RAIL_ICONS[id];
+            return (
             <button
               key={id}
               onClick={() => setActiveTab(id)}
@@ -1547,7 +1542,8 @@ export function GameLayout() {
               <Icon className="w-4 h-4 shrink-0" />
               <span className="text-[8px] font-display uppercase tracking-wide leading-none truncate max-w-full">{label}</span>
             </button>
-          ))}
+            );
+          })}
         </div>
         {isLoading ? (
           <div className="p-4 space-y-4">

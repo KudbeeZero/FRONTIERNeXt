@@ -1,3 +1,4 @@
+import { fetchEconomics } from "@/lib/fetchEconomics";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { fmtSupply as fmt } from "@/lib/fmtSupply";
 import { useLocation } from "wouter";
@@ -34,7 +35,7 @@ export default function LandingEconomics() {
   const [, setLocation] = useLocation();
   const { data } = useQuery<{ totalSupply: number; inGameCirculating: number; totalBurned: number; treasury: number; asaId: number | null; unitName: string; network: string; ownedParcelCount: number; economyMode?: string; emissionRatePerDay?: number }>({
     queryKey: ["/api/economics"],
-    queryFn: () => fetch(resolveApiUrl("/api/economics")).then(r => r.json()),
+    queryFn: fetchEconomics,
     staleTime: 30_000,
   });
 

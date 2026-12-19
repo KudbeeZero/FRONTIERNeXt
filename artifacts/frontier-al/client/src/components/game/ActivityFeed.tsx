@@ -120,7 +120,7 @@ export function ActivityFeed({ initialEvents = [] }: ActivityFeedProps) {
       {/* Toggle button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="fixed right-4 bottom-20 md:bottom-8 z-50 w-12 h-12 rounded-full bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-500/30 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+        className="fixed right-4 bottom-20 md:right-[16rem] lg:right-[19rem] md:bottom-8 z-50 w-12 h-12 rounded-full bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-500/30 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
         aria-label="Toggle activity feed"
       >
         <div className="relative">
