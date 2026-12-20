@@ -1,9 +1,10 @@
 /**
  * server/weapons/settlement.ts
  *
- * Applies damage for missiles that have arrived, and credits the attacker's
- * kill. The engagement store decides what is due; storage decides what a hit
- * does to the plot.
+ * Applies damage for missiles that have arrived. The engagement store decides
+ * what is due; storage decides what a hit does to the plot. The attacker earns a
+ * kill only for a hit that took influence, so shooting empty, owned-by-self or
+ * floor plots cannot build badges.
  */
 import type { IStorage } from "../storage/interface";
 import type { Engagement, EngagementStore } from "./engagementStore";
@@ -32,9 +33,10 @@ export async function settleDueImpacts(
     if (!settled) continue;
     const { engagement, damage } = settled;
     try {
-      if (await storage.applyWeaponDamage(engagement.targetParcelId, engagement.attackerId, damage)) {
-        damaged++;
+      if (!(await storage.applyWeaponDamage(engagement.targetParcelId, engagement.attackerId, damage))) {
+        continue;
       }
+      damaged++;
     } catch (error) {
       engagement.status = "in_flight"; // retry on the next sweep
       console.warn("[weapons] could not apply impact:", error instanceof Error ? error.message : error);
