@@ -1,7 +1,7 @@
 /**
  * useGameSocket.ts
  *
- * Connects to the FRONTIER WebSocket server and listens for game_state_update
+ * Connects to the FRONTIER WebSocket server and listens for state deltas
  * and world_event messages. On game_state_update, invalidates the /api/game/state
  * TanStack Query cache so all components re-render with fresh data without polling.
  * On world_event, pushes the event into a global callback system for the Activity Feed.
@@ -15,6 +15,7 @@ import { queryClient } from "@/lib/queryClient";
 import { getAuthToken, clearAuthToken } from "@/lib/authToken";
 import { resolveBackendWsBase } from "@/lib/backendOrigin";
 import { setServerTime } from "@/lib/serverClock";
+import { applyPushedDelta, isBehind } from "@/lib/stateSync";
 import type { GameState } from "@shared/schema";
 import type { WorldEvent } from "@shared/worldEvents";
 
@@ -245,6 +246,16 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
             setServerTime(msg.serverTime);
             return;
           }
+          // Changes only; a gap or a restarted server means fetching them.
+          if (msg.type === "game_state_delta") {
+            const next = applyPushedDelta(msg.delta);
+            if (next === "behind") queryClient.invalidateQueries({ queryKey: ["/api/game/state"] });
+            else if (next) queryClient.setQueryData<GameState>(["/api/game/state"], next);
+          }
+          if (msg.type === "sync_hello" && isBehind(msg)) {
+            queryClient.invalidateQueries({ queryKey: ["/api/game/state"] });
+          }
+          // A server without sync support pushes the whole state.
           if (msg.type === "game_state_update" && msg.payload) {
             // Directly set the cache — no refetch round-trip needed
             queryClient.setQueryData<GameState>(

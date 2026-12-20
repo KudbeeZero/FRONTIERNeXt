@@ -1,12 +1,14 @@
 import { useQuery, useMutation, keepPreviousData } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { safeUuid } from "@/lib/safeUuid";
+import { fetchGameState } from "@/lib/stateSync";
 import type { GameState, MineAction, UpgradeAction, AttackAction, BuildAction, PurchaseAction, MintAvatarAction, SpecialAttackAction, DeployDroneAction, DeploySatelliteAction } from "@shared/schema";
 import { COMMANDER_INFO } from "@shared/schema";
 
 export function useGameState() {
   return useQuery<GameState>({
     queryKey: ["/api/game/state"],
+    queryFn: fetchGameState,  // one snapshot, then only what changed
     refetchInterval: 30_000,  // fallback poll — WS push handles real-time updates
     placeholderData: keepPreviousData,  // keep stale data during refetch so the globe never unmounts
   });

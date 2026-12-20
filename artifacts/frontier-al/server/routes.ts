@@ -11,7 +11,9 @@ import { parcels as parcelsTable, plotNfts as plotNftsTable, players as playersT
 import { eq, sql, desc, lt } from "drizzle-orm";
 import { recommendTerraform, type TerraformGoal } from "./engine/narrative/advisor";
 import { plotTerminalBrief, type PlotOwnership } from "./engine/narrative/plotTerminal";
-import { broadcastGameState, broadcastRaw, markDirty, wsClientCount } from "./wsServer";
+import { broadcastRaw, markDirty, useStateFeed, wsClientCount } from "./wsServer";
+import { StateFeed } from "./stateFeed";
+import { markStaleOnWrite, registerStateRoutes } from "./stateRoutes";
 import { clampIntervalMs } from "./util/intervals";
 import { resolveAiTurnIntervalMs, resolveDebuffCleanupIntervalMs } from "./util/backgroundIntervals";
 import { runDebuffCleanup } from "./util/debuffCleanup";
@@ -292,7 +294,7 @@ import {
   setSessionCookie,
   clearSessionCookie,
 } from "./auth";
-import { scopeGameStateFor } from "./stateScope";
+import compression from "compression";
 import { assessWelcomeBonusEligibility } from "./services/chain/eligibility";
 
 // ── API Route Timing Diagnostics ──────────────────────────────────────────────
@@ -414,6 +416,15 @@ export async function registerRoutes(
   // connections are opened or queries run. Healthcheck and static assets are
   // intentionally excluded so the process can still be probed.
   app.use("/api", haltDbMiddleware);
+
+  // ── Shared game state ─────────────────────────────────────────────────────
+  // One copy for every reader, so clients are sent only what changed.
+  const stateFeed = new StateFeed(() => withDbRetry(() => storage.getGameState(), "getGameState"));
+  useStateFeed(stateFeed);
+  app.use("/api", markStaleOnWrite(stateFeed));
+
+  // Compress responses; the full state shrinks about fifteenfold.
+  app.use(compression());
 
   /**
    * Verifies the playerId in req.body exists in the DB and is not an AI player.
@@ -1579,19 +1590,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/game/state", async (req, res) => {
-    try {
-      const gameState = await withDbRetry(() => storage.getGameState(), "getGameState");
-      // Scope to the requesting viewer (fog of war / EPI). Anonymous → fully
-      // redacted. The WS broadcast below re-scopes per connection.
-      const auth = getAuth(req);
-      res.json(scopeGameStateFor(gameState, auth?.playerId ?? null));
-      broadcastGameState(gameState);
-    } catch (error) {
-      console.error("Error fetching game state:", error);
-      res.status(500).json({ error: "Failed to fetch game state" });
-    }
-  });
+  registerStateRoutes(app, stateFeed, (req) => getAuth(req)?.playerId ?? null);
 
   app.get("/api/game/slim-state", async (req, res) => {
     try {
@@ -3110,9 +3109,9 @@ export async function registerRoutes(
       storage.resetInitState();
       await storage.initialize();
 
-      // Broadcast fresh state
+      // Tell connected clients
+      markDirty();
       const freshState = await storage.getGameState();
-      broadcastGameState(freshState);
 
       console.log("[RESET] Testnet reset complete.");
       res.json({ success: true, message: "Game reset and re-seeded successfully", totalParcels: freshState.parcels.length });

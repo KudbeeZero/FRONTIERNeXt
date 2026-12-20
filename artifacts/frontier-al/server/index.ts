@@ -235,7 +235,7 @@ app.use((req, res, next) => {
   }
 
   const { initWsServer } = await import("./wsServer");
-  initWsServer(httpServer, storage);
+  initWsServer(httpServer);
   // Wake up Neon DB before accepting traffic (handles cold-start timeouts)
   await warmUpDb();
   // Hydrate world event feed from Redis (no-op if Redis unavailable)
