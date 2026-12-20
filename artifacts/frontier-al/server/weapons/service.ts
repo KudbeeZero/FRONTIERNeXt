@@ -212,32 +212,19 @@ async function launchShot(storage: IStorage, store: EngagementStore, args: FireA
     upgradeTier,
   });
 
-  // Update combat stats (drives badge progression). Best-effort.
+  // Update combat stats (drives badge progression). Best-effort. The launch
+  // counts the shot; a kill is credited when it lands (settlement.ts).
   try {
-    const distanceKm = greatCircleKm(from, to);
-    const stats = { ...profile.stats };
-    stats.shotsFired += 1;
-    // A shot that wasn't intercepted reaches its target — credit the hit now.
-    // (Interception is resolved synchronously at launch; damage to the plot is
-    // applied on arrival by settlement.ts.)
-    if (engagement.status !== "intercepted") {
-      stats.kills += 1;
-      if (distanceKm > spec.rangeKm * 0.6) stats.longRangeHits += 1;
-      if (spec.cepM <= 10) stats.precisionHits += 1;
-    }
     await storage.updateWeaponProfile(playerId, {
-      stats,
       lastFired: { ...profile.lastFired, [specId]: engagement.launchTs },
     });
+    await storage.addWeaponStats(playerId, { shotsFired: 1 });
 
     // Credit the intercepting battery's owner.
     if (engagement.status === "intercepted" && engagement.interceptedByBatteryId) {
       const battery = store.listBatteries().find((b) => b.id === engagement.interceptedByBatteryId);
       if (battery) {
-        const defProfile = await storage.getWeaponProfile(battery.ownerId);
-        await storage.updateWeaponProfile(battery.ownerId, {
-          stats: { ...defProfile.stats, intercepts: defProfile.stats.intercepts + 1 },
-        });
+        await storage.addWeaponStats(battery.ownerId, { intercepts: 1 });
       }
     }
   } catch {

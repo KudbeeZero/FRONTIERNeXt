@@ -5,11 +5,12 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** one colour for unclaimed plot dots — branch `fix/neutral-unclaimed-dots` (squash-merged once checks pass).
+- **Unit:** kills and badges count on impact — branch `feat/badges-on-impact` (squash-merged once checks pass).
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
 - **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
+- A kill and its badges now count when the missile lands, not at launch (roadmap M2-2). Checked with real Postgres on a local server, not on production.
 - Unclaimed plot dots are one colour; biome colours contradicted the painted map. Checked in a local browser, not on production.
 - #292: each weapon now waits out its catalog reload time between shots. Checked with real Postgres in a local browser, not on production.
 - #291: a missile hit now pops up a message for the plot's owner (also for hits made while away). Checked with real Postgres in a local browser, not on production.
@@ -18,6 +19,7 @@
 - #288 (healing ran only during battles), #287, #286, #282-#285 merged before it.
 
 ## NEXT
+0. Roadmap: month 1 is merged; month 2 still has on-chain sub-plots/upgrades (M2-4), a weapon-NFT button (M2-5) and small screen fixes (M2-6). Owner to decide whether a hit that costs the target nothing (unowned, own, or floor plot) should count as a kill.
 1. Owner to decide whether biomes should follow the painted map (affects yields and defence). `GlobeAtmosphere` and `GlobeSpaceProps` are never imported.
 2. From an owner-supplied report, **unverified**: broken image paths; missing weapon/faction art.
 - Weapon follow-ups (not asked for yet): owner to decide whether a hit plot should get a protection window (reload alone does not stop one being held at the floor); in-flight shots are lost on restart; `feat/combat-convergence` in the roadmap.

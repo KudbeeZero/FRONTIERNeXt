@@ -84,7 +84,7 @@ import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
 import type { IStorage } from "./interface";
 import { resolveParcelFaction, type FactionOwnerLike } from "@shared/factionIdentity";
-import { createDefaultProfile, recomputeDerived, type PlayerWeaponProfile } from "@shared/weapons";
+import { addStats, createDefaultProfile, recomputeDerived, type PlayerWeaponProfile, type WeaponStats } from "@shared/weapons";
 
 const AI_NAMES = ["NEXUS-7", "KRONOS", "VANGUARD", "SPECTRE"];
 const AI_BEHAVIORS: Player["aiBehavior"][] = ["expansionist", "defensive", "raider", "economic"];
@@ -539,6 +539,15 @@ export class MemStorage implements IStorage {
     if (!this.players.has(playerId)) throw new Error("Player not found");
     const base = this.weaponProfiles.get(playerId) ?? createDefaultProfile();
     const merged = recomputeDerived({ ...base, ...patch, updatedAt: Date.now() });
+    this.weaponProfiles.set(playerId, merged);
+    return merged;
+  }
+
+  async addWeaponStats(playerId: string, delta: Partial<WeaponStats>): Promise<PlayerWeaponProfile> {
+    await this.initialize();
+    if (!this.players.has(playerId)) throw new Error("Player not found");
+    const base = this.weaponProfiles.get(playerId) ?? createDefaultProfile();
+    const merged = recomputeDerived({ ...base, stats: addStats(base.stats, delta), updatedAt: Date.now() });
     this.weaponProfiles.set(playerId, merged);
     return merged;
   }

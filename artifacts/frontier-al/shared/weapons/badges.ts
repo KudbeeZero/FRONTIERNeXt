@@ -101,6 +101,13 @@ export function badgeScore(attributeValue: number, statValue: number): number {
   return attributeValue * BADGE_ATTRIBUTE_WEIGHT + statValue;
 }
 
+/** `stats` with each counter raised by `delta`. */
+export function addStats(stats: WeaponStats, delta: Partial<WeaponStats>): WeaponStats {
+  const sum = { ...stats };
+  for (const key of Object.keys(delta) as (keyof WeaponStats)[]) sum[key] += delta[key] ?? 0;
+  return sum;
+}
+
 /** Highest tier whose threshold the score meets. */
 export function badgeTierForScore(score: number): BadgeTier {
   let result: BadgeTier = "none";

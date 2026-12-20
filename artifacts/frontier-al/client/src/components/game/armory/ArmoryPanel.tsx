@@ -15,6 +15,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ARCHETYPE_IMAGES } from "./archetypeImages";
 import { BADGE_TIER_IMAGES } from "./badgeImages";
+import { weaponCatalogQuery } from "@/lib/weaponCatalogQuery";
 import {
   ATTRIBUTE_KEYS,
   ATTRIBUTE_BUDGET,
@@ -76,7 +77,7 @@ const TIER_COLOR: Record<BadgeTier, string> = {
 
 export function ArmoryPanel({ playerId }: { playerId: string }) {
   const query = useQuery<CatalogResponse>({
-    queryKey: ["weapons-catalog", playerId],
+    ...weaponCatalogQuery(playerId),
     queryFn: async () =>
       (await apiRequest("GET", `/api/weapons/catalog?playerId=${encodeURIComponent(playerId)}`)).json(),
   });
