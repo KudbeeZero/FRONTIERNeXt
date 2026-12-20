@@ -1,6 +1,6 @@
 import "dotenv/config";
 import express, { type Request, Response, NextFunction } from "express";
-import helmet from "helmet";
+import { createSecurityHeaders } from "./securityHeaders";
 import { registerRoutes, pruneActionNonces, ACTION_NONCE_PRUNE_INTERVAL_MS } from "./routes";
 import { initSeasonManager } from "./engine/season/manager";
 import { hydrateWorldEventsFromRedis } from "./worldEventStore";
@@ -82,30 +82,8 @@ app.use(
 
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 
-// Security headers (helmet middleware)
-// CSP is relaxed in development to allow Vite HMR and inline styles;
-// in production a stricter policy is enforced.
 const isDev = process.env.NODE_ENV !== "production";
-app.use(
-  helmet({
-    contentSecurityPolicy: isDev
-      ? false
-      : {
-          directives: {
-            defaultSrc:     ["'self'"],
-            scriptSrc:      ["'self'", "'unsafe-inline'"],
-            styleSrc:       ["'self'", "'unsafe-inline'"],
-            imgSrc:         ["'self'", "data:", "blob:"],
-            connectSrc:     ["'self'", "wss:", "ws:", "https:"],
-            fontSrc:        ["'self'", "data:"],
-            workerSrc:      ["'self'", "blob:"],
-            objectSrc:      ["'none'"],
-            upgradeInsecureRequests: [],
-          },
-        },
-    crossOriginEmbedderPolicy: false,
-  })
-);
+app.use(createSecurityHeaders(isDev));
 
 // CORS — allow cross-origin requests from the Vercel (or other) frontend in production.
 // CLIENT_ORIGIN can be a comma-separated list of allowed origins, e.g.:

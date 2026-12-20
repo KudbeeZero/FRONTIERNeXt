@@ -10,6 +10,11 @@ export function ramp(from: number, to: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** Full terrain material detail at the closest camera stop, faded out by orbit. */
+export function terrainDetailAt(distanceRatio: number): number {
+  return ramp(2.4, 1.45, distanceRatio);
+}
+
 export interface Detail {
   /** Dots on unclaimed plots: gone from far orbit, faint up close; only noise there. */
   unclaimedDots: number;

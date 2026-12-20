@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GLOBE_RADIUS as R } from "./globeConstants";
-import { detailAt, rotateSpeedAt } from "./lod";
+import { detailAt, rotateSpeedAt, terrainDetailAt } from "./lod";
 
 describe("level of detail", () => {
   it("clears unclaimed markers and clouds where they would be in the way", () => {
@@ -28,5 +28,10 @@ describe("level of detail", () => {
   it("turns the planet more slowly the closer the camera is", () => {
     expect(rotateSpeedAt(R * 1.35)).toBeLessThan(rotateSpeedAt(R * 2) );
     expect(rotateSpeedAt(R * 2)).toBeLessThan(rotateSpeedAt(R * 4));
+  });
+
+  it("keeps terrain detail at the closest camera stop and fades it out in orbit", () => {
+    expect(terrainDetailAt(1.2)).toBe(1);
+    expect(terrainDetailAt(3)).toBe(0);
   });
 });
