@@ -113,5 +113,7 @@ fly secrets set -a frontiernext \
 ## Living Territory (before merging `feat/living-territory`)
 
 - [ ] Apply `migrations/0017_living_territory.sql` to the target database; nothing applies it automatically.
+- [ ] Then apply `migrations/0018_pending_frontier_transfer_fractional_amount.sql`, in that order, before the new server starts. It changes `pending_frontier_transfers.amount` to `numeric(20, 6)` and adds the `first_valid_round` / `last_valid_round` columns the transfer queue now writes; without it the queue drain fails. The disposable-Postgres check (`script/local/verify-transfer-queue-postgres.mjs`) covers both migrations on a throwaway database only, not the target.
+- Payment verification (`verifyAlgoPayment`) now also asks algod to confirm the transaction at the same round as the Indexer. A node normally only keeps recent transactions (retention limit not tested here), so a payment re-submitted long after it was made may be rejected (HTTP 402); that is the intended fail-closed behaviour. Verify against a real TestNet purchase before relying on it.
 - Free starter territories are offered on the local stack only (`APP_ENV=local`). Offering them on a public server needs eligibility and abuse controls first.
 - [ ] Leave `ATOMIC_PURCHASE` unset until a real wallet has completed a TestNet purchase.
