@@ -2,7 +2,8 @@
  * server/weapons/impactCredit.spec.ts
  *
  * A kill (and the long-range / precision hits that come with it) counts when the
- * missile lands, not when it is launched. Badges follow from those stats.
+ * missile lands, not when it is launched, and only if it took influence from
+ * another owner's plot. Badges follow from those stats.
  */
 import { describe, it, expect } from "vitest";
 import { MemStorage } from "../storage/mem";
@@ -10,6 +11,7 @@ import { getWeapon, greatCircleKm, inRange } from "@shared/weapons";
 import { EngagementStore } from "./engagementStore";
 import { settleDueImpacts } from "./settlement";
 import * as svc from "./service";
+import type { LandParcel } from "@shared/schema";
 
 const SPEC = "msl_ballistic_1";
 
@@ -57,6 +59,19 @@ describe("kill credit", () => {
       longRangeHits: longRange,
       precisionHits: precision,
     });
+  });
+
+  it.each([
+    ["an unowned plot", (t: LandParcel) => { t.ownerId = null; t.ownerType = null; }],
+    ["the attacker's own plot", (t: LandParcel, attackerId: string) => { t.ownerId = attackerId; }],
+    ["a plot already at the floor", (t: LandParcel) => { t.influence = 20; }],
+  ])("gives no kill for a hit on %s", async (_name, arrange) => {
+    const { storage, store, args, stats, target, attackerId } = await setup();
+    arrange(target, attackerId);
+    const e = await svc.fireWeapon(storage, store, args);
+
+    await settleDueImpacts(storage, store, e.impactTs);
+    expect(await stats()).toMatchObject({ shotsFired: 1, kills: 0, longRangeHits: 0, precisionHits: 0 });
   });
 
   it("gives no kill for an intercepted shot", async () => {
