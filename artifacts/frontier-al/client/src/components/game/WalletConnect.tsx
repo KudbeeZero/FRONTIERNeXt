@@ -1,3 +1,4 @@
+import { useNetworkName } from "@/hooks/useNetworkName";
 import { Wallet, LogOut, Loader2, AlertCircle, CheckCircle2, X, ExternalLink, Smartphone, Puzzle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -289,6 +290,7 @@ function WalletPickerDialog({
   wallets: { id: string; name: string; icon: string }[];
   onSelect: (walletId: string) => void;
 }) {
+  const networkLabel = useNetworkName();
   const browser = useMemo(() => detectBrowser(), []);
 
   const browserName = browser.isSafari
@@ -307,7 +309,7 @@ function WalletPickerDialog({
             Connect Wallet
           </DialogTitle>
           <DialogDescription className="text-center text-muted-foreground">
-            Choose a wallet to connect to FRONTIER on Algorand Testnet
+            Choose a wallet to connect to FRONTIER on Algorand {networkLabel}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 py-4">

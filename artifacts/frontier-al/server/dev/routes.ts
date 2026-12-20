@@ -19,7 +19,7 @@ import {
   territoryPlayers,
 } from "../db-schema";
 import { storage } from "../storage";
-import { devToolsEnabled } from "../config/environment";
+import { devToolsEnabled, isLocalRequest } from "../config/environment";
 import { signSession, setSessionCookie } from "../auth";
 import { getAdminAddress, getAlgodClient } from "../services/chain/client";
 import { holdsAsset, reconcilePurchases } from "../purchase/service";
@@ -54,7 +54,10 @@ export function registerDevRoutes(app: Express, deps: { markDirty(): void }): vo
     async (req: Request, res: Response) => {
       try {
         // Re-checked per request: never serve these if the environment changes.
-        if (!devToolsEnabled()) return res.status(404).end();
+        const local = isLocalRequest({
+          remoteAddress: req.socket.remoteAddress, host: req.headers.host, origin: req.headers.origin,
+        });
+        if (!devToolsEnabled() || !local) return res.status(404).end();
         res.json(await run(req, res));
         if (changes) deps.markDirty();
       } catch (error) {

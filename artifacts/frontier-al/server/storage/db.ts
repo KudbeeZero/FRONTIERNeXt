@@ -182,6 +182,20 @@ export class DbStorage implements IStorage {
 
   // ── Private helpers ────────────────────────────────────────────────────────
 
+  /**
+   * Hold these players' rows until the transaction ends, so that a balance
+   * cannot change between being checked and being written. Call it before
+   * reading them. Rows are always taken in id order to avoid deadlocks.
+   */
+  private async lockPlayers(
+    tx: Parameters<Parameters<DB["transaction"]>[0]>[0],
+    ...ids: (string | null | undefined)[]
+  ): Promise<void> {
+    const wanted = ids.filter((id): id is string => Boolean(id));
+    await tx.select({ id: playersTable.id }).from(playersTable)
+      .where(inArray(playersTable.id, wanted)).orderBy(playersTable.id).for("update");
+  }
+
   /** Update game_meta.last_update_ts. Accepts an optional transaction. */
   private async bumpLastTs(ts: number, tx?: Parameters<Parameters<DB["transaction"]>[0]>[0]): Promise<void> {
     const runner = tx ?? this.db;
@@ -776,6 +790,7 @@ export class DbStorage implements IStorage {
   async mineResources(action: MineAction): Promise<{ iron: number; fuel: number; crystal: number; mineralDrops: Partial<Record<RareMineralType, number>> }> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, action.playerId);
       const [[parcelRow], [playerRow]] = await Promise.all([
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.parcelId)),
         tx.select().from(playersTable).where(eq(playersTable.id, action.playerId)),
@@ -962,6 +977,7 @@ export class DbStorage implements IStorage {
   async collectAll(playerId: string): Promise<{ iron: number; fuel: number; crystal: number }> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, playerId);
       const playerRows = await tx.select().from(playersTable).where(eq(playersTable.id, playerId));
       if (!playerRows.length) throw new Error("Player not found");
       const playerRow = playerRows[0];
@@ -1111,6 +1127,7 @@ export class DbStorage implements IStorage {
   async spendAscend(playerId: string, amountAscend: number): Promise<void> {
     await this.initialize();
     await this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, playerId);
       const [row] = await tx.select().from(playersTable).where(eq(playersTable.id, playerId));
       if (!row) throw new Error("Player not found");
       const micro = toMicroASCEND(amountAscend);
@@ -1178,6 +1195,7 @@ export class DbStorage implements IStorage {
   async claimAscend(playerId: string): Promise<{ amount: number }> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, playerId);
       const [[playerRow], ownedRows] = await Promise.all([
         tx.select().from(playersTable).where(eq(playersTable.id, playerId)),
         tx.select().from(parcelsTable).where(eq(parcelsTable.ownerId, playerId)),
@@ -1231,6 +1249,7 @@ export class DbStorage implements IStorage {
     await this.initialize();
     if (amount <= 0) return;
     await this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, playerId);
       const [row] = await tx.select().from(playersTable).where(eq(playersTable.id, playerId));
       if (!row) return;
       const microAmount = toMicroASCEND(amount);
@@ -1247,6 +1266,7 @@ export class DbStorage implements IStorage {
   async upgradeBase(action: UpgradeAction): Promise<LandParcel> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, action.playerId);
       const [[parcelRow], [playerRow]] = await Promise.all([
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.parcelId)),
         tx.select().from(playersTable).where(eq(playersTable.id, action.playerId)),
@@ -1293,6 +1313,7 @@ export class DbStorage implements IStorage {
   async buildImprovement(action: BuildAction): Promise<LandParcel> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, action.playerId);
       const [[parcelRow], [playerRow]] = await Promise.all([
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.parcelId)),
         tx.select().from(playersTable).where(eq(playersTable.id, action.playerId)),
@@ -1383,6 +1404,7 @@ export class DbStorage implements IStorage {
   async purchaseLand(action: PurchaseAction): Promise<LandParcel> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, action.playerId);
       const [[parcelRow], [playerRow]] = await Promise.all([
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.parcelId)),
         tx.select().from(playersTable).where(eq(playersTable.id, action.playerId)),
@@ -1641,6 +1663,7 @@ export class DbStorage implements IStorage {
   async mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, action.playerId);
       const [row] = await tx.select().from(playersTable).where(eq(playersTable.id, action.playerId));
       if (!row) throw new Error("Player not found");
 
@@ -1691,6 +1714,7 @@ export class DbStorage implements IStorage {
   async executeSpecialAttack(action: SpecialAttackAction): Promise<{ damage: number; effect: string }> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, action.playerId);
       const [[playerRow], [targetRow]] = await Promise.all([
         tx.select().from(playersTable).where(eq(playersTable.id, action.playerId)),
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.targetParcelId)),
@@ -1799,6 +1823,7 @@ export class DbStorage implements IStorage {
   async deployDrone(action: DeployDroneAction): Promise<ReconDrone> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, action.playerId);
       const [row] = await tx.select().from(playersTable).where(eq(playersTable.id, action.playerId));
       if (!row) throw new Error("Player not found");
 
@@ -1856,6 +1881,7 @@ export class DbStorage implements IStorage {
   async deploySatellite(action: DeploySatelliteAction): Promise<OrbitalSatellite> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, action.playerId);
       const [row] = await tx.select().from(playersTable).where(eq(playersTable.id, action.playerId));
       if (!row) throw new Error("Player not found");
 
@@ -1980,6 +2006,7 @@ export class DbStorage implements IStorage {
 
     for (const battleRow of pending) {
       await this.db.transaction(async (tx) => {
+        await this.lockPlayers(tx, battleRow.attackerId, battleRow.defenderId);
         const [[targetRow], [attackerRow]] = await Promise.all([
           tx.select().from(parcelsTable).where(eq(parcelsTable.id, battleRow.targetParcelId)),
           tx.select().from(playersTable).where(eq(playersTable.id, battleRow.attackerId)),
@@ -2365,6 +2392,8 @@ export class DbStorage implements IStorage {
       if (order.status !== "open") { result = { success: false, error: "Order is no longer open" }; return; }
       if (order.offererId === fillerId) { result = { success: false, error: "Cannot fill your own order" }; return; }
 
+      await this.lockPlayers(tx, order.offererId, fillerId);
+
       // 2. Fetch both players — only the columns this method reads (id, name,
       //    and the four resource balances), not SELECT *.
       const playerCols = {
@@ -2496,105 +2525,113 @@ export class DbStorage implements IStorage {
 
   async purchaseSubParcel(subParcelId: string, playerId: string): Promise<{ subParcel: SubParcel; error?: string }> {
     await this.initialize();
+    return this.db.transaction(async (tx) => {
+      // Everyone this sale credits, locked together so two sales cannot deadlock.
+      const [sale] = await tx.select().from(subParcelsTable).where(eq(subParcelsTable.id, subParcelId));
+      const [center] = sale ? await tx.select({ ownerId: subParcelsTable.ownerId }).from(subParcelsTable)
+        .where(sql`${subParcelsTable.parentPlotId} = ${sale.parentPlotId} and ${subParcelsTable.subIndex} = 4`) : [];
+      await this.lockPlayers(tx, playerId, center?.ownerId);
 
-    const [row] = await this.db
-      .select()
-      .from(subParcelsTable)
-      .where(eq(subParcelsTable.id, subParcelId));
-    if (!row) return { subParcel: null as any, error: "Sub-parcel not found" };
-    if (row.ownerId) return { subParcel: rowToSubParcel(row), error: "Sub-parcel already owned" };
+      const [row] = await tx
+        .select()
+        .from(subParcelsTable)
+        .where(eq(subParcelsTable.id, subParcelId)).for("update");
+      if (!row) return { subParcel: null as any, error: "Sub-parcel not found" };
+      if (row.ownerId) return { subParcel: rowToSubParcel(row), error: "Sub-parcel already owned" };
 
-    // Deduct FRONTIER from player
-    const [playerRow] = await this.db
-      .select()
-      .from(playersTable)
-      .where(eq(playersTable.id, playerId));
-    if (!playerRow) return { subParcel: null as any, error: "Player not found" };
-
-    const playerAscend = fromMicroASCEND(playerRow.ascendBalanceMicro);
-    if (playerAscend < row.purchasePriceAscend) {
-      return { subParcel: null as any, error: `Insufficient ASCEND — need ${row.purchasePriceAscend}, have ${playerAscend.toFixed(2)}` };
-    }
-
-    const now = Date.now();
-    const costMicro = toMicroASCEND(row.purchasePriceAscend);
-
-    // 4-way revenue split:
-    //   30% → protocol treasury
-    //   20% → buyer's faction leader (AI player whose name = parcel.capturedFromFaction)
-    //   30% → center sub-parcel (subIndex=4) owner as land tax
-    //   20% → burned (not credited anywhere)
-    const treasuryShareMicro = Math.floor(costMicro * 0.30);
-    const factionShareMicro  = Math.floor(costMicro * 0.20);
-    const landTaxMicro       = Math.floor(costMicro * 0.30);
-    // remaining 20% is burned (costMicro - treasuryShareMicro - factionShareMicro - landTaxMicro)
-
-    // Fetch parent macro-plot for faction info
-    const [parcelRow] = await this.db
-      .select({ capturedFromFaction: parcelsTable.capturedFromFaction })
-      .from(parcelsTable)
-      .where(eq(parcelsTable.plotId, row.parentPlotId));
-    const capturedFromFaction = parcelRow?.capturedFromFaction ?? null;
-
-    // Look up faction leader (AI player matching the faction name)
-    let factionLeaderId: string | null = null;
-    if (capturedFromFaction) {
-      const [factionRow] = await this.db
-        .select({ id: playersTable.id })
+      // Deduct FRONTIER from player
+      const [playerRow] = await tx
+        .select()
         .from(playersTable)
-        .where(sql`lower(${playersTable.name}) = lower(${capturedFromFaction}) and ${playersTable.isAi} = true`)
+        .where(eq(playersTable.id, playerId));
+      if (!playerRow) return { subParcel: null as any, error: "Player not found" };
+
+      const playerAscend = fromMicroASCEND(playerRow.ascendBalanceMicro);
+      if (playerAscend < row.purchasePriceAscend) {
+        return { subParcel: null as any, error: `Insufficient ASCEND — need ${row.purchasePriceAscend}, have ${playerAscend.toFixed(2)}` };
+      }
+
+      const now = Date.now();
+      const costMicro = toMicroASCEND(row.purchasePriceAscend);
+
+      // 4-way revenue split:
+      //   30% → protocol treasury
+      //   20% → buyer's faction leader (AI player whose name = parcel.capturedFromFaction)
+      //   30% → center sub-parcel (subIndex=4) owner as land tax
+      //   20% → burned (not credited anywhere)
+      const treasuryShareMicro = Math.floor(costMicro * 0.30);
+      const factionShareMicro  = Math.floor(costMicro * 0.20);
+      const landTaxMicro       = Math.floor(costMicro * 0.30);
+      // remaining 20% is burned (costMicro - treasuryShareMicro - factionShareMicro - landTaxMicro)
+
+      // Fetch parent macro-plot for faction info
+      const [parcelRow] = await tx
+        .select({ capturedFromFaction: parcelsTable.capturedFromFaction })
+        .from(parcelsTable)
+        .where(eq(parcelsTable.plotId, row.parentPlotId));
+      const capturedFromFaction = parcelRow?.capturedFromFaction ?? null;
+
+      // Look up faction leader (AI player matching the faction name)
+      let factionLeaderId: string | null = null;
+      if (capturedFromFaction) {
+        const [factionRow] = await tx
+          .select({ id: playersTable.id })
+          .from(playersTable)
+          .where(sql`lower(${playersTable.name}) = lower(${capturedFromFaction}) and ${playersTable.isAi} = true`)
+          .limit(1);
+        factionLeaderId = factionRow?.id ?? null;
+      }
+
+      // Look up center sub-parcel (subIndex=4) owner for land tax
+      const [centerRow] = await tx
+        .select({ ownerId: subParcelsTable.ownerId })
+        .from(subParcelsTable)
+        .where(sql`${subParcelsTable.parentPlotId} = ${row.parentPlotId} and ${subParcelsTable.subIndex} = 4`)
         .limit(1);
-      factionLeaderId = factionRow?.id ?? null;
-    }
+      const centerOwnerId = centerRow?.ownerId ?? null;
 
-    // Look up center sub-parcel (subIndex=4) owner for land tax
-    const [centerRow] = await this.db
-      .select({ ownerId: subParcelsTable.ownerId })
-      .from(subParcelsTable)
-      .where(sql`${subParcelsTable.parentPlotId} = ${row.parentPlotId} and ${subParcelsTable.subIndex} = 4`)
-      .limit(1);
-    const centerOwnerId = centerRow?.ownerId ?? null;
+      const [updated] = await tx
+        .update(subParcelsTable)
+        .set({ ownerId: playerId, ownerType: "player", acquiredAt: now })
+        .where(eq(subParcelsTable.id, subParcelId))
+        .returning();
 
-    const [updated] = await this.db
-      .update(subParcelsTable)
-      .set({ ownerId: playerId, ownerType: "player", acquiredAt: now })
-      .where(eq(subParcelsTable.id, subParcelId))
-      .returning();
-
-    // Deduct full cost from buyer
-    await this.db
-      .update(playersTable)
-      .set({ ascendBalanceMicro: sql`${playersTable.ascendBalanceMicro} - ${costMicro}` })
-      .where(eq(playersTable.id, playerId));
-
-    // 30% → protocol treasury
-    await this.recordTreasuryFee(treasuryShareMicro, playerId, "sub_parcel_purchase");
-
-    // 20% → faction leader (or treasury if none found)
-    if (factionLeaderId) {
-      await this.db
+      // Deduct full cost from buyer
+      await tx
         .update(playersTable)
-        .set({ ascendBalanceMicro: sql`${playersTable.ascendBalanceMicro} + ${factionShareMicro}` })
-        .where(eq(playersTable.id, factionLeaderId));
-    } else {
-      await this.recordTreasuryFee(factionShareMicro, playerId, "sub_parcel_purchase_no_faction");
-    }
+        .set({ ascendBalanceMicro: sql`${playersTable.ascendBalanceMicro} - ${costMicro}` })
+        .where(eq(playersTable.id, playerId));
 
-    // 30% → center sub-parcel owner as land tax (skip/burn if no owner or buyer is center owner)
-    if (centerOwnerId && centerOwnerId !== playerId) {
-      await this.db
-        .update(playersTable)
-        .set({ ascendBalanceMicro: sql`${playersTable.ascendBalanceMicro} + ${landTaxMicro}` })
-        .where(eq(playersTable.id, centerOwnerId));
-    }
-    // remaining 20% is burned by omission
+      // 30% → protocol treasury
+      await this.recordTreasuryFee(treasuryShareMicro, playerId, "sub_parcel_purchase", tx);
 
-    return { subParcel: rowToSubParcel(updated) };
+      // 20% → faction leader (or treasury if none found)
+      if (factionLeaderId) {
+        await tx
+          .update(playersTable)
+          .set({ ascendBalanceMicro: sql`${playersTable.ascendBalanceMicro} + ${factionShareMicro}` })
+          .where(eq(playersTable.id, factionLeaderId));
+      } else {
+        await this.recordTreasuryFee(factionShareMicro, playerId, "sub_parcel_purchase_no_faction", tx);
+      }
+
+      // 30% → center sub-parcel owner as land tax (skip/burn if no owner or buyer is center owner)
+      if (centerOwnerId && centerOwnerId !== playerId) {
+        await tx
+          .update(playersTable)
+          .set({ ascendBalanceMicro: sql`${playersTable.ascendBalanceMicro} + ${landTaxMicro}` })
+          .where(eq(playersTable.id, centerOwnerId));
+      }
+      // remaining 20% is burned by omission
+
+      return { subParcel: rowToSubParcel(updated) };
+    });
   }
 
   async buildSubParcelImprovement(subParcelId: string, playerId: string, improvementType: ImprovementType): Promise<{ subParcel: SubParcel; error?: string }> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, playerId);
       const [[spRow], [playerRow]] = await Promise.all([
         tx.select().from(subParcelsTable).where(eq(subParcelsTable.id, subParcelId)),
         tx.select().from(playersTable).where(eq(playersTable.id, playerId)),
@@ -2743,100 +2780,103 @@ export class DbStorage implements IStorage {
     }
   ): Promise<{ outcome: "attacker_wins" | "defender_wins"; battleId: string; attackerPower: number; defenderPower: number; log: { phase: string; message: string }[]; error?: string }> {
     await this.initialize();
+    return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, attackerId);
 
-    const [spRow] = await this.db.select().from(subParcelsTable).where(eq(subParcelsTable.id, subParcelId));
-    if (!spRow) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Sub-parcel not found" };
-    if (!spRow.ownerId) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Sub-parcel is unowned — purchase it instead of attacking" };
-    if (spRow.ownerId === attackerId) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Cannot attack your own sub-parcel" };
-    if (spRow.activeBattleId) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Sub-parcel already has an active battle" };
+      const [spRow] = await tx.select().from(subParcelsTable).where(eq(subParcelsTable.id, subParcelId)).for("update");
+      if (!spRow) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Sub-parcel not found" };
+      if (!spRow.ownerId) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Sub-parcel is unowned — purchase it instead of attacking" };
+      if (spRow.ownerId === attackerId) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Cannot attack your own sub-parcel" };
+      if (spRow.activeBattleId) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Sub-parcel already has an active battle" };
 
-    const [attackerRow] = await this.db.select().from(playersTable).where(eq(playersTable.id, attackerId));
-    if (!attackerRow) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Attacker not found" };
+      const [attackerRow] = await tx.select().from(playersTable).where(eq(playersTable.id, attackerId));
+      if (!attackerRow) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Attacker not found" };
 
-    // Validate resources
-    if (attackerRow.iron < params.iron) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Insufficient iron" };
-    if (attackerRow.fuel < params.fuel) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Insufficient fuel" };
-    if (attackerRow.crystal < params.crystal) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Insufficient crystal" };
+      // Validate resources
+      if (attackerRow.iron < params.iron) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Insufficient iron" };
+      if (attackerRow.fuel < params.fuel) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Insufficient fuel" };
+      if (attackerRow.crystal < params.crystal) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Insufficient crystal" };
 
-    // Validate & lock commander
-    let commanderBonus = 0;
-    let commanderIdx = -1;
-    if (params.commanderId) {
-      const cmds: CommanderAvatar[] = Array.isArray(attackerRow.commanders) ? (attackerRow.commanders as CommanderAvatar[]) : [];
-      commanderIdx = cmds.findIndex(c => c.id === params.commanderId);
-      if (commanderIdx >= 0) {
-        const cmd = cmds[commanderIdx];
-        if (cmd.lockedUntil && Date.now() < cmd.lockedUntil) {
-          return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Commander is locked (on cooldown)" };
+      // Validate & lock commander
+      let commanderBonus = 0;
+      let commanderIdx = -1;
+      if (params.commanderId) {
+        const cmds: CommanderAvatar[] = Array.isArray(attackerRow.commanders) ? (attackerRow.commanders as CommanderAvatar[]) : [];
+        commanderIdx = cmds.findIndex(c => c.id === params.commanderId);
+        if (commanderIdx >= 0) {
+          const cmd = cmds[commanderIdx];
+          if (cmd.lockedUntil && Date.now() < cmd.lockedUntil) {
+            return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Commander is locked (on cooldown)" };
+          }
+          commanderBonus = cmd.attackBonus;
         }
-        commanderBonus = cmd.attackBonus;
       }
-    }
 
-    // Fetch parent plot biome
-    const [parcelRow] = await this.db.select({ biome: parcelsTable.biome }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1);
-    const biome = (parcelRow?.biome ?? "plains") as import("../engine/battle/types.js").BiomeType;
+      // Fetch parent plot biome
+      const [parcelRow] = await tx.select({ biome: parcelsTable.biome }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1);
+      const biome = (parcelRow?.biome ?? "plains") as import("../engine/battle/types.js").BiomeType;
 
-    // Build BattleInput — sub-parcels use defenseLevel=1 as base; improvements from sub-parcel
-    const { resolveBattle } = await import("../engine/battle/resolve.js");
-    const battleId = randomUUID();
-    const now = Date.now();
-    const improvementsForEngine = (Array.isArray(spRow.improvements) ? (spRow.improvements as { type: string; level: number }[]) : [])
-      .filter(i => ["turret", "shield_gen", "fortress"].includes(i.type))
-      .map(i => ({ type: i.type as import("../engine/battle/types.js").ImprovementType, level: i.level }));
+      // Build BattleInput — sub-parcels use defenseLevel=1 as base; improvements from sub-parcel
+      const { resolveBattle } = await import("../engine/battle/resolve.js");
+      const battleId = randomUUID();
+      const now = Date.now();
+      const improvementsForEngine = (Array.isArray(spRow.improvements) ? (spRow.improvements as { type: string; level: number }[]) : [])
+        .filter(i => ["turret", "shield_gen", "fortress"].includes(i.type))
+        .map(i => ({ type: i.type as import("../engine/battle/types.js").ImprovementType, level: i.level }));
 
-    const input = {
-      battleId,
-      attackerId,
-      defenderId: spRow.ownerId,
-      plotId: spRow.parentPlotId,
-      troopsCommitted: params.troops,
-      resourcesBurned: { iron: params.iron, fuel: params.fuel },
-      commanderBonus,
-      moraleDebuffActive: false,
-      defenseLevel: 1, // sub-parcels have a base defense of 1
-      biome,
-      improvements: improvementsForEngine,
-      orbitalHazardActive: false,
-      randomSeed: now % 2147483647,
-    };
+      const input = {
+        battleId,
+        attackerId,
+        defenderId: spRow.ownerId,
+        plotId: spRow.parentPlotId,
+        troopsCommitted: params.troops,
+        resourcesBurned: { iron: params.iron, fuel: params.fuel },
+        commanderBonus,
+        moraleDebuffActive: false,
+        defenseLevel: 1, // sub-parcels have a base defense of 1
+        biome,
+        improvements: improvementsForEngine,
+        orbitalHazardActive: false,
+        randomSeed: now % 2147483647,
+      };
 
-    const result = resolveBattle(input);
-    const attackerWins = result.outcome === "attacker_wins";
+      const result = resolveBattle(input);
+      const attackerWins = result.outcome === "attacker_wins";
 
-    // Deduct resources from attacker
-    const newCommanders = (() => {
-      const cmds: CommanderAvatar[] = Array.isArray(attackerRow.commanders) ? ([...attackerRow.commanders] as CommanderAvatar[]) : [];
-      if (commanderIdx >= 0) {
-        cmds[commanderIdx] = { ...cmds[commanderIdx], lockedUntil: now + COMMANDER_LOCK_MS };
+      // Deduct resources from attacker
+      const newCommanders = (() => {
+        const cmds: CommanderAvatar[] = Array.isArray(attackerRow.commanders) ? ([...attackerRow.commanders] as CommanderAvatar[]) : [];
+        if (commanderIdx >= 0) {
+          cmds[commanderIdx] = { ...cmds[commanderIdx], lockedUntil: now + COMMANDER_LOCK_MS };
+        }
+        return cmds;
+      })();
+
+      await tx.update(playersTable).set({
+        iron:       attackerRow.iron    - params.iron,
+        fuel:       attackerRow.fuel    - params.fuel,
+        crystal:    attackerRow.crystal - params.crystal,
+        commanders: newCommanders,
+      }).where(eq(playersTable.id, attackerId));
+
+      if (attackerWins) {
+        // Transfer ownership
+        await tx.update(subParcelsTable).set({
+          ownerId:    attackerId,
+          ownerType:  "player",
+          acquiredAt: now,
+          activeBattleId: null,
+        }).where(eq(subParcelsTable.id, subParcelId));
       }
-      return cmds;
-    })();
 
-    await this.db.update(playersTable).set({
-      iron:       attackerRow.iron    - params.iron,
-      fuel:       attackerRow.fuel    - params.fuel,
-      crystal:    attackerRow.crystal - params.crystal,
-      commanders: newCommanders,
-    }).where(eq(playersTable.id, attackerId));
-
-    if (attackerWins) {
-      // Transfer ownership
-      await this.db.update(subParcelsTable).set({
-        ownerId:    attackerId,
-        ownerType:  "player",
-        acquiredAt: now,
-        activeBattleId: null,
-      }).where(eq(subParcelsTable.id, subParcelId));
-    }
-
-    return {
-      outcome: result.outcome,
-      battleId,
-      attackerPower: result.attackerPower,
-      defenderPower: result.defenderPower,
-      log: result.log,
-    };
+      return {
+        outcome: result.outcome,
+        battleId,
+        attackerPower: result.attackerPower,
+        defenderPower: result.defenderPower,
+        log: result.log,
+      };
+    });
   }
 
   // ── Terraforming ──────────────────────────────────────────────────────────────
@@ -2851,6 +2891,7 @@ export class DbStorage implements IStorage {
     const { TERRAFORM_COSTS, TERRAFORM_BIOME_MAP } = await import("@shared/schema");
 
     return this.db.transaction(async (tx) => {
+      await this.lockPlayers(tx, playerId);
       const [[parcelRow], [playerRow]] = await Promise.all([
         tx.select().from(parcelsTable).where(eq(parcelsTable.plotId, plotId)).limit(1),
         tx.select().from(playersTable).where(eq(playersTable.id, playerId)).limit(1),
@@ -3014,11 +3055,12 @@ export class DbStorage implements IStorage {
   async buySubParcelListing(buyerId: string, listingId: string): Promise<{ listing: SubParcelListing; error?: string }> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
-      const [listing] = await tx.select().from(subParcelListingsTable).where(eq(subParcelListingsTable.id, listingId));
+      const [listing] = await tx.select().from(subParcelListingsTable).where(eq(subParcelListingsTable.id, listingId)).for("update");
       if (!listing) return { listing: null as any, error: "Listing not found" };
       if (listing.status !== "open") return { listing: null as any, error: "Listing is no longer available" };
       if (listing.sellerId === buyerId) return { listing: null as any, error: "Cannot buy your own listing" };
 
+      await this.lockPlayers(tx, buyerId, listing.sellerId);
       const [[buyerRow], [spRow], [sellerRow]] = await Promise.all([
         tx.select().from(playersTable).where(eq(playersTable.id, buyerId)),
         tx.select().from(subParcelsTable).where(eq(subParcelsTable.id, listing.subParcelId)),
@@ -3060,9 +3102,12 @@ export class DbStorage implements IStorage {
 
   // ── Treasury Methods ────────────────────────────────────────────────────────
 
-  async recordTreasuryFee(amountMicro: number, fromPlayerId: string | null, eventType: string): Promise<void> {
+  async recordTreasuryFee(
+    amountMicro: number, fromPlayerId: string | null, eventType: string,
+    runner: DB | Parameters<Parameters<DB["transaction"]>[0]>[0] = this.db,
+  ): Promise<void> {
     await this.initialize();
-    await this.db.insert(treasuryLedgerTable).values({
+    await runner.insert(treasuryLedgerTable).values({
       id:           randomUUID(),
       eventType,
       amountMicro,

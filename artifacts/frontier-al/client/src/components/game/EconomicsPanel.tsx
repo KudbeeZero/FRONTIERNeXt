@@ -1,3 +1,4 @@
+import { useNetworkName } from "@/hooks/useNetworkName";
 import { fetchEconomics } from "@/lib/fetchEconomics";
 import { fmtSupply as fmt } from "@/lib/fmtSupply";
 import { useQuery } from "@tanstack/react-query";
@@ -116,6 +117,7 @@ interface EconomicsPanelProps {
 }
 
 export function EconomicsPanel({ className }: EconomicsPanelProps) {
+  const networkLabel = useNetworkName();
   const { data, isLoading, error, refetch, isFetching } = useQuery<EconomicsData>({
     queryKey: ["/api/economics"],
     queryFn: fetchEconomics,
@@ -517,7 +519,7 @@ export function EconomicsPanel({ className }: EconomicsPanelProps) {
               </div>
 
               <p className="text-[10px] text-muted-foreground/50 text-center pb-2">
-                Live on-chain data · Refreshes every 30s · Algorand TestNet
+                Live on-chain data · Refreshes every 30s · Algorand {networkLabel}
               </p>
             </>
           )}

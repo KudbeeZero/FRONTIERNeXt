@@ -5,6 +5,7 @@
  *
  * TestNet and LocalNet only. It is switched off on MainNet in code.
  */
+import { atomicPurchaseEnabled } from "./guard";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import algosdk from "algosdk";
 import { db } from "../db";
@@ -27,10 +28,7 @@ export class PurchaseError extends Error {
   }
 }
 
-export function atomicPurchaseEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  if (getNetwork() === "mainnet") return false;
-  return getNetwork() === "localnet" || env.ATOMIC_PURCHASE === "true";
-}
+export { atomicPurchaseEnabled };
 
 type Reservation = typeof plotReservations.$inferSelect;
 

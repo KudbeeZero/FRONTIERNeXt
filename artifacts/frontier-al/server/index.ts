@@ -13,6 +13,7 @@ import {
 import { sampleEconomicsSnapshotOnce } from "./services/economicsSnapshotSampler";
 import { serveStatic } from "./static";
 import { assertEnvironment } from "./config/startup";
+import { appEnv } from "./config/environment";
 import { createServer } from "http";
 import path from "path";
 import fs from "fs";
@@ -320,7 +321,8 @@ app.use((req, res, next) => {
   httpServer.listen(
     {
       port,
-      host: "0.0.0.0",
+      // The local stack has test logins and dev controls: keep it off the network.
+      host: appEnv() === "local" ? "127.0.0.1" : "0.0.0.0",
       // Not supported on Windows (ENOTSUP).
       reusePort: process.platform !== "win32",
     },

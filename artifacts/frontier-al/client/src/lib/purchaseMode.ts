@@ -8,6 +8,10 @@ export interface PurchaseMode {
 
 const CHAIN: Record<string, string> = { localnet: "LocalNet", testnet: "TestNet", mainnet: "MainNet" };
 
+export function networkName(network: string | undefined): string {
+  return CHAIN[network ?? "testnet"] ?? network!;
+}
+
 export function purchaseButtonLabel(price: number | null, mode: PurchaseMode): string {
   if (mode.free) return "Claim free (test mode)";
   const amount = price === null ? "—" : `${price}`;

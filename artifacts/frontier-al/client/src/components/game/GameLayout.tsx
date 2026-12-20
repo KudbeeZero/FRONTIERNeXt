@@ -1,3 +1,4 @@
+import { useNetworkName } from "@/hooks/useNetworkName";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { TopBar } from "./TopBar";
 import PlanetGlobe from "./PlanetGlobe";
@@ -70,6 +71,7 @@ const RAIL_ICONS: Record<RailTab, React.ElementType> = {
 };
 
 export function GameLayout() {
+  const networkLabel = useNetworkName();
   const wallet = useWallet();
   const {
     isConnected,
@@ -1258,7 +1260,7 @@ export function GameLayout() {
               <span>New players receive 500 ASCEND tokens</span>
             </div>
             <WalletConnect className="w-full" />
-            <p className="text-[10px] text-muted-foreground/60">Algorand TestNet | Pera Wallet & LUTE Wallet Supported</p>
+            <p className="text-[10px] text-muted-foreground/60">Algorand {networkLabel} | Pera Wallet & LUTE Wallet Supported</p>
           </div>
         </div>
       </div>

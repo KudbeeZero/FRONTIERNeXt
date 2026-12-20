@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { purchaseButtonLabel, purchaseNote } from "./purchaseMode";
+import { networkName, purchaseButtonLabel, purchaseNote } from "./purchaseMode";
 
 describe("purchase labels", () => {
   it("never shows a price on a free claim", () => {
@@ -15,5 +15,14 @@ describe("purchase labels", () => {
 
   it("warns when the money is real", () => {
     expect(purchaseNote({ free: false, network: "mainnet" })).toContain("Real ALGO");
+  });
+});
+
+describe("networkName", () => {
+  it("names the network the server is really on", () => {
+    expect(networkName("localnet")).toBe("LocalNet");
+    expect(networkName("testnet")).toBe("TestNet");
+    expect(networkName("mainnet")).toBe("MainNet");
+    expect(networkName(undefined)).toBe("TestNet");
   });
 });

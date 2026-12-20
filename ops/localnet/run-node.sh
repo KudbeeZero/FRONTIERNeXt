@@ -39,6 +39,8 @@ KMD_DIR="$(find "$DATA" -maxdepth 1 -type d -name 'kmd-*' | head -1)"
 [ -n "$KMD_DIR" ] || KMD_DIR="$DATA/kmd-v0.5"
 mkdir -p "$KMD_DIR"
 chmod 700 "$KMD_DIR"
+# "goal network create" leaves a temporary kmd running on a random port.
+"$BIN/goal" kmd stop -d "$DATA" >/dev/null 2>&1 || true
 
 cat > "$DATA/config.json" <<'JSON'
 { "EndpointAddress": "0.0.0.0:4001", "EnableDeveloperAPI": true }

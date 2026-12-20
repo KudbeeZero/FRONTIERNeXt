@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { devToolsEnabled, environmentErrors } from "./environment";
+import { devToolsEnabled, environmentErrors, isLocalRequest, publicChainError } from "./environment";
 
 const local = {
   APP_ENV: "local",
@@ -46,5 +46,37 @@ describe("environment separation", () => {
     expect(
       environmentErrors({ ALGORAND_NETWORK: "testnet", DEV_LOGIN_ENABLED: "true", FREE_PURCHASES: "true" }),
     ).toEqual([]);
+  });
+
+  // A private address is another machine as often as it is this one.
+  it.each(["10.0.0.5", "172.23.147.21", "192.168.1.20"])(
+    "treats a database or chain at %s as remote",
+    (host) => {
+      const database = { ...local, DATABASE_URL: `postgresql://u:p@${host}:5544/frontier` };
+      const chain = { ...local, ALGOD_URL: `http://${host}:4001` };
+      for (const env of [database, chain]) {
+        expect(devToolsEnabled(env)).toBe(false);
+        expect(environmentErrors(env)).not.toEqual([]);
+      }
+    },
+  );
+
+  it("refuses a public chain behind a local address", () => {
+    expect(publicChainError("testnet-v1.0")).toMatch(/testnet/);
+    expect(publicChainError("mainnet-v1.0")).toMatch(/mainnet/);
+    expect(publicChainError("betanet-v1.0")).not.toBeNull();
+    expect(publicChainError("frontierlocal-v1")).toBeNull();
+    expect(publicChainError("dockernet-v1")).toBeNull();
+  });
+
+  it("serves dev controls only to a page and browser on this machine", () => {
+    const own = { remoteAddress: "127.0.0.1", host: "localhost:5000", origin: "http://localhost:5000" };
+    expect(isLocalRequest(own)).toBe(true);
+    expect(isLocalRequest({ remoteAddress: "::1", host: "[::1]:5000" })).toBe(true);
+    expect(isLocalRequest({ remoteAddress: "::ffff:127.0.0.1", host: "127.0.0.1:5000" })).toBe(true);
+    expect(isLocalRequest({ ...own, remoteAddress: "192.168.1.20" })).toBe(false);
+    expect(isLocalRequest({ ...own, host: "rebound.example.com" })).toBe(false);
+    expect(isLocalRequest({ ...own, origin: "https://evil.example.com" })).toBe(false);
+    expect(isLocalRequest({ ...own, origin: "null" })).toBe(false);
   });
 });

@@ -14,14 +14,34 @@ export function appEnv(env: Env = process.env): AppEnv | null {
   return v === "local" || v === "testnet" || v === "mainnet" ? v : null;
 }
 
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1"]);
+
+/** Loopback only: a private network address is another machine as often as not. */
 export function isLoopbackUrl(url: string | undefined): boolean {
   if (!url) return false;
   try {
-    const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
-    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+    return LOOPBACK.has(new URL(url).hostname.replace(/^\[|\]$/g, ""));
   } catch {
     return false;
   }
+}
+
+/** A loopback URL can still lead to a public chain (a tunnel, a forward): ask the node who it is. */
+export function publicChainError(genesisId: string): string | null {
+  return /^(mainnet|testnet|betanet)-/.test(genesisId)
+    ? `LocalNet configuration reached the public chain "${genesisId}"`
+    : null;
+}
+
+/**
+ * The request came from a browser or tool on this machine, under a local name.
+ * The Host and Origin checks stop other web pages from driving the dev controls.
+ */
+export function isLocalRequest(request: { remoteAddress?: string; host?: string; origin?: string }): boolean {
+  const address = (request.remoteAddress ?? "").replace(/^::ffff:/, "");
+  if (address !== "127.0.0.1" && address !== "::1") return false;
+  if (!isLoopbackUrl(`http://${request.host ?? ""}`)) return false;
+  return request.origin === undefined || isLoopbackUrl(request.origin);
 }
 
 /** Reasons this configuration must not start. Empty means it may. */
