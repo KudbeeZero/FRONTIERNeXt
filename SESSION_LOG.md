@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #296
-- **PR Title:** fix(client): server-time war room, admin link, loading screen
-- **Merge SHA:** 2b8a11ec7ef5b9f8721e3c73864981dffe40565c
-- **Date/Time (UTC):** 2026-12-20T00:51:19Z
-- **Files Changed:** artifacts/frontier-al/client/index.html,artifacts/frontier-al/client/src/components/game/HelpDialog.tsx,artifacts/frontier-al/client/src/components/game/WarRoomPanel.tsx,artifacts/frontier-al/client/tests/ui-consistency.spec.tsx,artifacts/frontier-al/session-notes/2026-12-19-screen-fixes.md,docs/HANDOFF.md,docs/audits/fix-ui-consistency-pass.md
+- **PR Number:** #297
+- **PR Title:** fix(nft): add the faction and weapon pictures the records point at
+- **Merge SHA:** d71fad0408946232eaeedff47094bac480f6d444
+- **Date/Time (UTC):** 2026-12-20T01:21:28Z
+- **Files Changed:** artifacts/frontier-al/client/public/faction/images/KRONOS.png,artifacts/frontier-al/client/public/faction/images/NEXUS-7.png,artifacts/frontier-al/client/public/faction/images/SPECTRE.png,artifacts/frontier-al/client/public/faction/images/VANGUARD.png,artifacts/frontier-al/client/public/images/weapons/anti_air.png,artifacts/frontier-al/client/public/images/weapons/artillery.png,artifacts/frontier-al/client/public/images/weapons/ballistic.png,artifacts/frontier-al/client/public/images/weapons/cruise.png,artifacts/frontier-al/client/public/images/weapons/hypersonic.png,artifacts/frontier-al/client/public/images/weapons/loitering.png,artifacts/frontier-al/client/public/images/weapons/missile_defense.png,artifacts/frontier-al/client/public/images/weapons/rocket_artillery.png,artifacts/frontier-al/server/nftImages.spec.ts,artifacts/frontier-al/server/nftImages.ts,artifacts/frontier-al/server/routes.ts,artifacts/frontier-al/session-notes/2026-12-19-missing-images.md,docs/HANDOFF.md,docs/audits/fix-missing-images.md
