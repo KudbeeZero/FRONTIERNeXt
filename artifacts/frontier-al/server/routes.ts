@@ -18,6 +18,7 @@ import { runDebuffCleanup } from "./util/debuffCleanup";
 import * as weaponService from "./weapons/service";
 import { engagementStore } from "./weapons/engagementStore";
 import { settleDueImpacts } from "./weapons/settlement";
+import { factionImagePath, weaponImagePath } from "./nftImages";
 import { mintWeaponNft, attemptWeaponDelivery } from "./services/chain/weapon";
 import { ascendMetadataHandler } from "./routes/ascendMetadata";
 import {
@@ -887,7 +888,7 @@ export async function registerRoutes(
     res.json({
       name:        def.assetName,
       description: def.lore,
-      image:       `${baseUrl}/faction/images/${encodeURIComponent(factionName)}.svg`,
+      image:       `${baseUrl}${factionImagePath(factionName)}`,
       external_url: `${baseUrl}/faction/${encodeURIComponent(factionName)}`,
       properties: {
         factionName: def.name,
@@ -2922,7 +2923,7 @@ export async function registerRoutes(
       res.json({
         name: `Frontier ${spec.name} #${displayId}`,
         description: `${spec.name} — a tier-${spec.tier} ${spec.category.replace(/_/g, " ")} weapon (ref: ${spec.realWorldRef}).`,
-        image: `${baseUrl}/images/weapons/${spec.category}.png`,
+        image: `${baseUrl}${weaponImagePath(spec.category)}`,
         external_url: `${baseUrl}/weapon/${owned.nftAssetId ?? owned.id}`,
         properties: {
           nftId: owned.nftAssetId ?? null,

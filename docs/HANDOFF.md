@@ -5,11 +5,12 @@
 > One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
 
 ## Current baton
-- **Unit:** screen fixes (roadmap M2-6) — branch `fix/ui-consistency-pass` (squash-merged once checks pass).
+- **Unit:** faction and weapon NFT pictures — branch `fix/missing-images` (squash-merged once checks pass).
 - **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
 - **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
 
 ## LAST RESULT
+- Faction and weapon NFT records now lead to real pictures (weapon icons are placeholders). Checked on a local server, not on production.
 - War Room timers use server time, Help links to `/admin`, and the page has a loading screen. Checked in a local browser, not on production.
 - A kill now counts only when the missile takes influence from another owner's plot. Checked with real Postgres on a local server, not on production.
 - A kill and its badges now count when the missile lands, not at launch (roadmap M2-2). Checked with real Postgres on a local server, not on production.
@@ -23,7 +24,7 @@
 ## NEXT
 0. Roadmap: month 1 is merged; month 2 still has on-chain sub-plots/upgrades (M2-4) and a weapon-NFT button (M2-5).
 1. Owner to decide whether biomes should follow the painted map (affects yields and defence). `GlobeAtmosphere` and `GlobeSpaceProps` are never imported.
-2. From an owner-supplied report, **unverified**: broken image paths; missing weapon/faction art.
+2. `frontierprotocol.app/faction/<name>` returns the web page, not the record (only `/nft/metadata/*` is proxied to the server). Check which domain the faction ASAs point at before changing it.
 - Weapon follow-ups (not asked for yet): owner to decide whether a hit plot should get a protection window (reload alone does not stop one being held at the floor); in-flight shots are lost on restart; `feat/combat-convergence` in the roadmap.
 - Armory works but takes several seconds to load. Local dev notes: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows.
 - Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
