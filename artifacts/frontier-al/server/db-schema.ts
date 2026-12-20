@@ -779,6 +779,7 @@ export const territoryPlayers = pgTable("territory_players", {
   starterClaimedAt: bigint("starter_claimed_at", { mode: "number" }),
   collections:      integer("collections").notNull().default(0),
   lastSeenAt:       bigint("last_seen_at", { mode: "number" }),
+  prefs:            jsonb("prefs").$type<object>(),
 });
 
 /** Tactical terminal history: what the player asked and what the commander reported. */

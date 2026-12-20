@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS "territory_players" (
   "research" integer DEFAULT 0 NOT NULL,
   "starter_claimed_at" bigint,
   "collections" integer DEFAULT 0 NOT NULL,
-  "last_seen_at" bigint
+  "last_seen_at" bigint,
+  "prefs" jsonb
 );
 
 CREATE TABLE IF NOT EXISTS "commander_messages" (

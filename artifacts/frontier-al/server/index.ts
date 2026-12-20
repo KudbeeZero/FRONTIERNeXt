@@ -12,6 +12,7 @@ import {
 } from "./services/chain/chainEventStore";
 import { sampleEconomicsSnapshotOnce } from "./services/economicsSnapshotSampler";
 import { serveStatic } from "./static";
+import { assertEnvironment } from "./config/startup";
 import { createServer } from "http";
 import path from "path";
 import fs from "fs";
@@ -237,6 +238,7 @@ app.use((req, res, next) => {
   await warmUpDb();
   // Hydrate world event feed from Redis (no-op if Redis unavailable)
   await hydrateWorldEventsFromRedis();
+  await assertEnvironment();
   await registerRoutes(httpServer, app);
   // ID-004: periodically reap expired action_nonces (completed rows now carry
   // response_json + crash-orphaned in-flight rows). Best-effort and `unref`'d so it
@@ -302,7 +304,8 @@ app.use((req, res, next) => {
     return res.status(status).json({ message });
   });
 
-  if (process.env.NODE_ENV === "production") {
+  // SERVE_BUILT_CLIENT: the local stack serves the built client without being a production server.
+  if (process.env.NODE_ENV === "production" || process.env.SERVE_BUILT_CLIENT === "true") {
     serveStatic(app);
   } else {
     const { setupVite } = await import("./vite");
@@ -318,7 +321,8 @@ app.use((req, res, next) => {
     {
       port,
       host: "0.0.0.0",
-      reusePort: true,
+      // Not supported on Windows (ENOTSUP).
+      reusePort: process.platform !== "win32",
     },
     () => {
       log(`serving on port ${port}`);

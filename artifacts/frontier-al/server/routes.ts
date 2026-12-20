@@ -47,6 +47,9 @@ import { mintLandNft, transferLandNft, attemptDelivery } from "./services/chain/
 import { enqueuePlotMintRetry } from "./services/chain/mintRetryQueue";
 import { recordUpgradeOnChain } from "./services/chain/upgrades";
 import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAlgoPayment, attemptCommanderDelivery, withCommanderMintLock, decideCommanderRetry } from "./services/chain/commander";
+import { registerTerritoryRoutes } from "./territory/routes";
+import { registerDevRoutes } from "./dev/routes";
+import { atomicPurchaseEnabled } from "./purchase/service";
 import { recordPurchaseTransition, newIntentId, queryRecentChainEvents, queryPurchaseIntents, summarizePurchaseFunnel, summarizeChainHealth } from "./services/chain/chainEventStore";
 import {
   bootstrapFactionIdentities,
@@ -686,6 +689,8 @@ export async function registerRoutes(
         // plot/commander purchases (server skips verification too). Force-disabled
         // on mainnet / production by computeFreePurchases — see economy-config.
         freePurchases: FREE_PURCHASES,
+        // LocalNet/TestNet: land is bought with one all-or-nothing transaction group.
+        atomicPurchase: atomicPurchaseEnabled(),
       };
 
       // The admin wallet's live balances are operational treasury intelligence.
@@ -4484,6 +4489,9 @@ export async function registerRoutes(
       },
     });
   });
+
+  registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty });
+  registerDevRoutes(app, { markDirty });
 
   return httpServer;
 }
