@@ -124,16 +124,21 @@ ALGOD_URL=https://mainnet-api.algonode.cloud
 INDEXER_URL=https://mainnet-idx.algonode.cloud
 VITE_ALGOD_URL=https://mainnet-api.algonode.cloud
 VITE_INDEXER_URL=https://mainnet-idx.algonode.cloud
+ASCEND_ASA_ID=<existing MainNet ASCEND asset ID>
 ALGORAND_ADMIN_MNEMONIC=<mainnet wallet 25-word phrase>
 ALGORAND_ADMIN_ADDRESS=<mainnet wallet public address>
 ```
 
-**First-run only (ASA creation):**
+**Never create a new ASCEND ASA on MainNet.** Configure the existing asset ID above. The server refuses MainNet creation, including when a force-new flag is set.
+
+**TestNet first-run only (ASA creation):**
 ```
 FORCE_NEW_ASA=true
 ```
 
-After the first successful startup, record the new ASA IDs from server logs, then:
+After the first successful TestNet startup, record the new ASA ID from server logs, then:
 - Set `FORCE_NEW_ASA=false` (or remove it)
 - Update ASA IDs in `replit.md`
 - Fund the admin wallet with at least 5 ALGO before first run (covers ASA creation fees)
+
+The disposable LocalNet bootstraps its first ASCEND ASA automatically and reuses it on later starts.

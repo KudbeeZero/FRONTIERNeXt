@@ -145,12 +145,24 @@ async function runQueueDbSpec(databaseName, password) {
     DATABASE_URL: url,
     PGPASSWORD: password,
   };
-  const command = "corepack pnpm exec vitest run --config=./vitest.server.config.ts --root=. --configLoader=runner server/services/chain/transferQueue.db.spec.ts";
-  const shell = process.env.ComSpec || "cmd.exe";
-  const result = spawnSync(shell, ["/d", "/s", "/c", command], {
+  const require = createRequire(import.meta.url);
+  const vitestPackage = JSON.parse(readFileSync(require.resolve("vitest/package.json"), "utf8"));
+  const vitestBin = typeof vitestPackage.bin === "string" ? vitestPackage.bin : vitestPackage.bin?.vitest;
+  if (!vitestBin) throw new Error("Installed Vitest package does not expose its CLI entry point");
+  const vitestCli = path.resolve(path.dirname(require.resolve("vitest/package.json")), vitestBin);
+  const args = [
+    vitestCli,
+    "run",
+    "--config=./vitest.server.config.ts",
+    "--root=.",
+    "--configLoader=runner",
+    "server/services/chain/transferQueue.db.spec.ts",
+  ];
+  const result = spawnSync(process.execPath, args, {
     cwd: appDir,
     env,
     stdio: "inherit",
+    shell: false,
   });
   if (result.error) throw new Error(`DB spec could not start: ${safeError(result.error)}`);
   if (result.status !== 0) throw new Error(`DB spec exited with status ${result.status}`);

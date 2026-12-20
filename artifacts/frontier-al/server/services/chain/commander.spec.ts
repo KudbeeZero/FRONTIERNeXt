@@ -14,9 +14,16 @@ import { vi } from "vitest";
 vi.mock("./client", async () => {
   const { default: sdk } = await import("algosdk");
   const admin = sdk.generateAccount(); // throwaway in-memory test key
-  const state: { response: unknown; lookupError: Error | null } = {
+  const state: {
+    response: unknown;
+    lookupError: Error | null;
+    algodConfirmedRound: number;
+    algodError: Error | null;
+  } = {
     response: null,
     lookupError: null,
+    algodConfirmedRound: 12345,
+    algodError: null,
   };
   const indexer = {
     lookupTransactionByID: (_txId: string) => ({
@@ -26,15 +33,22 @@ vi.mock("./client", async () => {
       },
     }),
   };
+  const algod = {
+    pendingTransactionInformation: (_txId: string) => ({
+      do: async () => {
+        if (state.algodError) throw state.algodError;
+        return { "confirmed-round": state.algodConfirmedRound };
+      },
+    }),
+  };
   return {
     getIndexerClient: () => indexer,
     getAdminAddress: () => admin.addr.toString(),
-    getAlgodClient: () => {
-      throw new Error("algod must not be used by verifyAlgoPayment");
-    },
+    getAlgodClient: () => algod,
     getAdminAccount: () => admin,
     getNetwork: () => "testnet",
     __indexerState: state,
+    __algodState: state,
   };
 });
 
@@ -45,6 +59,10 @@ import * as clientMock from "./client";
 const indexerState = (clientMock as any).__indexerState as {
   response: unknown;
   lookupError: Error | null;
+};
+const algodState = (clientMock as any).__algodState as {
+  algodConfirmedRound: number;
+  algodError: Error | null;
 };
 const ADMIN = (clientMock as any).getAdminAddress() as string;
 const BUYER = algosdk.generateAccount().addr.toString();
@@ -66,6 +84,8 @@ function paymentTxn(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   indexerState.response = paymentTxn();
   indexerState.lookupError = null;
+  algodState.algodConfirmedRound = 12345;
+  algodState.algodError = null;
 });
 
 describe("verifyAlgoPayment — acceptance decision table", () => {
@@ -88,6 +108,21 @@ describe("verifyAlgoPayment — acceptance decision table", () => {
   it("rejects an unconfirmed txn", async () => {
     indexerState.response = paymentTxn({ "confirmed-round": 0 });
     await expect(verifyAlgoPayment(params)).rejects.toThrow(/not yet confirmed/);
+  });
+
+  it("rejects when algod has not confirmed the indexer's claimed round", async () => {
+    algodState.algodConfirmedRound = 0;
+    await expect(verifyAlgoPayment(params)).rejects.toThrow(/Algod confirmation did not match/);
+  });
+
+  it("rejects when algod and the indexer report different positive rounds", async () => {
+    algodState.algodConfirmedRound = 12346;
+    await expect(verifyAlgoPayment(params)).rejects.toThrow(/Algod confirmation did not match/);
+  });
+
+  it("rejects when algod cannot confirm the payment", async () => {
+    algodState.algodError = new Error("temporary algod failure");
+    await expect(verifyAlgoPayment(params)).rejects.toThrow(/Algod could not confirm payment/);
   });
 
   it("rejects a non-payment txn (asset transfer is not ALGO)", async () => {

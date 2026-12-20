@@ -263,6 +263,23 @@ export async function verifyAlgoPayment(params: {
     );
   }
 
+  // The Indexer supplies the transaction fields, but it is not the finality
+  // authority. Require algod to report this exact txid as confirmed at the
+  // same round, and fail closed if the node cannot verify it.
+  let algodConfirmedRound: number;
+  try {
+    const algodTxn = await getAlgodClient().pendingTransactionInformation(txId).do() as unknown as {
+      "confirmed-round"?: number | bigint;
+      confirmedRound?: number | bigint;
+    };
+    algodConfirmedRound = Number(algodTxn["confirmed-round"] ?? algodTxn.confirmedRound ?? 0);
+  } catch {
+    throw new Error(`[chain/commander] Algod could not confirm payment ${txId}`);
+  }
+  if (!Number.isSafeInteger(algodConfirmedRound) || algodConfirmedRound <= 0 || algodConfirmedRound !== Number(confirmedRound)) {
+    throw new Error(`[chain/commander] Algod confirmation did not match Indexer round for payment ${txId}`);
+  }
+
   return { amountMicroAlgo: amount };
 }
 

@@ -3,9 +3,10 @@
  *
  * FRONTIER ASA (Algorand Standard Asset) management.
  *
- * GUARDRAIL: A new ASA is NEVER created automatically if one already exists
- * unless FORCE_NEW_ASA=true is set explicitly in the environment. This
- * prevents accidental duplicate token creation.
+ * GUARDRAIL: MainNet never creates an ASCEND ASA. TestNet refuses implicit
+ * creation when no pinned or matching ASA exists. A fresh LocalNet may create
+ * its disposable ASA; creating a second ASA on a non-MainNet network requires
+ * FORCE_NEW_ASA=true.
  */
 
 import algosdk from "algosdk";
@@ -129,8 +130,9 @@ export async function createAsa(params: CreateAsaParams): Promise<{ assetId: Ass
 // ── Get or Create FRONTIER Token ──────────────────────────────────────────────
 
 /**
- * Idempotent bootstrap: returns the existing FRONTIER ASA if found,
- * creates a new one only if FORCE_NEW_ASA=true.
+ * Idempotent bootstrap: returns the pinned or matching FRONTIER ASA. LocalNet
+ * may create its first disposable ASA. TestNet requires an explicit force flag
+ * for a missing token, and MainNet never creates an ASCEND ASA.
  *
  * Decision log is emitted to console so it surfaces in monitoring.
  */
@@ -148,6 +150,11 @@ export async function getOrCreateAscendAsa(
     console.log(`[chain/asa] ASCEND_ASA_ID env var set — pinning ASA to ${pinned}`);
     _ascendAsaId = pinned;
     return pinned;
+  }
+
+  const network = getNetwork();
+  if (network === "mainnet" && forceNew) {
+    throw new Error("FORCE_NEW_ASA cannot create an ASCEND token on MainNet");
   }
 
   const adminAddr = getAdminAccount().addr.toString();
@@ -168,10 +175,11 @@ export async function getOrCreateAscendAsa(
     }
   }
 
+  if (!existing && !forceNew && network !== "localnet") {
+    throw new Error("No existing ASCEND ASA found; refusing implicit creation");
+  }
   if (!existing && !forceNew) {
-    // GUARD: no existing ASA and forceNew is false — refuse to create
-    // This prevents silent token multiplication on restart.
-    console.log("[chain/asa] No existing Ascend ASA found. Creating new token.");
+    console.log("[chain/asa] No existing Ascend ASA found. Creating disposable LocalNet token.");
   }
 
   // 4. Create — clawback MUST be set so fireBurn / clawbackAscendAsa work on-chain.

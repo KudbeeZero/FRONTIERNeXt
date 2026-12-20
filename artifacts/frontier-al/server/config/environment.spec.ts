@@ -35,11 +35,27 @@ describe("environment separation", () => {
   it("refuses dev login, free purchases and local services on mainnet", () => {
     const errors = environmentErrors({
       ALGORAND_NETWORK: "mainnet",
+      ALGOD_URL: "https://node.example.com",
+      INDEXER_URL: "https://indexer.example.com",
+      ASCEND_ASA_ID: "1",
       DEV_LOGIN_ENABLED: "true",
       FREE_PURCHASES: "true",
       DATABASE_URL: local.DATABASE_URL,
     });
     expect(errors).toHaveLength(3);
+  });
+
+  it("rejects an unknown chain name instead of allowing the client to fall back to TestNet", () => {
+    expect(environmentErrors({ ALGORAND_NETWORK: "mainet" })).toContain(
+      "ALGORAND_NETWORK must be localnet, testnet or mainnet",
+    );
+  });
+
+  it("requires explicit MainNet endpoints and a pinned ASCEND asset ID", () => {
+    const errors = environmentErrors({ ALGORAND_NETWORK: "mainnet" });
+    expect(errors).toContain("MainNet requires ALGOD_URL to be set explicitly");
+    expect(errors).toContain("MainNet requires INDEXER_URL to be set explicitly");
+    expect(errors).toContain("MainNet requires ASCEND_ASA_ID to be pinned explicitly");
   });
 
   it("leaves today's TestNet deployment alone", () => {
