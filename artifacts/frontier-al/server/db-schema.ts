@@ -758,3 +758,41 @@ export const plotMintRetryQueue = pgTable(
 
 export type PlotMintRetryRow    = typeof plotMintRetryQueue.$inferSelect;
 export type InsertPlotMintRetry = typeof plotMintRetryQueue.$inferInsert;
+
+// ─── Living Territory (migration 0017) ────────────────────────────────────────
+
+/** Buildings and uncollected production on one plot. */
+export const territoryBases = pgTable("territory_bases", {
+  parcelId:     varchar("parcel_id", { length: 36 }).primaryKey(),
+  ownerId:      varchar("owner_id", { length: 36 }).notNull(),
+  buildings:    jsonb("buildings").$type<object>().notNull().default({}),
+  construction: jsonb("construction").$type<object>(),
+  stock:        jsonb("stock").$type<object>().notNull().default({}),
+  accruedAt:    bigint("accrued_at", { mode: "number" }).notNull(),
+});
+
+/** Per-player territory resources and progress (iron/fuel/crystal stay on `players`). */
+export const territoryPlayers = pgTable("territory_players", {
+  playerId:         varchar("player_id", { length: 36 }).primaryKey(),
+  food:             integer("food").notNull().default(0),
+  research:         integer("research").notNull().default(0),
+  starterClaimedAt: bigint("starter_claimed_at", { mode: "number" }),
+  collections:      integer("collections").notNull().default(0),
+  lastSeenAt:       bigint("last_seen_at", { mode: "number" }),
+});
+
+/** Tactical terminal history: what the player asked and what the commander reported. */
+export const commanderMessages = pgTable(
+  "commander_messages",
+  {
+    id:       varchar("id", { length: 36 }).primaryKey(),
+    playerId: varchar("player_id", { length: 36 }).notNull(),
+    ts:       bigint("ts", { mode: "number" }).notNull(),
+    role:     varchar("role", { length: 12 }).notNull(),
+    lines:    jsonb("lines").$type<string[]>().notNull(),
+    actions:  jsonb("actions").$type<object[]>().notNull().default([]),
+  },
+  (t) => ({
+    playerTsIdx: index("commander_messages_player_ts_idx").on(t.playerId, t.ts),
+  })
+);
