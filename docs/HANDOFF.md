@@ -1,42 +1,43 @@
 # HANDOFF — the baton (concise)
 
 > Single source of truth for "what's next." Full prior history:
-> [docs/HANDOFF_LOG.md](./HANDOFF_LOG.md). Protocol: [docs/SESSION_PROTOCOL.md](./SESSION_PROTOCOL.md).
-> One agent now runs the whole loop end-to-end via **/ship** — no inter-chat wait, no manual audit handoff.
+> [docs/HANDOFF_LOG.md](./HANDOFF_LOG.md) (frozen at the baton split) and the git history of this file.
+> Protocol: [docs/SESSION_PROTOCOL.md](./SESSION_PROTOCOL.md). One agent runs the loop end-to-end via **/ship**.
 
-## Current baton
-- **Unit:** faction and weapon NFT pictures — branch `fix/missing-images` (squash-merged once checks pass).
-- **🔴 OWNER ACTION: ROTATE the exposed GitHub token (from PR #278).** Token in git history is compromised.
-- **🔴 OWNER ACTION: pay the overdue Fly.io invoice** (https://fly.io/dashboard/kudbee/billing). Org is suspended for non-payment: the 2026-12-19 deploy of `e16ab28` failed and `frontiernext.fly.dev` did not respond. PR #280 (`HALT_DB=true`) was auto-deployed 2026-07-22, so the API stays 503 after restore until `HALT_DB` is turned off.
+## Current baton (2026-12-20)
+- **Unit:** Living Territory + Commander + local stack — **PR #298**, branch `feat/living-territory`, head `0e2cdac`. **Ready for review, CI green, `mergeable_state: clean`, NOT merged.** Merging auto-deploys the game server.
+- **🔴 OWNER ACTION before merge:**
+  1. Apply `migrations/0017_living_territory.sql`, then `0018_pending_frontier_transfer_fractional_amount.sql`, to the **production** database by hand (nothing applies them; take a `pg_dump` first; `0018` casts the queue `amount` column, so check existing rows). The local stack database already has both; production state is unknown and was not touched.
+  2. `/mainnet-gate` PASS **and** `algo-auditor` PASS (none installed in the agent environment), plus an independent security review and the standing owner security items.
+  3. The merge decision itself. No agent merges or deploys this.
+- **🔴 OWNER ACTION (carried from the previous baton, not re-checked):** rotate the exposed GitHub token from PR #278; pay the overdue Fly.io invoice (https://fly.io/dashboard/kudbee/billing). The Fly org was suspended, and `HALT_DB=true` (PR #280) keeps the API 503 until turned off.
 
 ## LAST RESULT
-- Faction and weapon NFT records now lead to real pictures (weapon icons are placeholders). Checked on a local server, not on production.
-- War Room timers use server time, Help links to `/admin`, and the page has a loading screen. Checked in a local browser, not on production.
-- A kill now counts only when the missile takes influence from another owner's plot. Checked with real Postgres on a local server, not on production.
-- A kill and its badges now count when the missile lands, not at launch (roadmap M2-2). Checked with real Postgres on a local server, not on production.
-- Unclaimed plot dots are one colour; biome colours contradicted the painted map. Checked in a local browser, not on production.
-- #292: each weapon now waits out its catalog reload time between shots. Checked with real Postgres in a local browser, not on production.
-- #291: a missile hit now pops up a message for the plot's owner (also for hits made while away). Checked with real Postgres in a local browser, not on production.
-- #290: the hidden plot card is fixed: desktop keeps one card (now with "Weapon Strike", up on any right-menu tab); on phones the mission banner no longer covers it. Checked in a local browser, not on production.
-- #289: missiles now damage the target on arrival: `damage/20` influence less defense, floor 20, other owners only. Verified by test and by a real shot on a local server (100 → 77, once). Not on production.
-- #288 (healing ran only during battles), #287, #286, #282-#285 merged before it.
+- PR #298 adds: Living Territory (a base per plot, six buildings, timers, production), the rule-based Commander terminal, atomic land purchase (off unless `ATOMIC_PURCHASE`), a one-command local stack, close-range terrain detail, and a wallet-popup header fix (`Cross-Origin-Opener-Policy: same-origin-allow-popups`).
+- Fixes included: mining no longer sticks on "EXTRACTING…", a full plot starts no cooldown, the cooldown shows the AI Lab bonus; the ASCEND transfer queue stores fractional amounts, cannot double-send on overlapping drains, and keeps non-opted-in recipients pending; MainNet config needs explicit `ALGOD_URL`, `INDEXER_URL` and a pinned `ASCEND_ASA_ID`; ASA auto-creation is refused off LocalNet; payments need algod to confirm the same round as the Indexer.
+- **Checks:** all 7 GitHub checks pass on `0e2cdac` (tsc, server and DB tests, coverage gate, client tests, CodeQL, Analyze x3, Cloudflare Pages). CodeQL shows 0 open alerts; three dev-script `js/sql-injection` alerts (#55, #58, #59) were dismissed as false positives by the owner. Locally re-run: server 862 pass, the four chain/config specs 42/42, mining tests pass. Codex reported 873 server tests, not re-run.
+- **Not verified:** real LocalNet transfers/opt-in/reconciliation, a real wallet popup, TestNet, MainNet, production; that a MainNet endpoint or ASCEND ID really is MainNet; algod's retention for late payment retries (a late re-submission may get 402); existing queue rows against the `0018` cast. CI green is not a claim about production.
+- Detail: `artifacts/frontier-al/docs/audit/2026-12-20-pr-298-no-cost-readiness-review.md`, `docs/MINING_QUEUE_VERIFICATION.md`.
+- Earlier merged units (#282–#297: weapon damage/reload/hit notice, kill credit, NFT pictures, War Room, plot dots) are in this file's git history.
 
 ## NEXT
-0. Roadmap: month 1 is merged; month 2 still has on-chain sub-plots/upgrades (M2-4) and a weapon-NFT button (M2-5).
-1. Owner to decide whether biomes should follow the painted map (affects yields and defence). `GlobeAtmosphere` and `GlobeSpaceProps` are never imported.
-2. `frontierprotocol.app/faction/<name>` returns the web page, not the record (only `/nft/metadata/*` is proxied to the server). Check which domain the faction ASAs point at before changing it.
-- Weapon follow-ups (not asked for yet): owner to decide whether a hit plot should get a protection window (reload alone does not stop one being held at the floor); in-flight shots are lost on restart; `feat/combat-convergence` in the roadmap.
-- Armory works but takes several seconds to load. Local dev notes: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows.
-- Then planner saved-plans list, or faction economy / treasury / equity foundation. Owner approval required before any sub-plot combat application-code PR.
-- Owner-only: reconfigure ASCEND ASA `764083761` on-chain URL (signed by ASA manager). Root `CLAUDE.md` says the ASA id is `755818217`; confirm which is live first.
+1. **After the merge:** confirm `main` CI is green on its real head, rewrite this baton (Current → MERGED), then start the next unit. One PR at a time; do not start before then.
+2. NFT queue leftovers (funds-adjacent, LocalNet only, failing test first): mint jobs lost on restart and commander retry stuck on `already_minting`; legacy purchase stores no price, so refunds cannot work; Retry Mint button dead for states it shows; weapon NFTs have no opt-in or delivery endpoint/UI (roadmap M2-5).
+3. Confirm the mining collect card and stored counts agree after the fix.
+4. UI brief (not started): collapsible/floating panels, immersive mode, menu review, notification centre, responsive matrix (2560×1440 → 360×800), `docs/UI_UX_MENU_AUDIT.md`, `docs/NFT_QUEUE_VERIFICATION.md`; re-capture screenshots after the `data-chrome` change.
+5. Roadmap: month 2 still has on-chain sub-plots/upgrades (M2-4). Owner approval required before any sub-plot combat application-code PR; the untracked `docs/SUBPLOTS_AND_TERRAFORMING_AUDIT.md` and `docs/subplot-audit/` need the owner's read first.
+6. Owner decisions pending: whether biomes should follow the painted map (affects yields and defence; `GlobeAtmosphere` and `GlobeSpaceProps` are never imported); whether a hit plot gets a protection window; which domain the faction ASAs point at (`frontierprotocol.app/faction/<name>` returns the web page, only `/nft/metadata/*` is proxied); reconfigure ASCEND ASA `764083761`'s on-chain URL (signed by the ASA manager) after confirming which ASA is live (root `CLAUDE.md` says `755818217`).
+- Weapon follow-ups: in-flight shots are lost on restart; `feat/combat-convergence` in the roadmap. Armory loads slowly.
+- Local dev: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows; `check` rewrites `client/src/components/mission-control/generated.ts`, so restore it; server specs need `--config vitest.server.config.ts`.
 
 ## 🛑 HARD RULES / off-limits (absolute)
 - No funds/ASA/transfer code toward mainnet without **`/mainnet-gate` PASS + `algo-auditor` PASS** (both required).
+- **No production database change, merge or deploy without the owner's explicit go-ahead.**
 - **Don't merge `wip/atomic-purchase`**; nothing in `ops/kestra/` may point at mainnet.
 - Don't reintroduce mock/demo data into plot/HUD surfaces (they are live, server-driven).
 - Don't change globe/combat/canvas behavior outside a scoped, audited unit.
 - **Standing mainnet-gate item:** `VITE_DEV_MODE` + `DEV_LOGIN_ENABLED` ship `'true'` in prod `fly.toml` — deliberate for TestNet; M3-4 is the exit path.
 - **Do NOT unify `mem.ts`/`db.ts`** game methods (combat/economy divergence risk).
-- Pre-deploy: migrations `0000`–`0016` applied; `VITE_TEST_GLOBE` reads `false`; keep `SESSION_SECRET` stable.
+- Pre-deploy: migrations `0000`–`0018` applied (`0017`, `0018` by hand, in order); `VITE_TEST_GLOBE` reads `false`; keep `SESSION_SECRET` stable.
 - **Standing owner directive:** proceed without asking when approval is a foregone conclusion; still one-PR-at-a-time and HARD RULES remain absolute.
 - One open PR at a time; never commit to `main` directly; never over-claim — say "untested" when untested.
