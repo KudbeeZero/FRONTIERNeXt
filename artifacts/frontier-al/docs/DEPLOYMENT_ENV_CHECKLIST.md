@@ -113,5 +113,5 @@ fly secrets set -a frontiernext \
 ## Living Territory (before merging `feat/living-territory`)
 
 - [ ] Apply `migrations/0017_living_territory.sql` to the target database; nothing applies it automatically.
-- [ ] Decide whether free starter territories are wanted: they are offered unless the network is MainNet or `ECONOMY_MODE=production`.
+- Free starter territories are offered on the local stack only (`APP_ENV=local`). Offering them on a public server needs eligibility and abuse controls first.
 - [ ] Leave `ATOMIC_PURCHASE` unset until a real wallet has completed a TestNet purchase.

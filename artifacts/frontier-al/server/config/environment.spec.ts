@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { devToolsEnabled, environmentErrors, isLocalRequest, publicChainError } from "./environment";
+import { devToolsEnabled, environmentErrors, isLocalRequest, publicChainError, starterEnabled } from "./environment";
 
 const local = {
   APP_ENV: "local",
@@ -46,6 +46,15 @@ describe("environment separation", () => {
     expect(
       environmentErrors({ ALGORAND_NETWORK: "testnet", DEV_LOGIN_ENABLED: "true", FREE_PURCHASES: "true" }),
     ).toEqual([]);
+  });
+
+  // Free starters stay local until public eligibility and abuse controls exist.
+  it("offers free starter territories only on the local stack", () => {
+    expect(starterEnabled(local)).toBe(true);
+    expect(starterEnabled({ ALGORAND_NETWORK: "testnet" })).toBe(false);
+    expect(starterEnabled({ APP_ENV: "testnet", ALGORAND_NETWORK: "testnet" })).toBe(false);
+    expect(starterEnabled({ ...local, ECONOMY_MODE: "production" })).toBe(false);
+    expect(starterEnabled({ ...local, NODE_ENV: "production" })).toBe(false);
   });
 
   // A private address is another machine as often as it is this one.

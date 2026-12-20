@@ -116,10 +116,9 @@ neighbours within 4° and incoming attacks.
 **Decisions the owner needs to make**
 1. Should the older mine/upgrade buttons remain beside the new base panel? Two
    ways to do the same thing will confuse new players.
-2. Should free starter territories exist on the public TestNet? As written, they
-   are offered wherever the network is not MainNet and `ECONOMY_MODE` is not
-   `production`. **Merging as is turns them on for the current TestNet
-   deployment.**
+2. Decided: one free starter territory per eligible new player, on the local
+   stack only for now. Before a public server offers them, design who is eligible
+   and how to stop one person claiming many through extra wallets.
 3. Should buildings affect combat? This changes balance and needs its own unit.
 4. What gives food its value?
 
@@ -159,7 +158,8 @@ loop playable in minutes.
 **Required before merge or production**
 - [ ] Apply `migrations/0017_living_territory.sql` (no auto-migration runs).
 - [ ] `/security-pass` over the new routes and the purchase flow.
-- [ ] Decide on free starters (section 5).
+- [ ] Before offering free starters publicly: eligibility and abuse controls
+  (section 5).
 - [ ] Rotate the GitHub token exposed in history (standing owner item).
 
 **Testing rules**

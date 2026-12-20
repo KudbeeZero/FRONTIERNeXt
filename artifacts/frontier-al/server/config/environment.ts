@@ -78,3 +78,11 @@ export function devToolsEnabled(env: Env = process.env): boolean {
     isLoopbackUrl(env.DATABASE_URL)
   );
 }
+
+/**
+ * Free starter territories: one per player with no land (the store enforces
+ * that). Local stack only until public eligibility and abuse controls exist.
+ */
+export function starterEnabled(env: Env = process.env): boolean {
+  return devToolsEnabled(env) && env.ECONOMY_MODE !== "production";
+}

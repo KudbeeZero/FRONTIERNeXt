@@ -10,6 +10,7 @@ import { BUILDING_TYPES } from "@shared/territory";
 import { personaFor, type CommanderSession } from "@shared/commander";
 import { DbTerritoryStore } from "./dbStore";
 import { TerritoryError } from "./store";
+import { starterEnabled } from "../config/environment";
 import { build, collect, getMapBases, getOverview } from "./service";
 import { briefing, respond, threatStatus } from "../commander/engine";
 import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../commander/session";
@@ -17,10 +18,6 @@ import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchas
 
 /** A returning player gets a fresh briefing after this long away. */
 const BRIEFING_AFTER_MS = 10 * 60_000;
-
-export function starterEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.ALGORAND_NETWORK !== "mainnet" && env.ECONOMY_MODE !== "production";
-}
 
 interface Deps {
   assertPlayerOwnership(req: Request, res: Response, playerId?: string): Promise<string | null>;
