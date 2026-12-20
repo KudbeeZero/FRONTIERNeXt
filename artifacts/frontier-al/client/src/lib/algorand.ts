@@ -9,6 +9,7 @@ const dbg = (...args: unknown[]): void => { if (DEBUG) console.log(...args); };
 // Then everywhere you see:  network: "testnet"
 // Replace with:             network: ALGORAND_NETWORK
 import { resolveApiUrl } from "@/lib/queryClient";
+import { localTestSigner } from "@/lib/devSigner";
 import algosdk from "algosdk";
 
 // Override with VITE_ALGOD_URL / VITE_INDEXER_URL at build time to switch networks.
@@ -48,6 +49,9 @@ export function registerWalletSigner(fn: SignerFn | null) {
 export function hasRegisteredSigner(): boolean {
   return _registeredSigner !== null;
 }
+
+/** The connected wallet; failing that, the local test player's signer. */
+const currentSigner = (): SignerFn | null => _registeredSigner ?? localTestSigner();
 
 // ---------------------------------------------------------------------------
 // Wallet-sign serialization queue.
@@ -138,8 +142,8 @@ export async function signTransactionWithActiveWallet(
   txn: algosdk.Transaction,
   _signerAddress: string
 ): Promise<Uint8Array[]> {
-  if (!_registeredSigner) throw new Error("No wallet connected");
-  const signer = _registeredSigner;
+  const signer = currentSigner();
+  if (!signer) throw new Error("No wallet connected");
   return withWalletSignLock(() => signer([txn]));
 }
 
@@ -148,8 +152,8 @@ export async function signGroupedTransactionsWithActiveWallet(
   signerAddress: string
 ): Promise<Uint8Array[]> {
   dbg(`[BATCH-DEBUG] signGroupedTransactions | txnCount: ${txns.length} | signer: ${signerAddress.slice(0, 8)}... | ts: ${Date.now()}`);
-  if (!_registeredSigner) throw new Error("No wallet connected");
-  const signer = _registeredSigner;
+  const signer = currentSigner();
+  if (!signer) throw new Error("No wallet connected");
   const result = await withWalletSignLock(() => signer(txns));
   dbg(`[BATCH-DEBUG] signed ${result.length} txns | ts: ${Date.now()}`);
   return result;
@@ -182,8 +186,8 @@ export async function buildAndSignWithFreshParams(
   buildTxn: (params: algosdk.SuggestedParams) => algosdk.Transaction,
   signerAddress: string
 ): Promise<Uint8Array[]> {
-  if (!_registeredSigner) throw new Error("No wallet connected");
-  const signer = _registeredSigner;
+  const signer = currentSigner();
+  if (!signer) throw new Error("No wallet connected");
   
   return withWalletSignLock(async () => {
     // Fetch fresh params INSIDE the lock, right before building
@@ -201,8 +205,8 @@ export async function buildAndSignGroupedWithFreshParams(
   buildTxns: (params: algosdk.SuggestedParams) => algosdk.Transaction[],
   signerAddress: string
 ): Promise<Uint8Array[]> {
-  if (!_registeredSigner) throw new Error("No wallet connected");
-  const signer = _registeredSigner;
+  const signer = currentSigner();
+  if (!signer) throw new Error("No wallet connected");
   
   return withWalletSignLock(async () => {
     const freshParams = await getTransactionParams();

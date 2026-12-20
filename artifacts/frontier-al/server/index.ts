@@ -13,6 +13,7 @@ import {
 import { sampleEconomicsSnapshotOnce } from "./services/economicsSnapshotSampler";
 import { serveStatic } from "./static";
 import { assertEnvironment } from "./config/startup";
+import { summarizeBody } from "./util/logBody";
 import { appEnv } from "./config/environment";
 import { createServer } from "http";
 import path from "path";
@@ -179,7 +180,7 @@ app.use((req, res, next) => {
       // Only echo the response body in non-production. In production this would
       // leak live game state (balances, player data, plot details) into stdout.
       if (capturedJsonResponse && process.env.NODE_ENV !== "production") {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+        logLine += ` :: ${summarizeBody(capturedJsonResponse)}`;
       }
 
       log(logLine);

@@ -42,6 +42,10 @@ describe("parsing", () => {
     ["upgrade the power plant", "build"],
     ["scan this plot", "scan"],
     ["attack plot #12", "attack"],
+    ["attack NEXUS-7 now", "attack"],
+    ["please raid them", "attack"],
+    ["attack report", "threats"],
+    ["any attacks on me?", "threats"],
     ["buy plot 9", "spend"],
     ["transfer my nft", "spend"],
     ["what happened while i was away", "brief"],
@@ -52,6 +56,14 @@ describe("parsing", () => {
 
   it("picks out the building and plot", () => {
     expect(parseCommand("build a farm on plot #42")).toMatchObject({ building: "farm", plotId: 42 });
+  });
+});
+
+describe("advice wording", () => {
+  it("does not call an upgrade \"required first\"", () => {
+    const reply = respond(ctx([view(1, { headquarters: 1, mine: 1, farm: 1, power_plant: 1, warehouse: 1, research_facility: 1 })]), "what next?");
+    expect(reply.lines.join(" ")).toContain("Upgrade the Headquarters");
+    expect(reply.lines.join(" ")).not.toMatch(/required first/i);
   });
 });
 

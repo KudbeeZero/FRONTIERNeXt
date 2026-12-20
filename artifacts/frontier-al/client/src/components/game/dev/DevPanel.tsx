@@ -74,7 +74,7 @@ export function DevPanel({ playerId }: { playerId: string | undefined }) {
 
   return createPortal(
     <section
-      className="fixed inset-x-0 bottom-16 top-14 z-[59] flex flex-col border border-amber-500/40 bg-card/97 backdrop-blur-md md:inset-x-auto md:bottom-4 md:right-4 md:top-16 md:w-[24rem] md:rounded-2xl md:shadow-2xl"
+      className="fixed inset-x-0 bottom-16 top-14 z-[59] flex flex-col border border-amber-500/40 bg-card/95 backdrop-blur-md md:inset-x-auto md:bottom-4 md:right-4 md:top-16 md:w-[24rem] md:rounded-2xl md:shadow-2xl"
       data-testid="dev-panel"
       aria-label="Development controls"
     >

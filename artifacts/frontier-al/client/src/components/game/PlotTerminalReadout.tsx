@@ -49,9 +49,10 @@ function useTypewriter(fullText: string, enabled: boolean): { shown: string; don
  * `expandable` shows the way into the full terminal (the commander channel);
  * the full terminal renders this readout itself and turns it off.
  */
-export function PlotTerminalReadout({ plotId, expandable = true }: { plotId: number; expandable?: boolean }) {
+export function PlotTerminalReadout({ plotId, ownerId = null, expandable = true }: { plotId: number; ownerId?: string | null; expandable?: boolean }) {
   const query = useQuery<TerminalBrief>({
-    queryKey: ["plot-terminal-brief", plotId],
+    // The owner is part of the key: a purchase or a capture makes the old briefing wrong.
+    queryKey: ["plot-terminal-brief", plotId, ownerId],
     queryFn: async () => (await apiRequest("GET", `/api/plots/${plotId}/terminal-brief`)).json(),
     staleTime: 60_000,
   });

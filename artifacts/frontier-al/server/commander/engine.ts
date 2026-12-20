@@ -56,7 +56,9 @@ export function parseCommand(input: string): Parsed {
   if (!t) return { intent: "unknown" };
   if (has(/^(help|\?|commands?)$/) || has(/what can (you|i) (do|say|ask)/)) return { intent: "help" };
   if (has(/\b(transfer|send|sell|pay|buy|purchase|spend|mint)\b/)) return { intent: "spend", plotId };
-  if (has(/\b(declare war|invade|raid|strike|attack (plot|#)|launch)\b/) && !has(/\b(am i|under|incoming|who)\b/)) {
+  // An order ("attack NEXUS-7") as opposed to a question about attacks.
+  const ordered = has(/^(please )?attack\b(?! (report|status|log))/);
+  if ((ordered || has(/\b(declare war|invade|raid|strike|attack (plot|#)|launch)\b/)) && !has(/\b(am i|under|incoming|who)\b/)) {
     return { intent: "attack", plotId };
   }
   if (has(/\b(threats?|enem(y|ies)|danger|hostiles?|under attack|attacks?|attacked|attacking|safe|neighbou?rs?|rivals?)\b/)) {

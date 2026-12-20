@@ -240,7 +240,7 @@ export function MobilePlotSheet({
                   (SelectedPlotPanel), which replaced these same static
                   "Your Territory"/"Hostile Territory" hint blocks earlier —
                   this mobile sheet had been left on the old static copy. */}
-              <PlotTerminalReadout plotId={parcel.plotId} />
+              <PlotTerminalReadout plotId={parcel.plotId} ownerId={parcel.ownerId} />
 
               {/* Not logged in notice */}
               {!player && (

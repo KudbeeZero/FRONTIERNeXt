@@ -57,6 +57,7 @@ import { NftClaimNotification } from "./NftClaimNotification";
 import { SelectedPlotPanel } from "./SelectedPlotPanel";
 import { TerritoryHud } from "./territory/TerritoryHud";
 import { buyPlotAtomically } from "@/lib/atomicPurchase";
+import { purchaseButtonLabel } from "@/lib/purchaseMode";
 import { errorText, refreshTerritory } from "@/hooks/useTerritory";
 import { sendPaymentTransaction, batchOptInToASAs } from "@/lib/algorand";
 import algosdk from "algosdk";
@@ -625,6 +626,7 @@ export function GameLayout() {
         toast({ title: "Purchase Failed", description: errorText(error), variant: "destructive" });
       } finally {
         setIsBuyingAtomically(false);
+        void wallet.refreshBalance();
       }
       return;
     }
@@ -1282,6 +1284,8 @@ export function GameLayout() {
     isMiningParcel,
     onUpgrade: handleUpgrade,
     onAttack: () => handleRequestAttack(),
+    onClaim: handlePurchase,
+    claimLabel: purchaseButtonLabel(selectedParcel?.purchasePriceAlgo ?? null, purchaseMode),
     isMining: mineMutation.isPending,
     isUpgrading: upgradeMutation.isPending,
     isCollecting: collectMutation.isPending,
@@ -1418,6 +1422,7 @@ export function GameLayout() {
               onMine={handleMine}
               onBuild={() => { /* LandSheet handles upgrades — stay on map */ }}
               onPurchase={handlePurchase}
+              purchaseMode={purchaseMode}
               className="absolute inset-0 w-full h-full"
               hudClassName={dashboardOn ? "" : "md:top-16 md:left-60 md:right-60 lg:left-72 lg:right-72"}
               battles={gameState.battles}

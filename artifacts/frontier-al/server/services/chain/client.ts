@@ -185,6 +185,17 @@ export function getIndexerClient(): algosdk.Indexer {
   return _indexerClient;
 }
 
+/**
+ * A token's on-chain parameters. LocalNet has no indexer, so ask the node there;
+ * elsewhere this stays on the indexer as before.
+ */
+export async function lookupAssetParams(assetId: number): Promise<any> {
+  const found: any = getNetwork() === "localnet"
+    ? await getAlgodClient().getAssetByID(assetId).do()
+    : await getIndexerClient().lookupAssetByID(assetId).do();
+  return found?.asset?.params ?? found?.params ?? found;
+}
+
 export function getNetwork(): ChainNetwork {
   const raw = process.env.ALGORAND_NETWORK ?? "testnet";
   if (raw === "mainnet" || raw === "localnet" || raw === "testnet") return raw;

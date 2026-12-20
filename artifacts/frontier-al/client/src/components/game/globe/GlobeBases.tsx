@@ -8,7 +8,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { BUILDING_TYPES, type BuildingType, type MapBase } from "@shared/territory";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
-import { GLOBE_RADIUS } from "@/lib/globe/globeConstants";
+import { BASE_RENDER_ORDER, GLOBE_RADIUS } from "@/lib/globe/globeConstants";
 
 const UNIT = GLOBE_RADIUS * 0.006;
 
@@ -39,9 +39,9 @@ function ConstructionRing() {
     if (ref.current) ref.current.scale.setScalar(1 + 0.18 * Math.sin(clock.elapsedTime * 4));
   });
   return (
-    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, UNIT * 0.1, 0]}>
+    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, UNIT * 0.1, 0]} renderOrder={BASE_RENDER_ORDER}>
       <ringGeometry args={[UNIT * 2.6, UNIT * 3.1, 32]} />
-      <meshBasicMaterial color="#fbbf24" side={THREE.DoubleSide} toneMapped={false} />
+      <meshBasicMaterial color="#fbbf24" side={THREE.DoubleSide} toneMapped={false} transparent />
     </mesh>
   );
 }
@@ -68,7 +68,7 @@ function Base({ base, mine, onSelect }: { base: MapBase; mine: boolean; onSelect
         const [x, z] = SPOTS[type];
         const height = UNIT * (type === "headquarters" ? 1.6 : 0.9) * (1 + 0.6 * (level - 1));
         return (
-          <mesh key={type} position={[x * UNIT, height / 2, z * UNIT]}>
+          <mesh key={type} position={[x * UNIT, height / 2, z * UNIT]} renderOrder={BASE_RENDER_ORDER}>
             {type === "mine" ? (
               <coneGeometry args={[UNIT * 0.7, height, 4]} />
             ) : type === "power_plant" || type === "research_facility" ? (
@@ -76,20 +76,20 @@ function Base({ base, mine, onSelect }: { base: MapBase; mine: boolean; onSelect
             ) : (
               <boxGeometry args={[UNIT * 1.1, height, UNIT * 1.1]} />
             )}
-            <meshStandardMaterial color={COLORS[type]} emissive={COLORS[type]} emissiveIntensity={0.35} />
+            <meshStandardMaterial color={COLORS[type]} emissive={COLORS[type]} emissiveIntensity={0.35} transparent />
           </mesh>
         );
       })}
       {base.constructing && <ConstructionRing />}
       {mine && (
         <>
-          <mesh position={[0, UNIT * 9, 0]}>
-            <cylinderGeometry args={[UNIT * 0.12, UNIT * 0.12, UNIT * 14, 6]} />
+          <mesh position={[0, UNIT * 9, 0]} renderOrder={BASE_RENDER_ORDER}>
+            <cylinderGeometry args={[UNIT * 0.2, UNIT * 0.2, UNIT * 14, 6]} />
             <meshBasicMaterial color="#22d3ee" transparent opacity={0.65} toneMapped={false} />
           </mesh>
-          <mesh position={[0, UNIT * 16.5, 0]}>
-            <octahedronGeometry args={[UNIT * 0.9]} />
-            <meshBasicMaterial color="#22d3ee" toneMapped={false} />
+          <mesh position={[0, UNIT * 16.5, 0]} renderOrder={BASE_RENDER_ORDER}>
+            <octahedronGeometry args={[UNIT * 1.3]} />
+            <meshBasicMaterial color="#22d3ee" toneMapped={false} transparent />
           </mesh>
         </>
       )}

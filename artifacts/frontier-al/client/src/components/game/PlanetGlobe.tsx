@@ -82,6 +82,7 @@ export type { LivePulse } from "@/lib/globe/globeTypes";
 import { GlobeBases } from "./globe/GlobeBases";
 import { useTerritoryMap } from "@/hooks/useTerritory";
 import type { MapBase } from "@shared/territory";
+import type { PurchaseMode } from "@/lib/purchaseMode";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -232,6 +233,7 @@ interface PlanetGlobeProps {
   onMine?: () => void;
   onBuild?: () => void;
   onPurchase?: () => void;
+  purchaseMode: PurchaseMode;
   className?: string;
   battles?: Battle[];
   livePulses?: LivePulse[];
@@ -265,6 +267,7 @@ export default function PlanetGlobe({
   onMine,
   onBuild,
   onPurchase,
+  purchaseMode,
   className,
   battles = [],
   livePulses = [],
@@ -406,6 +409,7 @@ export default function PlanetGlobe({
           onMine={onMine}
           onBuild={onBuild}
           onPurchase={onPurchase}
+          purchaseMode={purchaseMode}
           onParcelSelect={onParcelSelect}
           nftInfo={nftInfo}
           onDeliverNft={onDeliverNft}

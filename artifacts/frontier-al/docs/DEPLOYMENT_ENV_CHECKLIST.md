@@ -109,3 +109,9 @@ fly secrets set -a frontiernext \
 #   UPSTASH_REDIS_REST_URL=…
 #   UPSTASH_REDIS_REST_TOKEN=…
 ```
+
+## Living Territory (before merging `feat/living-territory`)
+
+- [ ] Apply `migrations/0017_living_territory.sql` to the target database; nothing applies it automatically.
+- [ ] Decide whether free starter territories are wanted: they are offered unless the network is MainNet or `ECONOMY_MODE=production`.
+- [ ] Leave `ATOMIC_PURCHASE` unset until a real wallet has completed a TestNet purchase.

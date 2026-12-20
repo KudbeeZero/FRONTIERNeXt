@@ -302,7 +302,7 @@ function DesktopPlotPanel({
 
             {/* Command terminal — live AI briefing, replaces the old static
                 "Your Territory"/"Hostile Territory" hint blocks. */}
-            <PlotTerminalReadout plotId={parcel.plotId} />
+            <PlotTerminalReadout plotId={parcel.plotId} ownerId={parcel.ownerId} />
           </div>
 
           {/* CTA — always visible at panel bottom */}

@@ -89,7 +89,7 @@ export function TerritoryPanel({ playerId, parcelId, selectedUnclaimed, onShowOn
 
   return createPortal(
     <section
-      className="fixed inset-x-0 bottom-16 top-14 z-[58] flex flex-col border-t border-cyan-500/30 bg-card/97 backdrop-blur-md md:inset-x-auto md:bottom-4 md:left-4 md:top-16 md:w-[26rem] md:rounded-2xl md:border md:shadow-2xl"
+      className="fixed inset-x-0 bottom-16 top-14 z-[58] flex flex-col border-t border-cyan-500/30 bg-card/95 backdrop-blur-md md:inset-x-auto md:bottom-4 md:left-4 md:top-16 md:w-[26rem] md:rounded-2xl md:border md:shadow-2xl"
       data-testid="territory-panel"
       aria-label="Territory management"
     >

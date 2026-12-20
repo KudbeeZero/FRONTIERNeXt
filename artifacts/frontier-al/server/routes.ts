@@ -42,7 +42,7 @@ import { recordWaitlistSignup } from "./waitlistStore";
 // Routes import ONLY from the service layer — never from algosdk directly.
 import { getAscendAsaId, getOrCreateAscendAsa, isAddressOptedIn, setAscendAsaId, batchedTransferAscendAsa, clawbackAscendAsa } from "./services/chain/asa";
 import { enqueueAscendTransfer } from "./services/chain/transferQueue";
-import { getAdminAddress, getAdminBalance, getAlgodClient, getIndexerClient } from "./services/chain/client";
+import { getAdminAddress, getAdminBalance, getAlgodClient, lookupAssetParams } from "./services/chain/client";
 import { mintLandNft, transferLandNft, attemptDelivery } from "./services/chain/land";
 import { enqueuePlotMintRetry } from "./services/chain/mintRetryQueue";
 import { recordUpgradeOnChain } from "./services/chain/upgrades";
@@ -366,7 +366,6 @@ setInterval(guardInterval(() => {
 }), 120_000);
 
 const algodClient    = getAlgodClient();
-const indexerClient  = getIndexerClient();
 
 /**
  * Fire-and-forget on-chain FRONTIER burn via clawback.
@@ -722,11 +721,11 @@ export async function registerRoutes(
       }
 
       const [assetLookup, adminAccountInfo] = await Promise.all([
-        indexerClient.lookupAssetByID(asaId).do() as Promise<any>,
+        lookupAssetParams(asaId),
         algodClient.accountInformation(adminAddr).do() as Promise<any>,
       ]);
 
-      const assetParams = assetLookup?.asset?.params ?? assetLookup?.params ?? assetLookup;
+      const assetParams = assetLookup;
       const rawTotal: number = Number(assetParams.total ?? assetParams["total"] ?? 0);
       const totalSupply = rawTotal / divisor;
 

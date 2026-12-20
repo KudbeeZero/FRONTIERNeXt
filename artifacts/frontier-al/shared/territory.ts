@@ -24,7 +24,7 @@ export const MAX_BUILDING_LEVEL = 3;
 export const STARTER_FOOD = 80;
 
 export const BUILDING_INFO: Record<BuildingType, { name: string; description: string }> = {
-  headquarters: { name: "Headquarters", description: "Required first. Its level caps every other building." },
+  headquarters: { name: "Headquarters", description: "The heart of a base. Its level caps every other building." },
   mine: { name: "Mine", description: "Produces iron and crystal. Better on rich, mineral terrain." },
   farm: { name: "Farm", description: "Produces food. Better on fertile land." },
   power_plant: { name: "Power Plant", description: "Supplies power and refines fuel." },

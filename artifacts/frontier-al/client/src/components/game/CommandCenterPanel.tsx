@@ -152,6 +152,8 @@ function SelectedParcelActions({
   onMine,
   onUpgrade,
   onAttack,
+  onClaim,
+  claimLabel,
   isMiningThisParcel,
   isUpgrading,
 }: {
@@ -160,6 +162,8 @@ function SelectedParcelActions({
   onMine: () => void;
   onUpgrade: (type: string) => void;
   onAttack: () => void;
+  onClaim: () => void;
+  claimLabel: string;
   isMiningThisParcel: boolean;
   isUpgrading: boolean;
 }) {
@@ -322,13 +326,13 @@ function SelectedParcelActions({
 
       {!parcel.ownerId && (
         <Button
-          onClick={onAttack}
+          onClick={onClaim}
           size="sm"
           className="w-full font-display uppercase tracking-wide"
           data-testid="button-claim-cc"
         >
           <MapPin className="w-3.5 h-3.5 mr-2" />
-          Claim Territory
+          {claimLabel}
         </Button>
       )}
 
@@ -355,6 +359,9 @@ interface CommandCenterPanelProps {
   isMiningParcel?: (parcelId: string) => boolean;
   onUpgrade: (type: string) => void;
   onAttack: () => void;
+  /** Buys the selected unclaimed plot; `claimLabel` states what that costs. */
+  onClaim: () => void;
+  claimLabel: string;
   isMining: boolean;
   isUpgrading: boolean;
   isCollecting: boolean;
@@ -372,6 +379,8 @@ export function CommandCenterPanel({
   isMiningParcel,
   onUpgrade,
   onAttack,
+  onClaim,
+  claimLabel,
   isMining,
   isUpgrading,
   isCollecting,
@@ -556,6 +565,8 @@ export function CommandCenterPanel({
               onMine={onMine}
               onUpgrade={onUpgrade}
               onAttack={onAttack}
+              onClaim={onClaim}
+              claimLabel={claimLabel}
               isMiningThisParcel={
                 isMiningParcel ? isMiningParcel(selectedParcel.id) : isMining
               }

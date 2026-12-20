@@ -120,10 +120,11 @@ interface Props {
   playerId: string;
   parcelId: string | null;
   plotId: number | null;
+  ownerId: string | null;
   onAction: (action: Exclude<CommanderAction, { kind: "ask" }>) => Promise<void> | void;
 }
 
-export function TacticalTerminal({ playerId, parcelId, plotId, onAction }: Props) {
+export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction }: Props) {
   const session = useCommander(playerId, parcelId);
   const ask = useAskCommander(playerId);
   const prefsMutation = useTerminalPrefs(playerId);
@@ -182,7 +183,7 @@ export function TacticalTerminal({ playerId, parcelId, plotId, onAction }: Props
   return createPortal(
     <section
       className={cn(
-        "fixed inset-x-0 bottom-16 top-14 z-[58] flex flex-col border-t bg-[#05080f]/97 font-mono text-[11px] leading-relaxed backdrop-blur-md md:inset-x-auto md:bottom-4 md:left-4 md:top-16 md:rounded-2xl md:border md:shadow-2xl",
+        "fixed inset-x-0 bottom-16 top-14 z-[58] flex flex-col border-t bg-[#05080f]/95 font-mono text-[11px] leading-relaxed backdrop-blur-md md:inset-x-auto md:bottom-4 md:left-4 md:top-16 md:rounded-2xl md:border md:shadow-2xl",
         wide ? "md:w-[44rem] md:max-w-[calc(100vw-2rem)]" : "md:w-[26rem]",
       )}
       style={{ borderColor: `${accent}55`, boxShadow: `inset 0 0 40px ${accent}0d` }}
@@ -227,7 +228,7 @@ export function TacticalTerminal({ playerId, parcelId, plotId, onAction }: Props
       </header>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" data-testid="commander-log">
-        {plotId !== null && <PlotTerminalReadout plotId={plotId} expandable={false} />}
+        {plotId !== null && <PlotTerminalReadout plotId={plotId} ownerId={ownerId} expandable={false} />}
         {session.isLoading && <p className="text-cyan-500/60">&gt; opening command channel…</p>}
         {session.isError && <p className="text-destructive">&gt; {errorText(session.error)}</p>}
         {history.map((m) => (
