@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { resolveApiUrl } from "@/lib/queryClient";
+import { serverNow } from "@/lib/serverClock";
 import type { Battle, GameEvent, Player } from "@shared/schema";
 
 interface WarRoomPanelProps {
@@ -26,7 +27,7 @@ interface WarRoomPanelProps {
 function BattleCard({ battle, players, onWatch, onViewOnGlobe }: { battle: Battle; players: Player[]; onWatch?: (id: string) => void; onViewOnGlobe?: (parcelId: string) => void }) {
   const attacker = players.find((p) => p.id === battle.attackerId);
   const defender = players.find((p) => p.id === battle.defenderId);
-  const now = Date.now();
+  const now = serverNow();
   const elapsed = now - battle.startTs;
   const totalDuration = battle.resolveTs - battle.startTs;
   const progress = Math.min(100, (elapsed / totalDuration) * 100);
@@ -149,10 +150,10 @@ function EventItem({ event }: { event: GameEvent }) {
   );
 }
 
-function AIActivityFeed({ players, events }: { players: Player[]; events: GameEvent[] }) {
+export function AIActivityFeed({ players, events }: { players: Player[]; events: GameEvent[] }) {
   const aiPlayers = players.filter((p) => p.isAI);
   const aiEvents = events.filter((e) => e.type === "ai_action").slice(0, 10);
-  const now = Date.now();
+  const now = serverNow();
 
   return (
     <div className="space-y-4">

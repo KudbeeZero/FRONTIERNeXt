@@ -28,6 +28,9 @@ export function HelpContent() {
       <a href="/info/gameplay" target="_blank" rel="noreferrer" className="inline-block text-primary underline">
         Full gameplay guide
       </a>
+      <a href="/admin" target="_blank" rel="noreferrer" className="block text-xs text-muted-foreground underline">
+        Operator dashboard (needs the admin key)
+      </a>
     </div>
   );
 }
