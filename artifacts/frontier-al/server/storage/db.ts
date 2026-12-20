@@ -149,7 +149,7 @@ import { runAITurn as runAITurnFn } from "./ai-engine";
 import { buildBattleNote } from "../services/chain/battleNotes";
 import { buildNarrative, detectMilestone } from "../engine/narrative/commentator";
 import type { IStorage } from "./interface";
-import { createDefaultProfile, recomputeDerived, type PlayerWeaponProfile } from "@shared/weapons";
+import { addStats, createDefaultProfile, recomputeDerived, type PlayerWeaponProfile, type WeaponStats } from "@shared/weapons";
 
 type DB = typeof db;
 
@@ -1053,6 +1053,25 @@ export class DbStorage implements IStorage {
       if (!row) throw new Error("Player not found");
       const base = row.weaponProfile ?? createDefaultProfile();
       const merged = recomputeDerived({ ...base, ...patch, updatedAt: Date.now() });
+      await tx
+        .update(playersTable)
+        .set({ weaponProfile: merged })
+        .where(eq(playersTable.id, playerId));
+      return merged;
+    });
+  }
+
+  async addWeaponStats(playerId: string, delta: Partial<WeaponStats>): Promise<PlayerWeaponProfile> {
+    await this.initialize();
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ weaponProfile: playersTable.weaponProfile })
+        .from(playersTable)
+        .where(eq(playersTable.id, playerId))
+        .for("update");
+      if (!row) throw new Error("Player not found");
+      const base = row.weaponProfile ?? createDefaultProfile();
+      const merged = recomputeDerived({ ...base, stats: addStats(base.stats, delta), updatedAt: Date.now() });
       await tx
         .update(playersTable)
         .set({ weaponProfile: merged })

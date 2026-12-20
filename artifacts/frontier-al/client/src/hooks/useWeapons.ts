@@ -7,6 +7,7 @@
  */
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { weaponCatalogQuery } from "@/lib/weaponCatalogQuery";
 import type { PlayerWeaponProfile, WeaponSpec } from "@shared/weapons";
 
 export interface WeaponCatalogEntry {
@@ -28,7 +29,7 @@ export interface WeaponCatalogResponse {
  */
 export function useWeaponCatalog(playerId: string | null) {
   return useQuery<WeaponCatalogResponse>({
-    queryKey: ["weapons-catalog", playerId],
+    ...weaponCatalogQuery(playerId),
     enabled: !!playerId,
     queryFn: async () =>
       (

@@ -98,7 +98,10 @@ describe("settleDueImpacts", () => {
     const store = new EngagementStore();
     const target = await plot(defender.id);
     const e = shoot(store, target);
-    const broken = { applyWeaponDamage: async () => { throw new Error("db down"); } };
+    const broken = {
+      applyWeaponDamage: async () => { throw new Error("db down"); },
+      addWeaponStats: storage.addWeaponStats.bind(storage),
+    };
 
     expect(await settleDueImpacts(broken, store, e.impactTs)).toBe(0);
     expect(e.status).toBe("in_flight");

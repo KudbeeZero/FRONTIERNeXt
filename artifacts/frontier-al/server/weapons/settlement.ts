@@ -1,15 +1,27 @@
 /**
  * server/weapons/settlement.ts
  *
- * Applies damage for missiles that have arrived. The engagement store decides
- * what is due; storage decides what a hit does to the plot.
+ * Applies damage for missiles that have arrived, and credits the attacker's
+ * kill. The engagement store decides what is due; storage decides what a hit
+ * does to the plot.
  */
 import type { IStorage } from "../storage/interface";
-import type { EngagementStore } from "./engagementStore";
+import type { Engagement, EngagementStore } from "./engagementStore";
+import { getWeapon, greatCircleKm, type WeaponStats } from "@shared/weapons";
+
+/** What a landed hit adds to the attacker's combat stats. */
+function hitStats(e: Engagement): Partial<WeaponStats> {
+  const spec = getWeapon(e.weaponSpecId)!;
+  return {
+    kills: 1,
+    longRangeHits: greatCircleKm(e.from, e.to) > spec.rangeKm * 0.6 ? 1 : 0,
+    precisionHits: spec.cepM <= 10 ? 1 : 0,
+  };
+}
 
 /** Settle every due engagement. Returns how many plots lost influence. */
 export async function settleDueImpacts(
-  storage: Pick<IStorage, "applyWeaponDamage">,
+  storage: Pick<IStorage, "applyWeaponDamage" | "addWeaponStats">,
   store: EngagementStore,
   now: number = Date.now(),
 ): Promise<number> {
@@ -26,6 +38,13 @@ export async function settleDueImpacts(
     } catch (error) {
       engagement.status = "in_flight"; // retry on the next sweep
       console.warn("[weapons] could not apply impact:", error instanceof Error ? error.message : error);
+      continue;
+    }
+    try {
+      await storage.addWeaponStats(engagement.attackerId, hitStats(engagement));
+    } catch (error) {
+      // No retry: that would apply the damage a second time.
+      console.warn("[weapons] could not credit the kill:", error instanceof Error ? error.message : error);
     }
   }
   return damaged;

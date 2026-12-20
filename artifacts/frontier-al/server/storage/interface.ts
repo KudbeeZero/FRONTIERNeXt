@@ -33,7 +33,7 @@ import type {
   OpenLootBoxResult,
 } from "@shared/schema";
 import type { TradeOrder, InsertTradeOrder } from "../db-schema";
-import type { PlayerWeaponProfile } from "@shared/weapons";
+import type { PlayerWeaponProfile, WeaponStats } from "@shared/weapons";
 import type { BattleReplayRecord } from "../services/redis";
 
 export interface IStorage {
@@ -227,6 +227,11 @@ export interface IStorage {
     playerId: string,
     patch: Partial<PlayerWeaponProfile>,
   ): Promise<PlayerWeaponProfile>;
+  /**
+   * Add to a player's combat stats and recompute badges. The add is atomic, so
+   * a shot landing while another is being fired cannot erase either count.
+   */
+  addWeaponStats(playerId: string, delta: Partial<WeaponStats>): Promise<PlayerWeaponProfile>;
   /**
    * Deduct ASCEND from a player (game currency burn), throwing if the balance is
    * insufficient. Mirrors the existing special-attack/mint spend mechanics in
