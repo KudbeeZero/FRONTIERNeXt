@@ -796,3 +796,23 @@ export const commanderMessages = pgTable(
     playerTsIdx: index("commander_messages_player_ts_idx").on(t.playerId, t.ts),
   })
 );
+
+/** A plot held for one buyer while their atomic purchase group is being signed. */
+export const plotReservations = pgTable("plot_reservations", {
+  plotId:       integer("plot_id").primaryKey(),
+  parcelId:     varchar("parcel_id", { length: 36 }).notNull(),
+  playerId:     varchar("player_id", { length: 36 }).notNull(),
+  buyerAddress: varchar("buyer_address", { length: 100 }).notNull(),
+  assetId:      bigint("asset_id", { mode: "number" }).notNull(),
+  priceAlgo:    real("price_algo").notNull(),
+  txIds:        jsonb("tx_ids").$type<string[]>().notNull(),
+  adminSigned:  text("admin_signed").notNull(),
+  lastValid:    bigint("last_valid", { mode: "number" }).notNull(),
+  createdAt:    bigint("created_at", { mode: "number" }).notNull(),
+});
+
+/** Which environment owns this database, so local and public data never mix. */
+export const environmentStamp = pgTable("environment_stamp", {
+  id:     integer("id").primaryKey(),
+  appEnv: varchar("app_env", { length: 12 }).notNull(),
+});
