@@ -15,7 +15,7 @@
     "posttest": "node scripts/capture-test-totals.mjs",
     "test:server": "vitest run --config vitest.server.config.ts",
     "posttest:server": "node scripts/capture-test-totals.mjs server",
-    "test:server:db": "vitest run --config vitest.server.config.ts --no-file-parallelism server/storage/lootbox.db.spec.ts server/storage/tradefill.db.spec.ts server/storage/claimwinnings.db.spec.ts server/storage/welcomebonus.db.spec.ts server/storage/placebet.db.spec.ts server/services/chain/chainEventStore.db.spec.ts",
+    "test:server:db": "vitest run --config vitest.server.config.ts --no-file-parallelism server/storage/lootbox.db.spec.ts server/storage/tradefill.db.spec.ts server/storage/claimwinnings.db.spec.ts server/storage/welcomebonus.db.spec.ts server/storage/placebet.db.spec.ts server/services/chain/chainEventStore.db.spec.ts server/storage/spend.db.spec.ts",
     "coverage:server": "vitest run --config vitest.server.config.ts --coverage",
     "coverage:server:full": "vitest run --config vitest.server.config.ts --coverage --coverage.include='server/**' --coverage.include='shared/**' --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0 --coverage.thresholds.branches=0",
     "sim": "tsx server/engine/battle/sim.ts",
@@ -29,6 +29,8 @@
     "build": "tsx script/build.ts",
     "start": "npm run build && NODE_ENV=production node dist/index.cjs",
     "check": "tsc",
+    "local": "tsx script/local/stack.ts",
+    "test:db:local": "tsx script/local/test-db.ts",
     "db:push": "drizzle-kit push"
   },
   "dependencies": {
@@ -82,6 +84,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "compression": "^1.8.2",
     "connect-pg-simple": "^10.0.0",
     "date-fns": "^3.6.0",
     "dotenv": "^17.4.2",
@@ -126,6 +129,7 @@
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.15",
     "@tailwindcss/vite": "^4.1.18",
+    "@types/compression": "^1.8.1",
     "@types/connect-pg-simple": "^7.0.3",
     "@types/express": "^5.0.0",
     "@types/express-session": "^1.18.0",
@@ -142,6 +146,7 @@
     "autoprefixer": "^10.4.20",
     "concurrently": "^9.0.0",
     "drizzle-kit": "^0.31.8",
+    "embedded-postgres": "16.14.0-beta.17",
     "esbuild": "^0.25.0",
     "jiti": "^2",
     "postcss": "^8.4.47",

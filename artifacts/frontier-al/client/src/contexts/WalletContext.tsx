@@ -501,21 +501,24 @@ export function WalletProvider({ children, autoAuth = false }: WalletProviderPro
     }
   }, [activeAddress]);
 
-  // Refresh balance whenever the active address changes
+  // The wallet's address, or the local test player's when no wallet is connected.
+  const balanceAddress = activeAddress ?? (devSessionActive() ? devSessionAddress() : null);
+
+  // Refresh balance whenever the address changes
   useEffect(() => {
-    if (activeAddress) {
-      getAccountBalance(activeAddress).then(setBalance);
+    if (balanceAddress) {
+      getAccountBalance(balanceAddress).then(setBalance);
     } else {
       setBalance(0);
     }
-  }, [activeAddress]);
+  }, [balanceAddress]);
 
   const refreshBalance = useCallback(async () => {
-    if (activeAddress) {
-      const b = await getAccountBalance(activeAddress);
+    if (balanceAddress) {
+      const b = await getAccountBalance(balanceAddress);
       setBalance(b);
     }
-  }, [activeAddress]);
+  }, [balanceAddress]);
 
   const clearError = useCallback(() => setError(null), []);
 

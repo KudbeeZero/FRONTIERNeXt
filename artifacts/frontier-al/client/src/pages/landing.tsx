@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { LandingNav, LandingFooter, CookieConsentBanner, Starfield, SHARED_CSS } from "./landing-shared";
 import heroPlanetImg from "@assets/landing-hero-planet.jpg";
 import { GAME_URL, goToGame } from "@/lib/gameUrl";
+import { useNetworkName } from "@/hooks/useNetworkName";
 import { apiRequest, resolveApiUrl } from "@/lib/queryClient";
 import { setAuthToken } from "@/lib/authToken";
 import { DEV_MODE, DEV_AUTOLOGIN, startDevSession, devSessionActive, shouldDevAutoLogin } from "@/lib/devSession";
@@ -166,16 +167,17 @@ function FeatureCard({ icon, title, desc }: { icon: string; title: string; desc:
 // can render them directly without mounting the whole landing page.
 export function HypeTicker() {
   const { data } = useEconomicsSnapshot();
+  const network = useNetworkName();
   const parcelsClaimed = data ? data.ownedParcelCount.toLocaleString() : "…";
   const items = [
     `🔥 ${parcelsClaimed} parcels claimed`,
     "⚡ AI factions are mobilising",
-    "🌐 Algorand TestNet LIVE",
-    "🪙 $ASCEND token LIVE on TestNet",
+    `🌐 Algorand ${network} LIVE`,
+    `🪙 $ASCEND token LIVE on ${network}`,
     "🛡 Early adopters get permanent on-chain bonuses",
     "🤖 Four rival factions compete for the planet",
     "⬡ 21,000 hex parcels — claim yours now",
-    "📡 Live on Algorand TestNet — fully on-chain",
+    `📡 Land NFTs on Algorand ${network}`,
     "🚀 Be first. Be Frontier.",
   ];
   const text = items.join("   ·   ");
@@ -203,8 +205,9 @@ function fmtSupply(n: number): string {
 
 export function TokenSection() {
   const { data } = useEconomicsSnapshot();
+  const network = useNetworkName();
   const steps = [
-    { num: "01", icon: "📱", title: "Install a Wallet",   desc: "Connect with Pera, Defly, Kibisis, or LUTE — any Algorand wallet with ASA & NFT support works on TestNet.", action: "Get Pera Wallet →", href: "https://perawallet.app", color: "#4fc3f7" },
+    { num: "01", icon: "📱", title: "Install a Wallet",   desc: "Connect with Pera, Defly, Kibisis, or LUTE — any Algorand wallet with ASA & NFT support works.", action: "Get Pera Wallet →", href: "https://perawallet.app", color: "#4fc3f7" },
     { num: "02", icon: "🎁", title: "Claim Your Bonus",   desc: "Connect to the game and receive a one-time 500 $ASCEND welcome bonus to kickstart your conquest.", action: "Enter Game →", href: GAME_URL, color: "#81c784" },
     { num: "03", icon: "🪙", title: "Earn By Owning Land", desc: "Claim parcels and earn $ASCEND passively. The land-minted supply is emitted only to landholders. (DEX listing arrives at MainNet.)", action: "View Economics →", href: "/info/economics", color: "#ce93d8" },
   ];
@@ -231,7 +234,7 @@ export function TokenSection() {
           { label: "Chain",        value: "Algorand" },
           { label: "Total Supply", value: data ? fmtSupply(data.totalSupply) : "…" },
           { label: "Asset Type",   value: "ASA" },
-          { label: "Status",       value: "Live · TestNet" },
+          { label: "Status",       value: `Live · ${network}` },
         ].map(({ label, value }) => (
           <div key={label} className="border-glow" style={{
             background: "rgba(5,10,30,0.6)", border: "1px solid rgba(60,90,180,0.2)",
@@ -487,6 +490,7 @@ function EarlyAdopterSection({ onEnter }: { onEnter: () => void }) {
 
 // ─── Main Landing Page ────────────────────────────────────────────────────────
 export default function LandingPage() {
+  const network = useNetworkName();
   // Subtle film-grain overlay opacity for the hero backdrop. Kept faint so it
   // tints the scene without muddying the foreground content.
   const GRAIN_OVERLAY_OPACITY = 0.045;
@@ -637,7 +641,7 @@ export default function LandingPage() {
           {/* Left: Text */}
           <div style={{ flex: "1 1 360px", minWidth: 0, maxWidth: 560, animation: "fadeInLeft 0.9s ease-out forwards" }}>
             <div style={{ fontSize: 10, letterSpacing: "0.35em", color: "rgba(100,160,255,0.55)", textTransform: "uppercase", marginBottom: 14, animation: "glow-pulse 3s ease-in-out infinite" }}>
-              ⬡ FRONTIER — ALGORAND TESTNET
+              ⬡ FRONTIER — ALGORAND {network.toUpperCase()}
             </div>
             <h1 className="glitch-text" style={{
               fontSize: "clamp(32px, 6vw, 56px)", fontWeight: 800, lineHeight: 1.05,

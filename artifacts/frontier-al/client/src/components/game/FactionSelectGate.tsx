@@ -12,6 +12,7 @@
  * globe/combat canvas. Shows once (remembered in localStorage); pick a faction to
  * dismiss it.
  */
+import { useNetworkName } from "@/hooks/useNetworkName";
 import { useEffect, useState } from "react";
 import { Mail, Wallet, ChevronsRight, ChevronsLeft } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
@@ -38,6 +39,7 @@ function CornerTick({ corner }: { corner: "tl" | "tr" | "bl" | "br" }) {
 }
 
 export function FactionSelectGate() {
+  const network = useNetworkName();
   const [visible, setVisible] = useState(() => chosenFaction() == null);
   const [selected, setSelected] = useState<PlayerFactionId | null>(null);
   const [address, setAddress] = useState("");
@@ -205,7 +207,7 @@ export function FactionSelectGate() {
       </div>
       <div style={{ position: "fixed", top: 18, right: 34, textAlign: "right", fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "0.12em", color: "rgba(150,180,255,0.55)", lineHeight: 1.6 }}>
         <div>SECTOR: 7X-19</div>
-        <div>FRONTIER · TESTNET</div>
+        <div>FRONTIER · {network.toUpperCase()}</div>
       </div>
       <div style={{ position: "fixed", bottom: 16, right: 34, fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "0.1em", color: "rgba(120,170,255,0.4)" }}>
         LINK STABLE

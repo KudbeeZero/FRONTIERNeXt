@@ -56,3 +56,4 @@ Thumbs.db
 # Filled-in Fly secrets script (holds real DB URL / admin mnemonic) — never commit.
 # Only the placeholder template `set-fly-secrets.example.sh` is tracked.
 set-fly-secrets.sh
+.copilot-specs-cache/

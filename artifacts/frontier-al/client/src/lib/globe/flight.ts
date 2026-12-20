@@ -1,0 +1,39 @@
+/**
+ * How the camera moves between orbit and a territory. The orbit controls always
+ * circle the planet's centre; near a selected plot the view tilts to look at it,
+ * so buildings are seen from the side rather than straight down.
+ */
+import * as THREE from "three";
+import { GLOBE_RADIUS } from "./globeConstants";
+import { latLngToVec3 } from "./globeUtils";
+import { ramp } from "./lod";
+
+export const MIN_DISTANCE = GLOBE_RADIUS * 1.2;
+export const MAX_DISTANCE = GLOBE_RADIUS * 6;
+/** Where a flight to a territory ends. */
+export const TERRITORY_DISTANCE = GLOBE_RADIUS * 1.3;
+export const FLIGHT_SECONDS = 1.8;
+
+/** The camera stands this far south of the plot, which gives the tilt. */
+const LEAN = THREE.MathUtils.degToRad(9);
+
+/** The camera position for looking at a plot; never pulls back a camera that is already closer. */
+export function territoryView(lat: number, lng: number, currentDistance: number): THREE.Vector3 {
+  const south = THREE.MathUtils.radToDeg(LEAN);
+  return latLngToVec3(Math.max(-89, lat - south), lng, Math.max(MIN_DISTANCE, Math.min(currentDistance, TERRITORY_DISTANCE)));
+}
+
+/** Position `t` (0..1) of the way along an arc from one view to another, pulling out on long hops. */
+export function flightPosition(from: THREE.Vector3, to: THREE.Vector3, t: number): THREE.Vector3 {
+  const eased = ramp(0, 1, t);
+  const start = from.clone().normalize();
+  const turn = new THREE.Quaternion().setFromUnitVectors(start, to.clone().normalize());
+  const direction = start.applyQuaternion(new THREE.Quaternion().slerp(turn, eased));
+  const pullOut = Math.sin(Math.PI * eased) * Math.min(1, from.angleTo(to) / Math.PI) * GLOBE_RADIUS;
+  return direction.multiplyScalar(THREE.MathUtils.lerp(from.length(), to.length(), eased) + pullOut);
+}
+
+/** 0 = look at the planet's centre, 1 = look at the selected plot's ground. */
+export function tiltWeight(camera: THREE.Vector3, focus: THREE.Vector3): number {
+  return (1 - ramp(1.35, 2.1, camera.length() / GLOBE_RADIUS)) * (1 - ramp(0.25, 0.6, camera.angleTo(focus)));
+}

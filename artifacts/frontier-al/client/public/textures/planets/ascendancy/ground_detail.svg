@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="1536" viewBox="0 0 512 1536">
+  <defs>
+    <pattern id="sand" width="256" height="256" patternUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#808080"/>
+      <path d="M-256 34 C-192 14 -128 54 -64 34 S64 54 128 34 S256 54 320 34" fill="none" stroke="#5d5d5d" stroke-width="13" opacity=".72"/>
+      <path d="M-256 42 C-192 22 -128 62 -64 42 S64 62 128 42 S256 62 320 42" fill="none" stroke="#ababab" stroke-width="4" opacity=".78"/>
+      <path d="M-256 106 C-192 86 -128 126 -64 106 S64 126 128 106 S256 126 320 106" fill="none" stroke="#626262" stroke-width="10" opacity=".64"/>
+      <path d="M-256 112 C-192 92 -128 132 -64 112 S64 132 128 112 S256 132 320 112" fill="none" stroke="#b0b0b0" stroke-width="3" opacity=".75"/>
+      <path d="M-256 178 C-192 158 -128 198 -64 178 S64 198 128 178 S256 198 320 178" fill="none" stroke="#5a5a5a" stroke-width="14" opacity=".68"/>
+      <path d="M-256 186 C-192 166 -128 206 -64 186 S64 206 128 186 S256 206 320 186" fill="none" stroke="#adadad" stroke-width="4" opacity=".72"/>
+      <path d="M-256 242 C-192 222 -128 262 -64 242 S64 262 128 242 S256 262 320 242" fill="none" stroke="#626262" stroke-width="10" opacity=".62"/>
+      <path d="M18 70 l22 -7 M77 145 l18 6 M155 81 l17 -5 M214 215 l20 4 M-12 218 l18 -4" stroke="#b8b8b8" stroke-width="3" opacity=".45"/>
+    </pattern>
+    <pattern id="vegetation" width="256" height="256" patternUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#777777"/>
+      <g fill="#626262">
+        <path d="M12 44 C9 27 23 18 36 23 C42 9 62 14 63 29 C78 30 82 48 68 57 C53 68 22 64 12 44Z"/>
+        <path d="M92 29 C88 13 104 7 116 16 C127 3 145 11 143 27 C161 33 157 52 142 57 C124 64 100 51 92 29Z"/>
+        <path d="M184 57 C177 40 192 29 207 36 C218 22 237 31 235 47 C250 56 240 74 224 77 C208 79 190 73 184 57Z"/>
+        <path d="M39 126 C32 109 48 98 62 104 C71 89 89 96 90 112 C108 119 101 137 86 143 C66 149 47 142 39 126Z"/>
+        <path d="M132 112 C125 96 141 84 155 92 C165 78 184 85 184 101 C201 107 196 126 180 131 C161 138 140 130 132 112Z"/>
+        <path d="M216 147 C209 130 224 119 239 126 C249 112 265 121 264 137 C280 144 274 162 258 167 C240 172 223 163 216 147Z"/>
+        <path d="M4 216 C-2 201 13 189 28 196 C38 182 57 189 57 205 C74 211 68 230 52 235 C33 241 12 234 4 216Z"/>
+        <path d="M91 207 C84 190 101 180 114 187 C124 173 143 180 142 196 C160 203 153 221 138 226 C119 232 99 224 91 207Z"/>
+        <path d="M173 228 C167 212 182 201 196 207 C206 194 224 201 224 217 C241 223 236 242 220 247 C202 253 182 245 173 228Z"/>
+      </g>
+      <g fill="#a0a0a0" opacity=".76">
+        <circle cx="34" cy="37" r="8"/><circle cx="54" cy="46" r="6"/><circle cx="111" cy="28" r="8"/>
+        <circle cx="132" cy="39" r="7"/><circle cx="207" cy="51" r="8"/><circle cx="228" cy="61" r="6"/>
+        <circle cx="62" cy="119" r="8"/><circle cx="79" cy="129" r="7"/><circle cx="151" cy="107" r="7"/>
+        <circle cx="172" cy="119" r="8"/><circle cx="237" cy="140" r="8"/><circle cx="251" cy="151" r="6"/>
+        <circle cx="22" cy="209" r="7"/><circle cx="43" cy="221" r="8"/><circle cx="110" cy="202" r="7"/>
+        <circle cx="130" cy="215" r="8"/><circle cx="193" cy="221" r="7"/><circle cx="211" cy="233" r="8"/>
+      </g>
+      <g fill="#505050" opacity=".7">
+        <circle cx="18" cy="54" r="4"/><circle cx="73" cy="34" r="4"/><circle cx="101" cy="43" r="5"/>
+        <circle cx="194" cy="42" r="4"/><circle cx="145" cy="126" r="4"/><circle cx="229" cy="165" r="5"/>
+        <circle cx="69" cy="139" r="4"/><circle cx="102" cy="221" r="5"/><circle cx="180" cy="242" r="4"/>
+      </g>
+    </pattern>
+    <pattern id="stone" width="256" height="256" patternUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#808080"/>
+      <path d="M-18 21 L42 4 86 25 76 68 28 82 -7 59Z M86 25 L137 8 176 30 166 74 122 88 76 68Z M176 30 L218 13 274 32 264 71 219 91 166 74Z" fill="#727272" stroke="#555555" stroke-width="5"/>
+      <path d="M28 82 L76 68 122 88 112 132 61 149 20 126Z M122 88 L166 74 219 91 214 133 161 153 112 132Z M219 91 L264 71 278 116 244 151 214 133Z" fill="#929292" stroke="#5a5a5a" stroke-width="5"/>
+      <path d="M-7 151 L20 126 61 149 56 199 14 215 -15 193Z M61 149 L112 132 161 153 154 201 103 221 56 199Z M161 153 L214 133 244 151 261 195 218 225 154 201Z" fill="#6d6d6d" stroke="#525252" stroke-width="5"/>
+      <path d="M14 215 L56 199 103 221 98 270 -8 270Z M103 221 L154 201 218 225 230 270 98 270Z M218 225 L261 195 274 270 230 270Z" fill="#999999" stroke="#606060" stroke-width="5"/>
+      <path d="M42 4 L52 34 39 56 M137 8 L126 42 145 61 M218 13 L207 45 231 63 M20 126 L38 109 49 127 M112 132 L128 112 142 135 M154 201 L174 179 192 199" fill="none" stroke="#b4b4b4" stroke-width="3" opacity=".75"/>
+    </pattern>
+  </defs>
+  <rect width="512" height="512" fill="url(#sand)"/>
+  <rect y="512" width="512" height="512" fill="url(#vegetation)"/>
+  <rect y="1024" width="512" height="512" fill="url(#stone)"/>
+</svg>

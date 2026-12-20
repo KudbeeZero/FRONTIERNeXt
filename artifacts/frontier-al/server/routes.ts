@@ -11,7 +11,9 @@ import { parcels as parcelsTable, plotNfts as plotNftsTable, players as playersT
 import { eq, sql, desc, lt } from "drizzle-orm";
 import { recommendTerraform, type TerraformGoal } from "./engine/narrative/advisor";
 import { plotTerminalBrief, type PlotOwnership } from "./engine/narrative/plotTerminal";
-import { broadcastGameState, broadcastRaw, markDirty, wsClientCount } from "./wsServer";
+import { broadcastRaw, markDirty, useStateFeed, wsClientCount } from "./wsServer";
+import { StateFeed } from "./stateFeed";
+import { markStaleOnWrite, registerStateRoutes } from "./stateRoutes";
 import { clampIntervalMs } from "./util/intervals";
 import { resolveAiTurnIntervalMs, resolveDebuffCleanupIntervalMs } from "./util/backgroundIntervals";
 import { runDebuffCleanup } from "./util/debuffCleanup";
@@ -42,11 +44,15 @@ import { recordWaitlistSignup } from "./waitlistStore";
 // Routes import ONLY from the service layer — never from algosdk directly.
 import { getAscendAsaId, getOrCreateAscendAsa, isAddressOptedIn, setAscendAsaId, batchedTransferAscendAsa, clawbackAscendAsa } from "./services/chain/asa";
 import { enqueueAscendTransfer } from "./services/chain/transferQueue";
-import { getAdminAddress, getAdminBalance, getAlgodClient, getIndexerClient } from "./services/chain/client";
+import { getAdminAddress, getAdminBalance, getAlgodClient, lookupAssetParams } from "./services/chain/client";
 import { mintLandNft, transferLandNft, attemptDelivery } from "./services/chain/land";
 import { enqueuePlotMintRetry } from "./services/chain/mintRetryQueue";
 import { recordUpgradeOnChain } from "./services/chain/upgrades";
 import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAlgoPayment, attemptCommanderDelivery, withCommanderMintLock, decideCommanderRetry } from "./services/chain/commander";
+import { registerTerritoryRoutes } from "./territory/routes";
+import { registerDevRoutes } from "./dev/routes";
+import { atomicPurchaseEnabled } from "./purchase/service";
+import { refuseWhenAtomic } from "./purchase/guard";
 import { recordPurchaseTransition, newIntentId, queryRecentChainEvents, queryPurchaseIntents, summarizePurchaseFunnel, summarizeChainHealth } from "./services/chain/chainEventStore";
 import {
   bootstrapFactionIdentities,
@@ -288,7 +294,7 @@ import {
   setSessionCookie,
   clearSessionCookie,
 } from "./auth";
-import { scopeGameStateFor } from "./stateScope";
+import compression from "compression";
 import { assessWelcomeBonusEligibility } from "./services/chain/eligibility";
 
 // ── API Route Timing Diagnostics ──────────────────────────────────────────────
@@ -362,7 +368,6 @@ setInterval(guardInterval(() => {
 }), 120_000);
 
 const algodClient    = getAlgodClient();
-const indexerClient  = getIndexerClient();
 
 /**
  * Fire-and-forget on-chain FRONTIER burn via clawback.
@@ -411,6 +416,15 @@ export async function registerRoutes(
   // connections are opened or queries run. Healthcheck and static assets are
   // intentionally excluded so the process can still be probed.
   app.use("/api", haltDbMiddleware);
+
+  // ── Shared game state ─────────────────────────────────────────────────────
+  // One copy for every reader, so clients are sent only what changed.
+  const stateFeed = new StateFeed(() => withDbRetry(() => storage.getGameState(), "getGameState"));
+  useStateFeed(stateFeed);
+  app.use("/api", markStaleOnWrite(stateFeed));
+
+  // Compress responses; the full state shrinks about fifteenfold.
+  app.use(compression());
 
   /**
    * Verifies the playerId in req.body exists in the DB and is not an AI player.
@@ -686,6 +700,8 @@ export async function registerRoutes(
         // plot/commander purchases (server skips verification too). Force-disabled
         // on mainnet / production by computeFreePurchases — see economy-config.
         freePurchases: FREE_PURCHASES,
+        // LocalNet/TestNet: land is bought with one all-or-nothing transaction group.
+        atomicPurchase: atomicPurchaseEnabled(),
       };
 
       // The admin wallet's live balances are operational treasury intelligence.
@@ -716,11 +732,11 @@ export async function registerRoutes(
       }
 
       const [assetLookup, adminAccountInfo] = await Promise.all([
-        indexerClient.lookupAssetByID(asaId).do() as Promise<any>,
+        lookupAssetParams(asaId),
         algodClient.accountInformation(adminAddr).do() as Promise<any>,
       ]);
 
-      const assetParams = assetLookup?.asset?.params ?? assetLookup?.params ?? assetLookup;
+      const assetParams = assetLookup;
       const rawTotal: number = Number(assetParams.total ?? assetParams["total"] ?? 0);
       const totalSupply = rawTotal / divisor;
 
@@ -1574,19 +1590,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/game/state", async (req, res) => {
-    try {
-      const gameState = await withDbRetry(() => storage.getGameState(), "getGameState");
-      // Scope to the requesting viewer (fog of war / EPI). Anonymous → fully
-      // redacted. The WS broadcast below re-scopes per connection.
-      const auth = getAuth(req);
-      res.json(scopeGameStateFor(gameState, auth?.playerId ?? null));
-      broadcastGameState(gameState);
-    } catch (error) {
-      console.error("Error fetching game state:", error);
-      res.status(500).json({ error: "Failed to fetch game state" });
-    }
-  });
+  registerStateRoutes(app, stateFeed, (req) => getAuth(req)?.playerId ?? null);
 
   app.get("/api/game/slim-state", async (req, res) => {
     try {
@@ -2094,7 +2098,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/actions/purchase", async (req, res) => {
+  app.post("/api/actions/purchase", refuseWhenAtomic, async (req, res) => {
     try {
       const action = purchaseActionSchema.parse(req.body);
 
@@ -3105,9 +3109,9 @@ export async function registerRoutes(
       storage.resetInitState();
       await storage.initialize();
 
-      // Broadcast fresh state
+      // Tell connected clients
+      markDirty();
       const freshState = await storage.getGameState();
-      broadcastGameState(freshState);
 
       console.log("[RESET] Testnet reset complete.");
       res.json({ success: true, message: "Game reset and re-seeded successfully", totalParcels: freshState.parcels.length });
@@ -4484,6 +4488,9 @@ export async function registerRoutes(
       },
     });
   });
+
+  registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty });
+  registerDevRoutes(app, { markDirty });
 
   return httpServer;
 }

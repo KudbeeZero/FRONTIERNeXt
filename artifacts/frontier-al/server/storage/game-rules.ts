@@ -37,6 +37,12 @@ export type EventRow      = typeof gameEventsTable.$inferSelect;
 export type SubParcelRow  = typeof subParcelsTable.$inferSelect;
 export type LootBoxRow    = typeof lootBoxTable.$inferSelect;
 
+export function assertMineStorageAvailable(remainingCapacity: number): void {
+  if (remainingCapacity <= 0) {
+    throw new Error("Storage is full. Collect resources before mining.");
+  }
+}
+
 /** Map a loot_box_inventory row to the client-facing LootBoxRecord. */
 export function rowToLootBox(row: LootBoxRow): LootBoxRecord {
   return {

@@ -1,0 +1,58 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Delta, Snapshot } from "@shared/stateSync";
+
+const responses: unknown[] = [];
+const asked: string[] = [];
+vi.mock("./queryClient", () => ({
+  apiRequest: async (_method: string, url: string) => {
+    asked.push(url);
+    const body = responses.shift();
+    return { json: async () => body };
+  },
+}));
+
+import { applyPushedDelta, fetchGameState, isBehind, resetStateSync } from "./stateSync";
+
+const sync = { epoch: "e1", version: 3, viewer: "alice" };
+const snapshot: Snapshot = {
+  kind: "snapshot", sync, world: "h1",
+  parcels: { template: { ownerId: null }, rows: [] },
+  rest: { players: [], battles: [], events: [], lastUpdateTs: 1 } as never,
+};
+const fixed = { hash: "h1", rows: [["p1", 1, 0, 0, "plains", 1], ["p2", 2, 0, 0, "plains", 1]] };
+const delta = (from: number, version: number, ownerId = "alice"): Delta => ({
+  kind: "delta", sync: { ...sync, version }, from,
+  parcels: [{ id: "p2", plotId: 2, ownerId } as never], players: [], battles: [],
+  sections: { lastUpdateTs: 2 },
+});
+
+describe("client state sync", () => {
+  beforeEach(() => { resetStateSync(); responses.length = 0; asked.length = 0; });
+
+  it("loads the snapshot once, then asks only for changes", async () => {
+    responses.push(snapshot, fixed, delta(3, 4));
+    const first = await fetchGameState();
+    expect(first.parcels.map((p) => p.ownerId)).toEqual([null, null]);
+    const next = await fetchGameState();
+    expect(next.parcels[1].ownerId).toBe("alice");
+    expect(next.parcels[0]).toBe(first.parcels[0]);
+    expect(asked[2]).toBe("/api/game/state?format=sync&since=e1%3A3%3Aalice");
+  });
+
+  it("applies pushed changes in order and notices a gap", async () => {
+    responses.push(snapshot, fixed);
+    await fetchGameState();
+    expect(applyPushedDelta(delta(3, 4))).toMatchObject({ parcels: [{}, { ownerId: "alice" }] });
+    expect(applyPushedDelta(delta(2, 4))).toBeNull();           // already have it
+    expect(applyPushedDelta(delta(7, 8))).toBe("behind");       // missed 5 to 7
+    expect(applyPushedDelta({ ...delta(4, 5), sync: { ...sync, version: 5, epoch: "e2" } })).toBe("behind");
+    expect(isBehind({ epoch: "e1", version: 4 })).toBe(false);
+    expect(isBehind({ epoch: "e1", version: 5 })).toBe(true);
+    expect(isBehind({ epoch: "e2", version: 1 })).toBe(true);
+  });
+
+  it("still works against a server that sends the whole state", async () => {
+    responses.push({ parcels: [], players: [] });
+    await expect(fetchGameState()).resolves.toEqual({ parcels: [], players: [] });
+  });
+});

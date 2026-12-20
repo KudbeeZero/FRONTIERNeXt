@@ -12,6 +12,7 @@ import {
   integer,
   real,
   bigint,
+  numeric,
   boolean,
   jsonb,
   text,
@@ -696,7 +697,8 @@ export type InsertLootBoxInventory = typeof lootBoxInventory.$inferInsert;
 // The background worker (services/chain/transferQueue.ts) drains this table,
 // retrying until the recipient opts-in and the tx confirms on-chain.
 //
-// Status lifecycle: pending → sent | failed (failed after MAX_ATTEMPTS)
+// Status lifecycle: pending → preparing → sending → sent. A `sending` row has
+// a persisted transaction ID and validity window for chain reconciliation.
 
 export const pendingAscendTransfers = pgTable(
   "pending_frontier_transfers",
@@ -704,12 +706,14 @@ export const pendingAscendTransfers = pgTable(
     id:                 text("id").primaryKey(),                                    // UUID
     recipientAddress:   text("recipient_address").notNull(),                        // Algorand wallet address
     recipientPlayerId:  text("recipient_player_id"),                               // nullable — populated for known players
-    amount:             bigint("amount", { mode: "number" }).notNull(),             // ASCEND tokens (whole units, not micro)
+    amount:             numeric("amount", { precision: 20, scale: 6 }).notNull(), // ASCEND units, up to ASA precision
     reason:             text("reason").notNull(),                                   // 'welcome_bonus' | 'claim_ascend' | 'mining_yield'
-    status:             varchar("status", { length: 10 }).notNull().default("pending"), // pending | sent | failed
+    status:             varchar("status", { length: 10 }).notNull().default("pending"), // pending | preparing | sending | sent | failed
     attempts:           integer("attempts").notNull().default(0),
     lastError:          text("last_error"),
     txId:               text("tx_id"),                                             // populated on success
+    firstValidRound:    bigint("first_valid_round", { mode: "number" }),
+    lastValidRound:     bigint("last_valid_round", { mode: "number" }),
     createdAt:          bigint("created_at", { mode: "number" }).notNull(),
     updatedAt:          bigint("updated_at", { mode: "number" }).notNull(),
   },
@@ -758,3 +762,62 @@ export const plotMintRetryQueue = pgTable(
 
 export type PlotMintRetryRow    = typeof plotMintRetryQueue.$inferSelect;
 export type InsertPlotMintRetry = typeof plotMintRetryQueue.$inferInsert;
+
+// ─── Living Territory (migration 0017) ────────────────────────────────────────
+
+/** Buildings and uncollected production on one plot. */
+export const territoryBases = pgTable("territory_bases", {
+  parcelId:     varchar("parcel_id", { length: 36 }).primaryKey(),
+  ownerId:      varchar("owner_id", { length: 36 }).notNull(),
+  buildings:    jsonb("buildings").$type<object>().notNull().default({}),
+  construction: jsonb("construction").$type<object>(),
+  stock:        jsonb("stock").$type<object>().notNull().default({}),
+  accruedAt:    bigint("accrued_at", { mode: "number" }).notNull(),
+});
+
+/** Per-player territory resources and progress (iron/fuel/crystal stay on `players`). */
+export const territoryPlayers = pgTable("territory_players", {
+  playerId:         varchar("player_id", { length: 36 }).primaryKey(),
+  food:             integer("food").notNull().default(0),
+  research:         integer("research").notNull().default(0),
+  starterClaimedAt: bigint("starter_claimed_at", { mode: "number" }),
+  collections:      integer("collections").notNull().default(0),
+  lastSeenAt:       bigint("last_seen_at", { mode: "number" }),
+  prefs:            jsonb("prefs").$type<object>(),
+});
+
+/** Tactical terminal history: what the player asked and what the commander reported. */
+export const commanderMessages = pgTable(
+  "commander_messages",
+  {
+    id:       varchar("id", { length: 36 }).primaryKey(),
+    playerId: varchar("player_id", { length: 36 }).notNull(),
+    ts:       bigint("ts", { mode: "number" }).notNull(),
+    role:     varchar("role", { length: 12 }).notNull(),
+    lines:    jsonb("lines").$type<string[]>().notNull(),
+    actions:  jsonb("actions").$type<object[]>().notNull().default([]),
+  },
+  (t) => ({
+    playerTsIdx: index("commander_messages_player_ts_idx").on(t.playerId, t.ts),
+  })
+);
+
+/** A plot held for one buyer while their atomic purchase group is being signed. */
+export const plotReservations = pgTable("plot_reservations", {
+  plotId:       integer("plot_id").primaryKey(),
+  parcelId:     varchar("parcel_id", { length: 36 }).notNull(),
+  playerId:     varchar("player_id", { length: 36 }).notNull(),
+  buyerAddress: varchar("buyer_address", { length: 100 }).notNull(),
+  assetId:      bigint("asset_id", { mode: "number" }).notNull(),
+  priceAlgo:    real("price_algo").notNull(),
+  txIds:        jsonb("tx_ids").$type<string[]>().notNull(),
+  adminSigned:  text("admin_signed").notNull(),
+  lastValid:    bigint("last_valid", { mode: "number" }).notNull(),
+  createdAt:    bigint("created_at", { mode: "number" }).notNull(),
+});
+
+/** Which environment owns this database, so local and public data never mix. */
+export const environmentStamp = pgTable("environment_stamp", {
+  id:     integer("id").primaryKey(),
+  appEnv: varchar("app_env", { length: 12 }).notNull(),
+});

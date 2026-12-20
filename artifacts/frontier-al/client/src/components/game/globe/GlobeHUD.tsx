@@ -13,6 +13,7 @@ import { Sword, HardHat, Pickaxe, Zap, Gift, Crosshair } from "lucide-react";
 import { useChainHealth } from "@/hooks/useGameSocket";
 import { effectiveInCustody } from "@/lib/devSession";
 import { StrikePanel } from "./StrikePanel";
+import { purchaseButtonLabel, type PurchaseMode } from "@/lib/purchaseMode";
 
 // ── GlobeHUD ──────────────────────────────────────────────────────────────────
 
@@ -201,6 +202,8 @@ export function PlayerLegend() {
 // ── ParcelHUD ─────────────────────────────────────────────────────────────────
 
 interface ParcelHUDProps {
+  /** What buying will really do, for the button label. */
+  purchaseMode: PurchaseMode;
   parcel: LandParcel;
   currentPlayerId: string | null;
   playerMap: Map<string, Player>;
@@ -214,7 +217,7 @@ interface ParcelHUDProps {
   isDeliveringNft?: boolean;
 }
 
-export function ParcelHUD({ parcel, currentPlayerId, playerMap, onAttack, onMine, onBuild, onPurchase, onParcelSelect, nftInfo, onDeliverNft, isDeliveringNft }: ParcelHUDProps) {
+export function ParcelHUD({ purchaseMode, parcel, currentPlayerId, playerMap, onAttack, onMine, onBuild, onPurchase, onParcelSelect, nftInfo, onDeliverNft, isDeliveringNft }: ParcelHUDProps) {
   const isPlayer = parcel.ownerId === currentPlayerId;
   const isUnclaimed = !parcel.ownerId;
   const [striking, setStriking] = useState(false);
@@ -390,11 +393,8 @@ export function ParcelHUD({ parcel, currentPlayerId, playerMap, onAttack, onMine
               style={{ background: "#4fc3f712", border: "1px solid #4fc3f740", color: "#4fc3f7" }}
             >
               <span className="flex items-center gap-2">
-                <Zap className="w-4 h-4" /> Acquire Territory
+                <Zap className="w-4 h-4" /> {purchaseButtonLabel(parcel.purchasePriceAlgo ?? null, purchaseMode)}
               </span>
-              {parcel.purchasePriceAlgo !== null && parcel.purchasePriceAlgo !== undefined && (
-                <span className="text-[10px] opacity-70">{parcel.purchasePriceAlgo} ALGO</span>
-              )}
             </button>
           )}
         </div>

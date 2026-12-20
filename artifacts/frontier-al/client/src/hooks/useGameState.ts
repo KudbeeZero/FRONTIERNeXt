@@ -1,12 +1,15 @@
 import { useQuery, useMutation, keepPreviousData } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { safeUuid } from "@/lib/safeUuid";
+import { applyMineYieldToGameState } from "@/lib/mining";
+import { fetchGameState } from "@/lib/stateSync";
 import type { GameState, MineAction, UpgradeAction, AttackAction, BuildAction, PurchaseAction, MintAvatarAction, SpecialAttackAction, DeployDroneAction, DeploySatelliteAction } from "@shared/schema";
 import { COMMANDER_INFO } from "@shared/schema";
 
 export function useGameState() {
   return useQuery<GameState>({
     queryKey: ["/api/game/state"],
+    queryFn: fetchGameState,  // one snapshot, then only what changed
     refetchInterval: 30_000,  // fallback poll — WS push handles real-time updates
     placeholderData: keepPreviousData,  // keep stale data during refetch so the globe never unmounts
   });
@@ -54,17 +57,9 @@ export function useMine() {
     onSuccess: (data: any, action: MineAction) => {
       const yields = data?.yield as { iron: number; fuel: number; crystal: number } | undefined;
       if (yields) {
-        queryClient.setQueryData<GameState>(["/api/game/state"], (old) => {
-          if (!old) return old;
-          return {
-            ...old,
-            players: old.players.map(p =>
-              p.id === action.playerId
-                ? { ...p, iron: p.iron + yields.iron, fuel: p.fuel + yields.fuel, crystal: p.crystal + yields.crystal }
-                : p
-            ),
-          };
-        });
+        queryClient.setQueryData<GameState>(["/api/game/state"], (old) =>
+          applyMineYieldToGameState(old, action, yields),
+        );
       }
       queryClient.invalidateQueries({ queryKey: ["/api/game/state"] });
     },

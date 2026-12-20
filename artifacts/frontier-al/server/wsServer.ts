@@ -5,15 +5,16 @@
  *
  * Dirty-flag + debounce design:
  *   - Any part of the server calls markDirty() when game state changes.
- *   - A flush loop runs every FLUSH_INTERVAL_MS. If dirty, it fetches
- *     game state once and broadcasts to all clients. Then clears the flag.
+ *   - A flush loop runs every FLUSH_INTERVAL_MS. If dirty, it refreshes the
+ *     state feed once and sends each client only what changed for them.
  *   - Player action handlers call markDirty() instead of the old pattern
  *     of getGameState() + broadcastGameState() inline.
  *   - Result: no matter how many actions fire in one flush window, exactly
  *     one DB read and one broadcast round occurs per interval.
  *
  * Message envelope format:
- *   { type: "game_state_update", payload: GameState }
+ *   { type: "sync_hello", epoch, version }   — on connect and after a reset
+ *   { type: "game_state_delta", delta }      — see shared/stateSync.ts
  *   { type: "ping" }
  *
  * Clients MUST respond to "ping" with "pong" within 30 seconds or they
@@ -22,17 +23,15 @@
 
 import { WebSocketServer, WebSocket } from "ws";
 import type { Server, IncomingMessage } from "http";
-import type { IStorage } from "./storage";
-import type { GameState } from "@shared/schema";
+import type { StateFeed } from "./stateFeed";
 import { getPoolStats } from "./db";
 import { isDbHalted } from "./dbHaltMiddleware";
 import { verifySession, isWalletAuthRequired, SESSION_COOKIE } from "./auth";
-import { scopeGameStateFor } from "./stateScope";
 
 const FLUSH_INTERVAL_MS = 1_500;
 
-/** A connected socket annotated with the authenticated player (null = anon). */
-type WsClient = WebSocket & { playerId?: string | null };
+/** A connected socket: who it is (null = anon) and what it has been sent. */
+type WsClient = WebSocket & { playerId?: string | null; sent?: { epoch: string; version: number } };
 
 // ── Connection limits (DoS hardening) ────────────────────────────────────────
 // Inbound frames are only small ping/pong JSON, so cap payload size well above
@@ -89,12 +88,16 @@ let _maxFlushTimeMs = 0;
 let _maxPayloadSize = 0;
 
 let _wss: WebSocketServer | null = null;
-let _storage: IStorage | null = null;
+let _feed: StateFeed | null = null;
 let _dirty = false;
 let _flushTimer: ReturnType<typeof setInterval> | null = null;
 
-export function initWsServer(httpServer: Server, storage: IStorage): WebSocketServer {
-  _storage = storage;
+/** The routes own the state feed; writes and broadcasts go through it. */
+export function useStateFeed(feed: StateFeed): void {
+  _feed = feed;
+}
+
+export function initWsServer(httpServer: Server): WebSocketServer {
   _wss = new WebSocketServer({ server: httpServer, path: "/ws", maxPayload: WS_MAX_PAYLOAD_BYTES });
 
   _wss.on("connection", (ws, req: IncomingMessage) => {
@@ -160,13 +163,17 @@ export function initWsServer(httpServer: Server, storage: IStorage): WebSocketSe
       console.log(`[ws] Client disconnected (total: ${_wss!.clients.size})`);
     });
 
-    // Send current state immediately to the newly connected client
-    markDirty();
+    // The client already fetched a snapshot: tell it where the server is now,
+    // so it can ask for whatever it missed. Deltas follow from this point.
+    const feed = _feed;
+    feed?.refresh().then(() => hello(ws as WsClient, feed)).catch((err) => {
+      console.warn("[ws] hello failed:", err instanceof Error ? err.message : err);
+    });
   });
 
   // Flush loop — one DB read + broadcast per interval when dirty
   _flushTimer = setInterval(async () => {
-    if (!_dirty || !_storage || !_wss) return;
+    if (!_dirty || !_feed || !_wss) return;
     if (isDbHalted()) return;
     if (_wss.clients.size === 0) { _dirty = false; return; }
     _dirty = false;
@@ -176,9 +183,9 @@ export function initWsServer(httpServer: Server, storage: IStorage): WebSocketSe
     const clientCount = _wss.clients.size;
 
     try {
-      const gameState = await _storage.getGameState();
-      // Approximate payload size from the full (pre-scope) state for metrics.
-      const payloadSize = JSON.stringify(gameState).length;
+      await _feed.refresh();
+      // Per-connection scoped broadcast (fog of war / EPI protection).
+      const payloadSize = _broadcastChanges(_feed);
 
       // Track payload size metrics
       if (payloadSize > _maxPayloadSize) {
@@ -189,9 +196,6 @@ export function initWsServer(httpServer: Server, storage: IStorage): WebSocketSe
       if (payloadSize > 500_000) {
         console.warn(`[ws] Large broadcast payload: ${(payloadSize / 1024).toFixed(1)} KB to ${clientCount} clients`);
       }
-
-      // Per-connection scoped broadcast (fog of war / EPI protection).
-      _broadcastGameState(gameState);
 
       const flushDuration = Date.now() - flushStart;
       _totalFlushTimeMs += flushDuration;
@@ -276,6 +280,7 @@ export function initWsServer(httpServer: Server, storage: IStorage): WebSocketSe
 
 /** Mark game state as changed. Next flush tick will broadcast. */
 export function markDirty(): void {
+  _feed?.markStale();
   _dirty = true;
 }
 
@@ -290,21 +295,30 @@ function _broadcastRaw(obj: unknown): void {
   }
 }
 
-/**
- * Broadcast the game state, scoped per connection. Each client receives full
- * detail only for their own player/parcels; everyone else's stored resources
- * and balances are redacted (see scopeGameStateFor). Cost is O(clients) state
- * copies per flush — fine at current scale; revisit with a shared public base
- * if the connected-client count grows large.
- */
-function _broadcastGameState(full: GameState): void {
-  if (!_wss) return;
-  for (const client of _wss.clients) {
-    if (client.readyState !== WebSocket.OPEN) continue;
-    const pid = (client as WsClient).playerId ?? null;
-    const scoped = scopeGameStateFor(full, pid);
-    client.send(JSON.stringify({ type: "game_state_update", payload: scoped }));
+function hello(client: WsClient, feed: StateFeed): void {
+  if (client.readyState !== WebSocket.OPEN) return;
+  client.sent = feed.head;
+  client.send(JSON.stringify({ type: "sync_hello", ...feed.head }));
+}
+
+/** Send each client what changed for them. Returns the largest message size. */
+function _broadcastChanges(feed: StateFeed): number {
+  if (!_wss) return 0;
+  const { epoch, version } = feed.head;
+  let largest = 0;
+  for (const client of _wss.clients as Set<WsClient>) {
+    if (client.readyState !== WebSocket.OPEN || !client.sent) continue;
+    if (client.sent.epoch !== epoch) { hello(client, feed); continue; }
+    if (client.sent.version >= version) continue;
+    const viewer = client.playerId ?? null;
+    const delta = feed.delta({ ...client.sent, viewer }, viewer);
+    if (!delta) { hello(client, feed); continue; }
+    client.sent = { epoch, version };
+    const message = JSON.stringify({ type: "game_state_delta", delta });
+    largest = Math.max(largest, message.length);
+    client.send(message);
   }
+  return largest;
 }
 
 /**
@@ -318,19 +332,6 @@ export function broadcastRaw(obj: unknown): void {
 /** Number of currently-connected WS clients (0 if the server isn't up yet). */
 export function wsClientCount(): number {
   return _wss?.clients.size ?? 0;
-}
-
-/**
- * broadcastGameState — kept for backward compatibility.
- * Callers that already have a fresh gameState object can push it immediately
- * without waiting for the flush tick. Used by routes that need instant feedback
- * (e.g. purchase confirmation). Clears the dirty flag since state is now fresh.
- */
-export function broadcastGameState(payload: unknown): void {
-  _dirty = false;
-  // Scope per connection — the caller passes the FULL state; each client gets
-  // only their own economic detail.
-  _broadcastGameState(payload as GameState);
 }
 
 /**

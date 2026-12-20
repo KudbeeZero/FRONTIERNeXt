@@ -9,6 +9,7 @@ const dbg = (...args: unknown[]): void => { if (DEBUG) console.log(...args); };
 // Then everywhere you see:  network: "testnet"
 // Replace with:             network: ALGORAND_NETWORK
 import { resolveApiUrl } from "@/lib/queryClient";
+import { localTestSigner } from "@/lib/devSigner";
 import algosdk from "algosdk";
 
 // Override with VITE_ALGOD_URL / VITE_INDEXER_URL at build time to switch networks.
@@ -20,15 +21,17 @@ export const ALGORAND_TESTNET = {
 };
 
 export const algodClient = new algosdk.Algodv2(
-  "",
+  // Public nodes need no token; a LocalNet node does.
+  (import.meta.env.VITE_ALGOD_TOKEN as string | undefined) ?? "",
   ALGORAND_TESTNET.algodUrl,
-  ""
+  // "" would replace a local node's port (4001) with the default one.
+  new URL(ALGORAND_TESTNET.algodUrl).port
 );
 
 export const indexerClient = new algosdk.Indexer(
   "",
   ALGORAND_TESTNET.indexerUrl,
-  ""
+  new URL(ALGORAND_TESTNET.indexerUrl).port
 );
 
 // ---------------------------------------------------------------------------
@@ -46,6 +49,9 @@ export function registerWalletSigner(fn: SignerFn | null) {
 export function hasRegisteredSigner(): boolean {
   return _registeredSigner !== null;
 }
+
+/** The connected wallet; failing that, the local test player's signer. */
+const currentSigner = (): SignerFn | null => _registeredSigner ?? localTestSigner();
 
 // ---------------------------------------------------------------------------
 // Wallet-sign serialization queue.
@@ -136,8 +142,8 @@ export async function signTransactionWithActiveWallet(
   txn: algosdk.Transaction,
   _signerAddress: string
 ): Promise<Uint8Array[]> {
-  if (!_registeredSigner) throw new Error("No wallet connected");
-  const signer = _registeredSigner;
+  const signer = currentSigner();
+  if (!signer) throw new Error("No wallet connected");
   return withWalletSignLock(() => signer([txn]));
 }
 
@@ -146,8 +152,8 @@ export async function signGroupedTransactionsWithActiveWallet(
   signerAddress: string
 ): Promise<Uint8Array[]> {
   dbg(`[BATCH-DEBUG] signGroupedTransactions | txnCount: ${txns.length} | signer: ${signerAddress.slice(0, 8)}... | ts: ${Date.now()}`);
-  if (!_registeredSigner) throw new Error("No wallet connected");
-  const signer = _registeredSigner;
+  const signer = currentSigner();
+  if (!signer) throw new Error("No wallet connected");
   const result = await withWalletSignLock(() => signer(txns));
   dbg(`[BATCH-DEBUG] signed ${result.length} txns | ts: ${Date.now()}`);
   return result;
@@ -180,8 +186,8 @@ export async function buildAndSignWithFreshParams(
   buildTxn: (params: algosdk.SuggestedParams) => algosdk.Transaction,
   signerAddress: string
 ): Promise<Uint8Array[]> {
-  if (!_registeredSigner) throw new Error("No wallet connected");
-  const signer = _registeredSigner;
+  const signer = currentSigner();
+  if (!signer) throw new Error("No wallet connected");
   
   return withWalletSignLock(async () => {
     // Fetch fresh params INSIDE the lock, right before building
@@ -199,8 +205,8 @@ export async function buildAndSignGroupedWithFreshParams(
   buildTxns: (params: algosdk.SuggestedParams) => algosdk.Transaction[],
   signerAddress: string
 ): Promise<Uint8Array[]> {
-  if (!_registeredSigner) throw new Error("No wallet connected");
-  const signer = _registeredSigner;
+  const signer = currentSigner();
+  if (!signer) throw new Error("No wallet connected");
   
   return withWalletSignLock(async () => {
     const freshParams = await getTransactionParams();
@@ -535,6 +541,8 @@ export async function fetchBlockchainStatus(): Promise<{
   ascendAsaId: number | null;
   adminAddress: string | null;
   freePurchases?: boolean;
+  atomicPurchase?: boolean;
+  network?: string;
 }> {
   try {
     const res = await fetch(resolveApiUrl("/api/blockchain/status"));

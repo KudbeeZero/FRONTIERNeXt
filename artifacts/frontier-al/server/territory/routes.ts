@@ -1,0 +1,160 @@
+/**
+ * HTTP surface for Living Territory, the commander terminal and the atomic
+ * purchase. Mutations live under /api/actions so the global ownership guard
+ * applies as well as the per-route check.
+ */
+import type { Express, Request, Response } from "express";
+import { z } from "zod";
+import { db } from "../db";
+import { BUILDING_TYPES } from "@shared/territory";
+import { FOCUSES, personaFor, type CommanderSession } from "@shared/commander";
+import { DbTerritoryStore } from "./dbStore";
+import { TerritoryError } from "./store";
+import { starterEnabled } from "../config/environment";
+import { build, collect, getMapBases, getOverview } from "./service";
+import { briefing, respond, threatStatus } from "../commander/engine";
+import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../commander/session";
+import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchases, submitPurchase } from "../purchase/service";
+
+/** A returning player gets a fresh briefing after this long away. */
+const BRIEFING_AFTER_MS = 10 * 60_000;
+
+interface Deps {
+  assertPlayerOwnership(req: Request, res: Response, playerId?: string): Promise<string | null>;
+  markDirty(): void;
+}
+
+const ids = { playerId: z.string().min(1), parcelId: z.string().min(1) };
+const buildSchema = z.object({ ...ids, building: z.enum(BUILDING_TYPES), targetLevel: z.number().int().min(1).max(3) });
+const starterSchema = z.object({ playerId: z.string().min(1), parcelId: z.string().min(1).nullish() });
+const askSchema = z.object({ playerId: z.string().min(1), text: z.string().trim().min(1).max(200), parcelId: z.string().nullish() });
+const prefsSchema = z.object({ playerId: z.string().min(1), typing: z.boolean(), sound: z.boolean(), focus: z.enum(FOCUSES).default("balanced") });
+const submitSchema = z.object({ ...ids, signed: z.array(z.string().max(4000)).length(2) });
+
+function fail(res: Response, error: unknown) {
+  if (error instanceof TerritoryError || error instanceof PurchaseError) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  if (error instanceof z.ZodError) return res.status(400).json({ error: "Invalid request" });
+  if ((error as { code?: string }).code === "42P01") {
+    return res.status(503).json({ error: "Territory tables are not installed on this server yet (migration 0017)" });
+  }
+  console.error("[territory]", error);
+  return res.status(500).json({ error: "Request failed" });
+}
+
+export function registerTerritoryRoutes(app: Express, deps: Deps): void {
+  if (!db) return;
+  const store = new DbTerritoryStore(db);
+
+  /** Ownership-checked handler. */
+  const as = <T extends { playerId: string }>(
+    schema: z.ZodType<T>,
+    source: (req: Request) => unknown,
+    run: (input: T) => Promise<unknown>,
+    changesWorld = false,
+  ) => async (req: Request, res: Response) => {
+    try {
+      const input = schema.parse(source(req));
+      if (!(await deps.assertPlayerOwnership(req, res, input.playerId))) return;
+      res.json(await run(input));
+      if (changesWorld) deps.markDirty();
+    } catch (error) {
+      fail(res, error);
+    }
+  };
+  const body = (req: Request) => req.body;
+  const params = (req: Request) => ({ ...req.query, playerId: req.params.playerId });
+
+  app.get("/api/territory-map", async (_req, res) => {
+    try {
+      res.json({ bases: await getMapBases(store, Date.now()) });
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.get("/api/territory/:playerId", as(
+    z.object({ playerId: z.string() }),
+    params,
+    ({ playerId }) => getOverview(store, playerId, Date.now(), starterEnabled()),
+  ));
+
+  app.post("/api/actions/territory/starter", as(starterSchema, body, async ({ playerId, parcelId }) => {
+    if (!starterEnabled()) throw new TerritoryError("Free starter territories are not available here", 403);
+    const plot = await store.claimStarter(playerId, parcelId ?? null, Date.now());
+    return { parcelId: plot.id, plotId: plot.plotId };
+  }, true));
+
+  app.post("/api/actions/territory/build", as(buildSchema, body,
+    (i) => build(store, i.playerId, i.parcelId, i.building, i.targetLevel, Date.now()), true));
+
+  app.post("/api/actions/territory/collect", as(z.object(ids), body,
+    (i) => collect(store, i.playerId, i.parcelId, Date.now()), true));
+
+  // ── Commander (the Tactical AI Terminal) ───────────────────────────────────
+
+  const contextFor = async (playerId: string, parcelId: string | null | undefined, lastSeenAt: number | null, now: number) =>
+    gatherContext(store, playerId, { selectedParcelId: parcelId, lastSeenAt, now, starterEnabled: starterEnabled() });
+
+  app.get("/api/commander/:playerId", as(
+    z.object({ playerId: z.string(), parcelId: z.string().optional() }),
+    params,
+    async ({ playerId, parcelId }): Promise<CommanderSession> => {
+      const now = Date.now();
+      const { player } = await store.snapshot(playerId);
+      const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
+      // Mark the visit first so a second request cannot write a second briefing.
+      await store.touch(playerId, now);
+      if (player.lastSeenAt === null || now - player.lastSeenAt > BRIEFING_AFTER_MS) {
+        const b = briefing(context);
+        await addMessage(playerId, { ts: now, role: "briefing", lines: b.lines, actions: b.actions });
+      }
+      return {
+        persona: personaFor(context.faction),
+        history: await history(playerId),
+        status: threatStatus(context),
+        prefs: await getPrefs(playerId),
+      };
+    },
+  ));
+
+  app.post("/api/actions/commander/ask", as(askSchema, body, async ({ playerId, text, parcelId }) => {
+    const now = Date.now();
+    const { player } = await store.snapshot(playerId);
+    const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
+    const reply = respond(context, text);
+    await addMessage(playerId, { ts: now, role: "player", lines: [text], actions: [] });
+    const message = await addMessage(playerId, { ts: now + 1, role: "commander", lines: reply.lines, actions: reply.actions });
+    await store.touch(playerId, now);
+    return { message, status: threatStatus(context) };
+  }));
+
+  app.post("/api/actions/commander/prefs", as(prefsSchema, body, async ({ playerId, typing, sound, focus }) => {
+    const prefs = { typing, sound, focus: focus ?? "balanced" };
+    await savePrefs(playerId, prefs);
+    return prefs;
+  }));
+
+  // ── Atomic land purchase (LocalNet / TestNet) ──────────────────────────────
+
+  const requireAtomic = () => {
+    if (!atomicPurchaseEnabled()) throw new PurchaseError("Atomic purchase is not enabled on this server", 403);
+  };
+
+  app.post("/api/actions/purchase-atomic/prepare", as(z.object(ids), body, async ({ playerId, parcelId }) => {
+    requireAtomic();
+    return preparePurchase(playerId, parcelId);
+  }, true));
+
+  app.post("/api/actions/purchase-atomic/submit", as(submitSchema, body, async ({ playerId, parcelId, signed }) => {
+    requireAtomic();
+    return submitPurchase(playerId, parcelId, signed);
+  }, true));
+
+  if (atomicPurchaseEnabled()) {
+    const sweep = () => reconcilePurchases().catch((e) => console.warn("[purchase] reconcile:", (e as Error).message));
+    void sweep();
+    setInterval(sweep, 30_000).unref();
+  }
+}

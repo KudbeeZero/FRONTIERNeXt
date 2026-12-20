@@ -20,7 +20,7 @@ Legend: **[REQ]** boot fails / unsafe without it · **[SEC]** security-critical 
 | `SESSION_SECRET` **[REQ][SEC]** | ≥16-char random string. Signs wallet-auth session tokens. If unset/weak → ephemeral key (sessions reset on restart). Generate: `openssl rand -hex 32`. |
 | `PUBLIC_BASE_URL` **[REQ]** | This service's public URL, e.g. `https://api.frontierprotocol.app` (used for NFT metadata URLs). |
 | `ALGORAND_NETWORK` **[REQ]** | `mainnet` or `testnet`. Must be explicit in prod. |
-| `ASCEND_ASA_ID` **[REQ][SEC]** | **Pins the ASCEND token ASA ID.** Positive integer (the Algorand asset ID). When set, the server uses this ID directly at startup instead of doing a name-based on-chain lookup. Validated at boot by `assertChainConfig()` — invalid values fail fast. **Strongly recommended in production** to prevent accidental ASA drift on restart. Example: `755818217` (TestNet). |
+| `ASCEND_ASA_ID` **[REQ][SEC]** | **Pins the ASCEND token ASA ID.** Positive integer (the Algorand asset ID). When set, the server uses this ID directly at startup instead of doing a name-based on-chain lookup. Validated at boot by `assertChainConfig()` — invalid values fail fast. Required for MainNet so a missing or renamed token cannot trigger an unintended replacement ASA. |
 | `FREE_PURCHASES` **[TESTNET-ONLY]** | `true` → plot/commander purchases are free (no ALGO/ASCEND charge). **MUST be unset (or `ECONOMY_MODE=production`) for any mainnet deploy** — `computeFreePurchases` force-disables it on mainnet/production, but do not rely on that as the only guard: leave it out of mainnet config. |
 | `NODE_ENV` | Set `production`. Enables strict CSP, secure cookies, fail-closed admin. |
 | `PORT` | Set in `fly.toml` `[env]` (`5000`). |
@@ -59,7 +59,7 @@ Legend: **[REQ]** boot fails / unsafe without it · **[SEC]** security-critical 
 | Var | Notes |
 |-----|-------|
 | `AI_ENABLED` (`false`) | Keep `false` for initial multiplayer launch. |
-| `FORCE_NEW_ASA` / `FORCE_NEW_FRONTIER_ASA` (`false`) | Leave `false` in prod (would mint a new token). |
+| `FORCE_NEW_ASA` / `FORCE_NEW_FRONTIER_ASA` (`false`) | Leave `false` in production. MainNet explicitly refuses new ASCEND ASA creation. |
 | `ALGOD_URL` / `INDEXER_URL` | Custom node URLs (default: algonode for the chosen network). |
 | `ALGOD_TOKEN` / `INDEXER_TOKEN` | Tokens for custom nodes. |
 | `ANTHROPIC_API_KEY` | Enables the LLM paths of the terraform advisor **and** the plot-select Tactical AI Terminal; both fall back to deterministic heuristics if unset. On Fly.io: `fly secrets set ANTHROPIC_API_KEY=...` |
@@ -109,3 +109,11 @@ fly secrets set -a frontiernext \
 #   UPSTASH_REDIS_REST_URL=…
 #   UPSTASH_REDIS_REST_TOKEN=…
 ```
+
+## Living Territory (before merging `feat/living-territory`)
+
+- [ ] Apply `migrations/0017_living_territory.sql` to the target database; nothing applies it automatically.
+- [ ] Then apply `migrations/0018_pending_frontier_transfer_fractional_amount.sql`, in that order, before the new server starts. It changes `pending_frontier_transfers.amount` to `numeric(20, 6)` and adds the `first_valid_round` / `last_valid_round` columns the transfer queue now writes; without it the queue drain fails. The disposable-Postgres check (`script/local/verify-transfer-queue-postgres.mjs`) covers both migrations on a throwaway database only, not the target.
+- Payment verification (`verifyAlgoPayment`) now also asks algod to confirm the transaction at the same round as the Indexer. A node normally only keeps recent transactions (retention limit not tested here), so a payment re-submitted long after it was made may be rejected (HTTP 402); that is the intended fail-closed behaviour. Verify against a real TestNet purchase before relying on it.
+- Free starter territories are offered on the local stack only (`APP_ENV=local`). Offering them on a public server needs eligibility and abuse controls first.
+- [ ] Leave `ATOMIC_PURCHASE` unset until a real wallet has completed a TestNet purchase.

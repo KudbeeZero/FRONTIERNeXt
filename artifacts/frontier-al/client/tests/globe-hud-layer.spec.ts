@@ -21,7 +21,9 @@ describe("globe controls stay clear of the desktop panels", () => {
 
   it("insets the layer by the width of the side panels", () => {
     expect(layout).toContain("w-60 lg:w-72");
-    expect(layout).toContain("md:left-60 md:right-60 lg:left-72 lg:right-72");
+    // Each side is inset only while its panel is open.
+    expect(layout).toContain('panels.left && "md:left-60 lg:left-72"');
+    expect(layout).toContain('panels.right && "md:right-60 lg:right-72"');
   });
 
   it("keeps orbital event notices out from under the right panel", () => {

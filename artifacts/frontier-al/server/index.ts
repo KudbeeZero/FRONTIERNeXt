@@ -1,6 +1,6 @@
 import "dotenv/config";
 import express, { type Request, Response, NextFunction } from "express";
-import helmet from "helmet";
+import { createSecurityHeaders } from "./securityHeaders";
 import { registerRoutes, pruneActionNonces, ACTION_NONCE_PRUNE_INTERVAL_MS } from "./routes";
 import { initSeasonManager } from "./engine/season/manager";
 import { hydrateWorldEventsFromRedis } from "./worldEventStore";
@@ -12,6 +12,9 @@ import {
 } from "./services/chain/chainEventStore";
 import { sampleEconomicsSnapshotOnce } from "./services/economicsSnapshotSampler";
 import { serveStatic } from "./static";
+import { assertEnvironment } from "./config/startup";
+import { summarizeBody } from "./util/logBody";
+import { appEnv } from "./config/environment";
 import { createServer } from "http";
 import path from "path";
 import fs from "fs";
@@ -79,30 +82,8 @@ app.use(
 
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 
-// Security headers (helmet middleware)
-// CSP is relaxed in development to allow Vite HMR and inline styles;
-// in production a stricter policy is enforced.
 const isDev = process.env.NODE_ENV !== "production";
-app.use(
-  helmet({
-    contentSecurityPolicy: isDev
-      ? false
-      : {
-          directives: {
-            defaultSrc:     ["'self'"],
-            scriptSrc:      ["'self'", "'unsafe-inline'"],
-            styleSrc:       ["'self'", "'unsafe-inline'"],
-            imgSrc:         ["'self'", "data:", "blob:"],
-            connectSrc:     ["'self'", "wss:", "ws:", "https:"],
-            fontSrc:        ["'self'", "data:"],
-            workerSrc:      ["'self'", "blob:"],
-            objectSrc:      ["'none'"],
-            upgradeInsecureRequests: [],
-          },
-        },
-    crossOriginEmbedderPolicy: false,
-  })
-);
+app.use(createSecurityHeaders(isDev));
 
 // CORS — allow cross-origin requests from the Vercel (or other) frontend in production.
 // CLIENT_ORIGIN can be a comma-separated list of allowed origins, e.g.:
@@ -177,7 +158,7 @@ app.use((req, res, next) => {
       // Only echo the response body in non-production. In production this would
       // leak live game state (balances, player data, plot details) into stdout.
       if (capturedJsonResponse && process.env.NODE_ENV !== "production") {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+        logLine += ` :: ${summarizeBody(capturedJsonResponse)}`;
       }
 
       log(logLine);
@@ -232,11 +213,12 @@ app.use((req, res, next) => {
   }
 
   const { initWsServer } = await import("./wsServer");
-  initWsServer(httpServer, storage);
+  initWsServer(httpServer);
   // Wake up Neon DB before accepting traffic (handles cold-start timeouts)
   await warmUpDb();
   // Hydrate world event feed from Redis (no-op if Redis unavailable)
   await hydrateWorldEventsFromRedis();
+  await assertEnvironment();
   await registerRoutes(httpServer, app);
   // ID-004: periodically reap expired action_nonces (completed rows now carry
   // response_json + crash-orphaned in-flight rows). Best-effort and `unref`'d so it
@@ -302,7 +284,8 @@ app.use((req, res, next) => {
     return res.status(status).json({ message });
   });
 
-  if (process.env.NODE_ENV === "production") {
+  // SERVE_BUILT_CLIENT: the local stack serves the built client without being a production server.
+  if (process.env.NODE_ENV === "production" || process.env.SERVE_BUILT_CLIENT === "true") {
     serveStatic(app);
   } else {
     const { setupVite } = await import("./vite");
@@ -317,8 +300,10 @@ app.use((req, res, next) => {
   httpServer.listen(
     {
       port,
-      host: "0.0.0.0",
-      reusePort: true,
+      // The local stack has test logins and dev controls: keep it off the network.
+      host: appEnv() === "local" ? "127.0.0.1" : "0.0.0.0",
+      // Not supported on Windows (ENOTSUP).
+      reusePort: process.platform !== "win32",
     },
     () => {
       log(`serving on port ${port}`);

@@ -2,6 +2,9 @@ import * as THREE from "three";
 
 // ── Globe geometry ────────────────────────────────────────────────────────────
 export const GLOBE_RADIUS = 2;
+
+/** Buildings are drawn after the plot tiles (orders 1–4), which ignore depth. */
+export const BASE_RENDER_ORDER = 5;
 export const PLOT_COUNT = 21000;
 export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 

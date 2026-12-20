@@ -1,0 +1,226 @@
+import { and, eq, gte, isNotNull, isNull, inArray, sql } from "drizzle-orm";
+import type { drizzle } from "drizzle-orm/node-postgres";
+import {
+  parcels as parcelsTable,
+  players as playersTable,
+  territoryBases,
+  territoryPlayers,
+} from "../db-schema";
+import { STARTER_FOOD, emptyStock, newBase, type BaseState, type Stock } from "@shared/territory";
+import type { BiomeType } from "@shared/schema";
+import {
+  STARTER_HAS_LAND,
+  STARTER_TAKEN,
+  STARTER_UNAVAILABLE,
+  TerritoryError,
+  canStart,
+  newTerritoryPlayer,
+  type BaseRow,
+  type MutateContext,
+  type Mutation,
+  type PlotRow,
+  type Snapshot,
+  type TerritoryPlayer,
+  type TerritoryStore,
+} from "./store";
+
+type DB = ReturnType<typeof drizzle>;
+type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
+
+const plotColumns = {
+  id: parcelsTable.id,
+  plotId: parcelsTable.plotId,
+  lat: parcelsTable.lat,
+  lng: parcelsTable.lng,
+  biome: parcelsTable.biome,
+  richness: parcelsTable.richness,
+  ownerId: parcelsTable.ownerId,
+  activeBattleId: parcelsTable.activeBattleId,
+  purchasePriceAlgo: parcelsTable.purchasePriceAlgo,
+  influence: parcelsTable.influence,
+  defenseLevel: parcelsTable.defenseLevel,
+};
+
+const toPlot = (r: Omit<PlotRow, "biome"> & { biome: string }): PlotRow => ({ ...r, biome: r.biome as BiomeType });
+
+function toBase(r: typeof territoryBases.$inferSelect): BaseRow {
+  return {
+    ownerId: r.ownerId,
+    state: {
+      buildings: r.buildings as BaseState["buildings"],
+      construction: (r.construction as BaseState["construction"]) ?? null,
+      stock: { ...emptyStock(), ...(r.stock as Partial<Stock>) },
+      accruedAt: r.accruedAt,
+    },
+  };
+}
+
+function toMeta(r: typeof territoryPlayers.$inferSelect | undefined): TerritoryPlayer {
+  if (!r) return newTerritoryPlayer();
+  return {
+    food: r.food,
+    research: r.research,
+    starterClaimedAt: r.starterClaimedAt,
+    collections: r.collections,
+    lastSeenAt: r.lastSeenAt,
+  };
+}
+
+export class DbTerritoryStore implements TerritoryStore {
+  constructor(private db: DB) {}
+
+  /** Lock the player row (serialises all of this player's territory writes). */
+  private async lockPlayer(tx: Tx, playerId: string) {
+    const [player] = await tx.select().from(playersTable).where(eq(playersTable.id, playerId)).for("update");
+    if (!player) throw new TerritoryError("Player not found", 404);
+    await tx.insert(territoryPlayers).values({ playerId }).onConflictDoNothing();
+    const [meta] = await tx.select().from(territoryPlayers).where(eq(territoryPlayers.playerId, playerId));
+    return { player, meta: toMeta(meta) };
+  }
+
+  private async saveBase(tx: Tx, parcelId: string, ownerId: string, state: BaseState) {
+    const row = {
+      ownerId,
+      buildings: state.buildings,
+      construction: state.construction,
+      stock: state.stock,
+      accruedAt: state.accruedAt,
+    };
+    await tx
+      .insert(territoryBases)
+      .values({ parcelId, ...row })
+      .onConflictDoUpdate({ target: territoryBases.parcelId, set: row });
+  }
+
+  async snapshot(playerId: string): Promise<Snapshot> {
+    const [player] = await this.db.select().from(playersTable).where(eq(playersTable.id, playerId));
+    if (!player) throw new TerritoryError("Player not found", 404);
+    const [metaRow] = await this.db.select().from(territoryPlayers).where(eq(territoryPlayers.playerId, playerId));
+    const meta = toMeta(metaRow);
+    const plots = (await this.db.select(plotColumns).from(parcelsTable).where(eq(parcelsTable.ownerId, playerId))).map(toPlot);
+    const bases = plots.length
+      ? await this.db.select().from(territoryBases).where(inArray(territoryBases.parcelId, plots.map((p) => p.id)))
+      : [];
+    const byParcel = new Map(bases.map((b) => [b.parcelId, toBase(b)]));
+    return {
+      inventory: {
+        ...emptyStock(),
+        iron: player.iron,
+        fuel: player.fuel,
+        crystal: player.crystal,
+        food: meta.food,
+        research: meta.research,
+      },
+      player: meta,
+      plots: plots.map((plot) => ({ plot, base: byParcel.get(plot.id) ?? null })),
+    };
+  }
+
+  async mutate<T>(playerId: string, parcelId: string, fn: (ctx: MutateContext) => Mutation<T>): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      const { player, meta } = await this.lockPlayer(tx, playerId);
+      const [plotRow] = await tx.select(plotColumns).from(parcelsTable).where(eq(parcelsTable.id, parcelId));
+      if (!plotRow) throw new TerritoryError("Plot not found", 404);
+      if (plotRow.ownerId !== playerId) throw new TerritoryError("You don't own this territory", 403);
+      const [baseRow] = await tx.select().from(territoryBases).where(eq(territoryBases.parcelId, parcelId)).for("update");
+
+      const out = fn({
+        inventory: {
+          ...emptyStock(),
+          iron: player.iron,
+          fuel: player.fuel,
+          crystal: player.crystal,
+          food: meta.food,
+          research: meta.research,
+        },
+        plot: toPlot(plotRow),
+        base: baseRow ? toBase(baseRow) : null,
+      });
+
+      const d = out.delta ?? {};
+      if (d.iron || d.fuel || d.crystal) {
+        await tx
+          .update(playersTable)
+          .set({
+            iron: sql`${playersTable.iron} + ${d.iron ?? 0}`,
+            fuel: sql`${playersTable.fuel} + ${d.fuel ?? 0}`,
+            crystal: sql`${playersTable.crystal} + ${d.crystal ?? 0}`,
+          })
+          .where(eq(playersTable.id, playerId));
+      }
+      if (d.food || d.research || out.collected) {
+        await tx
+          .update(territoryPlayers)
+          .set({
+            food: sql`${territoryPlayers.food} + ${d.food ?? 0}`,
+            research: sql`${territoryPlayers.research} + ${d.research ?? 0}`,
+            collections: sql`${territoryPlayers.collections} + ${out.collected ? 1 : 0}`,
+          })
+          .where(eq(territoryPlayers.playerId, playerId));
+      }
+      if (out.base) await this.saveBase(tx, parcelId, playerId, out.base);
+      return out.result;
+    });
+  }
+
+  async claimStarter(playerId: string, parcelId: string | null, now: number): Promise<PlotRow> {
+    return this.db.transaction(async (tx) => {
+      const { meta } = await this.lockPlayer(tx, playerId);
+      if (meta.starterClaimedAt) throw new TerritoryError(STARTER_TAKEN, 409);
+      const [owned] = await tx.select({ id: parcelsTable.id }).from(parcelsTable).where(eq(parcelsTable.ownerId, playerId)).limit(1);
+      if (owned) throw new TerritoryError(STARTER_HAS_LAND, 409);
+
+      const [picked] = parcelId
+        ? await tx.select(plotColumns).from(parcelsTable).where(eq(parcelsTable.id, parcelId))
+        : await tx
+            .select(plotColumns)
+            .from(parcelsTable)
+            .where(
+              and(
+                isNull(parcelsTable.ownerId),
+                isNull(parcelsTable.activeBattleId),
+                isNotNull(parcelsTable.purchasePriceAlgo),
+                inArray(parcelsTable.biome, ["plains", "forest"]),
+                gte(parcelsTable.richness, 70),
+              ),
+            )
+            .orderBy(sql`random()`)
+            .limit(1);
+      if (!picked || !canStart(toPlot(picked))) throw new TerritoryError(STARTER_UNAVAILABLE, 409);
+
+      // Conditional claim: a purchase may have taken the plot since it was read.
+      const claimed = await tx
+        .update(parcelsTable)
+        .set({ ownerId: playerId, ownerType: "player", purchasePriceAlgo: null, lastAscendClaimTs: now })
+        .where(and(eq(parcelsTable.id, picked.id), isNull(parcelsTable.ownerId), isNull(parcelsTable.activeBattleId)))
+        .returning({ id: parcelsTable.id });
+      if (!claimed.length) throw new TerritoryError(STARTER_UNAVAILABLE, 409);
+
+      await tx
+        .update(playersTable)
+        .set({ territoriesCaptured: sql`${playersTable.territoriesCaptured} + 1` })
+        .where(eq(playersTable.id, playerId));
+      await tx
+        .update(territoryPlayers)
+        .set({ starterClaimedAt: now, food: sql`${territoryPlayers.food} + ${STARTER_FOOD}` })
+        .where(eq(territoryPlayers.playerId, playerId));
+      await this.saveBase(tx, picked.id, playerId, newBase(now));
+      return { ...toPlot(picked), ownerId: playerId, purchasePriceAlgo: null };
+    });
+  }
+
+  async allBases(): Promise<{ plot: PlotRow; base: BaseRow }[]> {
+    const rows = await this.db
+      .select({ base: territoryBases, plot: plotColumns })
+      .from(territoryBases)
+      .innerJoin(parcelsTable, and(eq(parcelsTable.id, territoryBases.parcelId), eq(parcelsTable.ownerId, territoryBases.ownerId)));
+    return rows.map((r) => ({ plot: toPlot(r.plot), base: toBase(r.base) }));
+  }
+
+  async touch(playerId: string, now: number): Promise<void> {
+    await this.db
+      .insert(territoryPlayers)
+      .values({ playerId, lastSeenAt: now })
+      .onConflictDoUpdate({ target: territoryPlayers.playerId, set: { lastSeenAt: now } });
+  }
+}

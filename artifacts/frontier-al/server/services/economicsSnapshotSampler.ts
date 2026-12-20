@@ -31,7 +31,7 @@ import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { economicsSnapshots, players as playersTable } from "../db-schema";
 import { getAscendAsaId } from "./chain/asa";
-import { getAdminAddress, getAlgodClient, getIndexerClient } from "./chain/client";
+import { getAdminAddress, getAlgodClient, lookupAssetParams } from "./chain/client";
 import { storage } from "../storage";
 import { fromMicroASCEND } from "../storage/game-rules";
 import {
@@ -54,14 +54,13 @@ async function computeEconomicsSnapshotValues(): Promise<EconomicsSnapshotValues
   const ASA_DECIMALS = 6;
   const divisor = Math.pow(10, ASA_DECIMALS);
   const algodClient = getAlgodClient();
-  const indexerClient = getIndexerClient();
 
   const [assetLookup, adminAccountInfo] = await Promise.all([
-    indexerClient.lookupAssetByID(asaId).do() as Promise<any>,
+    lookupAssetParams(asaId),
     algodClient.accountInformation(adminAddr).do() as Promise<any>,
   ]);
 
-  const assetParams = assetLookup?.asset?.params ?? assetLookup?.params ?? assetLookup;
+  const assetParams = assetLookup;
   const totalSupply = Number(assetParams.total ?? 0) / divisor;
 
   const assets: any[] = Array.isArray((adminAccountInfo as any).assets) ? (adminAccountInfo as any).assets : [];

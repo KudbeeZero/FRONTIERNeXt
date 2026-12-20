@@ -10,6 +10,8 @@
 | SESSION_SECRET | HMAC key for wallet-auth session tokens (≥16 chars). **Now actively used** — if unset in production the server falls back to an ephemeral per-process key (sessions die on restart and cannot be shared across instances). Set a strong value. | random 64-char string |
 | PUBLIC_BASE_URL | Fly service base URL (used for NFT metadata URLs) | `https://api.frontierprotocol.app` |
 | ALGORAND_NETWORK | `testnet` or `mainnet` | `mainnet` |
+| APP_ENV | Optional: `local`, `testnet` or `mainnet`. When set, it must agree with ALGORAND_NETWORK, and the database is stamped with it. Development tools need `local`. | unset (current deployments) |
+| ATOMIC_PURCHASE | `true` sells plots as one atomic group (payment, opt-in, NFT). Always on for LocalNet. Off elsewhere until tested with a real wallet. | unset |
 | ASCEND_ASA_ID | **Pins the ASCEND token ASA ID.** Positive integer (the Algorand asset ID). When set, the server uses this ID directly at startup instead of doing a name-based on-chain lookup. Validated at boot by `assertChainConfig()` — invalid values (non-integer, zero, negative) fail fast. **Strongly recommended in production** to prevent accidental ASA drift on restart. | `755818217` (TestNet) |
 | FREE_PURCHASES | **TestNet testing only.** `true` makes plot + commander purchases free (no ALGO/ASCEND charge, no on-chain payment). **Force-disabled on mainnet / `ECONOMY_MODE=production`** by `computeFreePurchases` — it can never make mainnet purchases free. Unset/`false` = normal paid purchases. | `true` (testnet) / unset (prod) |
 | HALT_DB | **Database kill switch.** `true` halts ALL database reads/writes AND background tasks. `/api` routes return 503; `/health` stays 200. Only the literal string `"true"` activates it (unset/`false`/`1`/any-other-value = normal operation). Use to put the DB in dormant zero-data-transfer state while keeping the app live. Reversible: set to any other value or remove. | unset → normal · `true` → dormant |
@@ -122,16 +124,21 @@ ALGOD_URL=https://mainnet-api.algonode.cloud
 INDEXER_URL=https://mainnet-idx.algonode.cloud
 VITE_ALGOD_URL=https://mainnet-api.algonode.cloud
 VITE_INDEXER_URL=https://mainnet-idx.algonode.cloud
+ASCEND_ASA_ID=<existing MainNet ASCEND asset ID>
 ALGORAND_ADMIN_MNEMONIC=<mainnet wallet 25-word phrase>
 ALGORAND_ADMIN_ADDRESS=<mainnet wallet public address>
 ```
 
-**First-run only (ASA creation):**
+**Never create a new ASCEND ASA on MainNet.** Configure the existing asset ID above. The server refuses MainNet creation, including when a force-new flag is set.
+
+**TestNet first-run only (ASA creation):**
 ```
 FORCE_NEW_ASA=true
 ```
 
-After the first successful startup, record the new ASA IDs from server logs, then:
+After the first successful TestNet startup, record the new ASA ID from server logs, then:
 - Set `FORCE_NEW_ASA=false` (or remove it)
 - Update ASA IDs in `replit.md`
 - Fund the admin wallet with at least 5 ALGO before first run (covers ASA creation fees)
+
+The disposable LocalNet bootstraps its first ASCEND ASA automatically and reuses it on later starts.

@@ -17,7 +17,7 @@
 
 import type { GameState, LandParcel, Player } from "@shared/schema";
 
-function redactParcelResources(p: LandParcel): LandParcel {
+export function redactParcelResources(p: LandParcel): LandParcel {
   return {
     ...p,
     ironStored: 0,
@@ -28,7 +28,7 @@ function redactParcelResources(p: LandParcel): LandParcel {
   };
 }
 
-function redactPlayerEconomics(p: Player): Player {
+export function redactPlayerEconomics(p: Player): Player {
   const r: Player = {
     ...p,
     iron: 0,

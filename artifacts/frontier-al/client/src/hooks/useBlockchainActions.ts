@@ -46,6 +46,9 @@ export function useBlockchainActions() {
   // TestNet testing toggle: when true, plot/commander purchases skip the wallet
   // ALGO payment entirely (server skips verification too). Server-authoritative.
   const [freePurchases, setFreePurchases] = useState<boolean>(false);
+  // Server-authoritative: how land is bought and on which chain.
+  const [atomicPurchase, setAtomicPurchase] = useState<boolean>(false);
+  const [network, setNetwork] = useState<string>("testnet");
 
   /**
    * Wrap a signing action with the application-wide operation lock.
@@ -82,6 +85,8 @@ export function useBlockchainActions() {
       if (status.ascendAsaId) setAscendAsaId(status.ascendAsaId);
       if (status.adminAddress) setTreasuryAddress(status.adminAddress);
       setFreePurchases(status.freePurchases === true);
+      setAtomicPurchase(status.atomicPurchase === true);
+      if (status.network) setNetwork(status.network);
     });
   }, []);
 
@@ -546,6 +551,8 @@ export function useBlockchainActions() {
     isSigningBusy,
     lastTxId,
     freePurchases,
+    atomicPurchase,
+    network,
     signMineAction,
     signUpgradeAction,
     signBuildAction,

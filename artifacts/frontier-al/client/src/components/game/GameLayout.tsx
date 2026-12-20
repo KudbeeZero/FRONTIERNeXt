@@ -1,6 +1,9 @@
+import { useNetworkName } from "@/hooks/useNetworkName";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { TopBar } from "./TopBar";
 import PlanetGlobe from "./PlanetGlobe";
+import { readPanels, savePanels, type Side } from "@/lib/sidePanels";
+import { territoryUi } from "@/lib/territoryUi";
 import type { LivePulse } from "@/components/game/PlanetGlobe";
 import { BattleWatchModal } from "./BattleWatchModal";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -49,11 +52,16 @@ import { cn } from "@/lib/utils";
 import { safeUuid } from "@/lib/safeUuid";
 import { serverNow } from "@/lib/serverClock";
 import { shouldRecoverGamerTag } from "@/lib/gamertag";
-import type { ImprovementType, CommanderTier, SpecialAttackType } from "@shared/schema";
+import type { ImprovementType, CommanderTier, SpecialAttackType, LandParcel } from "@shared/schema";
 import { startSpaceAmbience, stopSpaceAmbience } from "@/audio/spaceAmbience";
 import { StreamOverlay } from "./StreamOverlay";
 import { NftClaimNotification } from "./NftClaimNotification";
 import { SelectedPlotPanel } from "./SelectedPlotPanel";
+import { TerritoryHud } from "./territory/TerritoryHud";
+import { buyPlotAtomically } from "@/lib/atomicPurchase";
+import { purchaseButtonLabel } from "@/lib/purchaseMode";
+import { runTrackedMiningRequest } from "@/lib/mining";
+import { errorText, refreshTerritory } from "@/hooks/useTerritory";
 import { sendPaymentTransaction, batchOptInToASAs } from "@/lib/algorand";
 import algosdk from "algosdk";
 import { ActivityFeed } from "./ActivityFeed";
@@ -67,6 +75,7 @@ const RAIL_ICONS: Record<RailTab, React.ElementType> = {
 };
 
 export function GameLayout() {
+  const networkLabel = useNetworkName();
   const wallet = useWallet();
   const {
     isConnected,
@@ -79,6 +88,8 @@ export function GameLayout() {
   } = wallet;
   const {
     freePurchases,
+    atomicPurchase,
+    network,
     signPurchaseAction,
     signOptInToAscend,
     signOptInToPlotNft,
@@ -167,6 +178,14 @@ export function GameLayout() {
 
   /** Controls whether the full LandSheet is open (vs. the lightweight SelectedPlotPanel) */
   const [showFullLandSheet, setShowFullLandSheet] = useState(false);
+  const [panels, setPanels] = useState(readPanels);
+  const togglePanel = (side: Side) =>
+    setPanels((current) => {
+      const next = { ...current, [side]: !current[side] };
+      savePanels(next);
+      return next;
+    });
+  const [isBuyingAtomically, setIsBuyingAtomically] = useState(false);
   /** Controls whether the mobile bottom sheet (MobilePlotSheet) is open.
    *  Kept separate from selectedParcelId so the sheet can be dismissed while the
    *  globe peek card remains visible, and vice versa. */
@@ -233,6 +252,7 @@ export function GameLayout() {
   const [gamerTagDismissed, setGamerTagDismissed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [miningParcelIds, setMiningParcelIds] = useState<Set<string>>(new Set());
+  const miningRequestsRef = useRef(new Set<string>());
   const [livePulses, setLivePulses] = useState<LivePulse[]>([]);
   const [flyRequestId, setFlyRequestId] = useState(0);
   const [mapTransitioning, setMapTransitioning] = useState(false);
@@ -357,84 +377,47 @@ export function GameLayout() {
   const selectedParcel = gameState?.parcels.find((p) => p.id === selectedParcelId) || null;
   const activeBattleCount = gameState?.battles.filter(b => b.status === "pending").length || 0;
 
-  const handleMine = async () => {
+  const runMineForParcel = async (parcel: LandParcel | null) => {
     if (!isConnected) {
       toast({ title: "Authorization Required", description: "Connect your wallet to perform game actions.", variant: "destructive" });
       return;
     }
-    if (!player || !selectedParcelId || !selectedParcel) return;
-    if (miningParcelIds.has(selectedParcelId)) return;
-    setMiningParcelIds((prev) => new Set([...prev, selectedParcelId]));
-    mineMutation.mutate(
-      { playerId: player.id, parcelId: selectedParcelId },
-      {
-        onSuccess: (data: any) => {
-          const yields = data?.yield as { iron: number; fuel: number; crystal: number } | undefined;
-          queueMineAction(selectedParcel.plotId, yields);
-          const desc = yields
-            ? `+${yields.iron} Iron, +${yields.fuel} Fuel, +${yields.crystal} Crystal`
-            : "Resources extracted successfully.";
-          toast({ title: "Mining Complete", description: desc });
-          if (selectedParcel) {
-            const pulse: LivePulse = {
-              id: `pulse-${Date.now()}-${Math.random()}`,
-              lat: selectedParcel.lat,
-              lng: selectedParcel.lng,
-              startMs: Date.now(),
-            };
-            setLivePulses(prev => [...prev, pulse]);
-          }
-        },
-        onError: (error: unknown) => toast({ title: "Mining Failed", description: (error as Error).message, variant: "destructive" }),
-        onSettled: () => {
-          setMiningParcelIds((prev) => {
-            const next = new Set(prev);
-            next.delete(selectedParcelId);
-            return next;
-          });
-        },
-      }
-    );
+    if (!player || !parcel) return;
+
+    try {
+      const result = await runTrackedMiningRequest(
+        parcel.id,
+        miningRequestsRef.current,
+        setMiningParcelIds,
+        () => mineMutation.mutateAsync({ playerId: player.id, parcelId: parcel.id }),
+      );
+      if (!result.started) return;
+
+      const yields = result.value?.yield as { iron: number; fuel: number; crystal: number } | undefined;
+      queueMineAction(parcel.plotId, yields);
+      const desc = yields
+        ? `+${yields.iron} Iron, +${yields.fuel} Fuel, +${yields.crystal} Crystal`
+        : "Resources extracted successfully.";
+      toast({ title: "Mining Complete", description: desc });
+      const pulse: LivePulse = {
+        id: `pulse-${Date.now()}-${Math.random()}`,
+        lat: parcel.lat,
+        lng: parcel.lng,
+        startMs: Date.now(),
+      };
+      setLivePulses(prev => [...prev, pulse]);
+    } catch (error) {
+      toast({ title: "Mining Failed", description: (error as Error).message, variant: "destructive" });
+    }
+  };
+
+  const handleMine = async () => {
+    await runMineForParcel(selectedParcel);
   };
 
   const handleMineParcel = async (parcelId: string) => {
-    if (!isConnected) {
-      toast({ title: "Authorization Required", description: "Connect your wallet to perform game actions.", variant: "destructive" });
-      return;
-    }
-    if (!player) return;
-    if (miningParcelIds.has(parcelId)) return;
     const parcel = gameState?.parcels.find(p => p.id === parcelId);
-    if (!parcel) return;
-    setMiningParcelIds((prev) => new Set([...prev, parcelId]));
-    mineMutation.mutate(
-      { playerId: player.id, parcelId },
-      {
-        onSuccess: (data: any) => {
-          const yields = data?.yield as { iron: number; fuel: number; crystal: number } | undefined;
-          queueMineAction(parcel.plotId, yields);
-          const desc = yields
-            ? `+${yields.iron} Iron, +${yields.fuel} Fuel, +${yields.crystal} Crystal`
-            : "Resources extracted successfully.";
-          toast({ title: "Mining Complete", description: desc });
-          const pulse: LivePulse = {
-            id: `pulse-${Date.now()}-${Math.random()}`,
-            lat: parcel.lat,
-            lng: parcel.lng,
-            startMs: Date.now(),
-          };
-          setLivePulses(prev => [...prev, pulse]);
-        },
-        onError: (error: unknown) => toast({ title: "Mining Failed", description: (error as Error).message, variant: "destructive" }),
-        onSettled: () => {
-          setMiningParcelIds((prev) => {
-            const next = new Set(prev);
-            next.delete(parcelId);
-            return next;
-          });
-        },
-      }
-    );
+    await runMineForParcel(parcel ?? null);
   };
 
   const MINERAL_LABELS: Record<string, string> = {
@@ -577,6 +560,8 @@ export function GameLayout() {
     }
   };
 
+  const purchaseMode = { free: freePurchases && !atomicPurchase, network };
+
   const handlePurchase = async () => {
     if (!player || !selectedParcelId || !selectedParcel) return;
 
@@ -599,6 +584,24 @@ export function GameLayout() {
     const algoAmount = selectedParcel.purchasePriceAlgo;
     if (algoAmount === null || algoAmount === undefined) {
       toast({ title: "Price Unavailable", description: "This plot has no purchase price set.", variant: "destructive" });
+      return;
+    }
+
+    // Payment, opt-in and NFT delivery in one group: nothing to claim afterwards.
+    if (atomicPurchase) {
+      if (!wallet.address || isBuyingAtomically) return;
+      setIsBuyingAtomically(true);
+      try {
+        const bought = await buyPlotAtomically(player.id, selectedParcelId, wallet.address);
+        toast({ title: "Territory Acquired", description: `Plot #${bought.plotId} is yours, and NFT ${bought.assetId} is in your wallet.` });
+        refreshTerritory();
+      } catch (error) {
+        refreshTerritory();
+        toast({ title: "Purchase Failed", description: errorText(error), variant: "destructive" });
+      } finally {
+        setIsBuyingAtomically(false);
+        void wallet.refreshBalance();
+      }
       return;
     }
 
@@ -1233,7 +1236,7 @@ export function GameLayout() {
               <span>New players receive 500 ASCEND tokens</span>
             </div>
             <WalletConnect className="w-full" />
-            <p className="text-[10px] text-muted-foreground/60">Algorand TestNet | Pera Wallet & LUTE Wallet Supported</p>
+            <p className="text-[10px] text-muted-foreground/60">Algorand {networkLabel} | Pera Wallet & LUTE Wallet Supported</p>
           </div>
         </div>
       </div>
@@ -1255,6 +1258,8 @@ export function GameLayout() {
     isMiningParcel,
     onUpgrade: handleUpgrade,
     onAttack: () => handleRequestAttack(),
+    onClaim: handlePurchase,
+    claimLabel: purchaseButtonLabel(selectedParcel?.purchasePriceAlgo ?? null, purchaseMode),
     isMining: mineMutation.isPending,
     isUpgrading: upgradeMutation.isPending,
     isCollecting: collectMutation.isPending,
@@ -1389,10 +1394,12 @@ export function GameLayout() {
               onParcelSelect={handleParcelSelect}
               onAttack={() => handleRequestAttack()}
               onMine={handleMine}
-              onBuild={() => { /* LandSheet handles upgrades — stay on map */ }}
+              // The plot card's "Develop" button: open plot management (it did nothing before).
+              onBuild={() => { territoryUi.closeBase(); setShowFullLandSheet(true); }}
               onPurchase={handlePurchase}
+              purchaseMode={purchaseMode}
               className="absolute inset-0 w-full h-full"
-              hudClassName={dashboardOn ? "" : "md:top-16 md:left-60 md:right-60 lg:left-72 lg:right-72"}
+              hudClassName={dashboardOn ? "" : cn("md:top-16", panels.left && "md:left-60 lg:left-72", panels.right && "md:right-60 lg:right-72")}
               battles={gameState.battles}
               livePulses={livePulses}
               orbitalEvents={orbitalEvents}
@@ -1461,7 +1468,8 @@ export function GameLayout() {
       {/* Morale debuff warning badge */}
       {player?.moraleDebuffUntil && player.moraleDebuffUntil > serverNow() && (
         <div
-          className="absolute top-16 right-4 mt-1 z-40 flex items-center gap-1.5 px-3 py-1 rounded-full pointer-events-none select-none"
+          // Beside the right menu when it is open, so its tabs stay readable.
+          className={cn("absolute top-16 right-4 mt-1 z-40 flex items-center gap-1.5 px-3 py-1 rounded-full pointer-events-none select-none", panels.right && "md:right-[15.75rem] lg:right-[18.75rem]")}
           style={{
             background: "rgba(20,4,4,0.88)",
             border: "1px solid rgba(255,60,60,0.4)",
@@ -1517,7 +1525,24 @@ export function GameLayout() {
       )}
 
 
-      {!dashboardOn && (
+      {!dashboardOn && (["left", "right"] as const).map((side) => (
+        <button
+          key={side}
+          onClick={() => togglePanel(side)}
+          className={cn(
+            "hidden md:flex absolute top-1/2 -translate-y-1/2 z-30 h-14 w-5 items-center justify-center border border-border bg-background/80 text-muted-foreground backdrop-blur-md hover:text-primary",
+            side === "left" ? "rounded-r-md border-l-0" : "rounded-l-md border-r-0",
+            side === "left" ? (panels.left ? "left-60 lg:left-72" : "left-0") : (panels.right ? "right-60 lg:right-72" : "right-0"),
+          )}
+          aria-expanded={panels[side]}
+          aria-label={`${panels[side] ? "Hide" : "Show"} ${side === "left" ? "command center" : "war room"}`}
+          data-testid={`toggle-panel-${side}`}
+        >
+          {(side === "left") === panels[side] ? "‹" : "›"}
+        </button>
+      ))}
+
+      {!dashboardOn && panels.left && (
       <aside className="hidden md:flex flex-col w-60 lg:w-72 absolute top-16 left-0 bottom-0 z-30 backdrop-blur-md bg-background/70 border-r border-border overflow-hidden">
         {isLoading ? (
           <div className="p-4 space-y-3">
@@ -1531,7 +1556,7 @@ export function GameLayout() {
       </aside>
       )}
 
-      {!dashboardOn && (
+      {!dashboardOn && panels.right && (
       <aside
         className="hidden md:flex flex-col w-60 lg:w-72 absolute top-16 right-0 bottom-0 z-30 backdrop-blur-md bg-background/70 border-l border-border overflow-hidden"
         style={{ "--right-menu-width": "18rem" } as React.CSSProperties}
@@ -1806,9 +1831,14 @@ export function GameLayout() {
           player={player}
           isOpen={showSelectedPlotPanel}
           onClaim={handlePurchase}
-          isClaiming={purchaseMutation.isPending || isSigningBusy}
+          isClaiming={purchaseMutation.isPending || isSigningBusy || isBuyingAtomically}
+          purchaseMode={purchaseMode}
           isWalletConnected={isWalletConnected}
-          onOpenFullSheet={() => setShowFullLandSheet(true)}
+          onOpenFullSheet={() => {
+            // The Base window would cover half of the plot sheet.
+            territoryUi.closeBase();
+            setShowFullLandSheet(true);
+          }}
           onClose={handleSelectedPlotPanelClose}
           onSheetClose={handleMobileSheetClose}
         />
@@ -1847,13 +1877,25 @@ export function GameLayout() {
           isMining={mineMutation.isPending}
           isUpgrading={upgradeMutation.isPending}
           isBuilding={buildMutation.isPending}
-          isPurchasing={purchaseMutation.isPending || isSigningBusy}
+          isPurchasing={purchaseMutation.isPending || isSigningBusy || isBuyingAtomically}
+          purchaseMode={purchaseMode}
           isWalletConnected={isWalletConnected}
           isSpecialAttacking={specialAttackMutation.isPending}
         />
       )}
 
       <HudShell activeTab={activeTab} onTabChange={handleTabChange} battleCount={activeBattleCount} />
+
+      {!streamMode && (
+        <ErrorBoundary>
+          <TerritoryHud
+            playerId={player?.id}
+            selected={selectedParcel}
+            onShowOnMap={flyToParcelOnMap}
+            onPlanAttack={(parcelId) => handleRequestAttack(parcelId)}
+          />
+        </ErrorBoundary>
+      )}
 
       <ErrorBoundary>
         <BattleWatchModal

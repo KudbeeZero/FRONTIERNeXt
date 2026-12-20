@@ -15,6 +15,7 @@ import type { LandParcel, Player, BiomeType } from "@shared/schema";
 import { biomeColors } from "@shared/schema";
 import { ZClass } from "@/lib/uiLayers";
 import { PlotTerminalReadout } from "./PlotTerminalReadout";
+import { purchaseButtonLabel, purchaseNote, type PurchaseMode } from "@/lib/purchaseMode";
 
 // ─── Biome display helpers ──────────────────────────────────────────────────
 
@@ -51,6 +52,7 @@ export interface MobilePlotSheetProps {
   onClaim: () => void;
   isClaiming: boolean;
   isWalletConnected: boolean;
+  purchaseMode: PurchaseMode;
 
   // Owned plot actions
   onOpenFullSheet?: () => void;
@@ -75,6 +77,7 @@ export function MobilePlotSheet({
   onClaim,
   isClaiming,
   isWalletConnected,
+  purchaseMode,
   onOpenFullSheet,
   onClose,
 }: MobilePlotSheetProps) {
@@ -217,6 +220,9 @@ export function MobilePlotSheet({
                       <p className="text-lg font-display font-bold tracking-wide text-foreground">
                         {priceLabel}
                       </p>
+                      <p className="mt-0.5 text-[10px] text-muted-foreground" data-testid="purchase-note">
+                      {purchaseNote(purchaseMode)}
+                    </p>
                     </div>
                   </div>
                 </div>
@@ -234,7 +240,7 @@ export function MobilePlotSheet({
                   (SelectedPlotPanel), which replaced these same static
                   "Your Territory"/"Hostile Territory" hint blocks earlier —
                   this mobile sheet had been left on the old static copy. */}
-              <PlotTerminalReadout plotId={parcel.plotId} />
+              <PlotTerminalReadout plotId={parcel.plotId} ownerId={parcel.ownerId} />
 
               {/* Not logged in notice */}
               {!player && (
@@ -260,7 +266,7 @@ export function MobilePlotSheet({
                       Purchasing…
                     </span>
                   ) : (
-                    `Purchase for ${priceLabel}`
+                    purchaseButtonLabel(claimPrice, purchaseMode)
                   )}
                 </Button>
               )}

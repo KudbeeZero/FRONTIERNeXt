@@ -78,7 +78,7 @@ import {
 } from "@shared/schema";
 import type { FacilityType, DefenseImprovementType } from "@shared/schema";
 import { generateFibonacciSphere, sphereDistance, type PlotCoord } from "../sphereUtils";
-import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit, weaponHitDescription, withWeaponHits, WEAPON_HIT_HISTORY } from "./game-rules";
+import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit, weaponHitDescription, withWeaponHits, WEAPON_HIT_HISTORY, assertMineStorageAvailable } from "./game-rules";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
@@ -374,6 +374,7 @@ export class MemStorage implements IStorage {
 
     const totalStored = parcel.ironStored + parcel.fuelStored + parcel.crystalStored;
     const remaining = parcel.storageCapacity - totalStored;
+    assertMineStorageAvailable(remaining);
     const totalYield = ironYield + fuelYield + crystalYield;
 
     const ratio = remaining < totalYield ? remaining / totalYield : 1;

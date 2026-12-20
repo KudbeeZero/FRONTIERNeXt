@@ -1,5 +1,6 @@
 import { fetchEconomics } from "@/lib/fetchEconomics";
 import { useEffect, useRef, useState } from "react";
+import { useNetworkName } from "@/hooks/useNetworkName";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { WalletConnect } from "@/components/game/WalletConnect";
@@ -240,6 +241,7 @@ export function CookieConsentBanner() {
 
 // ─── Shared Footer ────────────────────────────────────────────────────────────
 export function LandingFooter() {
+  const network = useNetworkName();
   // Same queryKey as landing.tsx/landing-economics.tsx — react-query dedupes
   // the request when a page also fetches /api/economics itself.
   const { data } = useQuery<{ ownedParcelCount: number }>({
@@ -284,9 +286,9 @@ export function LandingFooter() {
         gap: 24, marginBottom: 32, paddingBottom: 32, borderBottom: "1px solid rgba(60,90,180,0.1)",
       }}>
         {[
-          { label: "Network",          value: "Algorand TestNet" },
+          { label: "Network",          value: `Algorand ${network}` },
           { label: "Parcels Reserved", value: parcelsReserved },
-          { label: "Status",           value: "TestNet Alpha" },
+          { label: "Status",           value: `${network} Alpha` },
         ].map(({ label, value }) => (
           <div key={label} style={{ textAlign: "center" }}>
             <div style={{ fontSize: 9, letterSpacing: "0.15em", color: "rgba(100,130,200,0.5)", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
