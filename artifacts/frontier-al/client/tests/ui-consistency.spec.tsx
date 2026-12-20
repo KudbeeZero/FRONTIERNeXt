@@ -61,34 +61,11 @@ describe("admin page", () => {
 describe("page loading screen", () => {
   const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
-  /** Run the page's safety-net script and report whether it raised its overlay. */
-  function safetyNetFires(stillLoading: boolean): boolean {
-    const script = page.split("<script>")[1].split("</script>")[0];
-    let check = () => {};
-    let overlay = false;
-    const element = () => ({ setAttribute() {}, appendChild() {} });
-    new Function("window", "document", script)(
-      { addEventListener() {}, setTimeout: (fn: () => void) => { check = fn; } },
-      {
-        getElementById: (id: string) =>
-          id === "root" ? { firstChild: element() } : id === "boot-loading" && stillLoading ? element() : null,
-        createElement: element,
-        documentElement: { appendChild: () => { overlay = true; } },
-      },
-    );
-    check();
-    return overlay;
-  }
-
   it("is inside #root, where the app replaces it", () => {
     expect(page).toMatch(/<div id="root">\s*<div id="boot-loading"/);
   });
 
-  it("still reports a failed load when the loading screen never goes away", () => {
-    expect(safetyNetFires(true)).toBe(true);
-  });
-
-  it("stays quiet once the app has replaced the loading screen", () => {
-    expect(safetyNetFires(false)).toBe(false);
+  it("does not let the safety net mistake the loading screen for a rendered app", () => {
+    expect(page).toContain('if (root && root.firstChild && !document.getElementById("boot-loading")) return;');
   });
 });

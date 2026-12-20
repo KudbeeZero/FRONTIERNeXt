@@ -9,8 +9,10 @@
   screen would have satisfied, so it now ignores `#boot-loading`.
 
 ## Checklist
-- [x] Five tests written first and failed, then passed (`client/tests/ui-consistency.spec.tsx`).
-- [x] `check` exit 0; client 577 passed; server 747 passed / 26 skipped; coverage gate
+- [x] Tests written first and failed, then passed (`client/tests/ui-consistency.spec.tsx`).
+      The safety-net guard is checked as text: running the script from a string in the test
+      raised a CodeQL code-injection alert. Its behaviour was checked in the browser.
+- [x] `check` exit 0; client 576 passed; server 747 passed / 26 skipped; coverage gate
       passed (94.64% lines); `build` exit 0.
 - [x] Local browser: loading screen appears and is replaced; with the app script blocked
       the "failed to load" message still appears; Help link opens the admin key prompt.
