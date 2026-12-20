@@ -12,6 +12,8 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import { Maximize2 } from "lucide-react";
+import { territoryUi } from "@/lib/territoryUi";
 
 interface TerminalBrief {
   lines: string[];
@@ -43,7 +45,11 @@ function useTypewriter(fullText: string, enabled: boolean): { shown: string; don
   return { shown: fullText.slice(0, count), done: count >= fullText.length };
 }
 
-export function PlotTerminalReadout({ plotId }: { plotId: number }) {
+/**
+ * `expandable` shows the way into the full terminal (the commander channel);
+ * the full terminal renders this readout itself and turns it off.
+ */
+export function PlotTerminalReadout({ plotId, expandable = true }: { plotId: number; expandable?: boolean }) {
   const query = useQuery<TerminalBrief>({
     queryKey: ["plot-terminal-brief", plotId],
     queryFn: async () => (await apiRequest("GET", `/api/plots/${plotId}/terminal-brief`)).json(),
@@ -68,6 +74,17 @@ export function PlotTerminalReadout({ plotId }: { plotId: number }) {
           style={{ boxShadow: "0 0 6px #22d3ee", animation: query.isLoading ? "pulse 1s ease-in-out infinite" : "none" }}
         />
         Tactical AI Terminal
+        {expandable && (
+          <button
+            type="button"
+            onClick={territoryUi.openTerminal}
+            className="ml-auto flex items-center gap-1 rounded border border-cyan-500/40 px-1.5 py-0.5 text-cyan-300 hover:bg-cyan-500/15"
+            data-testid="button-open-command-channel"
+          >
+            <Maximize2 className="h-2.5 w-2.5" />
+            Commander
+          </button>
+        )}
       </div>
       {query.isLoading && <p className="text-cyan-500/50">{"> connecting…"}</p>}
       {query.isError && <p className="text-cyan-500/50">{"> uplink failed — no readout available."}</p>}

@@ -162,6 +162,10 @@ const INDEXER_URL   = process.env.INDEXER_URL   ?? "https://testnet-idx.algonode
 const ALGOD_TOKEN   = process.env.ALGOD_TOKEN   ?? "";
 const INDEXER_TOKEN = process.env.INDEXER_TOKEN ?? "";
 
+// algosdk replaces the URL's port with its port argument, and "" means the
+// default port, so a local node's port has to be passed again.
+const portOf = (url: string) => new URL(url).port;
+
 // Lazily constructed singletons — avoids constructing clients if blockchain
 // features are disabled (e.g. test environments without ALGORAND_ADMIN_MNEMONIC).
 let _algodClient:   algosdk.Algodv2  | null = null;
@@ -169,14 +173,14 @@ let _indexerClient: algosdk.Indexer  | null = null;
 
 export function getAlgodClient(): algosdk.Algodv2 {
   if (!_algodClient) {
-    _algodClient = new algosdk.Algodv2(ALGOD_TOKEN, ALGOD_URL, "");
+    _algodClient = new algosdk.Algodv2(ALGOD_TOKEN, ALGOD_URL, portOf(ALGOD_URL));
   }
   return _algodClient;
 }
 
 export function getIndexerClient(): algosdk.Indexer {
   if (!_indexerClient) {
-    _indexerClient = new algosdk.Indexer(INDEXER_TOKEN, INDEXER_URL, "");
+    _indexerClient = new algosdk.Indexer(INDEXER_TOKEN, INDEXER_URL, portOf(INDEXER_URL));
   }
   return _indexerClient;
 }

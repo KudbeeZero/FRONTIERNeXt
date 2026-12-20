@@ -20,15 +20,17 @@ export const ALGORAND_TESTNET = {
 };
 
 export const algodClient = new algosdk.Algodv2(
-  "",
+  // Public nodes need no token; a LocalNet node does.
+  (import.meta.env.VITE_ALGOD_TOKEN as string | undefined) ?? "",
   ALGORAND_TESTNET.algodUrl,
-  ""
+  // "" would replace a local node's port (4001) with the default one.
+  new URL(ALGORAND_TESTNET.algodUrl).port
 );
 
 export const indexerClient = new algosdk.Indexer(
   "",
   ALGORAND_TESTNET.indexerUrl,
-  ""
+  new URL(ALGORAND_TESTNET.indexerUrl).port
 );
 
 // ---------------------------------------------------------------------------
@@ -535,6 +537,8 @@ export async function fetchBlockchainStatus(): Promise<{
   ascendAsaId: number | null;
   adminAddress: string | null;
   freePurchases?: boolean;
+  atomicPurchase?: boolean;
+  network?: string;
 }> {
   try {
     const res = await fetch(resolveApiUrl("/api/blockchain/status"));

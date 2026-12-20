@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { purchaseButtonLabel, type PurchaseMode } from "@/lib/purchaseMode";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest, resolveApiUrl } from "@/lib/queryClient";
 import { X, Shield, Pickaxe, Fuel, Gem, MapPin, Swords, Hammer, ShoppingCart, ChevronUp, Coins, Target, Zap, Crosshair, Skull, PackageCheck, ExternalLink, Layers } from "lucide-react";
@@ -30,6 +31,7 @@ interface LandSheetProps {
   isUpgrading: boolean;
   isBuilding: boolean;
   isPurchasing: boolean;
+  purchaseMode: PurchaseMode;
   isWalletConnected: boolean;
   isSpecialAttacking?: boolean;
   nftInfo?: { assetId: number; inCustody: boolean } | null;
@@ -52,6 +54,7 @@ export function LandSheet({
   isUpgrading,
   isBuilding,
   isPurchasing,
+  purchaseMode,
   isWalletConnected,
   isSpecialAttacking,
   nftInfo,
@@ -475,7 +478,7 @@ export function LandSheet({
                 data-testid="button-purchase"
               >
                 <Coins className="w-3.5 h-3.5 mr-1" />
-                {`Purchase (${parcel.purchasePriceAlgo} ALGO)`}
+                {purchaseButtonLabel(parcel.purchasePriceAlgo, purchaseMode)}
               </Button>
             )}
           </div>

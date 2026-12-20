@@ -54,6 +54,9 @@ import { startSpaceAmbience, stopSpaceAmbience } from "@/audio/spaceAmbience";
 import { StreamOverlay } from "./StreamOverlay";
 import { NftClaimNotification } from "./NftClaimNotification";
 import { SelectedPlotPanel } from "./SelectedPlotPanel";
+import { TerritoryHud } from "./territory/TerritoryHud";
+import { buyPlotAtomically } from "@/lib/atomicPurchase";
+import { errorText, refreshTerritory } from "@/hooks/useTerritory";
 import { sendPaymentTransaction, batchOptInToASAs } from "@/lib/algorand";
 import algosdk from "algosdk";
 import { ActivityFeed } from "./ActivityFeed";
@@ -79,6 +82,8 @@ export function GameLayout() {
   } = wallet;
   const {
     freePurchases,
+    atomicPurchase,
+    network,
     signPurchaseAction,
     signOptInToAscend,
     signOptInToPlotNft,
@@ -167,6 +172,7 @@ export function GameLayout() {
 
   /** Controls whether the full LandSheet is open (vs. the lightweight SelectedPlotPanel) */
   const [showFullLandSheet, setShowFullLandSheet] = useState(false);
+  const [isBuyingAtomically, setIsBuyingAtomically] = useState(false);
   /** Controls whether the mobile bottom sheet (MobilePlotSheet) is open.
    *  Kept separate from selectedParcelId so the sheet can be dismissed while the
    *  globe peek card remains visible, and vice versa. */
@@ -577,6 +583,8 @@ export function GameLayout() {
     }
   };
 
+  const purchaseMode = { free: freePurchases && !atomicPurchase, network };
+
   const handlePurchase = async () => {
     if (!player || !selectedParcelId || !selectedParcel) return;
 
@@ -599,6 +607,23 @@ export function GameLayout() {
     const algoAmount = selectedParcel.purchasePriceAlgo;
     if (algoAmount === null || algoAmount === undefined) {
       toast({ title: "Price Unavailable", description: "This plot has no purchase price set.", variant: "destructive" });
+      return;
+    }
+
+    // Payment, opt-in and NFT delivery in one group: nothing to claim afterwards.
+    if (atomicPurchase) {
+      if (!wallet.address || isBuyingAtomically) return;
+      setIsBuyingAtomically(true);
+      try {
+        const bought = await buyPlotAtomically(player.id, selectedParcelId, wallet.address);
+        toast({ title: "Territory Acquired", description: `Plot #${bought.plotId} is yours, and NFT ${bought.assetId} is in your wallet.` });
+        refreshTerritory();
+      } catch (error) {
+        refreshTerritory();
+        toast({ title: "Purchase Failed", description: errorText(error), variant: "destructive" });
+      } finally {
+        setIsBuyingAtomically(false);
+      }
       return;
     }
 
@@ -1806,7 +1831,8 @@ export function GameLayout() {
           player={player}
           isOpen={showSelectedPlotPanel}
           onClaim={handlePurchase}
-          isClaiming={purchaseMutation.isPending || isSigningBusy}
+          isClaiming={purchaseMutation.isPending || isSigningBusy || isBuyingAtomically}
+          purchaseMode={purchaseMode}
           isWalletConnected={isWalletConnected}
           onOpenFullSheet={() => setShowFullLandSheet(true)}
           onClose={handleSelectedPlotPanelClose}
@@ -1847,13 +1873,25 @@ export function GameLayout() {
           isMining={mineMutation.isPending}
           isUpgrading={upgradeMutation.isPending}
           isBuilding={buildMutation.isPending}
-          isPurchasing={purchaseMutation.isPending || isSigningBusy}
+          isPurchasing={purchaseMutation.isPending || isSigningBusy || isBuyingAtomically}
+          purchaseMode={purchaseMode}
           isWalletConnected={isWalletConnected}
           isSpecialAttacking={specialAttackMutation.isPending}
         />
       )}
 
       <HudShell activeTab={activeTab} onTabChange={handleTabChange} battleCount={activeBattleCount} />
+
+      {!streamMode && (
+        <ErrorBoundary>
+          <TerritoryHud
+            playerId={player?.id}
+            selected={selectedParcel}
+            onShowOnMap={flyToParcelOnMap}
+            onPlanAttack={(parcelId) => handleRequestAttack(parcelId)}
+          />
+        </ErrorBoundary>
+      )}
 
       <ErrorBoundary>
         <BattleWatchModal

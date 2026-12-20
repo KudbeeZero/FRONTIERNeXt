@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobilePlotSheet } from "./MobilePlotSheet";
 import { PlotTerminalReadout } from "./PlotTerminalReadout";
+import { purchaseButtonLabel, purchaseNote, type PurchaseMode } from "@/lib/purchaseMode";
 import { DEFAULT_DESKTOP_POSITION, type PanelPositionHint } from "@/lib/plotPanelPosition";
 import { ZClass } from "@/lib/uiLayers";
 import { canWeaponStrike } from "@/lib/plotSurfaces";
@@ -66,6 +67,8 @@ export interface SelectedPlotPanelProps {
   onClaim: () => void;
   isClaiming: boolean;
   isWalletConnected: boolean;
+  /** Which chain, and whether payment is taken. */
+  purchaseMode: PurchaseMode;
 
   /** Opens the full LandSheet for owned plots */
   onOpenFullSheet?: () => void;
@@ -94,6 +97,7 @@ function DesktopPlotPanel({
   onClaim,
   isClaiming,
   isWalletConnected,
+  purchaseMode,
   onOpenFullSheet,
   onClose,
   positionHint,
@@ -288,6 +292,9 @@ function DesktopPlotPanel({
                     <p className="text-xl font-display font-bold text-foreground">
                       {priceLabel}
                     </p>
+                    <p className="mt-0.5 text-[10px] text-muted-foreground" data-testid="purchase-note">
+                      {purchaseNote(purchaseMode)}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -314,7 +321,7 @@ function DesktopPlotPanel({
                     Purchasing…
                   </span>
                 ) : (
-                  `Purchase for ${priceLabel}`
+                  purchaseButtonLabel(claimPrice, purchaseMode)
                 )}
               </Button>
             )}
@@ -395,6 +402,7 @@ export function SelectedPlotPanel(props: SelectedPlotPanelProps) {
         onClaim={props.onClaim}
         isClaiming={props.isClaiming}
         isWalletConnected={props.isWalletConnected}
+        purchaseMode={props.purchaseMode}
         onOpenFullSheet={props.onOpenFullSheet}
         onClose={sheetOnClose}
       />

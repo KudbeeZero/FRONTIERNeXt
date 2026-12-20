@@ -79,6 +79,10 @@ function useBattleScarSeed(): BattleScarRecord[] {
 
 export type { LivePulse } from "@/lib/globe/globeTypes";
 
+import { GlobeBases } from "./globe/GlobeBases";
+import { useTerritoryMap } from "@/hooks/useTerritory";
+import type { MapBase } from "@shared/territory";
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 import type { LivePulse } from "@/lib/globe/globeTypes";
@@ -104,6 +108,7 @@ interface SceneProps {
   battleScarSeed: BattleScarRecord[];
   plannerOriginParcel?: LandParcel | null;
   plannerTargetParcel?: LandParcel | null;
+  bases: MapBase[];
 }
 
 // ── Scene ─────────────────────────────────────────────────────────────────────
@@ -112,7 +117,7 @@ function Scene({
   parcels, players, currentPlayerId, selectedPlotId, onPlotSelect,
   controlsRef, targetLat, targetLng, battles, livePulses, orbitalEvents,
   replayEvents, replayTime, replayVisibleTypes, streamMode, flyRequestId,
-  onObserverOffset, battleScarSeed, plannerOriginParcel, plannerTargetParcel,
+  onObserverOffset, battleScarSeed, plannerOriginParcel, plannerTargetParcel, bases,
 }: SceneProps) {
   const prefs = useVisualPrefs();
   const battleHotspots = useMemo(() => {
@@ -149,6 +154,7 @@ function Scene({
           selectedPlotId={selectedPlotId}
           onPlotSelect={onPlotSelect}
         />
+        <GlobeBases bases={bases} currentPlayerId={currentPlayerId} onSelect={onPlotSelect} />
         {/* Sub-parcel 3×3 grids — archetype-colored, LOD-gated (only visible when zoomed in) */}
         {!streamMode && (
           <SubParcelOverlay
@@ -281,6 +287,8 @@ export default function PlanetGlobe({
   const prefs = useVisualPrefs();
   const [observerOffset, setObserverOffset] = useState(0);
   const battleScarSeed = useBattleScarSeed();
+  // Read outside the canvas and passed in, like the rest of the scene's data.
+  const bases = useTerritoryMap().data?.bases ?? [];
 
   const playerMap = useMemo(() => {
     const m = new Map<string, Player>();
@@ -323,6 +331,7 @@ export default function PlanetGlobe({
           battleScarSeed={battleScarSeed}
           plannerOriginParcel={plannerOriginParcel}
           plannerTargetParcel={plannerTargetParcel}
+          bases={bases}
         />
       </Canvas>
 
