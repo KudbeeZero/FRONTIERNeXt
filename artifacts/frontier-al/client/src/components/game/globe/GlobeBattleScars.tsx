@@ -24,10 +24,12 @@
  * layers.)
  */
 import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LandParcel, SlimParcel } from "@shared/schema";
 import { onBattleResolved, type BattleResolvedEvent } from "@/hooks/useGameSocket";
 import { GLOBE_RADIUS } from "@/lib/globe/globeConstants";
+import { detailAt } from "@/lib/globe/lod";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
 import { deriveBattleScars, MAX_SCARS, type BattleScarRecord } from "@/lib/battle/battleScars";
 import { factionColor } from "@/lib/battle/factionColor";
@@ -57,6 +59,7 @@ function SingleScar({
   }, [lookAt]);
 
   const scale = 0.6 + size * 0.8;
+  useFrame(({ camera }) => groupRef.current?.scale.setScalar(scale * detailAt(camera.position.length()).effects));
   return (
     <group ref={groupRef} position={pos} scale={scale}>
       {captured ? (

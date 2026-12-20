@@ -17,6 +17,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Battle, LandParcel, SlimParcel } from "@shared/schema";
 import { GLOBE_RADIUS } from "@/lib/globe/globeConstants";
+import { detailAt } from "@/lib/globe/lod";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
 import { serverNow } from "@/lib/serverClock";
 import { incomingTelegraph } from "@/lib/battle/incomingTelegraph";
@@ -33,7 +34,7 @@ function SingleTelegraph({ pos, resolveTs }: { pos: THREE.Vector3; resolveTs: nu
   const innerRef = useRef<THREE.Mesh>(null);
   const lookAt = useMemo(() => pos.clone().multiplyScalar(2), [pos]);
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const now = serverNow();
     const t = incomingTelegraph(resolveTs, now);
     const visible = t.active;
@@ -42,6 +43,7 @@ function SingleTelegraph({ pos, resolveTs }: { pos: THREE.Vector3; resolveTs: nu
       groupRef.current.lookAt(lookAt);
     }
     if (!visible) return;
+    groupRef.current?.scale.setScalar(detailAt(camera.position.length()).effects);
 
     // Faster, brighter pulse as impact nears.
     const pulseSpeed = 0.004 + t.intensity * 0.012;

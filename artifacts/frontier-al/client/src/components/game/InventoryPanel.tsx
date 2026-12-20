@@ -10,7 +10,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Player, LandParcel } from "@shared/schema";
-import { biomeColors, MINE_COOLDOWN_MS } from "@shared/schema";
+import { biomeColors } from "@shared/schema";
+import { mineCooldownRemainingMs } from "@/lib/mining";
 
 function formatCooldown(ms: number): string {
   const m = Math.floor(ms / 60000);
@@ -54,8 +55,7 @@ function LandCard({
   const totalStored = parcel.ironStored + parcel.fuelStored + parcel.crystalStored;
   const storagePercent = (totalStored / parcel.storageCapacity) * 100;
 
-  const elapsed = now - parcel.lastMineTs;
-  const remaining = Math.max(0, MINE_COOLDOWN_MS - elapsed);
+  const remaining = mineCooldownRemainingMs(parcel, now);
   const mineReady = remaining === 0;
 
   return (

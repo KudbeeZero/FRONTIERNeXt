@@ -12,7 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import type { LandParcel, Player } from "@shared/schema";
-import { biomeColors, biomeBonuses, MINE_COOLDOWN_MS, UPGRADE_COSTS } from "@shared/schema";
+import { biomeColors, biomeBonuses, UPGRADE_COSTS } from "@shared/schema";
+import { effectiveMineCooldownMs, mineCooldownRemainingMs } from "@/lib/mining";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -45,8 +46,7 @@ function PlotRow({
   isMiningThisParcel: boolean;
   now: number;
 }) {
-  const elapsed = now - parcel.lastMineTs;
-  const remaining = Math.max(0, MINE_COOLDOWN_MS - elapsed);
+  const remaining = mineCooldownRemainingMs(parcel, now);
   const mineReady = remaining === 0;
   const storagePercent =
     ((parcel.ironStored + parcel.fuelStored + parcel.crystalStored) /
@@ -170,7 +170,9 @@ function SelectedParcelActions({
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const isOwned = parcel.ownerId === player.id;
   const isEnemy = parcel.ownerId && parcel.ownerId !== player.id;
-  const canMine = isOwned && Date.now() - parcel.lastMineTs >= MINE_COOLDOWN_MS;
+  const cooldownMs = effectiveMineCooldownMs(parcel.improvements);
+  const remainingCooldownMs = mineCooldownRemainingMs(parcel, Date.now());
+  const canMine = isOwned && remainingCooldownMs === 0;
   const biomeBonus = biomeBonuses[parcel.biome];
   const avgYieldPct = Math.round(((biomeBonus.ironMod + biomeBonus.fuelMod + biomeBonus.crystalMod) / 3 - 1) * 100);
 
@@ -227,8 +229,8 @@ function SelectedParcelActions({
       {isOwned && (
         <>
           {(() => {
-            const remaining = Math.max(0, MINE_COOLDOWN_MS - (Date.now() - parcel.lastMineTs));
-            const progress = ((MINE_COOLDOWN_MS - remaining) / MINE_COOLDOWN_MS) * 100;
+            const remaining = remainingCooldownMs;
+            const progress = ((cooldownMs - remaining) / cooldownMs) * 100;
             return (
               <div className="space-y-1">
                 <div className="flex justify-between text-[10px]">
@@ -450,7 +452,7 @@ export function CommandCenterPanel({
             onClick={onCollectAll}
             disabled={isCollecting}
             variant="outline"
-            className="w-full font-display uppercase tracking-wide text-xs h-8"
+            className="w-full h-auto min-h-8 py-1.5 whitespace-normal font-display uppercase tracking-wide text-xs"
             data-testid="cc-button-collect-all"
           >
             <ArrowDownToLine className="w-3.5 h-3.5 mr-1.5" />

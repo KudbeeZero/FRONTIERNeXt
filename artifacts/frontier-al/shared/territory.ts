@@ -362,4 +362,6 @@ export interface MapBase {
   ownerId: string;
   buildings: Buildings;
   constructing: BuildingType | null;
+  /** Timing of that construction, so the planet can show its progress. */
+  construction: { level: number; startedAt: number; completesAt: number } | null;
 }

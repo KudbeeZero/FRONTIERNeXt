@@ -151,6 +151,9 @@ export async function getMapBases(store: TerritoryStore, now: number): Promise<M
         ownerId: base.ownerId,
         buildings: s.buildings,
         constructing: s.construction?.type ?? null,
+        construction: s.construction
+          ? { level: s.construction.level, startedAt: s.construction.startedAt, completesAt: s.construction.completesAt }
+          : null,
       };
     })
     .filter((b) => b.constructing || Object.keys(b.buildings).length > 0);

@@ -1,6 +1,6 @@
 /**
  * useGlobeCamera — CameraController hook.
- * Handles fly-to animation and idle auto-rotate via OrbitControls.
+ * Handles the flight to a territory, the tilted close view and idle auto-rotate.
  * Returns a render-null R3F component to mount inside the Canvas.
  */
 
@@ -10,6 +10,8 @@ import { useThree, useFrame } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { GLOBE_RADIUS, STREAM_DWELL_MS, FLY_DISTANCE, FLY_SPEED, FLY_DONE_SQ } from "@/lib/globe/globeConstants";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
+import { FLIGHT_SECONDS, flightPosition, territoryView, tiltWeight } from "@/lib/globe/flight";
+import { rotateSpeedAt } from "@/lib/globe/lod";
 
 interface UseCameraControllerProps {
   targetLat: number | null;
@@ -22,10 +24,15 @@ interface UseCameraControllerProps {
 }
 
 export function CameraController({ targetLat, targetLng, controlsRef, streamMode, battleHotspots, flyRequestId }: UseCameraControllerProps) {
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
 
   const flyTarget  = useRef<THREE.Vector3 | null>(null);
   const prevTarget = useRef<string>("");
+  /** The flight to a selected territory, while it lasts. */
+  const flight     = useRef<{ from: THREE.Vector3; to: THREE.Vector3; elapsed: number } | null>(null);
+  /** The ground the close view looks at. */
+  const focus      = useRef<THREE.Vector3 | null>(null);
+  const aim        = useRef(new THREE.Vector3());
   const idleTimer  = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isIdle     = useRef(false);
 
@@ -36,15 +43,34 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
   useEffect(() => {
     if (targetLat === null || targetLng === null) {
       flyTarget.current = null;
+      flight.current = null;
+      focus.current = null;
+      prevTarget.current = "";
       return;
     }
     const key = `${targetLat.toFixed(4)},${targetLng.toFixed(4)}`;
     if (key === prevTarget.current && flyRequestId === undefined) return;
     prevTarget.current = key;
 
-    const surfaceVec = latLngToVec3(targetLat, targetLng, 1);
-    flyTarget.current = surfaceVec.clone().multiplyScalar(FLY_DISTANCE);
-  }, [targetLat, targetLng, flyRequestId]);
+    focus.current = latLngToVec3(targetLat, targetLng, GLOBE_RADIUS);
+    flight.current = {
+      from: camera.position.clone(),
+      to: territoryView(targetLat, targetLng, camera.position.length()),
+      elapsed: 0,
+    };
+  }, [targetLat, targetLng, flyRequestId, camera]);
+
+  // Taking hold of the planet ends a flight.
+  useEffect(() => {
+    const stop = () => { flight.current = null; };
+    const canvas = gl.domElement;
+    canvas.addEventListener("pointerdown", stop);
+    canvas.addEventListener("wheel", stop, { passive: true });
+    return () => {
+      canvas.removeEventListener("pointerdown", stop);
+      canvas.removeEventListener("wheel", stop);
+    };
+  }, [gl]);
 
   useEffect(() => {
     const resetIdle = () => {
@@ -70,7 +96,33 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     };
   }, [controlsRef]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    const controls = controlsRef.current;
+    if (controls) controls.rotateSpeed = rotateSpeedAt(camera.position.length());
+
+    const current = flight.current;
+    if (current) {
+      // A slow frame must not skip the whole flight.
+      current.elapsed += Math.min(delta, 0.1);
+      const t = Math.min(1, current.elapsed / FLIGHT_SECONDS);
+      camera.position.copy(flightPosition(current.from, current.to, t));
+      if (controls) { controls.autoRotate = false; controls.update(); }
+      if (t === 1) flight.current = null;
+    }
+
+    // Orbit controls always face the centre; near a selected plot, face the plot.
+    // Only the view turns, the camera stays where the controls put it.
+    if (focus.current && !streamMode) {
+      const weight = tiltWeight(camera.position, focus.current);
+      if (weight > 0) {
+        if (controls) controls.autoRotate = false;
+        camera.lookAt(aim.current.copy(focus.current).multiplyScalar(weight));
+        camera.updateMatrixWorld();
+      } else {
+        camera.lookAt(0, 0, 0);
+      }
+    }
+
     // Stream mode: auto-pilot through battle hotspots
     if (streamMode && battleHotspots && battleHotspots.length > 0) {
       if (controlsRef.current) controlsRef.current.autoRotate = false;

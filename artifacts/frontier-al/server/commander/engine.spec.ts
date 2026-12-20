@@ -26,7 +26,7 @@ function ctx(territories: TerritoryView[], extra: Partial<CommanderContext> = {}
   };
   return {
     now: NOW, playerName: "Tester", faction: "KRONOS", overview, selected: null, neighbors: [], battles: [],
-    awayMs: null, completed: [], starterEnabled: true, ...extra,
+    awayMs: null, completed: [], starterEnabled: true, events: [], focus: "balanced", ...extra,
   };
 }
 
@@ -122,5 +122,45 @@ describe("truthfulness", () => {
   it("speaks with the faction's voice", () => {
     expect(briefing(ctx([])).lines[0]).toContain("Commander on deck");
     expect(briefing(ctx([], { faction: null })).lines[0]).toBe("Command staff online.");
+  });
+});
+
+describe("history, explanations and focus", () => {
+  const text = (lines: string[]) => lines.join(" | ");
+
+  it("reports only recorded events, with their age", () => {
+    const r = respond(ctx([view(1)], { events: [{ ts: NOW - 120_000, text: "Mined plot #1" }] }), "history");
+    expect(r.intent).toBe("history");
+    expect(text(r.lines)).toContain("From the game record");
+    expect(text(r.lines)).toContain("2 min ago: Mined plot #1");
+    expect(text(respond(ctx([view(1)]), "history").lines)).toContain("No recorded events yet");
+  });
+
+  it("explains a recommendation with the numbers behind it", () => {
+    const r = respond(ctx([view(1)]), "why?");
+    expect(r.intent).toBe("why");
+    expect(text(r.lines)).toContain("Headquarters");
+    expect(text(r.lines)).toContain("You hold 900 iron");
+    expect(text(r.lines)).toContain("fixed game rules");
+  });
+
+  it("offers a focus and only changes it when pressed", () => {
+    const r = respond(ctx([view(1)]), "focus production");
+    expect(r.intent).toBe("focus");
+    expect(r.actions).toEqual([{ kind: "set_focus", focus: "production", label: "Set focus: production" }]);
+    expect(respond(ctx([view(1)]), "focus research").actions[0]).toMatchObject({ focus: "research" });
+  });
+
+  it("adds a suggestion toward the chosen focus", () => {
+    const built = view(1, { headquarters: 1 });
+    const r = respond(ctx([built], { focus: "research" }), "next");
+    expect(text(r.lines)).toContain("research focus");
+    expect(r.actions.some((a) => a.kind === "build" && a.building === "research_facility")).toBe(true);
+  });
+
+  it("speaks in the faction's own voice about threats", () => {
+    const quiet = (faction: string) => text(respond(ctx([view(1)], { faction }), "threats").lines);
+    expect(quiet("KRONOS")).toContain("Perimeter holds");
+    expect(quiet("SPECTRE")).toContain("Nothing moves");
   });
 });

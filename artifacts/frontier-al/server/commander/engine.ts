@@ -7,6 +7,7 @@ import {
   BUILDING_TYPES,
   TERRITORY_RESOURCES,
   buildBlocker,
+  buildSeconds,
   costOf,
   describeCost,
   missingFor,
@@ -15,11 +16,13 @@ import {
   type TerritoryView,
 } from "@shared/territory";
 import {
+  FOCUSES,
   personaFor,
   type CommanderAction,
   type CommanderContext,
   type CommanderProvider,
   type CommanderReply,
+  type Focus,
 } from "@shared/commander";
 
 /** Plots closer than this (degrees of arc) count as neighbours. */
@@ -38,12 +41,13 @@ const ALIASES: Record<BuildingType, RegExp> = {
 
 export type Intent =
   | "help" | "brief" | "next" | "resources" | "scan" | "build" | "collect"
-  | "threats" | "attack" | "claim" | "goto" | "spend" | "unknown";
+  | "threats" | "attack" | "claim" | "goto" | "spend" | "history" | "why" | "focus" | "unknown";
 
 export interface Parsed {
   intent: Intent;
   building?: BuildingType;
   plotId?: number;
+  focus?: Focus;
 }
 
 export function parseCommand(input: string): Parsed {
@@ -56,6 +60,11 @@ export function parseCommand(input: string): Parsed {
   if (!t) return { intent: "unknown" };
   if (has(/^(help|\?|commands?)$/) || has(/what can (you|i) (do|say|ask)/)) return { intent: "help" };
   if (has(/\b(transfer|send|sell|pay|buy|purchase|spend|mint)\b/)) return { intent: "spend", plotId };
+  if (has(/\bfocus\b/)) {
+    const named = has(/\b(production|economy)\b/) ? "production" : FOCUSES.find((f) => t.includes(f));
+    return { intent: "focus", focus: named };
+  }
+  if (has(/\b(history|recent|activity|event log)\b/)) return { intent: "history" };
   // An order ("attack NEXUS-7") as opposed to a question about attacks.
   const ordered = has(/^(please )?attack\b(?! (report|status|log))/);
   if ((ordered || has(/\b(declare war|invade|raid|strike|attack (plot|#)|launch)\b/)) && !has(/\b(am i|under|incoming|who)\b/)) {
@@ -65,6 +74,7 @@ export function parseCommand(input: string): Parsed {
     return { intent: "threats" };
   }
   if (has(/\b(claim|starter)\b/)) return { intent: "claim", plotId };
+  if (has(/^why\b|\b(explain|reason(ing)?)\b/)) return { intent: "why", plotId };
   if (building && has(/\b(build|construct|upgrade|make|add|place|level up|improve)\b/)) return { intent: "build", building, plotId };
   if (has(/\b(collect|harvest|gather|empty)\b/)) return { intent: "collect", plotId };
   if (has(/\b(brief(ing)?|status|report|sit ?rep|summary|what happened|while i was (away|gone)|update me)\b/)) return { intent: "brief" };
@@ -136,6 +146,56 @@ const rateLine = (view: TerritoryView) => {
 
 const minutesUntil = (ms: number) => (ms <= 60_000 ? `${Math.max(0, Math.ceil(ms / 1000))}s` : `${Math.ceil(ms / 60_000)} min`);
 
+/** The buildings each focus grows. */
+const FOCUS_BUILDINGS: Record<Exclude<Focus, "balanced">, BuildingType[]> = {
+  production: ["mine", "farm", "power_plant"],
+  storage: ["warehouse", "headquarters"],
+  research: ["research_facility", "headquarters"],
+};
+
+/** One affordable, unblocked build toward the chosen focus, cheapest first. */
+function focusSuggestion(ctx: CommanderContext, view: TerritoryView, already: CommanderAction[]) {
+  if (ctx.focus === "balanced" || view.base.construction) return null;
+  const options = FOCUS_BUILDINGS[ctx.focus]
+    .filter((b) => !buildBlocker(view.base, b))
+    .map((b) => ({ b, cost: costOf(b, (view.base.buildings[b] ?? 0) + 1) }))
+    .filter(({ b, cost }) => !Object.keys(missingFor(cost, ctx.overview.inventory)).length
+      && !already.some((a) => a.kind === "build" && a.building === b))
+    .sort((x, y) => Object.values(x.cost).reduce((n, v) => n + v, 0) - Object.values(y.cost).reduce((n, v) => n + v, 0));
+  if (!options.length) return null;
+  return {
+    line: `Toward your ${ctx.focus} focus: a ${BUILDING_INFO[options[0].b].name} is affordable on #${view.plotId}.`,
+    action: buildAction(view, options[0].b),
+  };
+}
+
+function nextLines(ctx: CommanderContext, view: TerritoryView | null) {
+  const advice = adviceFor(ctx, view);
+  const extra = view && focusSuggestion(ctx, view, advice.actions);
+  return extra ? { lines: [...advice.lines, extra.line], actions: [...advice.actions, extra.action] } : advice;
+}
+
+function whyLines(ctx: CommanderContext, view: TerritoryView | null): { lines: string[]; actions: CommanderAction[] } {
+  if (!view) return adviceFor(ctx, null);
+  const a = view.advice;
+  const lines = [`Recommendation for #${view.plotId}: ${a.title}. ${a.detail}`];
+  if (a.code === "build" && a.building) {
+    const level = (view.base.buildings[a.building] ?? 0) + 1;
+    const cost = costOf(a.building, level);
+    const held = (Object.keys(cost) as (keyof typeof cost)[]).map((r) => `${ctx.overview.inventory[r as "iron"]} ${r}`);
+    lines.push(`${BUILDING_INFO[a.building].name} level ${level} costs ${describeCost(cost)} and takes ${buildSeconds(a.building, level)}s. You hold ${held.join(", ")}.`);
+    const after = { ...view, rates: ratesPerMinute({ ...view.base.buildings, [a.building]: level }, view.terrain) };
+    lines.push(`Production now: ${rateLine(view)}. With it: ${rateLine(after)}.`);
+  } else {
+    lines.push(`Waiting to collect: ${storedLine(view)}. Power ${view.power.supply}/${view.power.demand}.`);
+  }
+  lines.push("These are fixed game rules applied to your numbers, not a prediction.");
+  return { lines, actions: adviceFor(ctx, view).actions };
+}
+
+const ago = (ms: number) => (ms < 3_600_000 ? `${Math.max(1, Math.round(ms / 60_000))} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} d`);
+const eventLine = (ctx: CommanderContext, e: { ts: number; text: string }) => `${ago(ctx.now - e.ts)} ago: ${e.text}`;
+
 export function threatStatus(ctx: Pick<CommanderContext, "battles" | "neighbors" | "overview">): "clear" | "contact" | "under_attack" {
   if (ctx.battles.some((b) => b.role === "defender" && b.won === null) || ctx.overview.territories.some((t) => t.underAttack)) {
     return "under_attack";
@@ -153,7 +213,9 @@ function threatLines(ctx: CommanderContext): { lines: string[]; actions: Command
     lines.push(`UNDER ATTACK: ${b.opponent} on plot #${b.plotId ?? "?"}, resolves in ${minutesUntil(b.resolveTs - ctx.now)}.`);
     actions.push({ kind: "focus", parcelId: b.parcelId, label: `Show plot #${b.plotId ?? "?"}` });
   }
-  if (!incoming.length) lines.push("No attacks are in progress against you.");
+  const persona = personaFor(ctx.faction);
+  if (incoming.length) lines.unshift(persona.alarm);
+  else lines.push("No attacks are in progress against you.", persona.allClear);
 
   if (ctx.neighbors.length) {
     const byOwner = new Map<string, number>();
@@ -213,7 +275,10 @@ function briefingLines(ctx: CommanderContext): { lines: string[]; actions: Comma
     for (const v of views.slice(0, 3)) lines.push(`#${v.plotId}: ${rateLine(v)}; waiting to collect: ${storedLine(v)}.`);
     if (views.length > 3) lines.push(`…and ${views.length - 3} more.`);
   }
-  const advice = adviceFor(ctx, focusTerritory(ctx));
+  if (since !== null) {
+    for (const e of ctx.events.filter((x) => x.ts > since).slice(0, 3)) lines.push(`Recorded: ${eventLine(ctx, e)}`);
+  }
+  const advice = nextLines(ctx, focusTerritory(ctx));
   lines.push(...advice.lines);
   const actions = advice.actions;
   if (threatStatus(ctx) === "under_attack") actions.unshift({ kind: "ask", text: "threats", label: "Threat report" });
@@ -230,7 +295,8 @@ export function respond(ctx: CommanderContext, input: string): CommanderReply {
     case "help":
       return reply(
         [
-          "Commands: brief · next · resources · scan · threats · collect · build <mine|farm|power|warehouse|research|hq> · claim · goto #<plot>.",
+          "Commands: brief · next · why · history · resources · scan · threats · collect · build <mine|farm|power|warehouse|research|hq> · focus <production|storage|research|balanced> · claim · goto #<plot>.",
+          "I follow fixed rules. I remember this log and your settings; I learn nothing on my own.",
           "Plain questions work too. I only offer actions; nothing happens until you press the button.",
         ],
         [
@@ -242,7 +308,25 @@ export function respond(ctx: CommanderContext, input: string): CommanderReply {
     case "brief":
       return prefixed(briefingLines(ctx));
     case "next":
-      return prefixed(adviceFor(ctx, focusTerritory(ctx, p.plotId)));
+      return prefixed(nextLines(ctx, focusTerritory(ctx, p.plotId)));
+    case "why":
+      return prefixed(whyLines(ctx, focusTerritory(ctx, p.plotId)));
+    case "history":
+      return prefixed({
+        lines: ctx.events.length
+          ? ["From the game record:", ...ctx.events.slice(0, 8).map((e) => eventLine(ctx, e))]
+          : ["No recorded events yet."],
+        actions: [],
+      });
+    case "focus": {
+      if (!p.focus) {
+        return reply(
+          [`Your focus is ${ctx.focus}. Choose one below; it only changes what I suggest.`],
+          FOCUSES.map((f) => ({ kind: "set_focus", focus: f, label: `Set focus: ${f}` })),
+        );
+      }
+      return reply([`Press to make ${p.focus} your focus. It only changes what I suggest.`], [{ kind: "set_focus", focus: p.focus, label: `Set focus: ${p.focus}` }]);
+    }
     case "resources": {
       const inv = ctx.overview.inventory;
       const lines = [`In your vault: ${TERRITORY_RESOURCES.map((r) => `${inv[r]} ${r}`).join(", ")}.`];

@@ -12,6 +12,7 @@ import {
   integer,
   real,
   bigint,
+  numeric,
   boolean,
   jsonb,
   text,
@@ -696,7 +697,8 @@ export type InsertLootBoxInventory = typeof lootBoxInventory.$inferInsert;
 // The background worker (services/chain/transferQueue.ts) drains this table,
 // retrying until the recipient opts-in and the tx confirms on-chain.
 //
-// Status lifecycle: pending → sent | failed (failed after MAX_ATTEMPTS)
+// Status lifecycle: pending → preparing → sending → sent. A `sending` row has
+// a persisted transaction ID and validity window for chain reconciliation.
 
 export const pendingAscendTransfers = pgTable(
   "pending_frontier_transfers",
@@ -704,12 +706,14 @@ export const pendingAscendTransfers = pgTable(
     id:                 text("id").primaryKey(),                                    // UUID
     recipientAddress:   text("recipient_address").notNull(),                        // Algorand wallet address
     recipientPlayerId:  text("recipient_player_id"),                               // nullable — populated for known players
-    amount:             bigint("amount", { mode: "number" }).notNull(),             // ASCEND tokens (whole units, not micro)
+    amount:             numeric("amount", { precision: 20, scale: 6 }).notNull(), // ASCEND units, up to ASA precision
     reason:             text("reason").notNull(),                                   // 'welcome_bonus' | 'claim_ascend' | 'mining_yield'
-    status:             varchar("status", { length: 10 }).notNull().default("pending"), // pending | sent | failed
+    status:             varchar("status", { length: 10 }).notNull().default("pending"), // pending | preparing | sending | sent | failed
     attempts:           integer("attempts").notNull().default(0),
     lastError:          text("last_error"),
     txId:               text("tx_id"),                                             // populated on success
+    firstValidRound:    bigint("first_valid_round", { mode: "number" }),
+    lastValidRound:     bigint("last_valid_round", { mode: "number" }),
     createdAt:          bigint("created_at", { mode: "number" }).notNull(),
     updatedAt:          bigint("updated_at", { mode: "number" }).notNull(),
   },

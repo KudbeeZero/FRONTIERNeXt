@@ -2,26 +2,25 @@ import { useState, useEffect } from "react";
 import { Clock } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { MINE_COOLDOWN_MS } from "@shared/schema";
 
-export function CooldownTimer({ lastMineTs }: { lastMineTs: number }) {
+export function CooldownTimer({ lastMineTs, cooldownMs }: { lastMineTs: number; cooldownMs: number }) {
   const [remaining, setRemaining] = useState(() =>
-    Math.max(0, MINE_COOLDOWN_MS - (Date.now() - lastMineTs))
+    Math.max(0, cooldownMs - (Date.now() - lastMineTs))
   );
 
   useEffect(() => {
-    const initial = Math.max(0, MINE_COOLDOWN_MS - (Date.now() - lastMineTs));
+    const initial = Math.max(0, cooldownMs - (Date.now() - lastMineTs));
     setRemaining(initial);
     if (initial === 0) return;
     const id = setInterval(() => {
-      const r = Math.max(0, MINE_COOLDOWN_MS - (Date.now() - lastMineTs));
+      const r = Math.max(0, cooldownMs - (Date.now() - lastMineTs));
       setRemaining(r);
       if (r === 0) clearInterval(id);
     }, 1000);
     return () => clearInterval(id);
-  }, [lastMineTs]);
+  }, [cooldownMs, lastMineTs]);
 
-  const progress = ((MINE_COOLDOWN_MS - remaining) / MINE_COOLDOWN_MS) * 100;
+  const progress = ((cooldownMs - remaining) / cooldownMs) * 100;
   const canMine = remaining === 0;
 
   const formatTime = (ms: number) => {

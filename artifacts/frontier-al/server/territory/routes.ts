@@ -7,7 +7,7 @@ import type { Express, Request, Response } from "express";
 import { z } from "zod";
 import { db } from "../db";
 import { BUILDING_TYPES } from "@shared/territory";
-import { personaFor, type CommanderSession } from "@shared/commander";
+import { FOCUSES, personaFor, type CommanderSession } from "@shared/commander";
 import { DbTerritoryStore } from "./dbStore";
 import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
@@ -28,7 +28,7 @@ const ids = { playerId: z.string().min(1), parcelId: z.string().min(1) };
 const buildSchema = z.object({ ...ids, building: z.enum(BUILDING_TYPES), targetLevel: z.number().int().min(1).max(3) });
 const starterSchema = z.object({ playerId: z.string().min(1), parcelId: z.string().min(1).nullish() });
 const askSchema = z.object({ playerId: z.string().min(1), text: z.string().trim().min(1).max(200), parcelId: z.string().nullish() });
-const prefsSchema = z.object({ playerId: z.string().min(1), typing: z.boolean(), sound: z.boolean() });
+const prefsSchema = z.object({ playerId: z.string().min(1), typing: z.boolean(), sound: z.boolean(), focus: z.enum(FOCUSES).default("balanced") });
 const submitSchema = z.object({ ...ids, signed: z.array(z.string().max(4000)).length(2) });
 
 function fail(res: Response, error: unknown) {
@@ -130,9 +130,10 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
     return { message, status: threatStatus(context) };
   }));
 
-  app.post("/api/actions/commander/prefs", as(prefsSchema, body, async ({ playerId, typing, sound }) => {
-    await savePrefs(playerId, { typing, sound });
-    return { typing, sound };
+  app.post("/api/actions/commander/prefs", as(prefsSchema, body, async ({ playerId, typing, sound, focus }) => {
+    const prefs = { typing, sound, focus: focus ?? "balanced" };
+    await savePrefs(playerId, prefs);
+    return prefs;
   }));
 
   // ── Atomic land purchase (LocalNet / TestNet) ──────────────────────────────

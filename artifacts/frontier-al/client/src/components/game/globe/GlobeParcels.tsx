@@ -15,7 +15,6 @@ import {
   PLOT_COUNT,
   COLOR_BATTLE,
   COLOR_SELECTED,
-  COLOR_BORDER_OWNED,
   COLOR_BORDER_UNOWNED,
   COLOR_SUBDIVIDED,
   ARCHETYPE_COLORS,
@@ -40,6 +39,18 @@ import {
 } from "@/lib/globe/globeUtils";
 import { buildPickIndex } from "@/lib/globe/pickIndex";
 import { useVisualPrefs } from "@/hooks/useVisualPrefs";
+import { detailAt } from "@/lib/globe/lod";
+
+/** A square outline, so a faint claimed tile still has a crisp faction border. */
+function frameGeometry(): THREE.BufferGeometry {
+  const square = (half: number) => [
+    new THREE.Vector2(-half, -half), new THREE.Vector2(half, -half),
+    new THREE.Vector2(half, half), new THREE.Vector2(-half, half),
+  ];
+  const shape = new THREE.Shape(square(0.5));
+  shape.holes.push(new THREE.Path(square(0.38)));
+  return new THREE.ShapeGeometry(shape);
+}
 
 // ── PlotOverlay ────────────────────────────────────────────────────────────────
 
@@ -55,6 +66,20 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
   const fillMeshRef   = useRef<THREE.InstancedMesh>(null!);
   const borderMeshRef = useRef<THREE.InstancedMesh>(null!);
   const readyRef      = useRef(false);
+  // Nothing is drawn until every tile has been placed: unplaced instances are
+  // 1×1 squares at the planet's centre, which showed as a white square.
+  const [placed, setPlaced] = useState(false);
+  const frame = useMemo(frameGeometry, []);
+  const unclaimed = useMemo(() => new Float32Array(PLOT_COUNT), []);
+  const unclaimedRef = useRef<THREE.InstancedBufferAttribute>(null);
+  const fade = useMemo(() => ({ uDots: { value: 1 }, uClaimed: { value: 0.92 } }), []);
+  const fadeByDistance = useCallback((shader: THREE.WebGLProgramParametersWithUniforms) => {
+    Object.assign(shader.uniforms, fade);
+    shader.vertexShader = "attribute float aUnclaimed;\nvarying float vUnclaimed;\n" + shader.vertexShader
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvUnclaimed = aUnclaimed;");
+    shader.fragmentShader = "uniform float uDots;\nuniform float uClaimed;\nvarying float vUnclaimed;\n" + shader.fragmentShader
+      .replace("#include <alphatest_fragment>", "diffuseColor.a *= vUnclaimed > 0.5 ? uDots : uClaimed;\n#include <alphatest_fragment>");
+  }, [fade]);
   const pulseRef      = useRef(0);
   const hoveredIndexRef = useRef<number | null>(null);
   const prevHoveredRef  = useRef<number | null>(null);
@@ -196,7 +221,10 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
     mesh.setColorAt(i, color);
   };
 
-  useFrame((_, delta) => {
+  useFrame(({ camera }, delta) => {
+    const detail = detailAt(camera.position.length());
+    fade.uDots.value = detail.unclaimedDots;
+    fade.uClaimed.value = detail.claimedFill;
     if (!fillMeshRef.current || !borderMeshRef.current || !readyRef.current) return;
     pulseRef.current += delta * 2.5;
 
@@ -275,7 +303,7 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
           : isOwnedByMe
             ? customColors.player.clone().multiplyScalar(0.7 + ownPulse * 0.8)
             : isOwned
-              ? COLOR_BORDER_OWNED.clone()
+              ? getPlotColor(parcel, currentPlayerId, customColors, parcel?.effectiveFaction ?? null).multiplyScalar(1.5)
               : COLOR_BORDER_UNOWNED.clone();
 
       // Fog of war: dim hidden plots (but never the active selection/hover).
@@ -289,11 +317,14 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
 
       applyInstance(fillMeshRef.current,   i, fillPos,   FILL_SIZE   * sizeVar * fillScale,   fillColor);
       applyInstance(borderMeshRef.current, i, borderPos, BORDER_SIZE * sizeVar * borderScale, borderColor);
+      // A hovered or selected plot stays visible at any distance.
+      unclaimed[i] = isOwned || isSelected || isHovered ? 0 : 1;
 
       colorDirty  = true;
       matrixDirty = true;
     }
 
+    if (colorDirty && unclaimedRef.current) unclaimedRef.current.needsUpdate = true;
     if (matrixDirty) {
       fillMeshRef.current.instanceMatrix.needsUpdate   = true;
       borderMeshRef.current.instanceMatrix.needsUpdate = true;
@@ -334,7 +365,10 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
         else if (isOwned) fillColor.multiplyScalar(1.25);
       }
 
-      const borderColor = isOwned ? COLOR_BORDER_OWNED.clone() : COLOR_BORDER_UNOWNED.clone();
+      const borderColor = isOwned
+        ? fillColor.clone().multiplyScalar(1.2)
+        : COLOR_BORDER_UNOWNED.clone();
+      unclaimed[i] = isOwned || parcel?.activeBattleId ? 0 : 1;
 
       // Fog of war: dim plots outside your revealed area.
       if (fogVisibleSet && !fogVisibleSet.has(i)) {
@@ -353,7 +387,11 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
     if (fillMeshRef.current.instanceColor)   fillMeshRef.current.instanceColor.needsUpdate   = true;
     if (borderMeshRef.current.instanceColor) borderMeshRef.current.instanceColor.needsUpdate = true;
 
-    if (idToParcel.size > 0) readyRef.current = true;
+    if (unclaimedRef.current) unclaimedRef.current.needsUpdate = true;
+    if (idToParcel.size > 0) {
+      readyRef.current = true;
+      setPlaced(true);
+    }
   }, [plotVisualFingerprint, currentPlayerId, plotCoords,
       fillPositions3D, borderPositions3D, fogVisibleSet]);
 
@@ -419,8 +457,8 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
       </mesh>
 
       {/* Border frame — thin square outline for grid tile look */}
-      <instancedMesh ref={borderMeshRef} args={[undefined, undefined, PLOT_COUNT]} renderOrder={1}>
-        <planeGeometry args={[1.0, 1.0]} />
+      <instancedMesh ref={borderMeshRef} args={[undefined, undefined, PLOT_COUNT]} renderOrder={1} visible={placed}>
+        <primitive object={frame} attach="geometry" />
         <meshBasicMaterial
           transparent
           opacity={0.75}
@@ -433,9 +471,12 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
 
       {/* Fill layer — square tile. Low opacity = faint "transparent crust" so the
           planet reads through; owned/selected tiles still carry their accent. */}
-      <instancedMesh ref={fillMeshRef} args={[undefined, undefined, PLOT_COUNT]} renderOrder={2}>
-        <planeGeometry args={[1.0, 1.0]} />
+      <instancedMesh ref={fillMeshRef} args={[undefined, undefined, PLOT_COUNT]} renderOrder={2} visible={placed}>
+        <planeGeometry args={[1.0, 1.0]}>
+          <instancedBufferAttribute ref={unclaimedRef} attach="attributes-aUnclaimed" args={[unclaimed, 1]} />
+        </planeGeometry>
         <meshBasicMaterial
+          onBeforeCompile={fadeByDistance}
           transparent
           opacity={0.88}
           depthWrite={false}

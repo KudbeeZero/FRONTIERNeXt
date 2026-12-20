@@ -26,3 +26,27 @@ describe("CommandCenterPanel on an unclaimed plot", () => {
     expect(html).not.toContain("Claim Territory");
   });
 });
+
+describe("CommandCenterPanel mine cooldown", () => {
+  it("uses the AI Lab cooldown reduction when enabling mining", () => {
+    const now = Date.now();
+    const ownedParcel = {
+      ...parcel,
+      ownerId: "me",
+      lastMineTs: now - 275_000,
+      improvements: [{ type: "ai_lab", level: 1 }],
+    } as unknown as LandParcel;
+    const ownedPlayer = { ...player, ownedParcels: [ownedParcel.id] } as Player;
+    const html = renderToStaticMarkup(
+      createElement(CommandCenterPanel, {
+        player: ownedPlayer, parcels: [ownedParcel], selectedParcel: ownedParcel,
+        claimLabel: "Buy for 0.1 LocalNet ALGO",
+        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onMine: noop, onUpgrade: noop, onAttack: noop,
+        isMining: false, isUpgrading: false, isCollecting: false,
+      }),
+    );
+
+    expect(html).toContain("Mine For Resources");
+    expect(html).not.toContain("Mine Cooldown Active");
+  });
+});

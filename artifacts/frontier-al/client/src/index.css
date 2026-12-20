@@ -447,3 +447,11 @@ pera-wallet-sign-txn-modal {
     margin-bottom: 32px !important;
   }
 }
+
+/* Planet view: only the globe and its own exit button. */
+body.planet-view > :not(#root),
+body.planet-view [data-testid="game-layout"] > :not(:has([data-planet])),
+body.planet-view [data-testid="globe-hud-layer"],
+body.planet-view [data-chrome] {
+  display: none !important;
+}

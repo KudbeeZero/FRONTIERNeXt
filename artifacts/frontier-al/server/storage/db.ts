@@ -132,6 +132,7 @@ import {
   passiveRepairPoints,
   influenceAfterWeaponHit,
   PASSIVE_REPAIR_SWEEP_MS,
+  assertMineStorageAvailable,
   type ParcelRow,
   type BattleRow,
 } from "./game-rules";
@@ -821,6 +822,7 @@ export class DbStorage implements IStorage {
 
       const totalStored = parcel.ironStored + parcel.fuelStored + parcel.crystalStored;
       const remaining   = parcel.storageCapacity - totalStored;
+      assertMineStorageAvailable(remaining);
       const totalYield  = ironYield + fuelYield + crystalYield;
       const ratio       = remaining < totalYield ? remaining / totalYield : 1;
 

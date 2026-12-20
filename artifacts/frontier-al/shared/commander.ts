@@ -13,16 +13,20 @@ export interface CommanderPersona {
   accent: string;
   greeting: string;
   ack: string;
+  /** Said when nothing is attacking. */
+  allClear: string;
+  /** Said when something is. */
+  alarm: string;
 }
 
 const PERSONAS: Record<string, Omit<CommanderPersona, "faction" | "portrait">> = {
-  "NEXUS-7": { name: "ORACLE", title: "Systems Intelligence", accent: "#22d3ee", greeting: "Link stable. Models are current.", ack: "Analysis complete." },
-  KRONOS: { name: "MARSHAL KESTREL", title: "Field Marshal", accent: "#f87171", greeting: "Commander on deck. Here is the ground truth.", ack: "Understood, Commander." },
-  VANGUARD: { name: "CAPTAIN ROOK", title: "Strike Captain", accent: "#fbbf24", greeting: "Back at it, boss. Let's move.", ack: "On it." },
-  SPECTRE: { name: "VEIL", title: "Intelligence Broker", accent: "#c084fc", greeting: "You're here. I have been counting.", ack: "Noted." },
+  "NEXUS-7": { name: "ORACLE", title: "Systems Intelligence", accent: "#22d3ee", greeting: "Link stable. Models are current.", ack: "Analysis complete.", allClear: "No hostile process is running against you.", alarm: "Intrusion in progress. Probability of loss rises with delay." },
+  KRONOS: { name: "MARSHAL KESTREL", title: "Field Marshal", accent: "#f87171", greeting: "Commander on deck. Here is the ground truth.", ack: "Understood, Commander.", allClear: "Perimeter holds. Use the quiet.", alarm: "Contact! All eyes on the line." },
+  VANGUARD: { name: "CAPTAIN ROOK", title: "Strike Captain", accent: "#fbbf24", greeting: "Back at it, boss. Let's move.", ack: "On it.", allClear: "All quiet. Good time to grow.", alarm: "We've got company, boss!" },
+  SPECTRE: { name: "VEIL", title: "Intelligence Broker", accent: "#c084fc", greeting: "You're here. I have been counting.", ack: "Noted.", allClear: "Nothing moves against you. For now.", alarm: "Someone has made their move." },
 };
 
-const UNALIGNED = { name: "DUTY OFFICER", title: "Command Staff", accent: "#22d3ee", greeting: "Command staff online.", ack: "Copy." };
+const UNALIGNED = { name: "DUTY OFFICER", title: "Command Staff", accent: "#22d3ee", greeting: "Command staff online.", ack: "Copy.", allClear: "No attacks reported.", alarm: "Incoming attack." };
 
 export function personaFor(faction: string | null | undefined): CommanderPersona {
   const known = faction && PERSONAS[faction] ? faction : null;
@@ -33,6 +37,10 @@ export function personaFor(faction: string | null | undefined): CommanderPersona
   };
 }
 
+/** What the player wants to grow. Chosen by them; the commander learns nothing on its own. */
+export const FOCUSES = ["balanced", "production", "storage", "research"] as const;
+export type Focus = (typeof FOCUSES)[number];
+
 /** Something the player can do with one click. Nothing runs without that click. */
 export type CommanderAction =
   | { kind: "claim_starter"; parcelId: string | null; label: string }
@@ -41,6 +49,7 @@ export type CommanderAction =
   | { kind: "open_base"; parcelId: string; label: string }
   | { kind: "focus"; parcelId: string; label: string }
   | { kind: "plan_attack"; parcelId: string; label: string }
+  | { kind: "set_focus"; focus: Focus; label: string }
   | { kind: "ask"; text: string; label: string };
 
 export interface SelectedPlotIntel {
@@ -86,6 +95,9 @@ export interface CommanderContext {
   /** Constructions that finished since then. */
   completed: string[];
   starterEnabled: boolean;
+  /** This player's recorded game events, newest first. */
+  events: { ts: number; text: string }[];
+  focus: Focus;
 }
 
 export interface CommanderReply {
@@ -116,6 +128,7 @@ export interface CommanderMessage {
 export interface TerminalPrefs {
   typing: boolean;
   sound: boolean;
+  focus: Focus;
 }
 
 export interface CommanderSession {

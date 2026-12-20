@@ -23,6 +23,8 @@ const STATUS: Record<CommanderSession["status"], { label: string; color: string 
 const QUICK = [
   { label: "Briefing", text: "briefing" },
   { label: "Next move", text: "what next" },
+  { label: "Why?", text: "why" },
+  { label: "History", text: "history" },
   { label: "Resources", text: "resources" },
   { label: "Threats", text: "threats" },
   { label: "Scan", text: "scan" },
@@ -121,7 +123,7 @@ interface Props {
   parcelId: string | null;
   plotId: number | null;
   ownerId: string | null;
-  onAction: (action: Exclude<CommanderAction, { kind: "ask" }>) => Promise<void> | void;
+  onAction: (action: Exclude<CommanderAction, { kind: "ask" | "set_focus" }>) => Promise<void> | void;
 }
 
 export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction }: Props) {
@@ -138,7 +140,7 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
   const last = history[history.length - 1];
   const persona = data?.persona;
   const accent = persona?.accent ?? "#22d3ee";
-  const prefs = data?.prefs ?? { typing: true, sound: false };
+  const prefs = data?.prefs ?? { typing: true, sound: false, focus: "balanced" as const };
   const reducedMotion = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
   // Anything already on screen when the terminal opens is not typed again.
@@ -169,6 +171,10 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
 
   const run = async (action: CommanderAction) => {
     if (action.kind === "ask") return send(action.text);
+    // The player's own preference: saved, then shown in the next recommendation.
+    if (action.kind === "set_focus") {
+      return prefsMutation.mutate({ ...prefs, focus: action.focus }, { onSuccess: () => send("next") });
+    }
     setActing(true);
     try {
       await onAction(action);
@@ -205,7 +211,10 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
           <p className="truncate font-display text-sm font-semibold uppercase tracking-wider" style={{ color: accent }}>
             {persona?.name ?? "Tactical AI Terminal"}
           </p>
-          <p className="truncate text-[10px] text-muted-foreground">{persona?.title ?? "Connecting…"}</p>
+          <p className="truncate text-[10px] text-muted-foreground">
+            {persona?.title ?? "Connecting…"}
+            {prefs.focus !== "balanced" && <span data-testid="commander-focus"> · {prefs.focus} focus</span>}
+          </p>
           <p className="flex items-center gap-1.5 text-[9px] uppercase tracking-widest text-muted-foreground" data-testid="commander-status">
             <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.color, boxShadow: `0 0 6px ${status.color}` }} />
             {status.label}

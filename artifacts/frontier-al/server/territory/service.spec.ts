@@ -99,7 +99,9 @@ describe("territory service", () => {
   it("shows finished and unfinished buildings on the map", async () => {
     await claim();
     await build(store, "p1", "a", "headquarters", 1, T0);
-    expect(await getMapBases(store, T0)).toMatchObject([{ plotId: 1, constructing: "headquarters" }]);
+    expect(await getMapBases(store, T0)).toMatchObject([
+      { plotId: 1, constructing: "headquarters", construction: { level: 1, startedAt: T0, completesAt: doneAt(T0) } },
+    ]);
     expect(await getMapBases(store, doneAt(T0))).toMatchObject([{ buildings: { headquarters: 1 }, constructing: null }]);
   });
 });

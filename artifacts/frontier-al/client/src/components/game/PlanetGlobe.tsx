@@ -5,7 +5,7 @@
  */
 
 import * as THREE from "three";
-import { useRef, useMemo, useState } from "react";
+import { useRef, useMemo, useState, useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { useQuery } from "@tanstack/react-query";
@@ -17,6 +17,11 @@ import { GLOBE_RADIUS } from "@/lib/globe/globeConstants";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { StarField }           from "./globe/StarField";
 import { GlobeTerrain }        from "./globe/GlobeTerrain";
+import { GlobeAtmosphere }     from "./globe/GlobeAtmosphere";
+import { GlobeClouds }         from "./globe/GlobeClouds";
+import { SelectionMarker }     from "./globe/SelectionMarker";
+import { MIN_DISTANCE, MAX_DISTANCE } from "@/lib/globe/flight";
+import { getPlotColor } from "@/lib/globe/globeUtils";
 import { PlotOverlay, SubParcelOverlay } from "./globe/GlobeParcels";
 import { ObserverLayer } from "./globe/ObserverLayer";
 import { useVisualPrefs } from "@/hooks/useVisualPrefs";
@@ -121,6 +126,15 @@ function Scene({
   onObserverOffset, battleScarSeed, plannerOriginParcel, plannerTargetParcel, bases,
 }: SceneProps) {
   const prefs = useVisualPrefs();
+  // The same colour as the owner's tiles.
+  const colourOf = useMemo(() => {
+    const plots = new Map(parcels.map((p) => [p.id, p]));
+    const custom = { player: new THREE.Color(prefs.territoryColor), enemy: new THREE.Color(prefs.enemyColor) };
+    return (parcelId: string) => {
+      const plot = plots.get(parcelId);
+      return getPlotColor(plot, currentPlayerId, custom, plot?.effectiveFaction ?? null);
+    };
+  }, [parcels, currentPlayerId, prefs.territoryColor, prefs.enemyColor]);
   const battleHotspots = useMemo(() => {
     if (!streamMode) return [];
     const parcelMap = new Map(parcels.map(p => [p.id, p]));
@@ -142,12 +156,15 @@ function Scene({
         flyRequestId={flyRequestId}
       />
       <StarField />
-      <ambientLight intensity={1.8} color="#d8eaff" />
+      {/* Low enough that building sides stay darker than their roofs. */}
+      <ambientLight intensity={1.0} color="#d8eaff" />
       <directionalLight position={[8, 4, 5]}   intensity={1.6} color="#fff4e0" />
       <directionalLight position={[-6, -2, -4]} intensity={1.2} color="#c0d4ff" />
       <directionalLight position={[0, 8, 0]}   intensity={0.7} color="#e0eeff" />
       <group>
         <GlobeTerrain />
+        <GlobeClouds />
+        <GlobeAtmosphere />
         <PlotOverlay
           parcels={parcels}
           players={players}
@@ -155,7 +172,8 @@ function Scene({
           selectedPlotId={selectedPlotId}
           onPlotSelect={onPlotSelect}
         />
-        <GlobeBases bases={bases} currentPlayerId={currentPlayerId} onSelect={onPlotSelect} />
+        <GlobeBases bases={bases} currentPlayerId={currentPlayerId} colourOf={colourOf} onSelect={onPlotSelect} />
+        <SelectionMarker lat={targetLat} lng={targetLng} />
         {/* Sub-parcel 3×3 grids — archetype-colored, LOD-gated (only visible when zoomed in) */}
         {!streamMode && (
           <SubParcelOverlay
@@ -194,10 +212,9 @@ function Scene({
         enablePan={false}
         enableDamping={true}
         dampingFactor={0.08}
-        rotateSpeed={0.45}
         zoomSpeed={0.9}
-        minDistance={GLOBE_RADIUS * 1.8}
-        maxDistance={GLOBE_RADIUS * 6.0}
+        minDistance={MIN_DISTANCE}
+        maxDistance={MAX_DISTANCE}
         // TWO-finger pinch should zoom only (dolly). DOLLY_ROTATE made the globe
         // spin unexpectedly during pinch gestures, and the rotation often moved
         // the user's finger onto UI elements (dock, buttons) which then opened
@@ -289,6 +306,18 @@ export default function PlanetGlobe({
   const { canvasKey, onCanvas } = useContextRecovery();
   const prefs = useVisualPrefs();
   const [observerOffset, setObserverOffset] = useState(0);
+  // Planet view hides every panel and button so only the world is left.
+  const [planetView, setPlanetView] = useState(false);
+  useEffect(() => {
+    if (!planetView) return;
+    document.body.classList.add("planet-view");
+    const leave = (e: KeyboardEvent) => { if (e.key === "Escape") setPlanetView(false); };
+    window.addEventListener("keydown", leave);
+    return () => {
+      document.body.classList.remove("planet-view");
+      window.removeEventListener("keydown", leave);
+    };
+  }, [planetView]);
   const battleScarSeed = useBattleScarSeed();
   // Read outside the canvas and passed in, like the rest of the scene's data.
   const bases = useTerritoryMap().data?.bases ?? [];
@@ -305,11 +334,11 @@ export default function PlanetGlobe({
   );
 
   return (
-    <div className={className} style={{ position: "relative", width: "100%", height: "100%", background: "#000000" }}>
+    <div className={className} data-planet style={{ position: "relative", width: "100%", height: "100%", background: "#000000" }}>
       <Canvas
         key={canvasKey}
         onCreated={({ gl }) => onCanvas(gl.domElement)}
-        camera={{ position: [0, 0, GLOBE_RADIUS * 3.8], fov: 45, near: 0.5, far: 200 }}
+        camera={{ position: [0, 0, GLOBE_RADIUS * 3.8], fov: 45, near: 0.05, far: 200 }}
         gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
         style={{ background: "#000000", touchAction: "none" }}
       >
@@ -361,10 +390,11 @@ export default function PlanetGlobe({
       <GlobeCompass controlsRef={controlsRef} />
 
       {/* Zoom buttons */}
-      <div style={{
-        position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)",
-        zIndex: 30, display: "flex", flexDirection: "column", gap: 4, pointerEvents: "auto",
-      }}>
+      {/* Low on desktop, so the plot card does not cover them. */}
+      <div
+        className="absolute right-3 top-1/2 -translate-y-1/2 md:top-auto md:translate-y-0 md:bottom-36"
+        style={{ zIndex: 30, display: "flex", flexDirection: "column", gap: 4, pointerEvents: "auto" }}
+      >
         {(["+", "−"] as const).map((label, i) => (
           <button
             key={label}
@@ -373,8 +403,8 @@ export default function PlanetGlobe({
               if (!cam) return;
               const d = (cam as THREE.PerspectiveCamera).position.length();
               const next = i === 0
-                ? Math.max(GLOBE_RADIUS * 1.8, d * 0.82)
-                : Math.min(GLOBE_RADIUS * 6.0, d * 1.20);
+                ? Math.max(MIN_DISTANCE, d * 0.82)
+                : Math.min(MAX_DISTANCE, d * 1.20);
               (cam as THREE.PerspectiveCamera).position.setLength(next);
               controlsRef.current.update();
             }}
@@ -389,6 +419,19 @@ export default function PlanetGlobe({
             }}
           >{label}</button>
         ))}
+        <button
+          onClick={() => setPlanetView(true)}
+          aria-label="Planet view: hide all panels"
+          title="Planet view"
+          data-testid="planet-view-enter"
+          style={{
+            width: 40, height: 40,
+            background: "rgba(4,8,20,0.7)",
+            border: "1px solid rgba(79,195,247,0.3)",
+            borderRadius: 6, color: "rgba(0,229,255,0.85)",
+            fontSize: 16, cursor: "pointer",
+          }}
+        >⛶</button>
       </div>
 
       <PlayerLegend />
@@ -400,7 +443,7 @@ export default function PlanetGlobe({
       {/* Mobile only. On desktop this card sat underneath the right menu, so
           SelectedPlotPanel is the one plot card there. */}
       {selectedParcel && (
-        <div className="md:hidden">
+        <div className="md:hidden" data-chrome>
         <ParcelHUD
           parcel={selectedParcel}
           currentPlayerId={currentPlayerId}
@@ -418,7 +461,18 @@ export default function PlanetGlobe({
         </div>
       )}
 
+      {planetView && (
+        <button
+          onClick={() => setPlanetView(false)}
+          data-testid="planet-view-exit"
+          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 rounded-full border border-white/20 bg-black/60 px-4 py-2 font-mono text-xs uppercase tracking-widest text-white/80 backdrop-blur-md hover:text-white"
+        >
+          Exit planet view
+        </button>
+      )}
+
       <button
+        data-chrome
         onClick={() => controlsRef.current?.reset()}
         className="absolute bottom-24 right-4 z-20 backdrop-blur-xl text-white/50 hover:text-white/90 px-3 py-2 rounded-lg transition-all"
         style={{ background: "rgba(4, 8, 20, 0.6)", border: "1px solid rgba(79, 195, 247, 0.15)", fontSize: 10, fontFamily: "monospace", letterSpacing: "0.2em" }}

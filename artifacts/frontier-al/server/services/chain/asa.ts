@@ -358,7 +358,19 @@ export async function clawbackAscendAsa(
 export async function transferAsa(
   toAddress: string,
   amount: number,
-  { assetId, note }: { assetId?: AssetId; note?: string } = {}
+  {
+    assetId,
+    note,
+    onSubmitted,
+  }: {
+    assetId?: AssetId;
+    note?: string;
+    onSubmitted?: (submission: {
+      txId: string;
+      firstValidRound: number;
+      lastValidRound: number;
+    }) => Promise<void>;
+  } = {}
 ): Promise<string> {
   const targetId = assetId ?? _ascendAsaId;
   if (!targetId) throw new Error("[chain/asa] transferAsa: no ASA ID available");
@@ -383,11 +395,61 @@ export async function transferAsa(
     note:           new TextEncoder().encode(`ASCEND:${noteData}`),
   });
 
+  const txId = txn.txID();
+  await onSubmitted?.({
+    txId,
+    firstValidRound: Number(txn.firstValid),
+    lastValidRound: Number(txn.lastValid),
+  });
+
   const signed   = txn.signTxn(account.sk);
   const response = await algod.sendRawTransaction(signed).do();
-  const txId     = response.txid || txn.txID();
-  await algosdk.waitForConfirmation(algod, txId, 4);
+  const submittedTxId = response.txid || txId;
+  await algosdk.waitForConfirmation(algod, submittedTxId, 4);
 
-  console.log(`[chain/asa] Transferred ${amount} FRONTIER to ${toAddress} txId=${txId}`);
-  return txId;
+  console.log(`[chain/asa] Transferred ${amount} FRONTIER to ${toAddress} txId=${submittedTxId}`);
+  return submittedTxId;
+}
+
+export type AscendTransferObservation = "confirmed" | "pending" | "expired";
+
+/**
+ * Inspect a transfer before any retry. If algod no longer remembers the tx,
+ * scan every round in its signed validity window before declaring it expired.
+ * LocalNet has no Indexer, so block transaction IDs are the durable source.
+ */
+export async function inspectAscendTransfer(
+  txId: string,
+  firstValidRound: number,
+  lastValidRound: number,
+): Promise<AscendTransferObservation> {
+  if (
+    !Number.isSafeInteger(firstValidRound) ||
+    !Number.isSafeInteger(lastValidRound) ||
+    firstValidRound < 0 ||
+    lastValidRound < firstValidRound
+  ) {
+    throw new Error("Invalid ASCEND transfer validity window");
+  }
+
+  const algod = getAlgodClient();
+  try {
+    const pending = await algod.pendingTransactionInformation(txId).do();
+    if (Number(pending.confirmedRound ?? 0) > 0) return "confirmed";
+    if (!pending.poolError) return "pending";
+  } catch {
+    // A missing/purged pending-pool entry is not enough to retry. Verify the
+    // entire signed validity window against durable block transaction IDs.
+  }
+
+  const currentRound = Number((await algod.status().do()).lastRound);
+  if (currentRound <= lastValidRound) return "pending";
+
+  const scanThrough = Math.min(currentRound, lastValidRound);
+  for (let round = firstValidRound; round <= scanThrough; round += 1) {
+    const block = await algod.getBlockTxids(round).do();
+    if (block.blocktxids.includes(txId)) return "confirmed";
+  }
+
+  return "expired";
 }

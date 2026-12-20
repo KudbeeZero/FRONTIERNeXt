@@ -67,6 +67,7 @@ export function ObjectiveHud() {
 
   return (
     <div
+      data-chrome
       style={{
         // top:10 used to sit directly on top of TopBar's content — TopBar is
         // laid out normally (sticky top-0) while this is an independent

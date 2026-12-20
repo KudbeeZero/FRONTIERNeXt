@@ -300,7 +300,7 @@ async function buildClient() {
 }
 
 /** Only what the local server needs: nothing about real networks is inherited. */
-function serverEnv(databaseUrl: string, sessionSecret: string, walletFile: string, data: Wallets): NodeJS.ProcessEnv {
+function serverEnv(databaseUrl: string, sessionSecret: string, data: Wallets): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter(([k]) => !/^(ALGO|ASCEND|INDEXER|DATABASE|UPSTASH|ANTHROPIC|VITE_|SESSION|PUBLIC_|DEV_LOGIN|FREE_|ECONOMY|APP_ENV|ATOMIC_|CLIENT_ORIGIN|FORCE_|DD_)/i.test(k)),
   );
@@ -326,7 +326,7 @@ function serverEnv(databaseUrl: string, sessionSecret: string, walletFile: strin
     FREE_PURCHASES: process.env.LOCAL_FREE_PURCHASES === "false" ? "false" : "true",
     AI_ENABLED: "true",
     AUTH_RATE_LIMIT: "300",
-    LOCAL_WALLETS_FILE: walletFile,
+    LOCAL_TEST_WALLETS: "true",
   };
 }
 
@@ -374,7 +374,7 @@ async function main() {
     ok("local database wiped");
   }
   const { pgPassword, sessionSecret } = secrets();
-  const { file: walletFile, data } = wallets();
+  const { data } = wallets();
 
   let chain: ChildProcess | null = null;
   let relay: Relay | null = null;
@@ -435,7 +435,7 @@ async function main() {
     step("Game server");
     server = spawn(process.execPath, ["--import", "tsx", "server/index.ts"], {
       cwd: APP_DIR,
-      env: serverEnv(postgres.url, sessionSecret, walletFile, data),
+      env: serverEnv(postgres.url, sessionSecret, data),
       stdio: "inherit",
       windowsHide: true,
     });

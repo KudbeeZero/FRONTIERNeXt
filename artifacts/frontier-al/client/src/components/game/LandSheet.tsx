@@ -14,7 +14,8 @@ import { CooldownTimer } from "./land/CooldownTimer";
 import { GameTerminal } from "./GameTerminal";
 import type { TerminalCommand } from "@/lib/terminalCommands";
 import type { LandParcel, Player, ImprovementType, SpecialAttackType, DefenseImprovementType, FacilityType, BiomeType } from "@shared/schema";
-import { biomeColors, biomeBonuses, MINE_COOLDOWN_MS, UPGRADE_COSTS, DEFENSE_IMPROVEMENT_INFO, FACILITY_INFO, IMPROVEMENT_INFO, SPECIAL_ATTACK_INFO, BASE_YIELD, TERRAFORM_COSTS, TERRAFORM_BIOME_MAP } from "@shared/schema";
+import { biomeColors, biomeBonuses, UPGRADE_COSTS, DEFENSE_IMPROVEMENT_INFO, FACILITY_INFO, IMPROVEMENT_INFO, SPECIAL_ATTACK_INFO, BASE_YIELD, TERRAFORM_COSTS, TERRAFORM_BIOME_MAP } from "@shared/schema";
+import { effectiveMineCooldownMs, mineCooldownRemainingMs } from "@/lib/mining";
 import { ZClass } from "@/lib/uiLayers";
 
 interface LandSheetProps {
@@ -106,7 +107,7 @@ export function LandSheet({
   const isOwned = parcel.ownerId === player?.id;
   const isEnemyOwned = parcel.ownerId && parcel.ownerId !== player?.id;
   const isUnclaimed = !parcel.ownerId;
-  const canMine = isOwned && Date.now() - parcel.lastMineTs >= MINE_COOLDOWN_MS;
+  const canMine = isOwned && mineCooldownRemainingMs(parcel) === 0;
   // Dev/test player can never claim — never treat its plots as escrow-locked, so
   // mining/upgrades stay unlocked and no claim prompt shows.
   const inCustody = effectiveInCustody(nftInfo?.inCustody);
@@ -278,7 +279,7 @@ export function LandSheet({
             const ironPerMine    = Math.floor(BASE_YIELD.iron    * biomeBonus.ironMod    * richMult * influenceMult * yieldMult);
             const fuelPerMine    = Math.floor(BASE_YIELD.fuel    * biomeBonus.fuelMod    * richMult * influenceMult * yieldMult);
             const crystalPerMine = Math.floor(BASE_YIELD.crystal * biomeBonus.crystalMod * richMult * influenceMult * yieldMult);
-            const minesPerDay = Math.floor((24 * 60 * 60 * 1000) / MINE_COOLDOWN_MS);
+            const minesPerDay = Math.floor((24 * 60 * 60 * 1000) / effectiveMineCooldownMs(parcel.improvements));
             return (
               <div className="mb-2 px-1 py-1.5 rounded-md bg-primary/5 border border-primary/10">
                 <div className="flex items-center gap-1.5 text-[9px] text-primary/70 font-display uppercase tracking-wide mb-1">
@@ -307,7 +308,7 @@ export function LandSheet({
                 <span className="font-mono">{Math.round(storagePercent)}%</span>
               </div>
               <Progress value={storagePercent} className="h-1" />
-              <CooldownTimer lastMineTs={parcel.lastMineTs} />
+              <CooldownTimer lastMineTs={parcel.lastMineTs} cooldownMs={effectiveMineCooldownMs(parcel.improvements)} />
             </div>
           )}
 

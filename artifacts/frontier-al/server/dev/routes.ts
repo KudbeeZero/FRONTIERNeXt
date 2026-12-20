@@ -4,7 +4,6 @@
  * machine. It can grant resources, move time and wipe the world.
  */
 import type { Express, Request, Response } from "express";
-import { readFileSync } from "node:fs";
 import algosdk from "algosdk";
 import { eq, inArray, sql, desc } from "drizzle-orm";
 import { db } from "../db";
@@ -25,20 +24,8 @@ import { getAdminAddress, getAlgodClient } from "../services/chain/client";
 import { holdsAsset, reconcilePurchases } from "../purchase/service";
 import { ATTACK_BASE_COST } from "@shared/schema";
 import { degreesBetween } from "../commander/session";
+import { localAccounts } from "./wallets";
 import { TERRITORY_RESOURCES } from "@shared/territory";
-
-export interface LocalAccount {
-  key: string;
-  name: string;
-  address: string;
-  mnemonic: string;
-}
-
-function localAccounts(): LocalAccount[] {
-  const file = process.env.LOCAL_WALLETS_FILE;
-  if (!file) return [];
-  return (JSON.parse(readFileSync(file, "utf8")) as { players: LocalAccount[] }).players;
-}
 
 const account = (key: unknown) => {
   const found = localAccounts().find((a) => a.key === key);

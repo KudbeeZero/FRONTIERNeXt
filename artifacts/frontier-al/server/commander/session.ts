@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { desc, eq, and, lt } from "drizzle-orm";
 import { db } from "../db";
-import { commanderMessages, territoryPlayers } from "../db-schema";
+import { commanderMessages, gameEvents, territoryPlayers } from "../db-schema";
 import { storage } from "../storage";
 import { BUILDING_INFO, terrainOf } from "@shared/territory";
 import type {
@@ -101,8 +101,27 @@ export async function gatherContext(
   }
 
   const completed: string[] = [];
+  const snap = await store.snapshot(playerId);
+  // What is actually on record: the game's event log, the free claim and running construction.
+  const logged = await db
+    .select({ ts: gameEvents.ts, text: gameEvents.description })
+    .from(gameEvents)
+    .where(eq(gameEvents.playerId, playerId))
+    .orderBy(desc(gameEvents.ts))
+    .limit(8);
+  const [record] = await db
+    .select({ claimedAt: territoryPlayers.starterClaimedAt })
+    .from(territoryPlayers)
+    .where(eq(territoryPlayers.playerId, playerId));
+  const events = [
+    ...logged,
+    ...(record?.claimedAt ? [{ ts: record.claimedAt, text: "Claimed your free starter plot" }] : []),
+    ...snap.plots.flatMap(({ plot, base }) => {
+      const c = base?.ownerId === playerId ? base.state.construction : null;
+      return c ? [{ ts: c.startedAt, text: `Started ${BUILDING_INFO[c.type].name} level ${c.level} on plot #${plot.plotId}` }] : [];
+    }),
+  ].sort((a, b) => b.ts - a.ts);
   if (lastSeenAt !== null) {
-    const snap = await store.snapshot(playerId);
     for (const { plot, base } of snap.plots) {
       const c = base?.ownerId === playerId ? base.state.construction : null;
       if (c && c.completesAt > lastSeenAt && c.completesAt <= now) {
@@ -122,6 +141,8 @@ export async function gatherContext(
     awayMs: lastSeenAt === null ? null : now - lastSeenAt,
     completed,
     starterEnabled,
+    events,
+    focus: (await getPrefs(playerId)).focus,
   };
 }
 
@@ -159,7 +180,7 @@ export async function history(playerId: string): Promise<CommanderMessage[]> {
 
 export async function getPrefs(playerId: string): Promise<TerminalPrefs> {
   const [row] = await db.select({ prefs: territoryPlayers.prefs }).from(territoryPlayers).where(eq(territoryPlayers.playerId, playerId));
-  return { typing: true, sound: false, ...(row?.prefs as Partial<TerminalPrefs> | null) };
+  return { typing: true, sound: false, focus: "balanced", ...(row?.prefs as Partial<TerminalPrefs> | null) };
 }
 
 export async function savePrefs(playerId: string, prefs: TerminalPrefs): Promise<void> {

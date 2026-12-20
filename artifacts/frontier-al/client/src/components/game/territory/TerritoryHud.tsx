@@ -81,7 +81,7 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
     <>
       {createPortal(
         <nav
-          className="fixed bottom-36 right-3 z-[52] flex flex-col items-end gap-2 md:bottom-4 md:left-1/2 md:right-auto md:-translate-x-1/2 md:flex-row"
+          className="fixed bottom-36 right-3 z-[49] flex flex-col items-end gap-2 md:bottom-4 md:left-1/2 md:right-auto md:-translate-x-1/2 md:flex-row"
           aria-label="Territory and command"
         >
           <HudButton

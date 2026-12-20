@@ -12,4 +12,12 @@ describe("globe layers", () => {
     expect(tileOrders.length).toBeGreaterThan(0);
     expect(BASE_RENDER_ORDER).toBeGreaterThan(Math.max(...tileOrders));
   });
+
+  it("draws no plot tile before the plots are placed", () => {
+    // An unplaced instance is a 1x1 square at the planet's centre.
+    const main = tiles.slice(0, tiles.indexOf("export function SubParcelOverlay"));
+    const meshes = main.match(/<instancedMesh [^>]*>/g) ?? [];
+    expect(meshes).toHaveLength(2);
+    for (const mesh of meshes) expect(mesh).toContain("visible={placed}");
+  });
 });
