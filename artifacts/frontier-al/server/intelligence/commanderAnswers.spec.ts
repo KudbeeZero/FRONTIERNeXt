@@ -1,0 +1,125 @@
+import { describe, it, expect } from "vitest";
+import type { GameState } from "@shared/schema";
+import { answerCommanderQuestion, questionFromText } from "./commanderAnswers";
+
+const NOW = 1_000_000_000_000;
+const SINCE = NOW - 86_400_000;
+
+function parcel(id: string, plotId: number, ownerId: string | null, over: Record<string, unknown> = {}) {
+  return { id, plotId, ownerId, biome: "plains", defenseLevel: 2, activeBattleId: null, lat: 0, lng: 0, improvements: [], ...over };
+}
+
+function state(over: Record<string, unknown> = {}): GameState {
+  const me = {
+    id: "me", name: "Me", isAI: false, iron: 60, fuel: 30, crystal: 9, ascend: 42,
+    commander: { id: "cmd-1", tier: "reaper", attackBonus: 30, lockedUntil: null },
+  };
+  const rival = { id: "rival", name: "Rival", isAI: false, iron: 987654, fuel: 111111, crystal: 5, ascend: 7, commander: null };
+  return {
+    parcels: [
+      parcel("p1", 1, "me", { lat: 0, lng: 0, defenseLevel: 4, biome: "forest" }),
+      parcel("p2", 2, "me", { lat: 10, lng: 10, defenseLevel: 1, biome: "desert", activeBattleId: "b-live" }),
+      parcel("u-near", 3, null, { lat: 0, lng: 1 }),
+      parcel("u-far", 4, null, { lat: 40, lng: 40 }),
+      parcel("rival-land", 5, "rival", { lat: -5, lng: -5, defenseLevel: 9 }),
+    ],
+    players: [me, rival],
+    battles: [
+      { id: "b-threat", attackerId: "rival", defenderId: "me", targetParcelId: "p1", status: "pending", resolveTs: NOW + 60_000 },
+    ],
+    events: [],
+    leaderboard: [], currentTurn: 1, lastUpdateTs: NOW, totalPlots: 5, claimedPlots: 3,
+    ascendTotalSupply: 1, ascendCirculating: 1, currentSeason: null,
+    ...over,
+  } as unknown as GameState;
+}
+
+const ask = (question: Parameters<typeof answerCommanderQuestion>[0]["question"], s: GameState = state()) =>
+  answerCommanderQuestion({ state: s, viewerId: "me", question, now: NOW, since: SINCE });
+
+describe("commander question routing", () => {
+  it("maps free text to one of the six questions, or null", () => {
+    expect(questionFromText("How is my civilization doing?")).toBe("civilization");
+    expect(questionFromText("Which territory needs my attention?")).toBe("attention");
+    expect(questionFromText("What can I afford to upgrade?")).toBe("afford_upgrade");
+    expect(questionFromText("Where should I expand?")).toBe("expand");
+    expect(questionFromText("Am I under attack?")).toBe("under_attack");
+    expect(questionFromText("Show me my most vulnerable territory.")).toBe("vulnerable");
+    expect(questionFromText("tell me a joke")).toBeNull();
+  });
+});
+
+describe("commander answers", () => {
+  it("summarises the civilization from the viewer's own state", () => {
+    const a = ask("civilization");
+    expect(a.answer).toContain("You hold 2 territories");
+    expect(a.answer).toContain("60 iron, 30 fuel");
+    expect(a.answer).toContain("reaper Commander");
+    expect(a.evidencePlotIds).toEqual([1, 2]);
+  });
+
+  it("points to the territory that needs attention first, with a focus target", () => {
+    const a = ask("attention");
+    expect(a.answer).toContain("Plot 2 needs you first: under attack now");
+    expect(a.focus).toMatchObject({ parcelId: "p2", plotId: 2, lat: 10, lng: 10 });
+  });
+
+  it("lists affordable upgrades from the authoritative cost table and targets the weakest plot", () => {
+    const a = ask("afford_upgrade");
+    // 60 iron and 30 fuel covers defense (50/25) but not yield (75/50).
+    expect(a.answer).toContain("defense (50 iron, 25 fuel)");
+    expect(a.answer).not.toContain("yield (");
+    expect(a.focus?.plotId).toBe(2);
+  });
+
+  it("recommends the nearest unclaimed land to an owned plot", () => {
+    const a = ask("expand");
+    expect(a.focus?.plotId).toBe(3);
+    expect(a.answer).toContain("plot 3");
+    expect(a.evidencePlotIds).toEqual([3, 1]);
+  });
+
+  it("reports a pending attack against the viewer, naming the attacker", () => {
+    const a = ask("under_attack");
+    expect(a.answer).toContain("Rival is attacking plot 1");
+    expect(a.focus?.plotId).toBe(1);
+  });
+
+  it("reports calmly when nobody is attacking", () => {
+    const calm = state({
+      battles: [],
+      parcels: state().parcels.map((p) => ({ ...p, activeBattleId: null })),
+    } as Partial<GameState>);
+    expect(ask("under_attack", calm).answer).toBe("No one is attacking you right now.");
+  });
+
+  it("still answers when a territory is contested but no matching attack record exists", () => {
+    const orphan = state({ battles: [] } as Partial<GameState>); // p2 is contested, no battle record
+    const a = ask("under_attack", orphan);
+    expect(a.answer).toContain("Plot 2 is in a battle now");
+    expect(a.answer).not.toBe("");
+    expect(a.focus?.plotId).toBe(2);
+  });
+
+  it("answers the attention and vulnerability questions for a contested territory without a record", () => {
+    const orphan = state({ battles: [] } as Partial<GameState>);
+    expect(ask("attention", orphan).answer).toContain("Plot 2");
+    expect(ask("vulnerable", orphan).answer).toContain("plot 2");
+  });
+
+  it("names a contested territory as most vulnerable before a merely weak one", () => {
+    const a = ask("vulnerable");
+    expect(a.focus?.plotId).toBe(2);
+    expect(a.answer).toContain("under attack now");
+  });
+
+  it("never reveals another player's economy", () => {
+    for (const q of ["civilization", "afford_upgrade", "attention", "vulnerable", "under_attack", "expand"] as const) {
+      expect(JSON.stringify(ask(q))).not.toContain("987654");
+    }
+  });
+
+  it("is deterministic for the same state and time", () => {
+    expect(ask("expand")).toEqual(ask("expand"));
+  });
+});
