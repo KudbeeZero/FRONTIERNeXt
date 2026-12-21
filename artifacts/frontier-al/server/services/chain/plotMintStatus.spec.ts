@@ -76,3 +76,23 @@ describe("retry route never resets a refund in progress (third review, finding 1
     },
   );
 });
+
+// The route must answer for every state the worker can write, never 404 for a row that exists.
+describe("plot status route covers every worker state", () => {
+  it("reports a refund in progress as refund_pending, not 404", () => {
+    expect(plotStatusFromQueueRow(9, row("refunding"))).toMatchObject({ status: "refund_pending" });
+  });
+
+  it("reports a manual review as under_review and keeps the reason", () => {
+    expect(plotStatusFromQueueRow(9, row("manual_review", { lastError: "missing payment record" }))).toMatchObject({
+      status: "under_review",
+      error: "missing payment record",
+    });
+  });
+
+  it("answers for every status the worker writes", () => {
+    for (const status of ["pending", "delivered", "refund_needed", "refunding", "refunded", "refund_failed", "manual_review"]) {
+      expect(plotStatusFromQueueRow(9, row(status)), status).not.toBeNull();
+    }
+  });
+});

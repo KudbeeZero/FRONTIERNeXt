@@ -31,6 +31,8 @@ import { attemptDelivery } from "./land";
 import { refundAlgoPayment } from "./refund";
 import { ChainUnverifiedError } from "./chainErrors";
 import { withChainDeadline } from "./chainDeadline";
+import { determineRefundAmount } from "./refundAmount";
+import { verifyAlgoPayment } from "./commander";
 
 const MAX_ATTEMPTS = 5;
 /** A row whose chain check failed waits this long before it is tried again. */
@@ -447,12 +449,42 @@ async function escalate(
     return;
   }
 
-  // The chain holds no ASA for this plot: the mint did not happen.
+  // The chain holds no ASA for this plot: the mint did not happen. The refund is the amount
+  // the chain confirms the buyer paid, never a price table and never an unconfirmed stored value.
+  const decision = await determineRefundAmount(row, verifyAlgoPayment);
+  if (decision.kind === "hold") {
+    await holdForInfrastructure(row, now, decision.reason);
+    return;
+  }
+  if (decision.kind === "review") {
+    await sendToManualReview(row, decision.reason);
+    return;
+  }
   await db
     .update(plotMintRetryQueue)
-    .set({ status: "refund_needed", attempts, lastError: errMsg.slice(0, 500), updatedAt: now })
+    .set({
+      status: "refund_needed",
+      attempts,
+      amountMicroAlgos: decision.microAlgos,
+      lastError: errMsg.slice(0, 500),
+      updatedAt: now,
+    })
     .where(eq(plotMintRetryQueue.id, row.id));
-  await handleRefund(row);
+  await handleRefund({ ...row, status: "refund_needed", amountMicroAlgos: decision.microAlgos });
+}
+
+/** A person must decide. Nothing is refunded automatically, and the alert says why. */
+async function sendToManualReview(
+  row: typeof plotMintRetryQueue.$inferSelect,
+  reason: string,
+): Promise<void> {
+  await db
+    .update(plotMintRetryQueue)
+    .set({ status: "manual_review", lastError: reason.slice(0, 500), updatedAt: Date.now() })
+    .where(eq(plotMintRetryQueue.id, row.id));
+  console.error(
+    `[ALERT] mintRetryQueue plotId=${row.plotId} needs manual review: ${reason}; no automatic refund`
+  );
 }
 
 async function handleRefund(row: typeof plotMintRetryQueue.$inferSelect): Promise<void> {
@@ -464,17 +496,7 @@ async function handleRefund(row: typeof plotMintRetryQueue.$inferSelect): Promis
 
   if (!row.algoPaymentTxId || !row.amountMicroAlgos) {
     // Nothing automatic can be done without the payment record. Make it visible.
-    await db
-      .update(plotMintRetryQueue)
-      .set({
-        status: "manual_review",
-        lastError: "missing payment record; no automatic refund",
-        updatedAt: Date.now(),
-      })
-      .where(eq(plotMintRetryQueue.id, row.id));
-    console.error(
-      `[ALERT] mintRetryQueue plotId=${row.plotId} needs manual review: missing payment txId or amount; no automatic refund`
-    );
+    await sendToManualReview(row, "missing payment record");
     return;
   }
 

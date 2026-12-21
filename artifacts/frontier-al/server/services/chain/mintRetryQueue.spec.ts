@@ -46,6 +46,21 @@ vi.mock("./refund", () => ({
   refundAlgoPayment: vi.fn(),
 }));
 
+// What the chain says each payment transaction paid. The refund amount comes from here.
+const chainPayments = vi.hoisted(() => ({
+  amounts: new Map<string, number>([
+    ["TX123", 1000000], ["PAY_TX_R", 2000000], ["PAY_S", 3000000], ["PAY_C", 1000000],
+    ["PAY_H", 1000000], ["PAY_T", 1000000],
+  ]),
+}));
+vi.mock("./commander", () => ({
+  verifyAlgoPayment: vi.fn(async ({ txId }: { txId: string }) => {
+    const amount = chainPayments.amounts.get(txId);
+    if (amount === undefined) throw new Error(`payment ${txId} not found`);
+    return { amountMicroAlgo: amount };
+  }),
+}));
+
 import { db } from "../../db";
 import { mintLandNft, attemptDelivery } from "./land";
 import { refundAlgoPayment } from "./refund";
@@ -762,5 +777,73 @@ describe("mintRetryQueue, conditional refund claim", () => {
     await drainPlotMintRetries();
 
     expect(refundAlgoPayment).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── The refund amount is the confirmed on-chain payment, never a price (owner finding:
+// legacy redeemed_payments carry no amount).
+describe("mintRetryQueue, refund amount from the chain", () => {
+  const rowA = (over: Record<string, unknown> = {}) => ({
+    id: "retry-a", plotId: 70, playerId: "player-a", buyerAddress: "BUYER_A", algoPaymentTxId: "PAY_L",
+    amountMicroAlgos: null, status: "pending", attempts: 4, lastError: "x", refundTxId: null,
+    createdAt: Date.now(), updatedAt: Date.now() - 10 * 60_000, ...over,
+  });
+  const queueA = (r: unknown) =>
+    mockSelect
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([r]) }) })
+      .mockReturnValue({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) }) });
+  const captureSets = () => {
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({
+      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockImplementation(() => whereResult()) }; },
+    }));
+    return sets;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
+    process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
+    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }) });
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "clear" });
+    (mintLandNft as any).mockRejectedValue(new Error("rejected by node"));
+    (refundAlgoPayment as any).mockResolvedValue("REFUND_A");
+    chainPayments.amounts.set("PAY_L", 4_200_000);
+  });
+
+  it("refunds a legacy row, which has no stored amount, the amount the chain confirms was paid", async () => {
+    queueA(rowA());
+    const sets = captureSets();
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).toHaveBeenCalledWith(expect.objectContaining({ toAddress: "BUYER_A", amountMicroAlgos: 4_200_000 }));
+    expect(sets.some((x) => x.status === "refund_needed" && x.amountMicroAlgos === 4_200_000)).toBe(true);
+  });
+
+  it("sends a stored amount that disagrees with the chain to manual review, with an alert", async () => {
+    queueA(rowA({ amountMicroAlgos: 9_999_999 }));
+    const sets = captureSets();
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((x) => x.status === "manual_review")).toBe(true);
+    expect(alerts.mock.calls.flat().join(" ")).toMatch(/ALERT.*disagrees/);
+    alerts.mockRestore();
+  });
+
+  it("holds, and does not refund, when the payment cannot be verified", async () => {
+    chainPayments.amounts.delete("PAY_L");
+    queueA(rowA());
+    const sets = captureSets();
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((x) => String(x.lastError ?? "").startsWith("infra:"))).toBe(true);
+    expect(sets.some((x) => x.status === "refund_needed")).toBe(false);
   });
 });

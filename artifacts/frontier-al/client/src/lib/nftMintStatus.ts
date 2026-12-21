@@ -15,5 +15,7 @@ export function plotMintCard(status: string | undefined): PlotMintCard {
   if (status === "minting") return { kind: "minting", label: "Minting…" };
   if (status === "refund_pending") return { kind: "refund", label: "Mint failed — a refund is owed" };
   if (status === "refund_failed") return { kind: "refund", label: "Mint failed — refund did not go through, needs support" };
+  if (status === "under_review") return { kind: "refund", label: "Under review — support is checking this purchase" };
+  if (status === "refunded") return { kind: "refund", label: "Mint failed — your payment was refunded" };
   return { kind: "none" };
 }

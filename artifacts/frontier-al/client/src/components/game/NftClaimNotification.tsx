@@ -16,7 +16,7 @@ import type { Player, LandParcel } from "@shared/schema";
 
 type ClaimableItem = 
   | { key: string; type: "commander"; id: string; name: string; tier: string; assetId: number | null; mintStatus: "minted" | "failed" }
-  | { key: string; type: "plot"; plotId: number; assetId: number | null; biome: string; mintStatus: "minted" | "failed" | "minting" | "refund_pending" | "refund_failed"; error?: string };
+  | { key: string; type: "plot"; plotId: number; assetId: number | null; biome: string; mintStatus: "minted" | "failed" | "minting" | "refund_pending" | "refund_failed" | "under_review" | "refunded"; error?: string };
 
 interface NftClaimNotificationProps {
   commanders: Player["commanders"];
@@ -115,8 +115,8 @@ export function NftClaimNotification({
     }
     
     // A refund is owed or failed: tell the player, but offer no Retry (the server refuses it).
-    if (d.status === "refund_pending" || d.status === "refund_failed") {
-      return { key, type: "plot" as const, plotId: parcel.plotId, assetId: null, biome: parcel.biome as string, mintStatus: d.status as "refund_pending" | "refund_failed", error: d.error };
+    if (d.status === "refund_pending" || d.status === "refund_failed" || d.status === "under_review" || d.status === "refunded") {
+      return { key, type: "plot" as const, plotId: parcel.plotId, assetId: null, biome: parcel.biome as string, mintStatus: d.status as "refund_pending" | "refund_failed" | "under_review" | "refunded", error: d.error };
     }
 
     // Show minting status
