@@ -242,6 +242,26 @@ describe("commander answers", () => {
     expect(questionFromText("What can I afford to defend against attacks?")).toBe("under_attack");
   });
 
+  it("does not route 'invulnerable' to the vulnerability answer", () => {
+    expect(questionFromText("Am I invulnerable right now?")).not.toBe("vulnerable");
+  });
+
+  it("does not route questions about plots already held to expansion", () => {
+    expect(questionFromText("Which plots did I claim?")).not.toBe("expand");
+  });
+
+  it("routes 'can I afford to build defences against attacks' to under attack", () => {
+    expect(questionFromText("Can I afford to build defences against attacks?")).toBe("under_attack");
+  });
+
+  it("gives the lowest-defence focus a neutral label when no defence upgrade is affordable", () => {
+    const poor = state({
+      players: [{ ...state().players[0], iron: 10, fuel: 5 }, state().players[1]],
+    } as Partial<GameState>);
+    const a = ask("afford_upgrade", poor);
+    expect(a.focus?.reason).not.toContain("upgrade candidate");
+  });
+
   it("does not route 'reclaim' to expansion", () => {
     expect(questionFromText("Which plots can I reclaim?")).toBeNull();
   });

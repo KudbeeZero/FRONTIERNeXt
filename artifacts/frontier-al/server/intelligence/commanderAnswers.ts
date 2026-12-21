@@ -51,9 +51,9 @@ export interface CommanderAnswer {
 // vulnerability question); "what can I afford to defend against attacks" is an attack question.
 export function questionFromText(text: string): CommanderQuestion | null {
   const t = text.toLowerCase();
-  if (/vulnerab|weakest|most exposed/.test(t)) return "vulnerable";
-  if (/\bexpand\b|\bsettle\b|\bclaim\b|where should i (expand|settle|claim|build)/.test(t)) return "expand";
-  if (/\bupgrade|what can i afford(?! to defend)|can i afford to (upgrade|build)/.test(t)) return "afford_upgrade";
+  if (/\bvulnerab|weakest|most exposed/.test(t)) return "vulnerable";
+  if (/\bexpand\b|\bsettle\b|\bclaim (unclaimed|new|more)\b|should i claim|where should i (expand|settle|build)/.test(t)) return "expand";
+  if (/\bupgrade|what can i afford(?! to defend)|can i afford to (upgrade|build)(?! defen)/.test(t)) return "afford_upgrade";
   if (/attack|incoming|threat/.test(t)) return "under_attack";
   if (/attention|which territory/.test(t)) return "attention";
   if (/doing|civilization|how is|status/.test(t)) return "civilization";
@@ -148,7 +148,7 @@ export function answerCommanderQuestion(input: {
           ? `Plot ${target.plotId} has the lowest defence (${target.defenseLevel ?? 0}), the best place for a defence upgrade.`
           : `Plot ${target.plotId} has the lowest defence (${target.defenseLevel ?? 0}).`),
       [target.plotId],
-      focusOf(target.id, "lowest defence: upgrade candidate"),
+      focusOf(target.id, defenceAffordable ? "lowest defence: upgrade candidate" : "lowest defence"),
       [...ownActions(target.id), reviewResources],
     );
   }
