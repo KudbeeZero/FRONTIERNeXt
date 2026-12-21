@@ -97,7 +97,7 @@ export function buildCommanderBriefing({ state, viewerId, now, since }: Briefing
   const nameOf = new Map(scoped.players.map((p) => [p.id, p.name]));
   const threats = scoped.battles
     .filter((b) => b.defenderId === viewerId && b.status === "pending" && b.resolveTs > now)
-    .sort((a, b) => a.resolveTs - b.resolveTs)
+    .sort((a, b) => a.resolveTs - b.resolveTs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((b) => ({
       battleId: b.id,
       targetParcelId: b.targetParcelId,
@@ -107,7 +107,7 @@ export function buildCommanderBriefing({ state, viewerId, now, since }: Briefing
 
   const mine = scoped.events
     .filter((e) => e.playerId === viewerId && e.timestamp > since && e.timestamp <= now)
-    .sort((a, b) => b.timestamp - a.timestamp);
+    .sort((a, b) => b.timestamp - a.timestamp || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const byType: Record<string, number> = {};
   for (const e of mine) byType[e.type] = (byType[e.type] ?? 0) + 1;
   const plotOf = new Map(scoped.parcels.map((p) => [p.id, p.plotId]));

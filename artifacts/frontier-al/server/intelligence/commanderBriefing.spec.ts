@@ -113,6 +113,29 @@ describe("commander briefing", () => {
     expect(partial.offline.complete).toBe(false);
   });
 
+  it("breaks timestamp ties by id, so the same events and battles give the same briefing in any order", () => {
+    const tied = fixture({
+      battles: [
+        { id: "b-b", attackerId: "rival", defenderId: "me", targetParcelId: "p1", status: "pending", resolveTs: NOW + 60_000 },
+        { id: "b-a", attackerId: "rival", defenderId: "me", targetParcelId: "p1", status: "pending", resolveTs: NOW + 60_000 },
+      ],
+      events: Array.from({ length: 12 }, (_, i) => ({
+        id: "ev-" + String(i).padStart(2, "0"), type: "mine", playerId: "me", description: "", timestamp: NOW - 3600_000,
+      })),
+    } as Partial<GameState>);
+    const shuffled = { ...tied, battles: [...tied.battles].reverse(), events: [...tied.events].reverse() } as GameState;
+    const a = buildCommanderBriefing({ state: tied, viewerId: "me", now: NOW, since: NOW - DAY });
+    const b = buildCommanderBriefing({ state: shuffled, viewerId: "me", now: NOW, since: NOW - DAY });
+    expect(b).toEqual(a);
+    expect(a.threats.map((t) => t.battleId)).toEqual(["b-a", "b-b"]);
+  });
+
+  it("treats an empty event feed as incomplete, the conservative reading, and says so", () => {
+    const empty = buildCommanderBriefing({ state: fixture({ events: [] } as Partial<GameState>), viewerId: "me", now: NOW, since: NOW - DAY });
+    expect(empty.offline.complete).toBe(false);
+    expect(empty.offline.coveredFrom).toBeNull();
+  });
+
   it("gives the same output whatever order the parcels arrive in", () => {
     // A second low-defence territory makes the attention list order depend on input order if unsorted.
     const base = fixture({ parcels: [
