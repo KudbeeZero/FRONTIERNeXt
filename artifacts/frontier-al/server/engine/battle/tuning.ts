@@ -25,7 +25,7 @@ export const IMPROVEMENT_DEFENSE_PER_LEVEL = 5;
 // ── Morale ───────────────────────────────────────────────────────────────────
 
 /** Attacker power is reduced by this fraction when morale debuff is active (0.0–1.0). */
-export const MORALE_ATTACK_PENALTY = 0.15;
+export { MORALE_ATTACK_PENALTY } from "@shared/schema";
 
 // ── Terrain ──────────────────────────────────────────────────────────────────
 

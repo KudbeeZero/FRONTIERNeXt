@@ -375,7 +375,7 @@ describe("Phase B — snapshot persistence", () => {
     const radar = snapshot.profile.modifiers.find((m) => m.source === "defense.radar");
     const morale = snapshot.profile.modifiers.find((m) => m.source === "debuff.morale");
     expect(radar?.value).toBe(90); // 0.90×
-    expect(morale?.value).toBe(75); // 0.75×
+    expect(morale?.value).toBe(85); // 0.85×
     const jsonbDecoded = JSON.parse(serializeBattleSnapshotForStorage(snapshot));
     const reparsed = parseStoredBattleSnapshot(jsonbDecoded);
     const reconstructed = replayBattleInputFromStoredBattle(BATTLE_ID, reparsed);

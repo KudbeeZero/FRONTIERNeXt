@@ -46,7 +46,7 @@ import {
 } from "@shared/combatProfile";
 import type { ImprovementType } from "@shared/schema";
 import type { BattleInput as EngineBattleInput, ImprovementType as EngineImprovementType, BiomeType as EngineBiomeType } from "./types.js";
-import { CRYSTAL_POWER_FACTOR } from "./tuning.js";
+import { CRYSTAL_POWER_FACTOR, MORALE_ATTACK_PENALTY } from "./tuning.js";
 
 // ---------------------------------------------------------------------------
 // Public types — what deployAttack() passes in
@@ -284,13 +284,14 @@ function buildLaunchDraft(
       source: "debuff.morale",
       kind:   "multiplier",
       scope:  "attacker",
-      // The legacy path applies ×(1 - 0.25) = 0.75. The contract's
+      // The live resolver applies ×(1 - MORALE_ATTACK_PENALTY), so this value is derived from the
+      // same constant (currently 0.85×). The contract's
       // `value` field requires a safe integer (per the
       // `validateModifiers` contract check). Multipliers are encoded as
-      // percentages (value / 100) — 75 represents 0.75×. This is a
+      // percentages (value / 100) — 85 represents 0.85×. This is a
       // contract-supported representation and preserves replay fidelity
       // (a future replay path can divide by 100 to recover the factor).
-      value:  75,
+      value:  Math.round((1 - MORALE_ATTACK_PENALTY) * 100),
     });
   }
   if (target.hasRadar) {

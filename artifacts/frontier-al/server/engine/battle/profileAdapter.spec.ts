@@ -26,7 +26,7 @@ import {
   type TargetLaunchState,
 } from "./profileAdapter.js";
 import { hashSeed } from "./random.js";
-import { CRYSTAL_POWER_FACTOR } from "./tuning.js";
+import { CRYSTAL_POWER_FACTOR, MORALE_ATTACK_PENALTY } from "./tuning.js";
 
 const NOW = 1_700_000_000_000;
 const BATTLE_ID = "battle-00000000-0000-0000-0000-000000000001";
@@ -208,8 +208,9 @@ describe("profileAdapter — legacy input parity", () => {
     const moraleMod = result.profile.modifiers.find((m) => m.source === "debuff.morale");
     expect(moraleMod).toBeDefined();
     expect(moraleMod?.kind).toBe("multiplier");
-    // Encoded as 75 (= 0.75×, the legacy (1 - 0.25) factor).
-    expect(moraleMod?.value).toBe(75);
+    // Encoded as 85 (= 0.85×): the live (1 - MORALE_ATTACK_PENALTY) factor.
+    expect(moraleMod?.value).toBe(85);
+    expect(moraleMod?.value).toBe(Math.round((1 - MORALE_ATTACK_PENALTY) * 100));
   });
 });
 
@@ -516,7 +517,7 @@ describe("profileAdapter — fixed-point modifier semantics", () => {
       NOW,
     );
     const morale = result.profile.modifiers.find((m) => m.source === "debuff.morale");
-    expect(morale?.value).toBe(75); // 0.75×
+    expect(morale?.value).toBe(85); // 0.85×
   });
 
   it("radar multiplier value 90 represents 0.90×", () => {
