@@ -46,6 +46,15 @@ vi.mock("./refund", () => ({
   refundAlgoPayment: vi.fn(),
 }));
 
+vi.mock("./queueLease", () => ({
+  claimQueueRow: vi.fn().mockResolvedValue(true),
+  releaseQueueRow: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("./opsAlerts", () => ({
+  raiseOpsAlert: vi.fn().mockResolvedValue(undefined),
+}));
+
 // What the chain says each payment transaction paid. The refund amount comes from here.
 const chainPayments = vi.hoisted(() => ({
   amounts: new Map<string, number>([
@@ -64,6 +73,8 @@ vi.mock("./commander", () => ({
 import { db } from "../../db";
 import { mintLandNft, attemptDelivery } from "./land";
 import { refundAlgoPayment } from "./refund";
+import { claimQueueRow, releaseQueueRow } from "./queueLease";
+import { raiseOpsAlert } from "./opsAlerts";
 import { enqueuePlotMintRetry, drainPlotMintRetries, __resetDrainStateForTests } from "./mintRetryQueue";
 import { plotMintRetryQueue } from "../../db-schema";
 
@@ -576,7 +587,7 @@ describe("mintRetryQueue refund policy, second review", () => {
   it("a recovered ASA is recorded with the admin as holder, not null", async () => {
     queue([row()]);
     (mintLandNft as any).mockRejectedValue(new Error("confirmation timed out"));
-    (reconcilePlotAsset as any).mockResolvedValue({ kind: "exists", assetId: 4242, holder: "ADMIN_ADDR" });
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "exists", assetId: 4242, holder: "ADMIN_ADDR", custody: true });
     const valuesSpy = vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) });
     mockInsert.mockReturnValue({ values: valuesSpy });
 
@@ -625,10 +636,10 @@ describe("mintRetryQueue, third review", () => {
     expect(sets.some((s) => s.attempts === 5 || s.status === "refund_needed")).toBe(false);
   });
 
-  it("re-enqueueing a row resets its age, so the 24-hour clock starts again", async () => {
+  it("re-enqueueing never resets the original incident age, so manual review cannot be postponed", async () => {
     mockSelect.mockReturnValueOnce({
       from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([{ id: "old", status: "pending", createdAt: 1 }]) }),
+        where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([{ id: "old", status: "pending", createdAt: 1, incidentAt: 1 }]) }),
       }),
     });
     const sets: Record<string, unknown>[] = [];
@@ -638,7 +649,8 @@ describe("mintRetryQueue, third review", () => {
 
     await enqueuePlotMintRetry({ plotId: 99, playerId: "player-t", buyerAddress: "BUYER_T", algoPaymentTxId: "PAY_T", amountMicroAlgos: 1000000 } as any);
 
-    expect(sets.some((s) => typeof s.createdAt === "number" && s.createdAt > 1)).toBe(true);
+    expect(sets.length).toBeGreaterThan(0);
+    expect(sets.every((x) => !("createdAt" in x) && !("incidentAt" in x))).toBe(true);
   });
 
   it("a row that already reached refund_needed is never reset by a re-enqueue", async () => {
@@ -845,5 +857,185 @@ describe("mintRetryQueue, refund amount from the chain", () => {
     expect(refundAlgoPayment).not.toHaveBeenCalled();
     expect(sets.some((x) => String(x.lastError ?? "").startsWith("infra:"))).toBe(true);
     expect(sets.some((x) => x.status === "refund_needed")).toBe(false);
+  });
+});
+
+// ── Database leases, persistent alerts, the original incident age, and observable failing deliveries.
+describe("mintRetryQueue, leases, alerts and incident age", () => {
+  const rowL = (over: Record<string, unknown> = {}) => ({
+    id: "retry-l", plotId: 88, playerId: "player-l", buyerAddress: "BUYER_L", algoPaymentTxId: "PAY_C",
+    amountMicroAlgos: 1000000, status: "pending", attempts: 4, lastError: "previous", refundTxId: null,
+    createdAt: Date.now(), incidentAt: Date.now() - 10 * 60_000, updatedAt: Date.now() - 10 * 60_000, ...over,
+  });
+  const queueL = (r: unknown, extra: unknown[] = []) => {
+    mockSelect.mockReset();
+    mockSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([r]) }) });
+    for (const e of extra) mockSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue(e) }) }) });
+    mockSelect.mockReturnValue({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) }) });
+  };
+  const capture = () => {
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({ set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockImplementation(() => whereResult()) }; } }));
+    return sets;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
+    process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
+    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }) });
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "clear" });
+    (claimQueueRow as any).mockResolvedValue(true);
+    chainPayments.amounts.set("PAY_C", 1000000);
+  });
+
+  it("skips a row another process holds the lease on", async () => {
+    queueL(rowL());
+    (claimQueueRow as any).mockResolvedValue(false);
+
+    await drainPlotMintRetries();
+
+    expect(mintLandNft).not.toHaveBeenCalled();
+    expect(releaseQueueRow).not.toHaveBeenCalled();
+  });
+
+  it("releases the lease after processing, including when processing fails", async () => {
+    queueL(rowL({ attempts: 0 }));
+    (mintLandNft as any).mockRejectedValue(new Error("rejected by node"));
+
+    await drainPlotMintRetries();
+
+    expect(claimQueueRow).toHaveBeenCalledTimes(1);
+    expect(releaseQueueRow).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists an alert when a purchase goes to manual review", async () => {
+    queueL(rowL({ algoPaymentTxId: null }));
+    (mintLandNft as any).mockRejectedValue(new Error("rejected by node"));
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await drainPlotMintRetries();
+
+    expect(raiseOpsAlert).toHaveBeenCalledWith(expect.objectContaining({ kind: "manual_review", subject: "plot-88" }));
+    alerts.mockRestore();
+  });
+
+  it("persists an alert when a refund may have been sent", async () => {
+    queueL(rowL());
+    (mintLandNft as any).mockRejectedValue(new Error("rejected by node"));
+    (refundAlgoPayment as any).mockRejectedValue(new Error("confirmation timed out"));
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await drainPlotMintRetries();
+
+    expect(raiseOpsAlert).toHaveBeenCalledWith(expect.objectContaining({ kind: "refund_failed", subject: "plot-88" }));
+    alerts.mockRestore();
+  });
+
+  it("measures the 24-hour review clock from the original incident, not from the latest re-enqueue", async () => {
+    const twoDays = Date.now() - 2 * 24 * 60 * 60_000;
+    queueL(rowL({ createdAt: Date.now(), incidentAt: twoDays, lastError: "infra:indexer down" }));
+    (mintLandNft as any).mockRejectedValue(new ChainUnverifiedError("indexer down"));
+    const sets = capture();
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await drainPlotMintRetries();
+
+    expect(sets.some((x) => x.status === "manual_review")).toBe(true);
+    alerts.mockRestore();
+  });
+
+  it("makes a delivery that keeps failing observable: a persistent alert after repeated failures", async () => {
+    queueL(rowL({ attempts: 25 }), [[], [{ plotId: 88, assetId: 555 }]]);
+    (attemptDelivery as any).mockResolvedValue({ delivered: false, reason: "transfer_failed" });
+    const sets = capture();
+    const warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await drainPlotMintRetries();
+
+    expect(raiseOpsAlert).toHaveBeenCalledWith(expect.objectContaining({ kind: "delivery_failing", subject: "plot-88" }));
+    expect(sets.some((x) => x.lastError === "transfer_failed")).toBe(true);
+    expect(warns.mock.calls.flat().join(" ")).toMatch(/delivery failed.*plotId=88/);
+    warns.mockRestore();
+  });
+});
+
+// ── The holder decides what a recovered ASA means (owner policy: never confiscate an asset someone else holds).
+describe("mintRetryQueue, recovered ASA holder", () => {
+  const rowH = () => ({
+    id: "retry-holder", plotId: 90, playerId: "player-hh", buyerAddress: "BUYER_HH", algoPaymentTxId: "PAY_C",
+    amountMicroAlgos: 1000000, status: "pending", attempts: 4, lastError: "x", refundTxId: null,
+    createdAt: Date.now(), incidentAt: Date.now() - 10 * 60_000, updatedAt: Date.now() - 10 * 60_000,
+  });
+  const queueH = () => {
+    mockSelect.mockReset();
+    mockSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([rowH()]) }) })
+      .mockReturnValue({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) }) });
+  };
+  const capture = () => {
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({ set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockImplementation(() => whereResult()) }; } }));
+    return sets;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
+    process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
+    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }) });
+    (claimQueueRow as any).mockResolvedValue(true);
+    (mintLandNft as any).mockRejectedValue(new Error("rejected by node"));
+  });
+
+  it("an ASA the buyer already holds means the purchase is delivered: no second delivery, no refund", async () => {
+    queueH();
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "exists", assetId: 9001, holder: "BUYER_HH" });
+    const sets = capture();
+
+    await drainPlotMintRetries();
+
+    expect(sets.some((x) => x.status === "delivered")).toBe(true);
+    expect(attemptDelivery).not.toHaveBeenCalled();
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+  });
+
+  it("an ASA held by someone else is never touched: manual review, with an alert, no refund", async () => {
+    queueH();
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "exists", assetId: 9001, holder: "SOMEONE_ELSE" });
+    const sets = capture();
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await drainPlotMintRetries();
+
+    expect(sets.some((x) => x.status === "manual_review")).toBe(true);
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(attemptDelivery).not.toHaveBeenCalled();
+    alerts.mockRestore();
+  });
+
+  it("an ASA whose holder cannot be verified is held, not delivered and not refunded", async () => {
+    queueH();
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "exists", assetId: 9001 });
+    const sets = capture();
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((x) => String(x.lastError ?? "").startsWith("infra:"))).toBe(true);
+  });
+
+  it("an ASA held by the admin is recorded in custody and awaits delivery", async () => {
+    queueH();
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "exists", assetId: 9001, holder: "ADMIN_ADDR", custody: true });
+    const valuesSpy = vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) });
+    mockInsert.mockReturnValue({ values: valuesSpy });
+    const sets = capture();
+
+    await drainPlotMintRetries();
+
+    expect(valuesSpy).toHaveBeenCalledWith(expect.objectContaining({ assetId: 9001, mintedToAddress: "ADMIN_ADDR" }));
+    expect(sets.some((x) => x.status === "pending")).toBe(true);
   });
 });

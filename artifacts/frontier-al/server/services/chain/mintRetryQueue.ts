@@ -33,6 +33,8 @@ import { ChainUnverifiedError } from "./chainErrors";
 import { withChainDeadline } from "./chainDeadline";
 import { determineRefundAmount } from "./refundAmount";
 import { verifyAlgoPayment } from "./commander";
+import { claimQueueRow, releaseQueueRow } from "./queueLease";
+import { raiseOpsAlert } from "./opsAlerts";
 
 const MAX_ATTEMPTS = 5;
 /** A row whose chain check failed waits this long before it is tried again. */
@@ -81,7 +83,6 @@ export async function enqueuePlotMintRetry(params: EnqueuePlotMintRetryParams): 
         attempts: 0,
         lastError: null,
         updatedAt: now,
-        createdAt: now, // a new purchase starts a new 24-hour clock (third review, finding 7)
       })
       .where(eq(plotMintRetryQueue.id, existing.id));
     console.log(
@@ -102,6 +103,7 @@ export async function enqueuePlotMintRetry(params: EnqueuePlotMintRetryParams): 
       refundTxId: null,
       createdAt: now,
       updatedAt: now,
+      incidentAt: now, // the original incident time; a re-enqueue never changes it
     });
     console.log(
       `[mintRetryQueue] enqueued plotId=${params.plotId} buyer=${params.buyerAddress}`
@@ -156,6 +158,7 @@ export async function drainPlotMintRetries(): Promise<void> {
       return;
     }
     console.error("[ALERT] mintRetryQueue previous drain appears hung for over 10 minutes; starting a new drain");
+    await raiseOpsAlert({ kind: "drain_hung", subject: "drain", message: "a retry drain ran past ten minutes and was superseded" });
   }
   drainInFlight = true;
   drainStartedAt = Date.now();
@@ -187,6 +190,22 @@ async function drainOnce(): Promise<void> {
     const now = Date.now();
     // A chain outage is not a failed mint: wait out the backoff, and do not count it.
     if (row.lastError?.startsWith("infra:") && now - row.updatedAt < INFRA_BACKOFF_MS) continue;
+    // Claim the row in the database. One conditional update decides which process works it,
+    // so a second instance or a resumed stale drain cannot work the same row at the same time.
+    // The lease expires by itself if this process dies.
+    if (!(await claimQueueRow(db, row.id, now))) {
+      console.warn(`[mintRetryQueue] plotId=${row.plotId} is leased by another worker; skipping`);
+      continue;
+    }
+    try {
+      await processRow(row, now);
+    } finally {
+      await releaseQueueRow(db, row.id).catch(() => undefined);
+    }
+  }
+}
+
+async function processRow(row: typeof plotMintRetryQueue.$inferSelect, now: number): Promise<void> {
     const attempts = row.attempts + 1;
     // Set once the ASA exists. A failure after that point must never count toward a refund.
     let mintSucceeded = false;
@@ -215,19 +234,16 @@ async function drainOnce(): Promise<void> {
             .set({ mintedToAddress: row.buyerAddress })
             .where(eq(plotNfts.plotId, row.plotId));
           console.log(`[mintRetryQueue] plotId=${row.plotId} delivered (idempotency hit)`);
-          continue;
+          return;
         } else if (delivery.reason === "not_opted_in") {
           await db
             .update(plotMintRetryQueue)
             .set({ attempts, lastError: "not_opted_in", updatedAt: now })
             .where(eq(plotMintRetryQueue.id, row.id));
-          continue;
+          return;
         } else {
-          await db
-            .update(plotMintRetryQueue)
-            .set({ attempts, lastError: "transfer_failed", updatedAt: now })
-            .where(eq(plotMintRetryQueue.id, row.id));
-          continue;
+          await recordDeliveryFailure(row, attempts, now);
+          return;
         }
       }
 
@@ -253,19 +269,16 @@ async function drainOnce(): Promise<void> {
             .set({ mintedToAddress: row.buyerAddress })
             .where(eq(plotNfts.plotId, row.plotId));
           console.log(`[mintRetryQueue] plotId=${row.plotId} delivered (plot_nfts hit)`);
-          continue;
+          return;
         } else if (delivery.reason === "not_opted_in") {
           await db
             .update(plotMintRetryQueue)
             .set({ attempts, lastError: "not_opted_in", updatedAt: now })
             .where(eq(plotMintRetryQueue.id, row.id));
-          continue;
+          return;
         } else {
-          await db
-            .update(plotMintRetryQueue)
-            .set({ attempts, lastError: "transfer_failed", updatedAt: now })
-            .where(eq(plotMintRetryQueue.id, row.id));
-          continue;
+          await recordDeliveryFailure(row, attempts, now);
+          return;
         }
       }
 
@@ -278,7 +291,7 @@ async function drainOnce(): Promise<void> {
       if (!PUBLIC_BASE_URL) {
         // A server configuration error: no mint was attempted, so nothing is refunded.
         await holdForInfrastructure(row, now, "PUBLIC_BASE_URL not set");
-        continue;
+        return;
       }
 
       const result = await mintLandNft({
@@ -341,11 +354,7 @@ async function drainOnce(): Promise<void> {
           .where(eq(plotMintRetryQueue.id, row.id));
         console.log(`[mintRetryQueue] plotId=${row.plotId} awaiting opt-in`);
       } else {
-        await db
-          .update(plotMintRetryQueue)
-          .set({ attempts, lastError: "transfer_failed", updatedAt: now })
-          .where(eq(plotMintRetryQueue.id, row.id));
-        console.log(`[mintRetryQueue] plotId=${row.plotId} transfer failed, will retry`);
+        await recordDeliveryFailure(row, attempts, now);
       }
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -358,7 +367,7 @@ async function drainOnce(): Promise<void> {
         // The outcome is unknown, or the ASA exists and only our bookkeeping failed.
         // Never counted, never refunded.
         await holdForInfrastructure(row, now, errMsg);
-        continue;
+        return;
       }
 
       if (attempts >= MAX_ATTEMPTS) {
@@ -370,6 +379,29 @@ async function drainOnce(): Promise<void> {
           .where(eq(plotMintRetryQueue.id, row.id));
       }
     }
+}
+
+/** Deliveries that fail this many times in a row raise a persistent alert. */
+const DELIVERY_ALERT_AFTER_ATTEMPTS = 20;
+
+/**
+ * A delivery that fails is recorded, logged with its count, and, once it keeps failing,
+ * raised as a persistent alert. After a day it goes to manual review instead of looping silently.
+ */
+async function recordDeliveryFailure(
+  row: typeof plotMintRetryQueue.$inferSelect,
+  attempts: number,
+  now: number,
+): Promise<void> {
+  console.warn(`[mintRetryQueue] delivery failed plotId=${row.plotId} attempts=${attempts}`);
+  const stuck = now - (row.incidentAt || row.createdAt) > INFRA_ESCALATE_AFTER_MS;
+  await db
+    .update(plotMintRetryQueue)
+    .set({ attempts, lastError: "transfer_failed", updatedAt: now, ...(stuck ? { status: "manual_review" } : {}) })
+    .where(eq(plotMintRetryQueue.id, row.id));
+  if (attempts >= DELIVERY_ALERT_AFTER_ATTEMPTS) {
+    console.error(`[ALERT] mintRetryQueue plotId=${row.plotId} delivery has failed ${attempts} times`);
+    await raiseOpsAlert({ kind: "delivery_failing", subject: `plot-${row.plotId}`, message: `delivery failed ${attempts} times` });
   }
 }
 
@@ -382,7 +414,8 @@ async function holdForInfrastructure(
   now: number,
   errMsg: string,
 ): Promise<void> {
-  const stuck = now - row.createdAt > INFRA_ESCALATE_AFTER_MS;
+  // Measured from the original incident. A re-enqueue never resets it, so review cannot be postponed.
+  const stuck = now - (row.incidentAt || row.createdAt) > INFRA_ESCALATE_AFTER_MS;
   await db
     .update(plotMintRetryQueue)
     .set({
@@ -395,6 +428,7 @@ async function holdForInfrastructure(
     console.error(
       `[ALERT] mintRetryQueue plotId=${row.plotId} unresolved for over 24 hours (${errMsg}); needs manual review, no automatic refund`
     );
+    await raiseOpsAlert({ kind: "manual_review", subject: `plot-${row.plotId}`, message: `unresolved over 24 hours: ${errMsg}` });
   } else {
     console.warn(`[mintRetryQueue] plotId=${row.plotId} outcome unknown; held, retried after backoff (not counted, not refunded)`);
   }
@@ -420,23 +454,42 @@ async function escalate(
   );
 
   if (check.kind === "exists") {
+    // The ASA is on chain. What happens next depends on who actually holds it, read from the
+    // chain. An asset someone else holds is never touched, and no holder is ever assumed.
+    if (!check.holder) {
+      await holdForInfrastructure(row, now, `ASA ${check.assetId} exists but its holder cannot be verified`);
+      return;
+    }
+    if (check.holder !== row.buyerAddress && !check.custody) {
+      await sendToManualReview(row, `ASA ${check.assetId} is held by another address (${check.holder}); not delivered, not refunded`);
+      return;
+    }
     await db
       .insert(plotNfts)
-      .values({ plotId: row.plotId, assetId: check.assetId, mintedToAddress: check.holder ?? null, mintedAt: now })
+      .values({ plotId: row.plotId, assetId: check.assetId, mintedToAddress: check.holder, mintedAt: now })
       .onConflictDoUpdate({
         target: plotNfts.plotId,
-        set: { assetId: check.assetId, mintedAt: now },
+        set: { assetId: check.assetId, mintedToAddress: check.holder, mintedAt: now },
       });
+    if (check.holder === row.buyerAddress) {
+      // The buyer already holds it: the purchase is complete. Nothing to deliver, nothing to refund.
+      await db
+        .update(plotMintRetryQueue)
+        .set({ status: "delivered", lastError: null, updatedAt: now })
+        .where(eq(plotMintRetryQueue.id, row.id));
+      console.warn(`[mintRetryQueue] plotId=${row.plotId} ASA ${check.assetId} is already held by the buyer; marked delivered`);
+      return;
+    }
     await db
       .update(plotMintRetryQueue)
       .set({
         status: "pending",
         attempts: 0,
-        lastError: "recovered: ASA exists on chain; awaiting delivery",
+        lastError: "recovered: ASA in admin custody; awaiting delivery",
         updatedAt: now,
       })
       .where(eq(plotMintRetryQueue.id, row.id));
-    console.warn(`[mintRetryQueue] plotId=${row.plotId} ASA ${check.assetId} already on chain; recovered, not refunded`);
+    console.warn(`[mintRetryQueue] plotId=${row.plotId} ASA ${check.assetId} already on chain in custody; recovered, not refunded`);
     return;
   }
 
@@ -485,6 +538,7 @@ async function sendToManualReview(
   console.error(
     `[ALERT] mintRetryQueue plotId=${row.plotId} needs manual review: ${reason}; no automatic refund`
   );
+  await raiseOpsAlert({ kind: "manual_review", subject: `plot-${row.plotId}`, message: reason });
 }
 
 async function handleRefund(row: typeof plotMintRetryQueue.$inferSelect): Promise<void> {
@@ -541,6 +595,7 @@ async function handleRefund(row: typeof plotMintRetryQueue.$inferSelect): Promis
       `[ALERT] mintRetryQueue refund failed for plotId=${row.plotId}; the refund may have been sent. Check the chain before any manual retry:`,
       errMsg,
     );
+    await raiseOpsAlert({ kind: "refund_failed", subject: `plot-${row.plotId}`, message: `the refund may have been sent; check the chain before any retry: ${errMsg}` });
     await db
       .update(plotMintRetryQueue)
       .set({ status: "refund_failed", lastError: errMsg.slice(0, 500), updatedAt: Date.now() })
