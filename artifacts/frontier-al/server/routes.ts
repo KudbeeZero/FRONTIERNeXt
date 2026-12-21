@@ -49,6 +49,7 @@ import { mintLandNft, transferLandNft, attemptDelivery } from "./services/chain/
 import { enqueuePlotMintRetry } from "./services/chain/mintRetryQueue";
 import { recordUpgradeOnChain } from "./services/chain/upgrades";
 import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAlgoPayment, attemptCommanderDelivery, withCommanderMintLock, decideCommanderRetry } from "./services/chain/commander";
+import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plotMintStatus";
 import { registerTerritoryRoutes } from "./territory/routes";
 import { registerDevRoutes } from "./dev/routes";
 import { atomicPurchaseEnabled } from "./purchase/service";
@@ -1066,20 +1067,10 @@ export async function registerRoutes(
           .limit(1);
         
         if (retryRow) {
-          if (retryRow.status === "pending") {
-            return res.json({ plotId, assetId: null, status: "minting", mintedToAddress: null, mintedAt: null, explorerUrl: null });
-          }
-          if (retryRow.status === "delivered") {
-            return res.json({ plotId, assetId: null, status: "delivered", mintedToAddress: retryRow.buyerAddress, mintedAt: retryRow.updatedAt, explorerUrl: null });
-          }
-          if (retryRow.status === "refunded") {
-            return res.json({ plotId, assetId: null, status: "refunded", mintedToAddress: null, mintedAt: null, explorerUrl: null, refundTxId: retryRow.refundTxId });
-          }
-          if (retryRow.status === "refund_needed" || retryRow.status === "refund_failed") {
-            return res.json({ plotId, assetId: null, status: "failed", mintedToAddress: null, mintedAt: null, explorerUrl: null, error: retryRow.lastError });
-          }
+          const queueStatus = plotStatusFromQueueRow(plotId, retryRow);
+          if (queueStatus) return res.json(queueStatus);
         }
-        
+
         return res.status(404).json({ error: "No NFT record for this plot" });
       }
 
@@ -1212,10 +1203,11 @@ export async function registerRoutes(
         return res.status(404).json({ error: "No failed mint found for this plot" });
       }
 
-      if (retryRow.status === "delivered" || retryRow.status === "refunded") {
-        return res.json({ success: false, reason: `already_${retryRow.status}` });
+      const retryDecision = plotRetryDecision(retryRow.status);
+      if (retryDecision === "already_delivered" || retryDecision === "already_refunded") {
+        return res.json({ success: false, reason: retryDecision });
       }
-      if (retryRow.status === "refund_needed" || retryRow.status === "refund_failed") {
+      if (retryDecision === "refund_blocked") {
         return res.status(409).json({ error: "Mint retry not allowed — transaction already " + retryRow.status });
       }
 
