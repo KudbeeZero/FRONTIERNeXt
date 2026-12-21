@@ -17,6 +17,9 @@ export default defineConfig({
     root: __dirname,
     include: ["server/**/*.{test,spec}.ts", "shared/**/*.{test,spec}.ts", "script/**/*.spec.ts"],
     environment: "node",
+    // Refuse hosted databases and production Redis before any spec runs.
+    // See server/testing/testEnvGuard.ts (incident 2026-12-21).
+    setupFiles: ["./server/testing/vitestSetup.ts"],
     // Coverage gate — the DETERMINISTIC GAME-MATH CORE only.
     //
     // This gate intentionally covers only the pure, deterministic game-math the unit
