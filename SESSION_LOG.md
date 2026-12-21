@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #303
-- **PR Title:** docs(process): canonical engineering policy, PR template and draft CI gating
-- **Merge SHA:** 43bccb29bd312b85df6b0e973e9f8ff47b30a9d9
-- **Date/Time (UTC):** 2026-12-21T09:38:52Z
-- **Files Changed:** .github/AGENT_INSTRUCTIONS.md,.github/pull_request_template.md,.github/workflows/ci.yml,CLAUDE.md,artifacts/frontier-al/CLAUDE.md,docs/PR_RULES.md
+- **PR Number:** #304
+- **PR Title:** fix(test): refuse hosted databases and production Redis in automated tests
+- **Merge SHA:** 8353fc5258f896c1196d74eea81ce667532f82f3
+- **Date/Time (UTC):** 2026-12-21T11:19:27Z
+- **Files Changed:** .github/workflows/ci.yml,artifacts/frontier-al/server/testing/testEnvGuard.spec.ts,artifacts/frontier-al/server/testing/testEnvGuard.ts,artifacts/frontier-al/server/testing/vitestSetup.ts,artifacts/frontier-al/vitest.server.config.ts,docs/DATABASE_TEST_ISOLATION.md,docs/incidents/2026-12-21-hosted-db-test-runs.md
