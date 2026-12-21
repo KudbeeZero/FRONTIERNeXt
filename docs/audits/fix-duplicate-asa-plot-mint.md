@@ -79,3 +79,23 @@ fixed or accepted by the owner.**
 was rejected before submission; cross-instance coordination (the drain and the lock
 are per process); a durable in-flight record; a timeout on every chain call; and the
 release of a plot from the buyer on refund (economic policy decision, owner).
+
+## Third independent review (d306fef) and the fix in 00609fc
+
+Verdict on d306fef: FAIL. The fix in `00609fc` addresses the in-scope findings below. The
+verdict for `00609fc` is not yet reviewed. **Merge is blocked until the open items are fixed or the owner accepts them.**
+
+| # | Finding | Status in `00609fc` |
+|---|---|---|
+| 1 | Buyer retry route resets a refunding or manual_review row to pending (second refund) | **Fixed.** `plotRetryDecision` refuses refunding and manual_review (test: `plotMintStatus.spec.ts`) |
+| 2 | DB error on an already-minted row (idempotency or plot_nfts) counted toward refund | **Fixed.** Those branches set `mintSucceeded`, so the error is held (test: idempotency-hit) |
+| 3 | A hung chain call wedges the drain flag and the plot lock forever | **Open.** The chain client has no timeout; a watchdog is needed |
+| 4 | transfer_failed and not_opted_in loop silently | **Open** (unchanged) |
+| 5 | Recovered ASA holder is the admin constant, not read from the chain | **Partly.** Custody convention, not verified on chain |
+| 6 | refund_needed and delivered could be reset by re-enqueue | **Fixed** (terminal list) |
+| 7 | Re-enqueued row keeps its old clock and goes to manual review at once | **Fixed.** Re-enqueue restarts `createdAt` |
+| 8 | Two server instances can both pass the refund check | **Open.** Per-process guard only; needs a conditional claim in the database |
+| 9 | Confirmed create without an asset index treated as a plain error | **Fixed.** Now an unknown outcome (ChainUnverifiedError); no test (not reachable with the current mock) |
+| 10 | Indexer lag: a held create reads "clear" after five minutes and a second ASA is created | **Open** (the indexer-lag item above) |
+
+Not touched: `server/routes.ts` has uncommitted weapon-delivery work from another workstream and is excluded from this PR.
