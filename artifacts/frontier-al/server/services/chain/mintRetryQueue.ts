@@ -30,6 +30,7 @@ import { mintLandNft, reconcilePlotAsset } from "./land";
 import { attemptDelivery } from "./land";
 import { refundAlgoPayment } from "./refund";
 import { ChainUnverifiedError } from "./chainErrors";
+import { withChainDeadline } from "./chainDeadline";
 
 const MAX_ATTEMPTS = 5;
 /** A row whose chain check failed waits this long before it is tried again. */
@@ -119,22 +120,49 @@ export async function enqueuePlotMintRetry(params: EnqueuePlotMintRetryParams): 
  *    calls `refundAlgoPayment`.
  */
 let drainInFlight = false;
+let drainStartedAt = 0;
+let drainRun = 0;
+/** A drain running longer than this is treated as hung (every chain call has its own deadline). */
+const DRAIN_STALE_MS = 10 * 60_000;
+/** Delivery involves a transfer and a confirmation wait. */
+const DELIVERY_TIMEOUT_MS = 120_000;
+/** A refund is a submit plus a four-round confirmation wait. */
+const REFUND_TIMEOUT_MS = 120_000;
+
+const deliver = (assetId: number, toAddress: string, plotId: number) =>
+  withChainDeadline("plot NFT delivery", () => attemptDelivery(assetId, toAddress, plotId), DELIVERY_TIMEOUT_MS);
+
+/** Test hook: clear the in-process drain state. */
+export function __resetDrainStateForTests(): void {
+  drainInFlight = false;
+  drainStartedAt = 0;
+  drainRun = 0;
+}
 
 /**
- * One drain at a time in this process. The interval can fire while a slow drain is
- * still running (chain calls may take minutes); overlapping drains would process
- * the same rows twice. Cross-instance coordination is a separate, durable change.
+ * One drain at a time in this process, and recovery from a hung one. The interval
+ * can fire while a slow drain is still running; overlapping drains would process
+ * the same rows twice. A drain that has run past DRAIN_STALE_MS is treated as hung:
+ * an operator alert is raised and a new drain starts. That is safe because a refund
+ * can only be claimed once in the database (see handleRefund). Cross-instance
+ * coordination of mints is a separate, durable change.
  */
 export async function drainPlotMintRetries(): Promise<void> {
   if (drainInFlight) {
-    console.warn("[mintRetryQueue] previous drain still running; skipping this tick");
-    return;
+    if (Date.now() - drainStartedAt < DRAIN_STALE_MS) {
+      console.warn("[mintRetryQueue] previous drain still running; skipping this tick");
+      return;
+    }
+    console.error("[ALERT] mintRetryQueue previous drain appears hung for over 10 minutes; starting a new drain");
   }
   drainInFlight = true;
+  drainStartedAt = Date.now();
+  const run = ++drainRun;
   try {
     await drainOnce();
   } finally {
-    drainInFlight = false;
+    // A stale drain that finishes late must not clear the newer drain's flag.
+    if (run === drainRun) drainInFlight = false;
   }
 }
 
@@ -174,7 +202,7 @@ async function drainOnce(): Promise<void> {
         mintSucceeded = true;
         // Already minted — attempt delivery
         const assetId = Number(existingIdempotency.assetId);
-        const delivery = await attemptDelivery(assetId, row.buyerAddress, row.plotId);
+        const delivery = await deliver(assetId, row.buyerAddress, row.plotId);
         if (delivery.delivered) {
           await db
             .update(plotMintRetryQueue)
@@ -212,7 +240,7 @@ async function drainOnce(): Promise<void> {
         mintSucceeded = true; // the ASA exists (third review, finding 2)
         // Already minted — attempt delivery
         const assetId = Number(existingPlotNft.assetId);
-        const delivery = await attemptDelivery(assetId, row.buyerAddress, row.plotId);
+        const delivery = await deliver(assetId, row.buyerAddress, row.plotId);
         if (delivery.delivered) {
           await db
             .update(plotMintRetryQueue)
@@ -293,7 +321,7 @@ async function drainOnce(): Promise<void> {
       console.log(`[mintRetryQueue] plotId=${row.plotId} minted assetId=${result.assetId}`);
 
       // Attempt delivery
-      const delivery = await attemptDelivery(result.assetId, row.buyerAddress, row.plotId);
+      const delivery = await deliver(result.assetId, row.buyerAddress, row.plotId);
       if (delivery.delivered) {
         await db
           .update(plotMintRetryQueue)
@@ -450,19 +478,31 @@ async function handleRefund(row: typeof plotMintRetryQueue.$inferSelect): Promis
     return;
   }
 
-  // Claim the refund before sending. If the process dies after sending, the row is left
-  // in 'refunding' and is never picked up automatically: an operator decides.
-  await db
+  // Claim the refund in the database before sending. Only one process can move the row from
+  // refund_needed to refunding, so a stale, parallel or second-instance drain cannot send
+  // a second refund. If the process dies after sending, the row stays 'refunding' and is
+  // never picked up automatically: an operator decides.
+  const claimed = await db
     .update(plotMintRetryQueue)
     .set({ status: "refunding", updatedAt: Date.now() })
-    .where(eq(plotMintRetryQueue.id, row.id));
+    .where(and(eq(plotMintRetryQueue.id, row.id), eq(plotMintRetryQueue.status, "refund_needed")))
+    .returning({ id: plotMintRetryQueue.id });
+  if (claimed.length === 0) {
+    console.warn(`[mintRetryQueue] plotId=${row.plotId} refund already claimed elsewhere; not sending`);
+    return;
+  }
 
   try {
-    const refundTxId = await refundAlgoPayment({
-      toAddress: row.buyerAddress,
-      amountMicroAlgos: row.amountMicroAlgos,
-      note: `FRONTIER plot mint refund plotId=${row.plotId}`,
-    });
+    const refundTxId = await withChainDeadline(
+      "refund submit and confirmation",
+      () =>
+        refundAlgoPayment({
+          toAddress: row.buyerAddress,
+          amountMicroAlgos: row.amountMicroAlgos as number,
+          note: `FRONTIER plot mint refund plotId=${row.plotId}`,
+        }),
+      REFUND_TIMEOUT_MS,
+    );
 
     await db
       .update(plotMintRetryQueue)

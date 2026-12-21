@@ -12,7 +12,14 @@
  *
  * All DB and chain interactions are mocked.
  */
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+// update().set().where() is awaitable, and a conditional claim reads back rows via .returning().
+let claimWins = true;
+const whereResult = () =>
+  Object.assign(Promise.resolve(undefined), {
+    returning: vi.fn().mockImplementation(async () => (claimWins ? [{ id: "claimed" }] : [])),
+  });
 
 // Mock the database
 const mockSelect = vi.fn();
@@ -42,12 +49,14 @@ vi.mock("./refund", () => ({
 import { db } from "../../db";
 import { mintLandNft, attemptDelivery } from "./land";
 import { refundAlgoPayment } from "./refund";
-import { enqueuePlotMintRetry, drainPlotMintRetries } from "./mintRetryQueue";
+import { enqueuePlotMintRetry, drainPlotMintRetries, __resetDrainStateForTests } from "./mintRetryQueue";
 import { plotMintRetryQueue } from "../../db-schema";
 
 describe("mintRetryQueue", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
     
     // Set required env vars
     process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
@@ -61,7 +70,7 @@ describe("mintRetryQueue", () => {
     
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
+        where: vi.fn().mockImplementation(() => whereResult()),
       }),
     });
   });
@@ -363,7 +372,7 @@ describe("mintRetryQueue refund policy", () => {
     mockUpdate.mockImplementation(() => ({
       set: (payload: Record<string, unknown>) => {
         sets.push(payload);
-        return { where: vi.fn().mockResolvedValue(undefined) };
+        return { where: vi.fn().mockImplementation(() => whereResult()) };
       },
     }));
     return sets;
@@ -371,6 +380,8 @@ describe("mintRetryQueue refund policy", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
     process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
     mockInsert.mockReturnValue({
       values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }),
@@ -470,13 +481,15 @@ describe("mintRetryQueue refund policy, second review", () => {
   const writes = (): Record<string, unknown>[] => {
     const sets: Record<string, unknown>[] = [];
     mockUpdate.mockImplementation(() => ({
-      set: (payload: Record<string, unknown>) => { sets.push(payload); return { where: vi.fn().mockResolvedValue(undefined) }; },
+      set: (payload: Record<string, unknown>) => { sets.push(payload); return { where: vi.fn().mockImplementation(() => whereResult()) }; },
     }));
     return sets;
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
     process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
     mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }) });
     (reconcilePlotAsset as any).mockResolvedValue({ kind: "clear" });
@@ -568,6 +581,8 @@ describe("mintRetryQueue, third review", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
     process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
     mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }) });
     (reconcilePlotAsset as any).mockResolvedValue({ kind: "clear" });
@@ -586,7 +601,7 @@ describe("mintRetryQueue, third review", () => {
     (attemptDelivery as any).mockRejectedValue(new Error("db error after mint record"));
     const sets: Record<string, unknown>[] = [];
     mockUpdate.mockImplementation(() => ({
-      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockResolvedValue(undefined) }; },
+      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockImplementation(() => whereResult()) }; },
     }));
 
     await drainPlotMintRetries();
@@ -603,7 +618,7 @@ describe("mintRetryQueue, third review", () => {
     });
     const sets: Record<string, unknown>[] = [];
     mockUpdate.mockImplementation(() => ({
-      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockResolvedValue(undefined) }; },
+      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockImplementation(() => whereResult()) }; },
     }));
 
     await enqueuePlotMintRetry({ plotId: 99, playerId: "player-t", buyerAddress: "BUYER_T", algoPaymentTxId: "PAY_T", amountMicroAlgos: 1000000 } as any);
@@ -619,11 +634,133 @@ describe("mintRetryQueue, third review", () => {
     });
     const sets: Record<string, unknown>[] = [];
     mockUpdate.mockImplementation(() => ({
-      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockResolvedValue(undefined) }; },
+      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockImplementation(() => whereResult()) }; },
     }));
 
     await enqueuePlotMintRetry({ plotId: 99, playerId: "player-t", buyerAddress: "BUYER_T", algoPaymentTxId: "PAY_T", amountMicroAlgos: 1000000 } as any);
 
     expect(sets.some((s) => s.status === "pending")).toBe(false);
+  });
+});
+
+// ── Bounded chain requests and hung operations (owner directive, financial correctness).
+describe("mintRetryQueue, hung chain operations", () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    id: "retry-h", plotId: 55, playerId: "player-h", buyerAddress: "BUYER_H", algoPaymentTxId: "PAY_H",
+    amountMicroAlgos: 1000000, status: "pending", attempts: 0, lastError: null, refundTxId: null,
+    createdAt: Date.now(), updatedAt: Date.now() - 10 * 60_000, ...over,
+  });
+  const emptyLimit = () => ({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) }) });
+  const rowsOf = (rows: unknown[]) => ({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(rows) }) });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
+    mockSelect.mockReset();
+    process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
+    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }) });
+    mockUpdate.mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockImplementation(() => whereResult()) }) });
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "clear" });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("a drain that has hung for over ten minutes no longer blocks the next drain", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    mockSelect
+      .mockReturnValueOnce(rowsOf([row()])).mockReturnValueOnce(emptyLimit()).mockReturnValueOnce(emptyLimit())
+      .mockReturnValueOnce(rowsOf([row({ id: "retry-h2", plotId: 56 })])).mockReturnValueOnce(emptyLimit()).mockReturnValueOnce(emptyLimit())
+      .mockReturnValue(emptyLimit());
+    (mintLandNft as any).mockImplementation(() => new Promise(() => {})); // hangs forever
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    void drainPlotMintRetries();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    void drainPlotMintRetries();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mintLandNft).toHaveBeenCalledTimes(2);
+    expect(alerts.mock.calls.flat().join(" ")).toMatch(/ALERT.*hung/);
+    alerts.mockRestore();
+  });
+
+  it("a delivery call that never returns is held as an unknown outcome, not counted or refunded", async () => {
+    vi.useFakeTimers();
+    mockSelect.mockReturnValueOnce(rowsOf([row({ attempts: 4 })])).mockReturnValue(emptyLimit());
+    (mintLandNft as any).mockResolvedValue({ assetId: 999, createTxId: "CT", mintedToAddress: "ADMIN", custodyHeld: true });
+    (attemptDelivery as any).mockImplementation(() => new Promise(() => {}));
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({ set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockImplementation(() => whereResult()) }; } }));
+
+    const drained = drainPlotMintRetries();
+    await vi.advanceTimersByTimeAsync(130_000);
+    await drained;
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((x) => x.attempts === 5)).toBe(false);
+    expect(sets.some((x) => String(x.lastError ?? "").startsWith("infra:"))).toBe(true);
+  });
+
+  it("a refund call that never returns is flagged as possibly sent, never retried automatically", async () => {
+    vi.useFakeTimers();
+    mockSelect.mockReturnValueOnce(rowsOf([row({ attempts: 4 })])).mockReturnValue(emptyLimit());
+    (mintLandNft as any).mockRejectedValue(new Error("rejected by node"));
+    (refundAlgoPayment as any).mockImplementation(() => new Promise(() => {}));
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({ set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockImplementation(() => whereResult()) }; } }));
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const drained = drainPlotMintRetries();
+    await vi.advanceTimersByTimeAsync(200_000);
+    await drained;
+
+    expect(refundAlgoPayment).toHaveBeenCalledTimes(1);
+    expect(sets.some((x) => x.status === "refund_failed")).toBe(true);
+    expect(alerts.mock.calls.flat().join(" ")).toMatch(/ALERT.*may have been sent/);
+    alerts.mockRestore();
+  });
+});
+
+// ── Conditional refund claim (database-backed). Only one process can win the claim.
+describe("mintRetryQueue, conditional refund claim", () => {
+  const rowC = () => ({
+    id: "retry-c", plotId: 60, playerId: "player-c", buyerAddress: "BUYER_C", algoPaymentTxId: "PAY_C",
+    amountMicroAlgos: 1000000, status: "pending", attempts: 4, lastError: "x", refundTxId: null,
+    createdAt: Date.now(), updatedAt: Date.now() - 10 * 60_000,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
+    process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
+    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }) });
+    mockUpdate.mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockImplementation(() => whereResult()) }) });
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "clear" });
+  });
+
+  it("does not send a refund when another process already won the claim", async () => {
+    mockSelect
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([rowC()]) }) })
+      .mockReturnValue({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) }) });
+    (mintLandNft as any).mockRejectedValue(new Error("rejected by node"));
+    claimWins = false;
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+  });
+
+  it("sends exactly one refund when the claim is won", async () => {
+    mockSelect
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([rowC()]) }) })
+      .mockReturnValue({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) }) });
+    (mintLandNft as any).mockRejectedValue(new Error("rejected by node"));
+    (refundAlgoPayment as any).mockResolvedValue("REFUND_C");
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).toHaveBeenCalledTimes(1);
   });
 });

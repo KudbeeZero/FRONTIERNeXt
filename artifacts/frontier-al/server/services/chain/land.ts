@@ -21,6 +21,7 @@ import { getAlgodClient, getAdminAccount, getNetwork, getIndexerClient } from ".
 import { attemptNftDelivery } from "./delivery";
 import { checkPlotMintExists, plotAssetName, type PlotMintCheck } from "./plotAssetLookup";
 import { ChainUnverifiedError } from "./chainErrors";
+import { withChainDeadline, CHAIN_CONFIRM_TIMEOUT_MS } from "./chainDeadline";
 import type { CreatedAssetLike } from "./commanderAsaLookup";
 import type { MintLandParams, TransferLandParams, MintResult, AssetId } from "./types";
 
@@ -82,7 +83,9 @@ export async function withPlotMintLock<T>(plotId: number, fn: () => Promise<T>):
 export async function reconcilePlotAsset(
   plotId: number,
 ): Promise<PlotMintCheck & { holder?: string }> {
-  const check = await checkPlotMintExists(plotId, () => listAdminPlotAssets(plotId));
+  const check = await checkPlotMintExists(plotId, () =>
+    withChainDeadline("plot ASA lookup", () => listAdminPlotAssets(plotId)),
+  );
   // Custody convention: the admin holds a plot ASA until the buyer opts in and it is delivered.
   return check.kind === "exists" ? { ...check, holder: getAdminAccount().addr.toString() } : check;
 }
@@ -109,7 +112,9 @@ async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> 
   // ── Duplicate-ASA guard ────────────────────────────────────────────────────
   // A retry after a crash or a failed DB write must not create a second ASA for
   // the same plot. Reuse the ASA the chain already holds; refuse if unverified.
-  const existing = await checkPlotMintExists(plotId, () => listAdminPlotAssets(plotId));
+  const existing = await checkPlotMintExists(plotId, () =>
+    withChainDeadline("plot ASA lookup", () => listAdminPlotAssets(plotId)),
+  );
   if (existing.kind === "unverified") {
     throw new ChainUnverifiedError(
       `mintLandNft refused to create an ASA for plotId=${plotId}: ${existing.reason}`
@@ -127,7 +132,7 @@ async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> 
   }
 
   // ── Create the NFT ASA ─────────────────────────────────────────────────────
-  const createSp = await algod.getTransactionParams().do();
+  const createSp = await withChainDeadline("plot ASA transaction parameters", () => algod.getTransactionParams().do());
 
   const createTxn = algosdk.makeAssetCreateTxnWithSuggestedParamsFromObject({
     sender:         account.addr.toString(),
@@ -154,9 +159,13 @@ async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> 
   let createTxId: string;
   let confirmedCreate: unknown;
   try {
-    const createResponse = await algod.sendRawTransaction(signedCreate).do();
+    const createResponse = await withChainDeadline("plot ASA create submit", () => algod.sendRawTransaction(signedCreate).do());
     createTxId = createResponse.txid || expectedTxId;
-    confirmedCreate = await algosdk.waitForConfirmation(algod, createTxId, 2);
+    confirmedCreate = await withChainDeadline(
+      "plot ASA create confirmation",
+      () => algosdk.waitForConfirmation(algod, createTxId, 2),
+      CHAIN_CONFIRM_TIMEOUT_MS,
+    );
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new ChainUnverifiedError(`plot ASA create ${expectedTxId} outcome unknown: ${reason}`);

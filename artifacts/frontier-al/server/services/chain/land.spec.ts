@@ -12,7 +12,7 @@
  *
  * All chain interaction is mocked — no algod, no network, no real keys.
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { vi } from "vitest";
 import algosdk from "algosdk";
 
@@ -24,6 +24,9 @@ vi.mock("./client", async () => {
     failNextSend: false,
     // Test hook: runs when a create is submitted, so the indexer can "see" it.
     onSend: null as null | (() => void),
+    // Test hooks: calls that never return.
+    indexerHang: false,
+    confirmHang: false,
     // Indexer view of the admin's created assets (duplicate-ASA guard).
     indexerAssets: [] as any[],
     indexerFail: false,
@@ -35,6 +38,7 @@ vi.mock("./client", async () => {
     limit() { return this; },
     nextToken() { return this; },
     do: async () => {
+      if (state.indexerHang) return new Promise(() => {});
       if (state.indexerFail) throw new Error("mock: indexer unreachable");
       return { assets: state.indexerAssets };
     },
@@ -64,7 +68,7 @@ vi.mock("./client", async () => {
     status: () => ({ do: async () => ({ lastRound: 1n }) }),
     statusAfterBlock: (_round: bigint) => ({ do: async () => ({ lastRound: 2n }) }),
     pendingTransactionInformation: (_txid: string) => ({
-      do: async () => ({ confirmedRound: 5n, poolError: "", assetIndex: 777n }),
+      do: async () => (state.confirmHang ? new Promise(() => {}) : ({ confirmedRound: 5n, poolError: "", assetIndex: 777n })),
     }),
   };
   return {
@@ -96,6 +100,8 @@ const chainState = (clientMock as any).__testState as {
   indexerAssets: any[];
   indexerFail: boolean;
   onSend: null | (() => void);
+  indexerHang: boolean;
+  confirmHang: boolean;
 };
 const optInState = (asaMock as any).__optInState as { optedIn: boolean };
 const adminAddr = (clientMock as any).getAdminAddress() as string;
@@ -108,6 +114,8 @@ beforeEach(() => {
   chainState.indexerAssets = [];
   chainState.indexerFail = false;
   chainState.onSend = null;
+  chainState.indexerHang = false;
+  chainState.confirmHang = false;
   optInState.optedIn = true;
 });
 
@@ -256,5 +264,37 @@ describe("mintLandNft — unknown outcome", () => {
     await expect(
       mintLandNft({ plotId: 124, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" }),
     ).rejects.toBeInstanceOf(ChainUnverifiedError);
+  });
+});
+
+// Bounded chain requests: a hung call is an unknown outcome, never a wedge.
+describe("mintLandNft — hung chain calls", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("a hung indexer lookup times out as an unverified outcome and creates nothing", async () => {
+    vi.useFakeTimers();
+    chainState.indexerHang = true;
+    const minted = mintLandNft({ plotId: 125, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" });
+    const assertion = expect(minted).rejects.toBeInstanceOf(ChainUnverifiedError);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await assertion;
+    expect(chainState.sent).toHaveLength(0);
+  });
+
+  it("a hung confirmation times out as an unknown outcome, and releases the plot lock", async () => {
+    vi.useFakeTimers();
+    chainState.confirmHang = true;
+    const first = mintLandNft({ plotId: 126, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" });
+    const assertion = expect(first).rejects.toBeInstanceOf(ChainUnverifiedError);
+    await vi.advanceTimersByTimeAsync(95_000);
+    await assertion;
+    expect(chainState.sent).toHaveLength(1);
+
+    // The lock is free again: a later mint for the same plot is not wedged behind the hung one.
+    chainState.confirmHang = false;
+    chainState.sent.length = 0;
+    const second = mintLandNft({ plotId: 126, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" });
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(second).resolves.toMatchObject({ assetId: 777 });
   });
 });
