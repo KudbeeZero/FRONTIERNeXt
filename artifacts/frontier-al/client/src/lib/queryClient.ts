@@ -1,5 +1,6 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
-import { getAuthToken, clearAuthToken } from "./authToken";
+import { getAuthToken, clearAuthToken, setAuthToken } from "./authToken";
+import { DEV_MODE, devSessionActive } from "./devSession";
 import { BACKEND_ORIGIN } from "./backendOrigin";
 import { toast } from "@/hooks/use-toast";
 
@@ -17,12 +18,39 @@ function recoverFromSessionMismatch() {
   if (sessionRecoveryTriggered) return;
   sessionRecoveryTriggered = true;
   clearAuthToken();
+  // Development play has no wallet: re-issue the test player's token in place instead of
+  // dropping the player at the wallet gate. Production keeps the wallet recovery path.
+  if (DEV_MODE && devSessionActive()) {
+    toast({
+      title: "Session refreshed",
+      description: "Re-entering as your development player…",
+    });
+    void reissueDevToken().then(
+      () => window.location.reload(),
+      () => window.location.reload(),
+    );
+    return;
+  }
   toast({
     title: "Session out of sync",
     description: "Your wallet session was reset — reconnecting…",
     variant: "destructive",
   });
   setTimeout(() => window.location.reload(), 1500);
+}
+
+/** Ask the server for a fresh token for the development player, and store it. */
+async function reissueDevToken(): Promise<void> {
+  const res = await fetch(resolveApiUrl("/api/dev/quick-auth"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(`quick-auth ${res.status}`);
+  const data = await res.json();
+  if (!data?.token) throw new Error("quick-auth returned no token");
+  setAuthToken(data.token);
 }
 
 /** Attach the wallet session token (if any) as a Bearer header. */
