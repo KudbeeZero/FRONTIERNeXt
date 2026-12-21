@@ -49,8 +49,8 @@ export interface CommanderAnswer {
 export function questionFromText(text: string): CommanderQuestion | null {
   const t = text.toLowerCase();
   if (/vulnerab|weakest|most exposed/.test(t)) return "vulnerable";
-  if (/expand|settle|claim|where should i (expand|settle|claim|build)/.test(t)) return "expand";
-  if (/upgrade|what can i afford|can i afford to (upgrade|build)/.test(t)) return "afford_upgrade";
+  if (/\bexpand\b|\bsettle\b|\bclaim\b|where should i (expand|settle|claim|build)/.test(t)) return "expand";
+  if (/\bupgrade|what can i afford|can i afford to (upgrade|build)/.test(t)) return "afford_upgrade";
   if (/attack|incoming|threat/.test(t)) return "under_attack";
   if (/attention|which territory/.test(t)) return "attention";
   if (/doing|civilization|how is|status/.test(t)) return "civilization";

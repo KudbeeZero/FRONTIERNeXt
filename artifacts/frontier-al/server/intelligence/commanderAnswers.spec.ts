@@ -168,6 +168,13 @@ describe("commander answers", () => {
     expect(questionFromText("Can I afford to defend against attacks?")).toBe("under_attack");
   });
 
+  it("routes plain expansion and upgrade phrasings (no control characters in the patterns)", () => {
+    expect(questionFromText("Where can I expand?")).toBe("expand");
+    expect(questionFromText("Expand please")).toBe("expand");
+    expect(questionFromText("Which plot should I claim?")).toBe("expand");
+    expect(questionFromText("What can I upgrade?")).toBe("afford_upgrade");
+  });
+
   it("does not route 'reclaim' to expansion", () => {
     expect(questionFromText("Which plots can I reclaim?")).toBeNull();
   });
