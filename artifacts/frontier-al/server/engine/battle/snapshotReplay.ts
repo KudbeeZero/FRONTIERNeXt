@@ -305,7 +305,9 @@ export function replayBattleInputFromSnapshot(snapshot: BattleSnapshot): EngineB
   //    produces a fractional result (e.g. 7 × 1.2 = 8.4).
   //
   //    Radar and morale: stored as fixed-point percentage modifiers
-  //    (90 = 0.90×, 75 = 0.75×). These are version-locked semantic
+  //    (90 = 0.90×). The morale value is a label only: replay re-applies the current
+    //    MORALE_ATTACK_PENALTY from the moraleDebuff flag, which is the factor every battle
+    //    has used since the engine was introduced. These are version-locked semantic
   //    entries and do not depend on any current tuning constant.
   const crystalPower = commitment.crystal * CRYSTAL_POWER_FACTOR_V1;
   const commanderContrib = modifierValueOrZero(modifiers, "commander.attackBonus");

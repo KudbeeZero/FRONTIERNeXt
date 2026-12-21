@@ -67,7 +67,6 @@ import {
   SATELLITE_YIELD_BONUS,
   calculateAscendPerDay,
   MORALE_DEBUFF_BASE_MS,
-  MORALE_ATTACK_PENALTY,
   ATTACK_COOLDOWN_PER_LOSS_MS,
   PILLAGE_RATE,
   CASCADE_DEFENSE_PENALTY,
@@ -77,6 +76,7 @@ import {
   RARE_MINERAL_VAULT_CAP,
 } from "@shared/schema";
 import type { FacilityType, DefenseImprovementType } from "@shared/schema";
+import { MORALE_ATTACK_PENALTY } from "../engine/battle/tuning.js";
 import { generateFibonacciSphere, sphereDistance, type PlotCoord } from "../sphereUtils";
 import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit, weaponHitDescription, withWeaponHits, WEAPON_HIT_HISTORY, assertMineStorageAvailable } from "./game-rules";
 import { hashSeed } from "../engine/battle/random.js";
