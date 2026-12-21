@@ -36,7 +36,9 @@ artifact, not trust.
 
 ## Invariants
 
-- **One open PR at a time.** Don't start new work until the previous PR is
+- **Pull requests follow [docs/PR_RULES.md](./docs/PR_RULES.md)** (canonical): at most two open PRs,
+  one concern per PR, draft-first, owner approval for merges and for any third PR. The older
+  sentence "one open PR at a time" is superseded. Don't start new work until the previous PR is
   audited and merged.
 - **Nothing lands on `main` unreviewed.**
 - **Never over-claim** — a result is not "validated" unless a test backs it. Say
