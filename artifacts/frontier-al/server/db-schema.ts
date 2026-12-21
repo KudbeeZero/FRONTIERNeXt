@@ -18,6 +18,7 @@ import {
   text,
   index,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { ResolutionSource } from "@shared/schema";
@@ -753,6 +754,11 @@ export const plotMintRetryQueue = pgTable(
     refundTxId:       text("refund_tx_id"),
     createdAt:        bigint("created_at", { mode: "number" }).notNull(),
     updatedAt:        bigint("updated_at", { mode: "number" }).notNull(),
+    // Time the incident began. Never reset by a re-enqueue, so manual review cannot be
+    // postponed indefinitely. 0 means "unset"; readers fall back to createdAt.
+    incidentAt:       bigint("incident_at", { mode: "number" }).notNull().default(0),
+    // A drain claims a row until this time (database-backed, so it holds across processes).
+    leaseUntil:       bigint("lease_until", { mode: "number" }).notNull().default(0),
   },
   (t) => ({
     statusIdx: index("plot_mint_retry_queue_status_idx").on(t.status),
@@ -762,6 +768,60 @@ export const plotMintRetryQueue = pgTable(
 
 export type PlotMintRetryRow    = typeof plotMintRetryQueue.$inferSelect;
 export type InsertPlotMintRetry = typeof plotMintRetryQueue.$inferInsert;
+
+// ─── plot_mint_operations (migration 0019) ───────────────────
+// One durable record per plot ASA create. The transaction identity and validity window are
+// written BEFORE the transaction is sent, so any later process can settle an unknown outcome
+// from the chain by transaction id, with no dependence on indexer freshness. The partial
+// unique index allows at most one live operation per plot across every process.
+export const plotMintOperations = pgTable(
+  "plot_mint_operations",
+  {
+    id:           text("id").primaryKey(),
+    plotId:       integer("plot_id").notNull(),
+    phase:        varchar("phase", { length: 16 }).notNull(),      // reserved|submitted|confirmed|abandoned
+    createTxId:   text("create_tx_id"),
+    firstValid:   bigint("first_valid", { mode: "number" }),
+    lastValid:    bigint("last_valid", { mode: "number" }),
+    assetId:      bigint("asset_id", { mode: "number" }),
+    holder:       text("holder"),
+    lastError:    text("last_error"),
+    createdAt:    bigint("created_at", { mode: "number" }).notNull(),
+    updatedAt:    bigint("updated_at", { mode: "number" }).notNull(),
+  },
+  (t) => ({
+    liveOperation: uniqueIndex("plot_mint_operations_live_uidx")
+      .on(t.plotId)
+      .where(sql`${t.phase} in ('reserved', 'submitted', 'confirmed')`),
+    phaseIdx: index("plot_mint_operations_phase_idx").on(t.phase),
+  })
+);
+
+export type PlotMintOperationRow = typeof plotMintOperations.$inferSelect;
+
+// ─── ops_alerts (migration 0019) ─────────────────────────────
+// Persistent operator alerts. An open alert is unique per (kind, subject); repeats raise
+// the occurrence count rather than a new row, so a stuck row cannot flood the table.
+export const opsAlerts = pgTable(
+  "ops_alerts",
+  {
+    id:             text("id").primaryKey(),
+    kind:           varchar("kind", { length: 40 }).notNull(),
+    subject:        text("subject").notNull(),
+    message:        text("message").notNull(),
+    occurrences:    integer("occurrences").notNull().default(1),
+    createdAt:      bigint("created_at", { mode: "number" }).notNull(),
+    updatedAt:      bigint("updated_at", { mode: "number" }).notNull(),
+    acknowledgedAt: bigint("acknowledged_at", { mode: "number" }),
+  },
+  (t) => ({
+    openAlert: uniqueIndex("ops_alerts_open_uidx")
+      .on(t.kind, t.subject)
+      .where(sql`${t.acknowledgedAt} is null`),
+  })
+);
+
+export type OpsAlertRow = typeof opsAlerts.$inferSelect;
 
 // ─── Living Territory (migration 0017) ────────────────────────────────────────
 

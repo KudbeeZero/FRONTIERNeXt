@@ -22,6 +22,13 @@ import { attemptNftDelivery } from "./delivery";
 import { checkPlotMintExists, plotAssetName, type PlotMintCheck } from "./plotAssetLookup";
 import { ChainUnverifiedError } from "./chainErrors";
 import { withChainDeadline, CHAIN_CONFIRM_TIMEOUT_MS } from "./chainDeadline";
+import { inspectTransactionWindow } from "./transactionObservation";
+import {
+  createMemoryMintOperationStore,
+  resolveLiveOperation,
+  type MintOperationStore,
+  type SettleDeps,
+} from "./plotMintOperations";
 import type { CreatedAssetLike } from "./commanderAsaLookup";
 import type { MintLandParams, TransferLandParams, MintResult, AssetId } from "./types";
 
@@ -79,15 +86,94 @@ export async function withPlotMintLock<T>(plotId: number, fn: () => Promise<T>):
   }
 }
 
+/**
+ * Who holds this single-supply ASA right now, read from the chain: the admin account when it
+ * still holds it, otherwise the sole holder the indexer reports. Undefined when it cannot be
+ * verified; callers then hold, and never assume custody.
+ */
+async function verifyAssetHolder(assetId: number): Promise<string | undefined> {
+  const admin = getAdminAccount().addr.toString();
+  try {
+    const info: any = await withChainDeadline("asset holding lookup", () =>
+      getAlgodClient().accountAssetInformation(admin, assetId).do());
+    const amount = BigInt(info.assetHolding?.amount ?? info["asset-holding"]?.amount ?? 0);
+    if (amount > BigInt(0)) return admin;
+  } catch { /* the admin has no holding record for this asset: look for the holder elsewhere */ }
+
+  if (getNetwork() !== "localnet") {
+    try {
+      const result: any = await withChainDeadline("asset balances lookup", () =>
+        getIndexerClient().lookupAssetBalances(assetId).currencyGreaterThan(0).limit(2).do());
+      const balances: { address: string }[] = result.balances ?? [];
+      if (balances.length === 1) return balances[0].address;
+    } catch { /* unknown */ }
+  }
+  return undefined;
+}
+
+/**
+ * The store for durable mint operations. The default is process-local; the server wires
+ * the database store at startup (server/index.ts) so operations survive restarts and are
+ * shared across processes.
+ */
+let mintStore: MintOperationStore = createMemoryMintOperationStore();
+
+export function setMintOperationStore(store: MintOperationStore): void {
+  mintStore = store;
+}
+
+/**
+ * The created asset id for a confirmed create transaction, or null when it cannot be read yet.
+ * Sources, in order: algod's recent-transaction record, the indexer (where one exists), then
+ * the exact name-and-URL listing. A null answer means "wait", never "mint again".
+ */
+async function resolveCreatedAssetId(txId: string, plotId: number): Promise<number | null> {
+  try {
+    const info: any = await withChainDeadline("create transaction lookup", () =>
+      getAlgodClient().pendingTransactionInformation(txId).do());
+    const index = Number(info.assetIndex ?? info["asset-index"] ?? 0);
+    if (index > 0) return index;
+  } catch { /* fall through to the next source */ }
+
+  if (getNetwork() !== "localnet") {
+    try {
+      const result: any = await withChainDeadline("create transaction indexer lookup", () =>
+        getIndexerClient().lookupTransactionByID(txId).do());
+      const txn = result.transaction ?? result;
+      const index = Number(txn["created-asset-index"] ?? txn.createdAssetIndex ?? 0);
+      if (index > 0) return index;
+    } catch { /* fall through */ }
+  }
+
+  try {
+    const check = await checkPlotMintExists(plotId, () =>
+      withChainDeadline("plot ASA lookup", () => listAdminPlotAssets(plotId)));
+    if (check.kind === "exists") return check.assetId;
+  } catch { /* unknown */ }
+  return null;
+}
+
+function settleDeps(store: MintOperationStore): SettleDeps {
+  return {
+    store,
+    inspectTransaction: (txId, firstValid, lastValid) =>
+      withChainDeadline("create transaction inspection", () => inspectTransactionWindow(txId, firstValid, lastValid), 120_000),
+    resolveAssetId: resolveCreatedAssetId,
+    now: () => Date.now(),
+  };
+}
+
 /** Ask the chain whether this plot already has an ASA, without creating one. */
 export async function reconcilePlotAsset(
   plotId: number,
-): Promise<PlotMintCheck & { holder?: string }> {
+): Promise<PlotMintCheck & { holder?: string; custody?: boolean }> {
   const check = await checkPlotMintExists(plotId, () =>
     withChainDeadline("plot ASA lookup", () => listAdminPlotAssets(plotId)),
   );
-  // Custody convention: the admin holds a plot ASA until the buyer opts in and it is delivered.
-  return check.kind === "exists" ? { ...check, holder: getAdminAccount().addr.toString() } : check;
+  if (check.kind !== "exists") return check;
+  // The holder is read from the chain, never assumed: the asset may already have been delivered.
+  const holder = await verifyAssetHolder(check.assetId);
+  return { ...check, holder, custody: holder !== undefined && holder === getAdminAccount().addr.toString() };
 }
 
 /**
@@ -109,6 +195,38 @@ async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> 
   // Strip trailing slash from metadata base URL to avoid double-slash in assetURL.
   const baseUrl = metadataBaseUrl.replace(/\/+$/, "");
 
+  // ── Settle any earlier operation for this plot ──────────────────────────────────────
+  // A live operation means this plot already has, or may have, an ASA. It is settled from
+  // the chain by transaction id, never by indexer freshness: confirmed -> reuse, unknown ->
+  // hold, definitely not created -> proceed.
+  const store = mintStore;
+  const live = await store.findLive(plotId);
+  if (live) {
+    let decision;
+    try {
+      decision = await resolveLiveOperation(live, settleDeps(store));
+    } catch (error) {
+      if (error instanceof ChainUnverifiedError) throw error;
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new ChainUnverifiedError(`could not settle the earlier mint for plotId=${plotId}: ${reason}`);
+    }
+    if (decision.kind === "exists") {
+      const holder = await verifyAssetHolder(decision.assetId);
+      if (holder === undefined) {
+        throw new ChainUnverifiedError(`plotId=${plotId} has ASA ${decision.assetId} but its holder cannot be verified`);
+      }
+      console.log(`[chain/land] plotId=${plotId} has a confirmed ASA assetId=${decision.assetId}; nothing created`);
+      return {
+        assetId: decision.assetId,
+        createTxId: live.createTxId ?? "",
+        transferTxId: undefined,
+        custodyHeld: holder === account.addr.toString(),
+        mintedToAddress: holder,
+      };
+    }
+    if (decision.kind === "wait") throw new ChainUnverifiedError(decision.reason);
+  }
+
   // ── Duplicate-ASA guard ────────────────────────────────────────────────────
   // A retry after a crash or a failed DB write must not create a second ASA for
   // the same plot. Reuse the ASA the chain already holds; refuse if unverified.
@@ -121,18 +239,37 @@ async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> 
     );
   }
   if (existing.kind === "exists") {
+    const holder = await verifyAssetHolder(existing.assetId);
+    if (holder === undefined) {
+      throw new ChainUnverifiedError(`plotId=${plotId} has ASA ${existing.assetId} but its holder cannot be verified`);
+    }
     console.log(`[chain/land] plotId=${plotId} already has ASA assetId=${existing.assetId}; reusing it, nothing created`);
     return {
       assetId: existing.assetId,
       createTxId: "",
       transferTxId: undefined,
-      custodyHeld: true,
-      mintedToAddress: account.addr.toString(),
+      custodyHeld: holder === account.addr.toString(),
+      mintedToAddress: holder,
     };
   }
 
   // ── Create the NFT ASA ─────────────────────────────────────────────────────
-  const createSp = await withChainDeadline("plot ASA transaction parameters", () => algod.getTransactionParams().do());
+  // Take the plot's single live operation slot before anything is built or sent. The database
+  // allows one live operation per plot across every process.
+  const begun = await store.begin(plotId, Date.now());
+  if (begun.kind === "busy") {
+    throw new ChainUnverifiedError(`another mint for plotId=${plotId} is in progress`);
+  }
+  const op = begun.op;
+
+  let createSp: Awaited<ReturnType<ReturnType<typeof algod.getTransactionParams>["do"]>>;
+  try {
+    createSp = await withChainDeadline("plot ASA transaction parameters", () => algod.getTransactionParams().do());
+  } catch (error) {
+    // Nothing was built or sent: the slot is released.
+    await store.abandon(op.id, `failed before submission: ${error instanceof Error ? error.message : String(error)}`, Date.now());
+    throw error;
+  }
 
   const createTxn = algosdk.makeAssetCreateTxnWithSuggestedParamsFromObject({
     sender:         account.addr.toString(),
@@ -156,6 +293,18 @@ async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> 
   // submission or confirmation is an unknown outcome, never a clean failure.
   const signedCreate = createTxn.signTxn(account.sk);
   const expectedTxId = createTxn.txID();
+  // Record the transaction identity and validity window BEFORE sending, so any process can
+  // settle an unknown outcome by transaction id. If this write fails, nothing has been sent.
+  try {
+    await store.recordSubmitted(
+      op.id,
+      { txId: expectedTxId, firstValid: Number(createSp.firstValid), lastValid: Number(createSp.lastValid) },
+      Date.now(),
+    );
+  } catch (error) {
+    await store.abandon(op.id, "could not record the submission", Date.now()).catch(() => undefined);
+    throw error;
+  }
   let createTxId: string;
   let confirmedCreate: unknown;
   try {
@@ -178,6 +327,12 @@ async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> 
     // Confirmed but no asset id: an unknown outcome, never a refund (third review, finding 9).
     throw new ChainUnverifiedError(`mintLandNft: no assetIndex in confirmed create tx ${createTxId} for plotId=${plotId}`);
   }
+
+  // Record the confirmation. If this write fails the ASA still exists; the operation stays
+  // 'submitted' and is settled by transaction id on the next call, so it is not an error here.
+  await store.recordConfirmed(op.id, { assetId, holder: account.addr.toString() }, Date.now()).catch((error) => {
+    console.error(`[chain/land] plotId=${plotId} confirmed ASA ${assetId} but the operation record was not updated:`, error);
+  });
 
   console.log(
     `[chain/land] plotId=${plotId} ASA created assetId=${assetId} txId=${createTxId}` +

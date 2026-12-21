@@ -27,6 +27,9 @@ vi.mock("./client", async () => {
     // Test hooks: calls that never return.
     indexerHang: false,
     confirmHang: false,
+    // Who holds the asset: the admin (custody), or nobody the admin can see.
+    adminHolds: true,
+    balances: [] as { address: string; amount: number }[],
     // Indexer view of the admin's created assets (duplicate-ASA guard).
     indexerAssets: [] as any[],
     indexerFail: false,
@@ -67,13 +70,23 @@ vi.mock("./client", async () => {
     }),
     status: () => ({ do: async () => ({ lastRound: 1n }) }),
     statusAfterBlock: (_round: bigint) => ({ do: async () => ({ lastRound: 2n }) }),
+    accountAssetInformation: (_addr: string, _id: number) => ({
+      do: async () => ({ assetHolding: { amount: state.adminHolds ? 1n : 0n } }),
+    }),
     pendingTransactionInformation: (_txid: string) => ({
       do: async () => (state.confirmHang ? new Promise(() => {}) : ({ confirmedRound: 5n, poolError: "", assetIndex: 777n })),
     }),
   };
   return {
     getAlgodClient: () => algod,
-    getIndexerClient: () => ({ searchForAssets: () => indexerQuery }),
+    getIndexerClient: () => ({
+      searchForAssets: () => indexerQuery,
+      lookupAssetBalances: () => ({
+        currencyGreaterThan() { return this; },
+        limit() { return this; },
+        do: async () => ({ balances: state.balances }),
+      }),
+    }),
     getAdminAccount: () => account,
     getAdminAddress: () => account.addr.toString(),
     getNetwork: () => "testnet",
@@ -89,7 +102,8 @@ vi.mock("./asa", () => {
   };
 });
 
-import { transferLandNft, mintLandNft, attemptDelivery } from "./land";
+import { transferLandNft, mintLandNft, attemptDelivery, setMintOperationStore, reconcilePlotAsset } from "./land";
+import { createMemoryMintOperationStore, type MintOperationStore } from "./plotMintOperations";
 import { ChainUnverifiedError } from "./chainErrors";
 import * as clientMock from "./client";
 import * as asaMock from "./asa";
@@ -102,6 +116,8 @@ const chainState = (clientMock as any).__testState as {
   onSend: null | (() => void);
   indexerHang: boolean;
   confirmHang: boolean;
+  adminHolds: boolean;
+  balances: { address: string; amount: number }[];
 };
 const optInState = (asaMock as any).__optInState as { optedIn: boolean };
 const adminAddr = (clientMock as any).getAdminAddress() as string;
@@ -109,6 +125,7 @@ const adminAddr = (clientMock as any).getAdminAddress() as string;
 const RECEIVER = algosdk.generateAccount().addr.toString();
 
 beforeEach(() => {
+  setMintOperationStore(createMemoryMintOperationStore());
   chainState.sent.length = 0;
   chainState.failNextSend = false;
   chainState.indexerAssets = [];
@@ -116,6 +133,8 @@ beforeEach(() => {
   chainState.onSend = null;
   chainState.indexerHang = false;
   chainState.confirmHang = false;
+  chainState.adminHolds = true;
+  chainState.balances = [];
   optInState.optedIn = true;
 });
 
@@ -296,5 +315,120 @@ describe("mintLandNft — hung chain calls", () => {
     const second = mintLandNft({ plotId: 126, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" });
     await vi.advanceTimersByTimeAsync(1000);
     await expect(second).resolves.toMatchObject({ assetId: 777 });
+  });
+});
+
+// ── Durable mint operations: identity recorded before sending; unknown outcomes settled by txid.
+describe("mintLandNft — durable operation", () => {
+  const args = { plotId: 130, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" };
+
+  it("records the transaction identity before the transaction is sent", async () => {
+    const base = createMemoryMintOperationStore();
+    const order: string[] = [];
+    const store: MintOperationStore = {
+      ...base,
+      recordSubmitted: async (...a) => { order.push("recordSubmitted"); return base.recordSubmitted(...a); },
+    };
+    setMintOperationStore(store);
+    chainState.onSend = () => order.push("send");
+
+    await mintLandNft(args);
+
+    expect(order).toEqual(["recordSubmitted", "send"]);
+  });
+
+  it("a confirmed operation survives indexer lag: the second mint reuses the ASA and sends nothing", async () => {
+    await mintLandNft(args);
+    expect(chainState.sent).toHaveLength(1);
+    chainState.indexerAssets = []; // the indexer has not caught up
+
+    const again = await mintLandNft(args);
+
+    expect(chainState.sent).toHaveLength(1);
+    expect(again.assetId).toBe(777);
+  });
+
+  it("settles a transaction left submitted by a crash from the chain by txid, with an empty indexer", async () => {
+    const store = createMemoryMintOperationStore();
+    setMintOperationStore(store);
+    const begun = await store.begin(130, Date.now());
+    if (begun.kind !== "started") throw new Error("setup");
+    await store.recordSubmitted(begun.op.id, { txId: "CRASHEDTX", firstValid: 1000, lastValid: 2000 }, Date.now());
+
+    const result = await mintLandNft(args);
+
+    expect(chainState.sent).toHaveLength(0);
+    expect(result.assetId).toBe(777);
+  });
+
+  it("refuses to mint while another live operation holds the plot, and sends nothing", async () => {
+    const store = createMemoryMintOperationStore();
+    setMintOperationStore(store);
+    await store.begin(130, Date.now()); // a fresh reservation, e.g. from another process
+
+    await expect(mintLandNft(args)).rejects.toBeInstanceOf(ChainUnverifiedError);
+    expect(chainState.sent).toHaveLength(0);
+  });
+
+  it("leaves a submitted operation behind when the outcome is unknown, so it can be settled later", async () => {
+    const store = createMemoryMintOperationStore();
+    setMintOperationStore(store);
+    chainState.failNextSend = true;
+
+    await expect(mintLandNft(args)).rejects.toBeInstanceOf(ChainUnverifiedError);
+
+    const live = await store.findLive(130);
+    expect(live?.phase).toBe("submitted");
+    expect(live?.createTxId).toBeTruthy();
+  });
+
+  it("abandons the reservation when nothing was submitted, freeing the plot", async () => {
+    const store = createMemoryMintOperationStore();
+    setMintOperationStore(store);
+    chainState.indexerFail = true; // the pre-create lookup fails: nothing is reserved or sent
+
+    await expect(mintLandNft(args)).rejects.toBeInstanceOf(ChainUnverifiedError);
+
+    expect(await store.findLive(130)).toBeNull();
+  });
+});
+
+// ── The recovered ASA's holder is read from the chain, never assumed to be the admin.
+describe("recovered ASA holder is verified on chain", () => {
+  const listed = {
+    index: 555,
+    params: { name: "Frontier Plot #140", unitName: "PLOT", url: "https://game.example.com/nft/metadata/140#arc3" },
+  };
+
+  it("reports the admin as holder when the admin account still holds the asset", async () => {
+    chainState.indexerAssets = [listed];
+    chainState.adminHolds = true;
+    await expect(reconcilePlotAsset(140)).resolves.toMatchObject({ kind: "exists", assetId: 555, holder: adminAddr });
+  });
+
+  it("reports the real holder when the asset has left the admin account", async () => {
+    chainState.indexerAssets = [listed];
+    chainState.adminHolds = false;
+    chainState.balances = [{ address: "BUYERADDR", amount: 1 }];
+    await expect(reconcilePlotAsset(140)).resolves.toMatchObject({ kind: "exists", holder: "BUYERADDR" });
+  });
+
+  it("reports no holder when it cannot be verified, never the admin by assumption", async () => {
+    chainState.indexerAssets = [listed];
+    chainState.adminHolds = false;
+    chainState.balances = [];
+    const result = await reconcilePlotAsset(140);
+    expect(result.kind).toBe("exists");
+    expect((result as { holder?: string }).holder).toBeUndefined();
+  });
+
+  it("a mint that finds the ASA away from the admin with an unknown holder is held, not recorded as admin custody", async () => {
+    chainState.indexerAssets = [listed];
+    chainState.adminHolds = false;
+    chainState.balances = [];
+    await expect(
+      mintLandNft({ plotId: 140, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" }),
+    ).rejects.toBeInstanceOf(ChainUnverifiedError);
+    expect(chainState.sent).toHaveLength(0);
   });
 });

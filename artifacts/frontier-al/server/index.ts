@@ -4,7 +4,7 @@ import { createSecurityHeaders } from "./securityHeaders";
 import { registerRoutes, pruneActionNonces, ACTION_NONCE_PRUNE_INTERVAL_MS } from "./routes";
 import { initSeasonManager } from "./engine/season/manager";
 import { hydrateWorldEventsFromRedis } from "./worldEventStore";
-import { warmUpDb, logPoolStats } from "./db";
+import { db, warmUpDb, logPoolStats } from "./db";
 import { assertChainConfig } from "./services/chain/client";
 import {
   timeoutStalePurchaseIntents,
@@ -219,6 +219,12 @@ app.use((req, res, next) => {
   // Hydrate world event feed from Redis (no-op if Redis unavailable)
   await hydrateWorldEventsFromRedis();
   await assertEnvironment();
+  // Plot mint operations are durable: recorded in the database before a transaction is sent, and
+  // shared by every process. (db.ts refuses to load without DATABASE_URL, so the database exists here.)
+  const { setMintOperationStore } = await import("./services/chain/land");
+  const { createDbMintOperationStore } = await import("./services/chain/plotMintOperations");
+  setMintOperationStore(createDbMintOperationStore(db));
+  console.log("[startup] Plot mint operations: database-backed ✓");
   await registerRoutes(httpServer, app);
   // ID-004: periodically reap expired action_nonces (completed rows now carry
   // response_json + crash-orphaned in-flight rows). Best-effort and `unref`'d so it
