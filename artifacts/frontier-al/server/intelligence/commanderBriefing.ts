@@ -80,7 +80,8 @@ export function buildCommanderBriefing({ state, viewerId, now, since }: Briefing
         id: commander.id,
         tier: commander.tier,
         attackBonus: commander.attackBonus,
-        lockedUntil: listed?.lockedUntil ?? commander.lockedUntil ?? null,
+        // When the list has the Commander, only its lock counts.
+        lockedUntil: listed ? (listed.lockedUntil ?? null) : (commander.lockedUntil ?? null),
       }
     : null;
 

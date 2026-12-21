@@ -184,8 +184,39 @@ describe("commander answers", () => {
     expect(a.evidencePlotIds).toEqual(expect.arrayContaining([1, 2]));
   });
 
-  it("treats 'vulnerable to attack' as a vulnerability question (documented precedence)", () => {
+  it("treats 'vulnerable to attack' as a vulnerability question", () => {
     expect(questionFromText("Is anything vulnerable to attack?")).toBe("vulnerable");
+  });
+
+  it("cites each plot once when the only battle is the plot the answer names", () => {
+    const onlyContested = state({ battles: [] } as Partial<GameState>);
+    const a = ask("under_attack", onlyContested);
+    expect(a.evidencePlotIds).toEqual([2]);
+  });
+
+  it("names every plot in battle, not only the first", () => {
+    const two = state({
+      battles: [{ id: "b-one", attackerId: "rival", defenderId: "me", targetParcelId: "p1", status: "pending", resolveTs: NOW + 60_000 }],
+      parcels: state().parcels.map((p) => (p.id === "p1" ? { ...p, activeBattleId: "b-one" } : p)),
+    } as Partial<GameState>);
+    const a = ask("under_attack", two);
+    expect(a.answer).toContain("plot 1");
+    expect(a.answer).toContain("Plot 2 is in a battle now");
+    expect(a.evidencePlotIds).toEqual([1, 2]);
+  });
+
+  it("does not report a Commander deployed from a stale singular field when the list entry is unlocked", () => {
+    const me = state().players[0];
+    const stale = state({
+      players: [
+        { ...me, commander: { id: "cmd-1", tier: "reaper", attackBonus: 30, lockedUntil: NOW + 3_600_000 },
+          commanders: [{ id: "cmd-1", tier: "reaper", attackBonus: 30, lockedUntil: null }] },
+        state().players[1],
+      ],
+    } as Partial<GameState>);
+    const a = ask("civilization", stale);
+    expect(a.answer).toContain("is ready");
+    expect(a.answer).not.toContain("deployed");
   });
 
   it("does not route 'reclaim' to expansion", () => {

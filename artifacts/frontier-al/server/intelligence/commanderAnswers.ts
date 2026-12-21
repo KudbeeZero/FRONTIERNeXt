@@ -46,6 +46,8 @@ export interface CommanderAnswer {
 }
 
 /** Map free text to one supported question, or null. Deterministic keyword rules only. */
+// Precedence is deliberate: vulnerability and expansion wording win over attack wording, so
+// "vulnerable to attack" is a vulnerability question. Attack words win over attention wording.
 export function questionFromText(text: string): CommanderQuestion | null {
   const t = text.toLowerCase();
   if (/vulnerab|weakest|most exposed/.test(t)) return "vulnerable";
@@ -170,28 +172,30 @@ export function answerCommanderQuestion(input: {
   if (question === "under_attack") {
     const hit = briefing.threats.find((t) => byId.has(t.targetParcelId));
     const lost = briefing.threats.find((t) => !byId.has(t.targetParcelId));
-    const contested = owned.find((c) => c.activeBattleId);
-    if (!hit && !lost && !contested) return result("No one is attacking you right now.", [], null, []);
+    // Every owned plot in battle, in plot order.
+    const inBattle = owned.filter((c) => c.activeBattleId);
+    if (!hit && !lost && inBattle.length === 0) return result("No one is attacking you right now.", [], null, []);
 
-    const target = hit ?? null;
-    const p = target ? byId.get(target.targetParcelId) : contested;
+    const targetPlot = hit ? byId.get(hit.targetParcelId) : undefined;
+    const others = inBattle.filter((c) => !hit || c.id !== hit.targetParcelId);
     const lines: string[] = [];
-    if (hit && p) {
-      lines.push(`${hit.attackerName} is attacking plot ${p.plotId}, resolving at ${new Date(hit.resolvesAt).toISOString()}.`);
-    } else if (lost && !contested) {
-      // The pending attack names a plot the viewer no longer holds; say so rather than guess.
+    if (hit && targetPlot) {
+      lines.push(`${hit.attackerName} is attacking plot ${targetPlot.plotId}, resolving at ${new Date(hit.resolvesAt).toISOString()}.`);
+    } else if (lost && inBattle.length === 0) {
+      // The pending attack names a plot the viewer no longer holds, and nothing of theirs is in battle.
       lines.push(`An attack against you is pending on a plot you no longer hold, resolving at ${new Date(lost.resolvesAt).toISOString()}.`);
     }
     // A contested territory always gets a line, even when no attack record matches it.
-    const namesContested = contested !== undefined && !(hit && hit.targetParcelId === contested.id);
-    if (namesContested) lines.push(`Plot ${contested.plotId} is in a battle now.`);
-    // Cite every plot the text mentions, so the globe highlights them all.
-    const cited = [p?.plotId, namesContested ? contested.plotId : undefined].filter((n): n is number => n !== undefined);
+    for (const c of others) lines.push(`Plot ${c.plotId} is in a battle now.`);
+
+    // Each plot the text names is cited once, so the globe highlights exactly those.
+    const cited = [...new Set([...(targetPlot ? [targetPlot.plotId] : []), ...others.map((c) => c.plotId)])];
+    const focusPlot = targetPlot ?? others[0];
     return result(
       lines.join(" "),
       cited,
-      p ? focusOf(p.id, "under attack") : null,
-      p ? ownActions(p.id) : [],
+      focusPlot ? focusOf(focusPlot.id, "under attack") : null,
+      focusPlot ? ownActions(focusPlot.id) : [],
     );
   }
 
