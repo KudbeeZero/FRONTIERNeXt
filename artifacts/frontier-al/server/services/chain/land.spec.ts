@@ -22,6 +22,20 @@ vi.mock("./client", async () => {
   const state = {
     sent: [] as Uint8Array[],
     failNextSend: false,
+    // Indexer view of the admin's created assets (duplicate-ASA guard).
+    indexerAssets: [] as any[],
+    indexerFail: false,
+  };
+  const indexerQuery: any = {
+    creator() { return this; },
+    unit() { return this; },
+    name() { return this; },
+    limit() { return this; },
+    nextToken() { return this; },
+    do: async () => {
+      if (state.indexerFail) throw new Error("mock: indexer unreachable");
+      return { assets: state.indexerAssets };
+    },
   };
   const fixedParams = {
     flatFee: false,
@@ -52,6 +66,7 @@ vi.mock("./client", async () => {
   };
   return {
     getAlgodClient: () => algod,
+    getIndexerClient: () => ({ searchForAssets: () => indexerQuery }),
     getAdminAccount: () => account,
     getAdminAddress: () => account.addr.toString(),
     getNetwork: () => "testnet",
@@ -71,7 +86,12 @@ import { transferLandNft, mintLandNft, attemptDelivery } from "./land";
 import * as clientMock from "./client";
 import * as asaMock from "./asa";
 
-const chainState = (clientMock as any).__testState as { sent: Uint8Array[]; failNextSend: boolean };
+const chainState = (clientMock as any).__testState as {
+  sent: Uint8Array[];
+  failNextSend: boolean;
+  indexerAssets: any[];
+  indexerFail: boolean;
+};
 const optInState = (asaMock as any).__optInState as { optedIn: boolean };
 const adminAddr = (clientMock as any).getAdminAddress() as string;
 
@@ -80,6 +100,8 @@ const RECEIVER = algosdk.generateAccount().addr.toString();
 beforeEach(() => {
   chainState.sent.length = 0;
   chainState.failNextSend = false;
+  chainState.indexerAssets = [];
+  chainState.indexerFail = false;
   optInState.optedIn = true;
 });
 
@@ -112,6 +134,37 @@ describe("transferLandNft — transaction construction snapshot", () => {
     await transferLandNft({ assetId: 7, toAddress: RECEIVER, note: "FRONTIER Plot #7 delivery" });
     const txn = algosdk.decodeSignedTransaction(chainState.sent[0]).txn;
     expect(new TextDecoder().decode(txn.note)).toBe("FRONTIER Plot #7 delivery");
+  });
+});
+
+describe("mintLandNft — duplicate-ASA guard", () => {
+  it("does not create a second ASA when the chain already holds this plot's ASA", async () => {
+    chainState.indexerAssets = [
+      {
+        index: 555,
+        params: { name: "Frontier Plot #123", unitName: "PLOT", url: "https://game.example.com/nft/metadata/123#arc3" },
+      },
+    ];
+
+    const result = await mintLandNft({
+      plotId: 123,
+      receiverAddress: RECEIVER,
+      metadataBaseUrl: "https://game.example.com",
+    });
+
+    expect(chainState.sent).toHaveLength(0);
+    expect(result.assetId).toBe(555);
+    expect(result.createTxId).toBe("");
+    expect(result.custodyHeld).toBe(true);
+  });
+
+  it("refuses to mint when the chain cannot be checked (fails closed)", async () => {
+    chainState.indexerFail = true;
+
+    await expect(
+      mintLandNft({ plotId: 123, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" })
+    ).rejects.toThrow(/chain_unverified/);
+    expect(chainState.sent).toHaveLength(0);
   });
 });
 

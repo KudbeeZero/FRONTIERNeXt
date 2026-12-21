@@ -17,9 +17,40 @@
  */
 
 import algosdk from "algosdk";
-import { getAlgodClient, getAdminAccount, getNetwork } from "./client";
+import { getAlgodClient, getAdminAccount, getNetwork, getIndexerClient } from "./client";
 import { attemptNftDelivery } from "./delivery";
+import { checkPlotMintExists, plotAssetName } from "./plotAssetLookup";
+import type { CreatedAssetLike } from "./commanderAsaLookup";
 import type { MintLandParams, TransferLandParams, MintResult, AssetId } from "./types";
+
+/**
+ * The PLOT ASAs the admin has created with this plot's name, for the
+ * duplicate-ASA check. LocalNet has no indexer, so ask the node there. Elsewhere
+ * page the indexer, narrowed to the PLOT unit and the exact plot name.
+ * Throws if the chain cannot be reached: mintLandNft then refuses to create.
+ */
+async function listAdminPlotAssets(plotId: number): Promise<CreatedAssetLike[]> {
+  const admin = getAdminAccount().addr.toString();
+  if (getNetwork() === "localnet") {
+    const info: any = await getAlgodClient().accountInformation(admin).do();
+    return info["created-assets"] ?? info.createdAssets ?? [];
+  }
+  const found: CreatedAssetLike[] = [];
+  let next: string | undefined;
+  do {
+    let query = getIndexerClient()
+      .searchForAssets()
+      .creator(admin)
+      .unit("PLOT")
+      .name(plotAssetName(plotId))
+      .limit(1000);
+    if (next) query = query.nextToken(next);
+    const page: any = await query.do();
+    found.push(...(page.assets ?? []));
+    next = page["next-token"] ?? page.nextToken ?? undefined;
+  } while (next);
+  return found;
+}
 
 // ── Mint ──────────────────────────────────────────────────────────────────────
 
@@ -40,6 +71,26 @@ export async function mintLandNft(params: MintLandParams): Promise<MintResult> {
 
   // Strip trailing slash from metadata base URL to avoid double-slash in assetURL.
   const baseUrl = metadataBaseUrl.replace(/\/+$/, "");
+
+  // ── Duplicate-ASA guard ────────────────────────────────────────────────────
+  // A retry after a crash or a failed DB write must not create a second ASA for
+  // the same plot. Reuse the ASA the chain already holds; refuse if unverified.
+  const existing = await checkPlotMintExists(plotId, () => listAdminPlotAssets(plotId));
+  if (existing.kind === "unverified") {
+    throw new Error(
+      `[chain/land] mintLandNft: chain_unverified — refusing to create an ASA for plotId=${plotId}: ${existing.reason}`
+    );
+  }
+  if (existing.kind === "exists") {
+    console.log(`[chain/land] plotId=${plotId} already has ASA assetId=${existing.assetId}; reusing it, nothing created`);
+    return {
+      assetId: existing.assetId,
+      createTxId: "",
+      transferTxId: undefined,
+      custodyHeld: true,
+      mintedToAddress: account.addr.toString(),
+    };
+  }
 
   // ── Create the NFT ASA ─────────────────────────────────────────────────────
   const createSp = await algod.getTransactionParams().do();
