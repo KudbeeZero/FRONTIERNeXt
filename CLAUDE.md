@@ -16,6 +16,13 @@ artifact, not trust.
 > — no inter-chat wait, no separate manual audit of a previous chat's PR. The
 > full procedure is in [`.claude/skills/ship/SKILL.md`](./.claude/skills/ship/SKILL.md)
 > and the protocol is documented in [docs/SESSION_PROTOCOL.md](./docs/SESSION_PROTOCOL.md).
+>
+> **`/frontier` is the development director.** Use `/frontier <goal>` (or no argument to resume
+> the handoff) for Frontier work. It reads this file and [docs/HANDOFF.md](./docs/HANDOFF.md),
+> selects one scoped unit, and runs the PR and CI steps through `/ship`. `/ship` stays the single
+> end-to-end procedure for one unit. `/frontier` adds goal selection, the PLAY/SEE/RELIABILITY
+> report and the standing authorization below. Neither skill grants authority beyond this file and
+> [docs/PR_RULES.md](./docs/PR_RULES.md).
 
 1. **Read the concise baton.** Read [docs/HANDOFF.md](./docs/HANDOFF.md) (≤80
    lines: Current unit · NEXT · Last result · Definition of done · HARD RULES).
@@ -44,6 +51,32 @@ artifact, not trust.
 - **Never over-claim** — a result is not "validated" unless a test backs it. Say
   "untested" when it is.
 
+## Standing authorization and permanent requirements
+
+**Standing authorization (owner, 2026-12-21).** Within a session the director may continue across
+completed units without asking again, for:
+- opening, updating and marking draft PRs ready, within [docs/PR_RULES.md](./docs/PR_RULES.md);
+- squash-merging a **routine nonfinancial** PR once required CI is green on its head, applicable
+  reviews have no unresolved findings, and the scope was approved by the owner.
+
+**Still requires explicit owner approval, each time:** financial, blockchain-settlement, ASA or
+transfer, authentication, production infrastructure, destructive migrations, MainNet, production
+deployment, paid spending, or a third open PR. Standing authorization never waives `/mainnet-gate`,
+`algo-auditor` or independent financial review.
+
+**Limits that always apply:** at most two open PRs; one writer per checkout; never discard or
+overwrite another contributor's uncommitted work or stashes (preserve them, verify the hash, then
+coordinate); one scoped unit per session.
+
+**PLAY, SEE and RELIABILITY are permanent requirements.** Every development session delivers at
+least one of them, ideally all three. Every completion report states:
+- PLAY: what the owner can play now, and the shortest route to try it;
+- SEE: visual evidence with file paths (screenshots or a recording);
+- RELIABILITY: what measurably changed, with test counts.
+
+Mark any category without a deliverable as **pending**. Documentation, planning, PR management and
+passing existing tests alone do not satisfy these requirements.
+
 ## Reply format (keep it short)
 
 End substantive replies with:
@@ -51,6 +84,9 @@ End substantive replies with:
 ```
 Summary: <what changed — and does it actually work, test-backed or not?>
 Next:    <merged PR link + pushed + green (or noted local-green fallback)?, or what's the next unit / branch?>
+PLAY:    <what the owner can play now, and the shortest route — or pending>
+SEE:     <visual evidence with file paths — or pending>
+RELIABILITY: <what measurably changed, with test counts — or pending>
 ```
 
 ## App-specific rules
