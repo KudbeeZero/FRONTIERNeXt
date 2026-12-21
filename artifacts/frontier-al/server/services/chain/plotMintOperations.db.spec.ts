@@ -142,6 +142,24 @@ describe.skipIf(!ADMIN_URL)("durable mint state (disposable local PostgreSQL)", 
     expect(await claimQueueRow(dbx, row.id, 7_002, 5_000)).toBe(12_002);
   });
 
+  it("the retry route's compare-and-set matches nothing once the worker has moved the row (F4)", async () => {
+    const row = queueRow({ status: "refunding" });
+    await database.insert(schema.plotMintRetryQueue).values(row as never);
+    // The route read 'pending' earlier; the worker has since claimed the refund.
+    const stale = await database
+      .update(schema.plotMintRetryQueue)
+      .set({ status: "pending", attempts: 0 })
+      .where(and(eq(schema.plotMintRetryQueue.id, row.id), eq(schema.plotMintRetryQueue.status, "pending")))
+      .returning({ id: schema.plotMintRetryQueue.id });
+    expect(stale).toHaveLength(0);
+    const current = await database
+      .update(schema.plotMintRetryQueue)
+      .set({ status: "pending", attempts: 0 })
+      .where(and(eq(schema.plotMintRetryQueue.id, row.id), eq(schema.plotMintRetryQueue.status, "refunding")))
+      .returning({ id: schema.plotMintRetryQueue.id });
+    expect(current).toHaveLength(1);
+  });
+
   it("a row that is no longer pending cannot be leased, so a stale snapshot cannot be worked", async () => {
     const row = queueRow({ status: "refunded" });
     await database.insert(schema.plotMintRetryQueue).values(row as never);
