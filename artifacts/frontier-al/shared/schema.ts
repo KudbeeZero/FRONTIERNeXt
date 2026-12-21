@@ -787,6 +787,9 @@ export interface OrbitalSatellite {
 export const SATELLITE_DEPLOY_COST_ASCEND = 50;
 export const SATELLITE_ORBIT_DURATION_MS = 60 * 60 * 1000; // 1 hour
 export const MAX_SATELLITES = 2;
+/** Attack-power reduction while morale-debuffed (0.15 = 15%). The single source: the engine's
+ *  tuning.ts re-exports this, and the client derives its labels from it. */
+export const MORALE_ATTACK_PENALTY = 0.15;
 export const SATELLITE_YIELD_BONUS = 0.25; // +25% mining yield
 
 export const mintAvatarActionSchema = z.object({

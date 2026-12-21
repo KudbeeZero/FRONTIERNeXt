@@ -288,7 +288,7 @@ function buildLaunchDraft(
       // same constant (currently 0.85×). The contract's
       // `value` field requires a safe integer (per the
       // `validateModifiers` contract check). Multipliers are encoded as
-      // percentages (value / 100) — 75 represents 0.75×. This is a
+      // percentages (value / 100) — 85 represents 0.85×. This is a
       // contract-supported representation and preserves replay fidelity
       // (a future replay path can divide by 100 to recover the factor).
       value:  Math.round((1 - MORALE_ATTACK_PENALTY) * 100),
