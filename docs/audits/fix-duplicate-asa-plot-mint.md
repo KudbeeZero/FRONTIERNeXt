@@ -50,3 +50,32 @@ Changed: `land.ts`, `land.spec.ts`, new `plotAssetLookup.ts` and `plotAssetLooku
 - Behaviour after a crash between create and DB write on a real chain.
 - Whether `Frontier Plot #N` names are unique on the live admin account (the check assumes they are).
 - **The shell's `DATABASE_URL` points at a hosted Neon database (`neondb`).** Earlier full-suite runs in this session connected to it before I unset the variable. The DB specs failed on missing columns; whether any test rows were written is **not verified**. This needs the owner's check.
+
+---
+
+## Reviews after the refund correction (fb51503, then 7ed3355)
+
+Two read-only independent reviews. The first (on `fb51503`) returned FAIL. The
+second commit `7ed3355` addresses its findings as listed below. The verdict for
+`7ed3355` is pending a repeat review. **Merge is blocked until the open items are
+fixed or accepted by the owner.**
+
+| # | Finding | Status in `7ed3355` | Evidence |
+|---|---|---|---|
+| 1 | A create sent but unconfirmed could be refunded (indexer lag reads "clear") | **Fixed.** A rejected submission or unconfirmed create is an unknown outcome: held, not refunded | `land.ts` send/confirm `try`, `land.spec.ts` "unknown outcome" |
+| 2 | Overlapping drains refund twice | **Fixed in-process.** One drain at a time | `mintRetryQueue.ts` `drainInFlight` |
+| 3 | Infra rows never escalate or alert | **Fixed.** Held rows older than 24 h go to manual review with an [ALERT] | `holdForInfrastructure`, test "older than a day" |
+| 4 | Branches that hit an existing ASA loop on `transfer_failed` silently | **Open** | not changed |
+| 5 | Recovered ASA recorded with null holder | **Fixed.** Recorded with the admin (custody convention) | `reconcilePlotAsset` `holder`, test "admin as holder" |
+| 6 | A hung chain call wedges the plot lock forever | **Open.** No timeout exists in the chain client | not changed |
+| 7 | Escalation and refund run outside the plot lock | **Open** | not changed |
+| 8 | Re-enqueue resets a refunding row, enabling a second refund | **Fixed.** Terminal rows are not reset | `enqueuePlotMintRetry` guard |
+| 9 | Refund failure may have sent money, then an operator retries | **Mitigated.** Alert says to check the chain before any retry | alert text |
+| 10 | Config failure (no PUBLIC_BASE_URL) refunds after five failures | **Fixed.** Held, not refunded | test "PUBLIC_BASE_URL outage never refunds" |
+| 11 | Mislabelled idempotency status and 500 for an unverified chain | **Open** (harmless: re-entry re-checks the chain) | not changed |
+| 12 | Empty txId written to idempotency | **Open** | not changed |
+
+**Still open for the funds gate:** the indexer-lag window for a plot whose create
+was rejected before submission; cross-instance coordination (the drain and the lock
+are per process); a durable in-flight record; a timeout on every chain call; and the
+release of a plot from the buyer on refund (economic policy decision, owner).
