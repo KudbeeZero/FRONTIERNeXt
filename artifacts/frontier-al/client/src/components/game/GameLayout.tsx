@@ -878,7 +878,9 @@ export function GameLayout() {
       const raw = err instanceof Error ? err.message : "Unexpected error";
       const clean = raw.includes("401")
         ? "Session expired — reconnect your wallet and try again."
-        : "Commander NFT retry failed. The badge will keep polling for updates.";
+        : raw.includes("chain_unverified")
+          ? "Couldn't check the chain for an earlier mint, so nothing was started. Try again shortly."
+          : "Commander NFT retry failed. The badge will keep polling for updates.";
       toast({ title: "Retry Failed", description: clean, variant: "destructive" });
     } finally {
       retryingCommanderRef.current.delete(commanderId);

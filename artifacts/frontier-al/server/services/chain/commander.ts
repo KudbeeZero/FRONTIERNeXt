@@ -15,6 +15,7 @@
 import algosdk from "algosdk";
 import { getAlgodClient, getAdminAccount, getNetwork, getIndexerClient } from "./client";
 import { attemptNftDelivery } from "./delivery";
+import type { CreatedAssetLike } from "./commanderAsaLookup";
 import type { AssetId, MintResult } from "./types";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -305,26 +306,61 @@ export function withCommanderMintLock<T>(key: string, fn: () => Promise<T>): Pro
   return promise;
 }
 
+/** True while a mint for this commander holds the lock in THIS process. */
+export function isCommanderMintInFlight(key: string): boolean {
+  return _commanderMintLocks.has(key);
+}
+
+/**
+ * A 'pending' idempotency row older than this, with no mint running in this
+ * process, is treated as abandoned. A mint takes seconds; the margin covers a
+ * slow chain. The pending row is written before the mint starts and only the
+ * running process updates it, so a restart (or a failed DB write in the
+ * failure handler) used to leave it pending forever.
+ */
+export const COMMANDER_MINT_STALE_MS = 10 * 60 * 1000;
+
+function isAbandonedPendingMint(
+  updatedAt: number | string | bigint | null | undefined,
+  now: number | undefined,
+  inFlight: boolean | undefined,
+): boolean {
+  if (inFlight) return false;
+  // Unknown age: assume it may still be running (the old, safe behaviour).
+  if (updatedAt == null || now == null) return false;
+  return now - Number(updatedAt) > COMMANDER_MINT_STALE_MS;
+}
+
 export type CommanderRetryDecision =
   | { kind: "already_minted"; assetId: number }
   | { kind: "already_minting" }
-  | { kind: "mint" };
+  | { kind: "mint"; afterStalePending?: boolean };
 
 /**
  * Pure decision for the retry endpoint. Prevents duplicate ASAs (category E)
- * and parallel in-flight retries (no pending-guard today).
+ * and parallel in-flight retries.
  *
  * - An existing `commander_nfts` row with an assetId ⇒ the ASA already exists.
  * - An idempotency row already 'confirmed' with an assetId ⇒ chain mint
  *   succeeded but may have been orphaned before the DB row was written
  *   (category C) — treat as already minted, do NOT mint again.
- * - An idempotency row still 'pending' ⇒ a mint is in flight; block the retry.
+ * - An idempotency row 'pending' ⇒ a mint is in flight; block the retry, unless
+ *   the row is stale and nothing in this process is minting (see
+ *   COMMANDER_MINT_STALE_MS). Then a retry may mint, flagged `afterStalePending`.
+ *   Residual risk: if the old process died after the chain confirmed the ASA but
+ *   before the DB row was written, that retry mints a second ASA.
  * - Otherwise ⇒ safe to mint.
  */
 export function decideCommanderRetry(input: {
   existingNftAssetId: number | null | undefined;
   idempotencyStatus: string | null | undefined;
   idempotencyAssetId: number | null | undefined;
+  /** When the pending row was last written (ms). Omit if unknown. */
+  idempotencyUpdatedAt?: number | string | bigint | null;
+  /** Current time (ms). Omit if unknown. */
+  now?: number;
+  /** Whether a mint for this commander holds the lock in this process. */
+  inFlight?: boolean;
 }): CommanderRetryDecision {
   if (input.existingNftAssetId) {
     return { kind: "already_minted", assetId: Number(input.existingNftAssetId) };
@@ -333,7 +369,53 @@ export function decideCommanderRetry(input: {
     return { kind: "already_minted", assetId: Number(input.idempotencyAssetId) };
   }
   if (input.idempotencyStatus === "pending") {
+    if (isAbandonedPendingMint(input.idempotencyUpdatedAt, input.now, input.inFlight)) {
+      return { kind: "mint", afterStalePending: true };
+    }
     return { kind: "already_minting" };
   }
   return { kind: "mint" };
+}
+
+/**
+ * What the commander NFT status route shows while no NFT row exists yet. An
+ * abandoned pending row shows as "failed" so the card offers Retry Mint,
+ * instead of "Minting…" forever. Returns null when the row says nothing useful.
+ */
+export function commanderMintStatusFromIdempotency(
+  row: { status: string; updatedAt: number | string | bigint } | null | undefined,
+  now: number,
+  inFlight: boolean,
+): "minting" | "failed" | null {
+  if (!row) return null;
+  if (row.status === "failed") return "failed";
+  if (row.status === "pending") {
+    return isAbandonedPendingMint(row.updatedAt, now, inFlight) ? "failed" : "minting";
+  }
+  return null;
+}
+
+/**
+ * The commander ASAs the admin account has created, for the duplicate-ASA check
+ * (see commanderAsaLookup.ts). LocalNet has no indexer, so ask the node there.
+ * Elsewhere the admin account creates far too many assets (every plot) for one
+ * node call, so page the indexer, narrowed to the commander unit name "CMDR".
+ * Throws if the chain cannot be reached: the caller then refuses to mint.
+ */
+export async function listAdminCreatedCommanderAssets(): Promise<CreatedAssetLike[]> {
+  const admin = getAdminAccount().addr.toString();
+  if (getNetwork() === "localnet") {
+    const info: any = await getAlgodClient().accountInformation(admin).do();
+    return info["created-assets"] ?? info.createdAssets ?? [];
+  }
+  const found: CreatedAssetLike[] = [];
+  let next: string | undefined;
+  do {
+    let query = getIndexerClient().searchForAssets().creator(admin).unit("CMDR").limit(1000);
+    if (next) query = query.nextToken(next);
+    const page: any = await query.do();
+    found.push(...(page.assets ?? []));
+    next = page["next-token"] ?? page.nextToken ?? undefined;
+  } while (next);
+  return found;
 }
