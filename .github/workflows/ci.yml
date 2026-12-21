@@ -67,6 +67,9 @@ jobs:
       - name: DbStorage integration tests (loot-box SQL path, Postgres)
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/lootbox_test?sslmode=disable
+          # Explicit opt-in: these tests drop and recreate tables. The test guard refuses
+          # any database that is not a local *_test database (docs/DATABASE_TEST_ISOLATION.md).
+          FRONTIER_TEST_DB_CONFIRM: disposable
         run: pnpm --filter @workspace/frontier-al run test:server:db
 
       - name: Coverage gate (deterministic game-math core ≥ 80%)
