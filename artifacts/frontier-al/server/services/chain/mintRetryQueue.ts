@@ -26,11 +26,14 @@ import { db } from "../../db";
 import { isDbHalted } from "../../dbHaltMiddleware";
 import { plotMintRetryQueue, plotNfts, mintIdempotency } from "../../db-schema";
 import { eq, and } from "drizzle-orm";
-import { mintLandNft } from "./land";
+import { mintLandNft, reconcilePlotAsset } from "./land";
 import { attemptDelivery } from "./land";
 import { refundAlgoPayment } from "./refund";
+import { ChainUnverifiedError } from "./chainErrors";
 
 const MAX_ATTEMPTS = 5;
+/** A row whose chain check failed waits this long before it is tried again. */
+const INFRA_BACKOFF_MS = 5 * 60_000;
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -122,6 +125,8 @@ export async function drainPlotMintRetries(): Promise<void> {
 
   for (const row of rows) {
     const now = Date.now();
+    // A chain outage is not a failed mint: wait out the backoff, and do not count it.
+    if (row.lastError?.startsWith("infra:") && now - row.updatedAt < INFRA_BACKOFF_MS) continue;
     const attempts = row.attempts + 1;
 
     try {
@@ -206,17 +211,13 @@ export async function drainPlotMintRetries(): Promise<void> {
       const PUBLIC_BASE_URL = rawBase.replace(/\/+$/, "");
 
       if (!PUBLIC_BASE_URL) {
-        await db
-          .update(plotMintRetryQueue)
-          .set({
-            attempts,
-            lastError: "PUBLIC_BASE_URL not set",
-            updatedAt: now,
-            ...(attempts >= MAX_ATTEMPTS ? { status: "refund_needed" } : {}),
-          })
-          .where(eq(plotMintRetryQueue.id, row.id));
         if (attempts >= MAX_ATTEMPTS) {
-          await handleRefund(row);
+          await escalate(row, attempts, now, "PUBLIC_BASE_URL not set");
+        } else {
+          await db
+            .update(plotMintRetryQueue)
+            .set({ attempts, lastError: "PUBLIC_BASE_URL not set", updatedAt: now })
+            .where(eq(plotMintRetryQueue.id, row.id));
         }
         continue;
       }
@@ -292,30 +293,114 @@ export async function drainPlotMintRetries(): Promise<void> {
         errMsg
       );
 
-      await db
-        .update(plotMintRetryQueue)
-        .set({
-          attempts,
-          lastError: errMsg.slice(0, 500),
-          updatedAt: now,
-          ...(attempts >= MAX_ATTEMPTS ? { status: "refund_needed" } : {}),
-        })
-        .where(eq(plotMintRetryQueue.id, row.id));
+      if (err instanceof ChainUnverifiedError) {
+        // The chain could not be checked, so the outcome is unknown. Not counted, not refunded.
+        console.warn(`[mintRetryQueue] plotId=${row.plotId} chain unverified; will retry after backoff (not counted)`);
+        await db
+          .update(plotMintRetryQueue)
+          .set({ lastError: `infra:${errMsg}`.slice(0, 500), updatedAt: now })
+          .where(eq(plotMintRetryQueue.id, row.id));
+        continue;
+      }
 
       if (attempts >= MAX_ATTEMPTS) {
-        await handleRefund(row);
+        await escalate(row, attempts, now, errMsg);
+      } else {
+        await db
+          .update(plotMintRetryQueue)
+          .set({ attempts, lastError: errMsg.slice(0, 500), updatedAt: now })
+          .where(eq(plotMintRetryQueue.id, row.id));
       }
     }
   }
 }
 
+/**
+ * Retry budget spent. Decide from the chain, never from the database alone:
+ *  - the ASA exists  -> record it and deliver it (the buyer gets the plot; no refund)
+ *  - the chain is unverifiable -> do not refund; wait and try again later
+ *  - the chain holds no ASA -> the mint did not happen; refund (see handleRefund)
+ */
+async function escalate(
+  row: typeof plotMintRetryQueue.$inferSelect,
+  attempts: number,
+  now: number,
+  errMsg: string,
+): Promise<void> {
+  const check = await reconcilePlotAsset(row.plotId).catch(
+    (err): { kind: "unverified"; reason: string } => ({
+      kind: "unverified",
+      reason: err instanceof Error ? err.message : String(err),
+    }),
+  );
+
+  if (check.kind === "exists") {
+    await db
+      .insert(plotNfts)
+      .values({ plotId: row.plotId, assetId: check.assetId, mintedToAddress: null, mintedAt: now })
+      .onConflictDoUpdate({
+        target: plotNfts.plotId,
+        set: { assetId: check.assetId, mintedAt: now },
+      });
+    await db
+      .update(plotMintRetryQueue)
+      .set({
+        status: "pending",
+        attempts: 0,
+        lastError: "recovered: ASA exists on chain; awaiting delivery",
+        updatedAt: now,
+      })
+      .where(eq(plotMintRetryQueue.id, row.id));
+    console.warn(`[mintRetryQueue] plotId=${row.plotId} ASA ${check.assetId} already on chain; recovered, not refunded`);
+    return;
+  }
+
+  if (check.kind === "unverified") {
+    await db
+      .update(plotMintRetryQueue)
+      .set({ lastError: `infra:${check.reason}`.slice(0, 500), updatedAt: now })
+      .where(eq(plotMintRetryQueue.id, row.id));
+    console.warn(`[mintRetryQueue] plotId=${row.plotId} chain unverified at escalation; not refunded, will retry`);
+    return;
+  }
+
+  // The chain holds no ASA for this plot: the mint did not happen.
+  await db
+    .update(plotMintRetryQueue)
+    .set({ status: "refund_needed", attempts, lastError: errMsg.slice(0, 500), updatedAt: now })
+    .where(eq(plotMintRetryQueue.id, row.id));
+  await handleRefund(row);
+}
+
 async function handleRefund(row: typeof plotMintRetryQueue.$inferSelect): Promise<void> {
+  // Never refund twice.
+  if (row.refundTxId) {
+    console.warn(`[mintRetryQueue] plotId=${row.plotId} already refunded (${row.refundTxId}); no second refund`);
+    return;
+  }
+
   if (!row.algoPaymentTxId || !row.amountMicroAlgos) {
-    console.warn(
-      `[mintRetryQueue] plotId=${row.plotId} cannot refund — missing payment txId or amount`
+    // Nothing automatic can be done without the payment record. Make it visible.
+    await db
+      .update(plotMintRetryQueue)
+      .set({
+        status: "manual_review",
+        lastError: "missing payment record; no automatic refund",
+        updatedAt: Date.now(),
+      })
+      .where(eq(plotMintRetryQueue.id, row.id));
+    console.error(
+      `[ALERT] mintRetryQueue plotId=${row.plotId} needs manual review: missing payment txId or amount; no automatic refund`
     );
     return;
   }
+
+  // Claim the refund before sending. If the process dies after sending, the row is left
+  // in 'refunding' and is never picked up automatically: an operator decides.
+  await db
+    .update(plotMintRetryQueue)
+    .set({ status: "refunding", updatedAt: Date.now() })
+    .where(eq(plotMintRetryQueue.id, row.id));
 
   try {
     const refundTxId = await refundAlgoPayment({
@@ -334,10 +419,7 @@ async function handleRefund(row: typeof plotMintRetryQueue.$inferSelect): Promis
     );
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
-    console.error(
-      `[mintRetryQueue] Refund failed for plotId=${row.plotId}:`,
-      errMsg
-    );
+    console.error(`[ALERT] mintRetryQueue refund failed for plotId=${row.plotId}; needs operator action:`, errMsg);
     await db
       .update(plotMintRetryQueue)
       .set({ status: "refund_failed", lastError: errMsg.slice(0, 500), updatedAt: Date.now() })

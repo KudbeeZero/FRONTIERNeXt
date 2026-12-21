@@ -31,6 +31,8 @@ vi.mock("../../db", () => ({
 vi.mock("./land", () => ({
   mintLandNft: vi.fn(),
   attemptDelivery: vi.fn(),
+  // Default: the chain was checked and holds no ASA, so a refund is allowed.
+  reconcilePlotAsset: vi.fn().mockResolvedValue({ kind: "clear" }),
 }));
 
 vi.mock("./refund", () => ({
@@ -325,5 +327,129 @@ describe("mintRetryQueue", () => {
       expect(mintLandNft).not.toHaveBeenCalled();
       expect(mockUpdate).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ── Refund policy regressions (independent review, finding 2 and the refund defect).
+// A chain outage must not consume the five-attempt refund budget, an uncertain
+// outcome must be reconciled before any refund, and a refund happens at most once.
+import { ChainUnverifiedError } from "./chainErrors";
+import { reconcilePlotAsset } from "./land";
+
+describe("mintRetryQueue refund policy", () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    id: "retry-r",
+    plotId: 77,
+    playerId: "player-r",
+    buyerAddress: "BUYER_R",
+    algoPaymentTxId: "PAY_TX_R",
+    amountMicroAlgos: 2000000,
+    status: "pending",
+    attempts: 4,
+    lastError: "previous",
+    refundTxId: null,
+    createdAt: Date.now(),
+    updatedAt: Date.now() - 10 * 60_000,
+    ...over,
+  });
+  const queue = (rows: unknown[]) => {
+    mockSelect
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(rows) }) })
+      .mockReturnValue({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) }) });
+  };
+  // Every update's set() payload, so tests can read what the worker wrote.
+  const writes = (): Record<string, unknown>[] => {
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({
+      set: (payload: Record<string, unknown>) => {
+        sets.push(payload);
+        return { where: vi.fn().mockResolvedValue(undefined) };
+      },
+    }));
+    return sets;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }),
+    });
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "clear" });
+  });
+
+  it("a chain outage does not consume an attempt or trigger a refund", async () => {
+    queue([row()]);
+    (mintLandNft as any).mockRejectedValue(new ChainUnverifiedError("indexer unreachable"));
+    const sets = writes();
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((s) => s.attempts === 5)).toBe(false);
+    expect(sets.some((s) => String(s.lastError ?? "").startsWith("infra:"))).toBe(true);
+  });
+
+  it("an infrastructure-failed row waits out its backoff window before the next attempt", async () => {
+    queue([row({ lastError: "infra:chain_unverified", updatedAt: Date.now() - 60_000 })]);
+    await drainPlotMintRetries();
+    expect(mintLandNft).not.toHaveBeenCalled();
+  });
+
+  it("escalation reconciles the chain first: an ASA that exists is recovered, never refunded", async () => {
+    queue([row()]);
+    (mintLandNft as any).mockRejectedValue(new Error("confirmation timed out"));
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "exists", assetId: 4242 });
+
+    await drainPlotMintRetries();
+
+    expect(reconcilePlotAsset).toHaveBeenCalledWith(77);
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+  });
+
+  it("escalation with an unverifiable chain does not refund", async () => {
+    queue([row()]);
+    (mintLandNft as any).mockRejectedValue(new Error("confirmation timed out"));
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "unverified", reason: "indexer down" });
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+  });
+
+  it("a row with no payment record goes to manual review, not silently dropped", async () => {
+    queue([row({ algoPaymentTxId: null })]);
+    (mintLandNft as any).mockRejectedValue(new Error("confirmation timed out"));
+    const sets = writes();
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((s) => s.status === "manual_review")).toBe(true);
+    expect(alerts.mock.calls.flat().join(" ")).toMatch(/ALERT.*manual review/);
+    alerts.mockRestore();
+  });
+
+  it("a row that already has a refund transaction is never refunded again", async () => {
+    queue([row({ refundTxId: "REFUND_ALREADY" })]);
+    (mintLandNft as any).mockRejectedValue(new Error("confirmation timed out"));
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+  });
+
+  it("marks the refund as in progress before sending, so a crash cannot refund twice", async () => {
+    queue([row()]);
+    (mintLandNft as any).mockRejectedValue(new Error("confirmation timed out"));
+    const sets = writes();
+    (refundAlgoPayment as any).mockResolvedValue("REFUND_OK");
+
+    await drainPlotMintRetries();
+
+    const statuses = sets.map((s) => s.status).filter(Boolean);
+    expect(statuses).toContain("refunding");
+    expect(statuses.indexOf("refunding")).toBeLessThan(statuses.indexOf("refunded"));
   });
 });
