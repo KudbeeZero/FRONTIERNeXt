@@ -172,8 +172,11 @@ export function answerCommanderQuestion(input: {
     const parcelId = threatOwned ? threat!.targetParcelId : contested ? contested.id : null;
     const p = parcelId ? byId.get(parcelId) : undefined;
     const lines: string[] = [];
-    if (threat) {
-      lines.push(`${threat.attackerName} is attacking plot ${p?.plotId ?? "unknown"}, resolving at ${new Date(threat.resolvesAt).toISOString()}.`);
+    if (threat && p) {
+      lines.push(`${threat.attackerName} is attacking plot ${p.plotId}, resolving at ${new Date(threat.resolvesAt).toISOString()}.`);
+    } else if (threat) {
+      // The pending attack names a plot the viewer no longer holds; say so rather than guess.
+      lines.push(`An attack against you is pending on a plot you no longer hold, resolving at ${new Date(threat.resolvesAt).toISOString()}.`);
     }
     // A contested territory always gets a line, even when no attack record matches it.
     if (contested && (!threatOwned || contested.id !== threat!.targetParcelId)) {
@@ -182,8 +185,8 @@ export function answerCommanderQuestion(input: {
     return result(
       lines.join(" "),
       p ? [p.plotId] : [],
-      p ? focusOf(parcelId, "under attack") : null,
-      p ? ownActions(parcelId) : [],
+      p ? focusOf(p.id, "under attack") : null,
+      p ? ownActions(p.id) : [],
     );
   }
 

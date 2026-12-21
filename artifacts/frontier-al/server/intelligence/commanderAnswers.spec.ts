@@ -117,6 +117,17 @@ describe("commander answers", () => {
     expect(a.answer).not.toContain("unknown");
   });
 
+  it("never says \"unknown plot\": a pending attack on a lost plot is described as such", () => {
+    const s2 = state({
+      battles: [{ id: "b-lost", attackerId: "rival", defenderId: "me", targetParcelId: "rival-land", status: "pending", resolveTs: NOW + 60_000 }],
+      parcels: state().parcels.map((p) => (p.id === "p2" ? { ...p, activeBattleId: null } : p)),
+    } as Partial<GameState>);
+    const a = ask("under_attack", s2);
+    expect(a.answer).toContain("no longer hold");
+    expect(a.answer).not.toContain("unknown");
+    expect(a.focus).toBeNull();
+  });
+
   it("says no unclaimed land is available, not that it is out of reach", () => {
     const full = state({ parcels: state().parcels.map((p) => (p.ownerId ? p : { ...p, ownerId: "rival" })) } as Partial<GameState>);
     expect(ask("expand", full).answer).toBe("No unclaimed land is available right now.");
