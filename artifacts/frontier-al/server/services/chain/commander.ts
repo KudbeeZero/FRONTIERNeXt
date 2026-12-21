@@ -15,6 +15,7 @@
 import algosdk from "algosdk";
 import { getAlgodClient, getAdminAccount, getNetwork, getIndexerClient } from "./client";
 import { attemptNftDelivery } from "./delivery";
+import type { CreatedAssetLike } from "./commanderAsaLookup";
 import type { AssetId, MintResult } from "./types";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -392,4 +393,29 @@ export function commanderMintStatusFromIdempotency(
     return isAbandonedPendingMint(row.updatedAt, now, inFlight) ? "failed" : "minting";
   }
   return null;
+}
+
+/**
+ * The commander ASAs the admin account has created, for the duplicate-ASA check
+ * (see commanderAsaLookup.ts). LocalNet has no indexer, so ask the node there.
+ * Elsewhere the admin account creates far too many assets (every plot) for one
+ * node call, so page the indexer, narrowed to the commander unit name "CMDR".
+ * Throws if the chain cannot be reached: the caller then refuses to mint.
+ */
+export async function listAdminCreatedCommanderAssets(): Promise<CreatedAssetLike[]> {
+  const admin = getAdminAccount().addr.toString();
+  if (getNetwork() === "localnet") {
+    const info: any = await getAlgodClient().accountInformation(admin).do();
+    return info["created-assets"] ?? info.createdAssets ?? [];
+  }
+  const found: CreatedAssetLike[] = [];
+  let next: string | undefined;
+  do {
+    let query = getIndexerClient().searchForAssets().creator(admin).unit("CMDR").limit(1000);
+    if (next) query = query.nextToken(next);
+    const page: any = await query.do();
+    found.push(...(page.assets ?? []));
+    next = page["next-token"] ?? page.nextToken ?? undefined;
+  } while (next);
+  return found;
 }

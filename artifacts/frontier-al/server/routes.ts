@@ -48,7 +48,8 @@ import { getAdminAddress, getAdminBalance, getAlgodClient, lookupAssetParams } f
 import { mintLandNft, transferLandNft, attemptDelivery } from "./services/chain/land";
 import { enqueuePlotMintRetry } from "./services/chain/mintRetryQueue";
 import { recordUpgradeOnChain } from "./services/chain/upgrades";
-import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAlgoPayment, attemptCommanderDelivery, withCommanderMintLock, decideCommanderRetry, isCommanderMintInFlight, commanderMintStatusFromIdempotency } from "./services/chain/commander";
+import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAlgoPayment, attemptCommanderDelivery, withCommanderMintLock, decideCommanderRetry, isCommanderMintInFlight, commanderMintStatusFromIdempotency, listAdminCreatedCommanderAssets } from "./services/chain/commander";
+import { reconcileStaleCommanderMint } from "./services/chain/commanderAsaLookup";
 import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plotMintStatus";
 import { registerTerritoryRoutes } from "./territory/routes";
 import { registerDevRoutes } from "./dev/routes";
@@ -1423,8 +1424,37 @@ export async function registerRoutes(
       if (decision.kind === "mint" && decision.afterStalePending) {
         // The earlier attempt left a pending row and nothing is minting. If that
         // process died after the chain confirmed the ASA but before the DB row
-        // was written, this retry creates a second ASA; check the admin account.
-        console.warn(`[retry-commander] commanderId=${commanderId} retrying after an abandoned pending mint; check for an orphaned on-chain ASA if a duplicate appears`);
+        // was written, minting again would create a second ASA. So ask the chain
+        // first, and refuse to mint if it cannot be checked.
+        const stale = await reconcileStaleCommanderMint(commanderId, {
+          listCreatedAssets: listAdminCreatedCommanderAssets,
+          recordRecovered: async (assetId) => {
+            const at = Date.now();
+            await db!.insert(commanderNftsTable).values({
+              commanderId, assetId, mintedToAddress: getAdminAddress(), mintedAt: at, algoPaymentTxId: null,
+            }).onConflictDoUpdate({
+              target: commanderNftsTable.commanderId,
+              set: { assetId, mintedToAddress: getAdminAddress(), mintedAt: at, algoPaymentTxId: null },
+            });
+            await db!.update(commanderMintIdempotencyTable)
+              .set({ status: "confirmed", assetId, updatedAt: at })
+              .where(eq(commanderMintIdempotencyTable.key, idempotencyKey));
+          },
+        });
+        if (stale.kind === "recovered") {
+          console.log(`[retry-commander] commanderId=${commanderId} found an existing on-chain ASA ${stale.assetId} from an abandoned mint; recorded it instead of minting again`);
+          return res.json({ success: false, reason: "already_minted", assetId: stale.assetId, recovered: true });
+        }
+        if (stale.kind === "unverified") {
+          console.warn(`[retry-commander] commanderId=${commanderId} could not verify the chain after an abandoned mint, so no new mint was started: ${stale.reason}`);
+          return res.status(503).json({
+            success: false,
+            reason: "chain_unverified",
+            commanderId,
+            message: "Could not check the chain for an earlier mint of this commander, so no new mint was started. Try again shortly.",
+          });
+        }
+        // stale.kind === "clear": the chain holds no ASA for this commander; safe to mint.
       }
 
       const now = Date.now();
