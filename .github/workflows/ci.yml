@@ -4,6 +4,9 @@ name: CI
 # Runs on every PR and on pushes to main.
 on:
   pull_request:
+    # ready_for_review must be listed: the default types do not include it, so marking a
+    # draft ready would otherwise run no checks.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -17,6 +20,8 @@ concurrency:
 jobs:
   build-test:
     name: Typecheck & server tests
+    # Draft pull requests skip this heavy job. Pushes to main and ready pull requests run it.
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     # Postgres for the DbStorage integration tests (loot-box SQL path). The
     # other server tests use MemStorage and never read DATABASE_URL, so it is
