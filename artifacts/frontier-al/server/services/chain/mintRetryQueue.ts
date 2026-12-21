@@ -34,6 +34,8 @@ import { ChainUnverifiedError } from "./chainErrors";
 const MAX_ATTEMPTS = 5;
 /** A row whose chain check failed waits this long before it is tried again. */
 const INFRA_BACKOFF_MS = 5 * 60_000;
+/** A row held for infrastructure longer than this goes to manual review with an alert. */
+const INFRA_ESCALATE_AFTER_MS = 24 * 60 * 60_000;
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -61,6 +63,13 @@ export async function enqueuePlotMintRetry(params: EnqueuePlotMintRetryParams): 
     .limit(1);
 
   if (existing) {
+    // A row that has reached a refund or a manual decision is never reset: that would
+    // let a refund that may already be sent run again (second review, finding 8).
+    const terminal = ["refunding", "refunded", "refund_failed", "manual_review"];
+    if (terminal.includes(existing.status)) {
+      console.warn(`[mintRetryQueue] plotId=${params.plotId} has a ${existing.status} row; not re-enqueued`);
+      return;
+    }
     // Update existing row to pending with reset attempts
     await db
       .update(plotMintRetryQueue)
@@ -108,7 +117,27 @@ export async function enqueuePlotMintRetry(params: EnqueuePlotMintRetryParams): 
  *  - After MAX_ATTEMPTS mint failures, escalates to `refund_needed` and
  *    calls `refundAlgoPayment`.
  */
+let drainInFlight = false;
+
+/**
+ * One drain at a time in this process. The interval can fire while a slow drain is
+ * still running (chain calls may take minutes); overlapping drains would process
+ * the same rows twice. Cross-instance coordination is a separate, durable change.
+ */
 export async function drainPlotMintRetries(): Promise<void> {
+  if (drainInFlight) {
+    console.warn("[mintRetryQueue] previous drain still running; skipping this tick");
+    return;
+  }
+  drainInFlight = true;
+  try {
+    await drainOnce();
+  } finally {
+    drainInFlight = false;
+  }
+}
+
+async function drainOnce(): Promise<void> {
   let rows: typeof plotMintRetryQueue.$inferSelect[];
   try {
     rows = await db
@@ -128,6 +157,8 @@ export async function drainPlotMintRetries(): Promise<void> {
     // A chain outage is not a failed mint: wait out the backoff, and do not count it.
     if (row.lastError?.startsWith("infra:") && now - row.updatedAt < INFRA_BACKOFF_MS) continue;
     const attempts = row.attempts + 1;
+    // Set once the ASA exists. A failure after that point must never count toward a refund.
+    let mintSucceeded = false;
 
     try {
       // Check if already minted (idempotency or plot_nfts)
@@ -211,14 +242,8 @@ export async function drainPlotMintRetries(): Promise<void> {
       const PUBLIC_BASE_URL = rawBase.replace(/\/+$/, "");
 
       if (!PUBLIC_BASE_URL) {
-        if (attempts >= MAX_ATTEMPTS) {
-          await escalate(row, attempts, now, "PUBLIC_BASE_URL not set");
-        } else {
-          await db
-            .update(plotMintRetryQueue)
-            .set({ attempts, lastError: "PUBLIC_BASE_URL not set", updatedAt: now })
-            .where(eq(plotMintRetryQueue.id, row.id));
-        }
+        // A server configuration error: no mint was attempted, so nothing is refunded.
+        await holdForInfrastructure(row, now, "PUBLIC_BASE_URL not set");
         continue;
       }
 
@@ -227,6 +252,8 @@ export async function drainPlotMintRetries(): Promise<void> {
         receiverAddress: row.buyerAddress,
         metadataBaseUrl: PUBLIC_BASE_URL,
       });
+
+      mintSucceeded = true;
 
       // Persist to plot_nfts (upsert)
       await db
@@ -293,13 +320,10 @@ export async function drainPlotMintRetries(): Promise<void> {
         errMsg
       );
 
-      if (err instanceof ChainUnverifiedError) {
-        // The chain could not be checked, so the outcome is unknown. Not counted, not refunded.
-        console.warn(`[mintRetryQueue] plotId=${row.plotId} chain unverified; will retry after backoff (not counted)`);
-        await db
-          .update(plotMintRetryQueue)
-          .set({ lastError: `infra:${errMsg}`.slice(0, 500), updatedAt: now })
-          .where(eq(plotMintRetryQueue.id, row.id));
+      if (err instanceof ChainUnverifiedError || mintSucceeded) {
+        // The outcome is unknown, or the ASA exists and only our bookkeeping failed.
+        // Never counted, never refunded.
+        await holdForInfrastructure(row, now, errMsg);
         continue;
       }
 
@@ -312,6 +336,33 @@ export async function drainPlotMintRetries(): Promise<void> {
           .where(eq(plotMintRetryQueue.id, row.id));
       }
     }
+  }
+}
+
+/**
+ * The outcome is unknown or the infrastructure is down. Never counted, never
+ * refunded. A row held longer than a day needs a person: it goes to manual review.
+ */
+async function holdForInfrastructure(
+  row: typeof plotMintRetryQueue.$inferSelect,
+  now: number,
+  errMsg: string,
+): Promise<void> {
+  const stuck = now - row.createdAt > INFRA_ESCALATE_AFTER_MS;
+  await db
+    .update(plotMintRetryQueue)
+    .set({
+      lastError: `infra:${errMsg}`.slice(0, 500),
+      updatedAt: now,
+      ...(stuck ? { status: "manual_review" } : {}),
+    })
+    .where(eq(plotMintRetryQueue.id, row.id));
+  if (stuck) {
+    console.error(
+      `[ALERT] mintRetryQueue plotId=${row.plotId} unresolved for over 24 hours (${errMsg}); needs manual review, no automatic refund`
+    );
+  } else {
+    console.warn(`[mintRetryQueue] plotId=${row.plotId} outcome unknown; held, retried after backoff (not counted, not refunded)`);
   }
 }
 
@@ -337,7 +388,7 @@ async function escalate(
   if (check.kind === "exists") {
     await db
       .insert(plotNfts)
-      .values({ plotId: row.plotId, assetId: check.assetId, mintedToAddress: null, mintedAt: now })
+      .values({ plotId: row.plotId, assetId: check.assetId, mintedToAddress: check.holder ?? null, mintedAt: now })
       .onConflictDoUpdate({
         target: plotNfts.plotId,
         set: { assetId: check.assetId, mintedAt: now },
@@ -419,7 +470,11 @@ async function handleRefund(row: typeof plotMintRetryQueue.$inferSelect): Promis
     );
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
-    console.error(`[ALERT] mintRetryQueue refund failed for plotId=${row.plotId}; needs operator action:`, errMsg);
+    // The send may have gone out before the error: verify the payment on chain before any manual retry.
+    console.error(
+      `[ALERT] mintRetryQueue refund failed for plotId=${row.plotId}; the refund may have been sent. Check the chain before any manual retry:`,
+      errMsg,
+    );
     await db
       .update(plotMintRetryQueue)
       .set({ status: "refund_failed", lastError: errMsg.slice(0, 500), updatedAt: Date.now() })

@@ -86,6 +86,7 @@ vi.mock("./asa", () => {
 });
 
 import { transferLandNft, mintLandNft, attemptDelivery } from "./land";
+import { ChainUnverifiedError } from "./chainErrors";
 import * as clientMock from "./client";
 import * as asaMock from "./asa";
 
@@ -245,5 +246,15 @@ describe("mintLandNft — concurrent mints for one plot", () => {
     expect(chainState.sent).toHaveLength(1);
     expect(a.assetId).toBe(777);
     expect(b.assetId).toBe(777);
+  });
+});
+
+// Second review: a submission that the node rejects has an unknown outcome, so it is not a clean failure.
+describe("mintLandNft — unknown outcome", () => {
+  it("a rejected submission is reported as an unverified outcome, not a plain failure", async () => {
+    chainState.failNextSend = true;
+    await expect(
+      mintLandNft({ plotId: 124, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" }),
+    ).rejects.toBeInstanceOf(ChainUnverifiedError);
   });
 });

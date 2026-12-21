@@ -79,8 +79,12 @@ export async function withPlotMintLock<T>(plotId: number, fn: () => Promise<T>):
 }
 
 /** Ask the chain whether this plot already has an ASA, without creating one. */
-export async function reconcilePlotAsset(plotId: number): Promise<PlotMintCheck> {
-  return checkPlotMintExists(plotId, () => listAdminPlotAssets(plotId));
+export async function reconcilePlotAsset(
+  plotId: number,
+): Promise<PlotMintCheck & { holder?: string }> {
+  const check = await checkPlotMintExists(plotId, () => listAdminPlotAssets(plotId));
+  // Custody convention: the admin holds a plot ASA until the buyer opts in and it is delivered.
+  return check.kind === "exists" ? { ...check, holder: getAdminAccount().addr.toString() } : check;
 }
 
 /**
@@ -143,11 +147,20 @@ async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> 
     note:           new TextEncoder().encode(`FRONTIER Plot NFT #${plotId} - ${network}`),
   });
 
-  const signedCreate   = createTxn.signTxn(account.sk);
-  const createResponse = await algod.sendRawTransaction(signedCreate).do();
-  const createTxId     = createResponse.txid || createTxn.txID();
-
-  const confirmedCreate = await algosdk.waitForConfirmation(algod, createTxId, 2);
+  // From here on the chain may hold the ASA even if this function throws. A failed
+  // submission or confirmation is an unknown outcome, never a clean failure.
+  const signedCreate = createTxn.signTxn(account.sk);
+  const expectedTxId = createTxn.txID();
+  let createTxId: string;
+  let confirmedCreate: unknown;
+  try {
+    const createResponse = await algod.sendRawTransaction(signedCreate).do();
+    createTxId = createResponse.txid || expectedTxId;
+    confirmedCreate = await algosdk.waitForConfirmation(algod, createTxId, 2);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new ChainUnverifiedError(`plot ASA create ${expectedTxId} outcome unknown: ${reason}`);
+  }
   const assetId: AssetId = Number(
     (confirmedCreate as any).assetIndex ?? (confirmedCreate as any)["asset-index"]
   );
