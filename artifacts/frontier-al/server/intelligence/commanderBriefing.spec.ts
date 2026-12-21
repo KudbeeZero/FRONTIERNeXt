@@ -87,7 +87,41 @@ describe("commander briefing", () => {
   it("reports the viewer's own events inside the offline window and nothing else", () => {
     const b = buildCommanderBriefing({ state: fixture(), viewerId: "me", now: NOW, since: NOW - DAY });
     expect(b.offline.byType).toEqual({ mine: 1, battle_resolved: 1 });
-    expect(b.offline.recent.map((e) => e.message)).toEqual(["mined 12 iron", "held plot 2"]);
+    expect(b.offline.recent.map((e) => e.type)).toEqual(["mine", "battle_resolved"]);
+    expect(b.offline.complete).toBe(true); // the feed reaches back past the 24 h window start
+  });
+
+  it("never passes battle text through, so pillage amounts stay private", () => {
+    const s = fixture({
+      events: [
+        { id: "e9", type: "battle_resolved", playerId: "me", description: "Military victory at plot #7. Pillaged: 412 iron, 90 fuel, 3 crystal.", timestamp: NOW - 3600_000 },
+      ],
+    } as Partial<GameState>);
+    const text = JSON.stringify(buildCommanderBriefing({ state: s, viewerId: "me", now: NOW, since: NOW - DAY }));
+    expect(text).not.toContain("412");
+    expect(text).not.toContain("Pillaged");
+  });
+
+  it("says when the event window is not fully covered by the events the state carries", () => {
+    const covered = buildCommanderBriefing({ state: fixture({ events: [
+      { id: "old", type: "mine", playerId: "me", description: "", timestamp: NOW - 5 * DAY },
+    ] } as Partial<GameState>), viewerId: "me", now: NOW, since: NOW - DAY });
+    expect(covered.offline.complete).toBe(true);
+    const partial = buildCommanderBriefing({ state: fixture({ events: [
+      { id: "new", type: "mine", playerId: "me", description: "", timestamp: NOW - 3600_000 },
+    ] } as Partial<GameState>), viewerId: "me", now: NOW, since: NOW - 3 * DAY });
+    expect(partial.offline.complete).toBe(false);
+  });
+
+  it("gives the same output whatever order the parcels arrive in", () => {
+    // A second low-defence territory makes the attention list order depend on input order if unsorted.
+    const base = fixture({ parcels: [
+      ...fixture().parcels,
+      parcel("p4", 4, "me", { lat: 1, lng: 1, defenseLevel: 0, biome: "tundra" }),
+    ] } as Partial<GameState>);
+    const reversed = { ...base, parcels: [...base.parcels].reverse() } as GameState;
+    expect(buildCommanderBriefing({ state: reversed, viewerId: "me", now: NOW, since: NOW - DAY }))
+      .toEqual(buildCommanderBriefing({ state: base, viewerId: "me", now: NOW, since: NOW - DAY }));
   });
 
   it("reports the active Commander and marks production as pending rather than estimating it", () => {

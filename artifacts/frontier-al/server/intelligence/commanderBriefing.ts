@@ -32,7 +32,16 @@ export interface CommanderBriefing {
   attention: Array<{ parcelId: string; plotId: number; reason: string }>;
   upgrades: Array<{ parcelId: string; plotId: number; suggestion: string }>;
   threats: Array<{ battleId: string; targetParcelId: string; attackerName: string; resolvesAt: number }>;
-  offline: { since: number; byType: Record<string, number>; recent: Array<{ type: string; timestamp: number; message: string }> };
+  offline: {
+    since: number;
+    /** False when the events in the state do not reach back to `since`, so the window may be incomplete. */
+    complete: boolean;
+    /** Oldest event the state carries, or null when it carries none. */
+    coveredFrom: number | null;
+    byType: Record<string, number>;
+    /** Structured only: no free text, so battle reports cannot leak another player's amounts. */
+    recent: Array<{ type: string; timestamp: number; plotId: number | null }>;
+  };
   production: { status: "pending"; note: string };
 }
 
@@ -48,7 +57,7 @@ export function buildCommanderBriefing({ state, viewerId, now, since }: Briefing
   const me = scoped.players.find((p) => p.id === viewerId);
   if (!me) throw new Error("Viewer has no player record in this world");
 
-  const owned = scoped.parcels.filter((p) => p.ownerId === viewerId);
+  const owned = scoped.parcels.filter((p) => p.ownerId === viewerId).sort((a, b) => a.plotId - b.plotId);
   const byBiome: Record<string, number> = {};
   for (const p of owned) byBiome[p.biome] = (byBiome[p.biome] ?? 0) + 1;
   const averageDefense = owned.length
@@ -101,6 +110,8 @@ export function buildCommanderBriefing({ state, viewerId, now, since }: Briefing
     .sort((a, b) => b.timestamp - a.timestamp);
   const byType: Record<string, number> = {};
   for (const e of mine) byType[e.type] = (byType[e.type] ?? 0) + 1;
+  const plotOf = new Map(scoped.parcels.map((p) => [p.id, p.plotId]));
+  const oldest = scoped.events.reduce<number | null>((min, e) => (min === null || e.timestamp < min ? e.timestamp : min), null);
 
   return {
     generatedAt: now,
@@ -113,8 +124,14 @@ export function buildCommanderBriefing({ state, viewerId, now, since }: Briefing
     threats,
     offline: {
       since,
+      complete: oldest !== null && oldest <= since,
+      coveredFrom: oldest,
       byType,
-      recent: mine.slice(0, 10).map((e) => ({ type: e.type, timestamp: e.timestamp, message: e.description })),
+      recent: mine.slice(0, 10).map((e) => ({
+        type: e.type,
+        timestamp: e.timestamp,
+        plotId: e.parcelId ? plotOf.get(e.parcelId) ?? null : null,
+      })),
     },
     production: {
       status: "pending",
