@@ -48,7 +48,7 @@ import { getAdminAddress, getAdminBalance, getAlgodClient, lookupAssetParams } f
 import { mintLandNft, transferLandNft, attemptDelivery } from "./services/chain/land";
 import { enqueuePlotMintRetry } from "./services/chain/mintRetryQueue";
 import { recordUpgradeOnChain } from "./services/chain/upgrades";
-import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAlgoPayment, attemptCommanderDelivery, withCommanderMintLock, decideCommanderRetry } from "./services/chain/commander";
+import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAlgoPayment, attemptCommanderDelivery, withCommanderMintLock, decideCommanderRetry, isCommanderMintInFlight, commanderMintStatusFromIdempotency } from "./services/chain/commander";
 import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plotMintStatus";
 import { registerTerritoryRoutes } from "./territory/routes";
 import { registerDevRoutes } from "./dev/routes";
@@ -1352,11 +1352,11 @@ export async function registerRoutes(
           .from(commanderMintIdempotencyTable)
           .where(sql`${commanderMintIdempotencyTable.key} LIKE ${'%:' + commanderId}`)
           .limit(1);
-        if (idempotencyRow?.status === "pending") {
-          return res.json({ exists: true, status: "minting", assetId: null, commanderId });
-        }
-        if (idempotencyRow?.status === "failed") {
-          return res.json({ exists: true, status: "failed", assetId: null, commanderId });
+        // A pending row nothing is working on (server restarted mid-mint) shows
+        // as "failed" so the card offers Retry Mint instead of "Minting…" forever.
+        const mintStatus = commanderMintStatusFromIdempotency(idempotencyRow, Date.now(), isCommanderMintInFlight(commanderId));
+        if (mintStatus) {
+          return res.json({ exists: true, status: mintStatus, assetId: null, commanderId });
         }
         return res.status(404).json({ error: "No NFT record for this commander" });
       }
@@ -1410,12 +1410,21 @@ export async function registerRoutes(
         existingNftAssetId: existingNft?.assetId ? Number(existingNft.assetId) : null,
         idempotencyStatus: idempotencyRow?.status,
         idempotencyAssetId: idempotencyRow?.assetId ? Number(idempotencyRow.assetId) : null,
+        idempotencyUpdatedAt: idempotencyRow?.updatedAt,
+        now: Date.now(),
+        inFlight: isCommanderMintInFlight(commanderId),
       });
       if (decision.kind === "already_minted") {
         return res.json({ success: false, reason: "already_minted", assetId: decision.assetId });
       }
       if (decision.kind === "already_minting") {
         return res.json({ success: false, reason: "already_minting", commanderId, message: "Commander NFT mint already in progress — wait for the badge to update." });
+      }
+      if (decision.kind === "mint" && decision.afterStalePending) {
+        // The earlier attempt left a pending row and nothing is minting. If that
+        // process died after the chain confirmed the ASA but before the DB row
+        // was written, this retry creates a second ASA; check the admin account.
+        console.warn(`[retry-commander] commanderId=${commanderId} retrying after an abandoned pending mint; check for an orphaned on-chain ASA if a duplicate appears`);
       }
 
       const now = Date.now();
