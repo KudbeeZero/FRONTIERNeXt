@@ -1,84 +1,119 @@
-# Pull request rules
+# Engineering operating standard (canonical)
 
-Binding for every branch in this repository. The rules are short on purpose. Where
-they conflict with an older document, these rules apply to pull requests and the
-older document is updated to match.
+This file is the one source of truth for pull requests, branches, CI cost and agent
+coordination. It applies to Claude, Kilo, Codex and every future development agent.
+Other instruction files (`CLAUDE.md`, `AGENTS.md`, `artifacts/frontier-al/CLAUDE.md`)
+point here and do not repeat these rules. If a rule elsewhere conflicts with this file,
+this file wins for pull requests, branches, CI and coordination.
 
-## Why these numbers
+## 1. Pull request limits
 
-- Review quality falls as a change grows. Reviewers find fewer defects per line
-  once a change passes a few hundred lines, and reviews take longer and slip
-  past a week. Sources: [Google-style "small PRs" guidance (Zalando)](https://engineering.zalando.com/posts/2017/10/a-plea-for-small-pull-requests.html),
-  [Graphite on PR size](https://graphite.dev/guides/best-practices-managing-pr-size),
-  [analysis of ~30k developers on PR size](https://dev.to/adadot/does-size-matter-in-pull-requests-analysis-on-30k-developers-1aef),
-  [tidyverse on focused PRs](https://code-review.tidyverse.org/author/focused.html).
-- Each push runs CI. A pushed fix that fails costs a full run. Batch work locally.
-- GitHub's own guidance: concurrency groups with `cancel-in-progress` stop superseded
-  runs for one ref ([GitHub docs: control the concurrency of workflows](https://docs.github.com/en/actions/how-tos/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs)).
-  Our `ci.yml` already has this. Limiting `push` to `main` makes a PR branch run once, not twice
-  ([adamj.eu on avoiding double runs](https://adamj.eu/tech/2025/05/14/github-actions-avoid-simple-on/)).
-  Our `ci.yml` already does this too.
+- **At most two open pull requests at a time.** Prefer one active implementation PR.
+  A second PR is for independent work, a necessary fix, or a small dependency stack.
+- **Do not open a third PR without owner approval.**
+- **Do not open a PR for every minor task.** Group the implementation, its regression
+  tests and its documentation in one focused PR.
+- **One logical concern per PR.** Never mix unrelated changes into an existing PR.
+- A milestone may span several focused PRs when that is the honest shape of the work.
+- Do not manufacture PRs to look productive.
 
-## Size
+## 2. Size
 
-1. **Target: 400 changed lines or fewer** (added plus deleted), counted with
-   `git diff --numstat origin/main...HEAD` and excluding lockfiles, generated files and snapshots.
-2. **Hard cap: 800 changed lines.** Above that, split the work before asking for review.
-   The only exception is a pure mechanical move or rename, and the PR must say so.
-3. **Documentation-only PRs** may exceed the cap when the text is the change.
-4. **Count, do not estimate.** The PR body states the number.
+- **Target: 400 changed lines or fewer** (added plus deleted).
+- **Hard cap: 800 changed lines**, excluding generated files and lockfiles. Above
+  the cap, split the work before review. A pure mechanical move or rename may exceed
+  the cap when the PR says so.
+- **Pure documentation is exempt** from size limits.
+- Measure with `git diff --numstat origin/main...HEAD`. Never trim tests, docs or
+  behaviour to satisfy a number. Never game the count.
 
-## Scope
+## 3. Commits
 
-5. **One concern per PR.** Security, infrastructure, feature, UI and refactors are
-   separate PRs, even when they touch the same files.
-6. **A fix belongs in the PR that introduced the bug** when that PR is still open,
-   or in a follow-up PR that names what it fixes.
-7. **Do not mix an unrelated cleanup into a feature PR.** Open a separate PR.
+- **One to five meaningful commits per PR.** Each commit builds and its tests pass.
+- **Squash merge.** `main` receives one commit per PR, subject `type(scope): summary (#n)`.
+- Do not rewrite history that has been pushed or reviewed. Rewriting an unpublished
+  local branch is allowed.
 
-## Commits
+## 4. Branches
 
-8. **1 to 5 logical commits per PR.** Each commit builds and its tests pass.
-9. **Squash-merge.** The commits are for review navigation, and `main` gets one
-   commit per PR with the PR number in the subject.
-10. **Conventional subject**: `type(scope): summary`, under 72 characters.
-11. **Never force-push a branch that has a review in progress.** Rewrite history
-    before the first review, not after.
+- **New branches are authorized when a PR needs one**, and only for a properly scoped
+  unit of work. Name it `type/short-topic`.
+- **Never create speculative branches.** A branch exists only for work that is about
+  to be committed, or that is preserved on purpose and recorded in the handoff.
+- Keep local work that is not ready in a named local branch. Do not push it.
+- Delete the branch and its worktree after merge.
+- **Worktrees:** do not create new worktrees. Remove a worktree when its work is merged
+  or the owner has said it may go.
 
-## Stacking
+## 5. Lifecycle, gates and CI cost
 
-12. **A dependent PR targets its base branch and opens only after the base is green.**
-13. **Rebase onto `main` after the base merges.** Do not merge a stacked PR into a
-    branch that is not `main`.
+- **Open as draft.** Mark ready only after the local gates pass and the PR body is complete.
+- **Local gates before every push** (run from `artifacts/frontier-al`, one at a time):
+  ```
+  corepack pnpm run check
+  corepack pnpm run test:server
+  corepack pnpm run test
+  ```
+  Push only when all three pass. Restore `client/src/components/mission-control/`
+  after `check` regenerates it.
+- **Push once per review round.** Batch review fixes into one commit. Do not push
+  progress updates or every incremental edit.
+- **CI runs on pull requests and on pushes to `main`.** Superseded runs for the same
+  ref are cancelled. Draft pull requests skip the heavy job. Marking a PR ready runs
+  the full set of checks, because the workflow lists `ready_for_review`.
+- Do not add workflows unless one is necessary. Do not bypass financial or security gates.
+- **Test first.** A behaviour change includes a test that fails before the fix and
+  passes after. The PR names it.
+- **Verify before claiming.** Report command output, not memory. Say "untested" when
+  something is untested.
 
-## Lifecycle and CI cost
+## 6. Merging
 
-14. **Open as a draft.** Mark ready only after the local gates pass. Drafts are for
-    early design feedback, not for CI.
-15. **Local gate before every push:**
-    ```
-    corepack pnpm --filter @workspace/frontier-al run check
-    corepack pnpm --filter @workspace/frontier-al run test:server
-    corepack pnpm --filter @workspace/frontier-al run test
-    ```
-    Push only when all three pass. CI is the second gate, not the first.
-16. **Push once per review round.** Address review comments in one commit, then push.
-    Do not push every small fix.
-17. **Test the failure first.** A behaviour change includes a test that fails before
-    the change and passes after. The PR says which test.
-18. **Verify before claiming.** "Passes" means the command output, not a memory of it.
-    Say "untested" when it is untested.
+- Merge only when CI is green on the exact head commit and review comments are resolved.
+- **The owner approves each merge** unless the owner has separately authorized it.
+- Funds, ASA, auth and mint changes need the independent review recorded in
+  `docs/audits/` before merge. MainNet stays blocked until `/mainnet-gate` and
+  `algo-auditor` pass. Neither gate is implied by a green build.
 
-## Merging
+## 7. Agent coordination (shared checkout)
 
-19. **Merge only when CI is green on the exact head commit**, and every review comment
-    is resolved or answered.
-20. **Funds, ASA, auth and mint code**: no merge without the independent review pass
-    recorded in `docs/audits/`. MainNet remains blocked without the mainnet gate.
-21. **Delete the branch after merge.** Remove its worktree.
+- **Only one implementation agent modifies the shared checkout at a time.**
+  Other agents perform read-only reviews.
+- **Before implementation:** read the repository instructions, check branch and
+  working-tree status, check the open PRs, check existing assignments and completed
+  work, identify the current milestone, and avoid duplicating another agent's work.
+- **Handoff must record:** branch and commit, changed files, verification results
+  (commands and outcomes), remaining blockers, the next actionable task, and the
+  running services with their owner.
+- Do not stop processes owned by someone else.
 
-## Open conflicts to resolve
+## 8. Approval required from the owner
 
-- `CLAUDE.md` says "one open PR at a time." These rules allow a small stack, so the
-  owner must choose one rule. Until the owner decides, keep at most two open PRs,
-  and say which is blocking which.
+Request approval for:
+- production deployment, MainNet activity, or any real-money transaction;
+- new spending outside existing authorization;
+- destructive database operations or irreversible data changes;
+- changes to agreed economic policy;
+- a third open PR;
+- merging a PR unless separately authorized.
+
+Proceed without approval for: code, local testing, browser verification, bug fixes,
+documentation, performance work, UI work, necessary development branches, and focused
+draft PRs within the two-PR limit.
+
+## 9. Definition of done
+
+A feature is complete when it is implemented, relevant automated tests pass, applicable
+type checks and builds pass, browser behaviour is verified for UI changes, persistence is
+verified where relevant, existing functionality still works, required independent reviews
+are done, and limitations are written down. A passing build alone is not completion.
+
+## 10. Reporting
+
+Concise updates contain: what changed, what was verified, what remains, what the owner
+can see or play, and any real decision the owner must make. Avoid repeated planning documents.
+
+## Pull request template
+
+Every PR uses `.github/pull_request_template.md`. Fill every section, or say in one line
+why a section does not apply.
