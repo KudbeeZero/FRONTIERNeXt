@@ -22,6 +22,8 @@ vi.mock("./client", async () => {
   const state = {
     sent: [] as Uint8Array[],
     failNextSend: false,
+    // Test hook: runs when a create is submitted, so the indexer can "see" it.
+    onSend: null as null | (() => void),
     // Indexer view of the admin's created assets (duplicate-ASA guard).
     indexerAssets: [] as any[],
     indexerFail: false,
@@ -55,6 +57,7 @@ vi.mock("./client", async () => {
           throw new Error("mock: send rejected");
         }
         state.sent.push(bytes);
+        state.onSend?.();
         return { txid: "MOCKTXID" };
       },
     }),
@@ -91,6 +94,7 @@ const chainState = (clientMock as any).__testState as {
   failNextSend: boolean;
   indexerAssets: any[];
   indexerFail: boolean;
+  onSend: null | (() => void);
 };
 const optInState = (asaMock as any).__optInState as { optedIn: boolean };
 const adminAddr = (clientMock as any).getAdminAddress() as string;
@@ -102,6 +106,7 @@ beforeEach(() => {
   chainState.failNextSend = false;
   chainState.indexerAssets = [];
   chainState.indexerFail = false;
+  chainState.onSend = null;
   optInState.optedIn = true;
 });
 
@@ -220,5 +225,25 @@ describe("attemptDelivery — semantics", () => {
     chainState.failNextSend = true;
     const result = await attemptDelivery(4242, RECEIVER, 99);
     expect(result).toEqual({ delivered: false, reason: "transfer_failed" });
+  });
+});
+
+// Regression, independent review finding 3: two callers (the purchase route and
+// the retry worker) both check then create. Without a per-plot lock, both can see
+// "no ASA" before either creates one, and two ASAs are created for one plot.
+describe("mintLandNft — concurrent mints for one plot", () => {
+  it("two concurrent mints for one plot create one ASA", async () => {
+    chainState.onSend = () =>
+      chainState.indexerAssets.push({
+        index: 777,
+        params: { name: "Frontier Plot #123", unitName: "PLOT", url: "https://game.example.com/nft/metadata/123#arc3" },
+      });
+    const args = { plotId: 123, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" };
+
+    const [a, b] = await Promise.all([mintLandNft(args), mintLandNft(args)]);
+
+    expect(chainState.sent).toHaveLength(1);
+    expect(a.assetId).toBe(777);
+    expect(b.assetId).toBe(777);
   });
 });

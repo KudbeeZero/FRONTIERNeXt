@@ -19,7 +19,8 @@
 import algosdk from "algosdk";
 import { getAlgodClient, getAdminAccount, getNetwork, getIndexerClient } from "./client";
 import { attemptNftDelivery } from "./delivery";
-import { checkPlotMintExists, plotAssetName } from "./plotAssetLookup";
+import { checkPlotMintExists, plotAssetName, type PlotMintCheck } from "./plotAssetLookup";
+import { ChainUnverifiedError } from "./chainErrors";
 import type { CreatedAssetLike } from "./commanderAsaLookup";
 import type { MintLandParams, TransferLandParams, MintResult, AssetId } from "./types";
 
@@ -55,15 +56,44 @@ async function listAdminPlotAssets(plotId: number): Promise<CreatedAssetLike[]> 
 // ── Mint ──────────────────────────────────────────────────────────────────────
 
 /**
- * Mint a FRONTIER Plot NFT (1-of-1 Algorand ASA).
+ * Serialise mints for one plot inside this process. Two callers (the purchase
+ * route and the retry worker) both check then create; without a lock both can see
+ * "no ASA" before either creates one (independent review, finding 3). Cross-process
+ * and restart-safe coordination is a separate, durable change.
+ */
+const plotMintLocks = new Map<number, Promise<void>>();
+
+export async function withPlotMintLock<T>(plotId: number, fn: () => Promise<T>): Promise<T> {
+  const previous = plotMintLocks.get(plotId) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => (release = resolve));
+  const tail = previous.then(() => current);
+  plotMintLocks.set(plotId, tail);
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (plotMintLocks.get(plotId) === tail) plotMintLocks.delete(plotId);
+  }
+}
+
+/** Ask the chain whether this plot already has an ASA, without creating one. */
+export async function reconcilePlotAsset(plotId: number): Promise<PlotMintCheck> {
+  return checkPlotMintExists(plotId, () => listAdminPlotAssets(plotId));
+}
+
+/**
+ * Mint a FRONTIER Plot NFT (1-of-1 Algorand ASA), serialised per plot.
  *
- * The NFT is always held in admin custody after creation — the buyer cannot
- * have opted into an ASA that did not exist before this call.
- *
- * Idempotency: caller must check the DB for an existing record BEFORE calling
- * this function. This function does NOT query the DB.
+ * The NFT is always held in admin custody after creation. Idempotency: callers
+ * check the DB first; this function checks the chain before creating.
  */
 export async function mintLandNft(params: MintLandParams): Promise<MintResult> {
+  return withPlotMintLock(params.plotId, () => mintLandNftUnlocked(params));
+}
+
+async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> {
   const { plotId, receiverAddress, metadataBaseUrl } = params;
   const algod   = getAlgodClient();
   const account = getAdminAccount();
@@ -77,8 +107,8 @@ export async function mintLandNft(params: MintLandParams): Promise<MintResult> {
   // the same plot. Reuse the ASA the chain already holds; refuse if unverified.
   const existing = await checkPlotMintExists(plotId, () => listAdminPlotAssets(plotId));
   if (existing.kind === "unverified") {
-    throw new Error(
-      `[chain/land] mintLandNft: chain_unverified — refusing to create an ASA for plotId=${plotId}: ${existing.reason}`
+    throw new ChainUnverifiedError(
+      `mintLandNft refused to create an ASA for plotId=${plotId}: ${existing.reason}`
     );
   }
   if (existing.kind === "exists") {
