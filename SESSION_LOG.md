@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #300
-- **PR Title:** fix(nft): let a stuck commander mint be retried, with a chain check before re-minting
-- **Merge SHA:** cdc018408f03ca5f39da5d1ad775218eee99f1d4
-- **Date/Time (UTC):** 2026-12-21T08:04:46Z
-- **Files Changed:** artifacts/frontier-al/session-notes/2026-12-21-pr-300-closeout.md,docs/HANDOFF.md,docs/audits/docs-baton-pr-300-closeout.md
+- **PR Number:** #303
+- **PR Title:** docs(process): canonical engineering policy, PR template and draft CI gating
+- **Merge SHA:** 43bccb29bd312b85df6b0e973e9f8ff47b30a9d9
+- **Date/Time (UTC):** 2026-12-21T09:38:52Z
+- **Files Changed:** .github/AGENT_INSTRUCTIONS.md,.github/pull_request_template.md,.github/workflows/ci.yml,CLAUDE.md,artifacts/frontier-al/CLAUDE.md,docs/PR_RULES.md
