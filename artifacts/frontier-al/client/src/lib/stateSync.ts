@@ -9,6 +9,7 @@ import {
   type Delta, type Snapshot, type SyncStamp, type World,
 } from "@shared/stateSync";
 import { apiRequest } from "./queryClient";
+import { indexedDbWorldStore, readCachedWorld, writeCachedWorld } from "./worldCache";
 
 let mirror: { sync: SyncStamp; state: GameState } | null = null;
 let world: World | null = null;
@@ -18,8 +19,23 @@ export function resetStateSync(): void {
   world = null;
 }
 
+const origin = (): string => (typeof location !== "undefined" ? location.origin : "");
+const persistent = indexedDbWorldStore();
+
+/**
+ * The static geography for this hash: memory, then the persistent cache, then the server.
+ * A warm reload therefore transfers no world table. A new hash (the world changed) misses the
+ * cache and fetches, and the cache keeps only the newest hash.
+ */
 async function loadWorld(hash: string): Promise<World> {
-  if (world?.hash !== hash) world = await (await apiRequest("GET", `/api/game/world?v=${hash}`)).json();
+  if (world?.hash === hash) return world;
+  const cached = persistent ? await readCachedWorld(persistent, origin(), hash) : null;
+  if (cached) {
+    world = cached;
+    return world;
+  }
+  world = await (await apiRequest("GET", `/api/game/world?v=${hash}`)).json();
+  if (persistent) void writeCachedWorld(persistent, origin(), world!);
   return world!;
 }
 
