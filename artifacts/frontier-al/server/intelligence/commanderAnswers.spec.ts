@@ -148,6 +148,30 @@ describe("commander answers", () => {
     expect(questionFromText("Where should I expand my attack force?")).toBe("expand");
   });
 
+  it("does not call a Commander ready when the storage lock sits on the commanders list", () => {
+    // Real storage shape: deploy locks the matching entry in player.commanders, not the singular field.
+    const me = state().players[0];
+    const real = state({
+      players: [
+        { ...me, commander: { id: "cmd-1", tier: "reaper", attackBonus: 30, lockedUntil: null },
+          commanders: [{ id: "cmd-1", tier: "reaper", attackBonus: 30, lockedUntil: NOW + 3_600_000 }] },
+        state().players[1],
+      ],
+    } as Partial<GameState>);
+    const a = ask("civilization", real);
+    expect(a.answer).not.toContain("is ready");
+    expect(a.answer).toContain("deployed");
+  });
+
+  it("routes 'under attack' questions to the under-attack answer, even when they say which territory", () => {
+    expect(questionFromText("Which territory is under attack?")).toBe("under_attack");
+    expect(questionFromText("Can I afford to defend against attacks?")).toBe("under_attack");
+  });
+
+  it("does not route 'reclaim' to expansion", () => {
+    expect(questionFromText("Which plots can I reclaim?")).toBeNull();
+  });
+
   it("does not call a deployed Commander ready", () => {
     const deployed = state({
       players: [

@@ -73,8 +73,15 @@ export function buildCommanderBriefing({ state, viewerId, now, since }: Briefing
     byIron <= byFuel ? "iron" : "fuel";
 
   const commander = me.commander ?? null;
+  // Deployment locks the matching entry in player.commanders; the singular field is the selection.
+  const listed = commander ? (me.commanders ?? []).find((c) => c.id === commander.id) : undefined;
   const activeCommander = commander
-    ? { id: commander.id, tier: commander.tier, attackBonus: commander.attackBonus, lockedUntil: commander.lockedUntil ?? null }
+    ? {
+        id: commander.id,
+        tier: commander.tier,
+        attackBonus: commander.attackBonus,
+        lockedUntil: listed?.lockedUntil ?? commander.lockedUntil ?? null,
+      }
     : null;
 
   const attention: CommanderBriefing["attention"] = [];
