@@ -46,13 +46,14 @@ export interface CommanderAnswer {
 }
 
 /** Map free text to one supported question, or null. Deterministic keyword rules only. */
-// Precedence is deliberate: vulnerability and expansion wording win over attack wording, so
-// "vulnerable to attack" is a vulnerability question. Attack words win over attention wording.
+// Routing order, first match wins: vulnerable > expand > afford > attack > attention > civilization.
+// Vulnerability and expansion wording win over attack wording ("vulnerable to attack" is a
+// vulnerability question); "what can I afford to defend against attacks" is an attack question.
 export function questionFromText(text: string): CommanderQuestion | null {
   const t = text.toLowerCase();
   if (/vulnerab|weakest|most exposed/.test(t)) return "vulnerable";
   if (/\bexpand\b|\bsettle\b|\bclaim\b|where should i (expand|settle|claim|build)/.test(t)) return "expand";
-  if (/\bupgrade|what can i afford|can i afford to (upgrade|build)/.test(t)) return "afford_upgrade";
+  if (/\bupgrade|what can i afford(?! to defend)|can i afford to (upgrade|build)/.test(t)) return "afford_upgrade";
   if (/attack|incoming|threat/.test(t)) return "under_attack";
   if (/attention|which territory/.test(t)) return "attention";
   if (/doing|civilization|how is|status/.test(t)) return "civilization";
@@ -77,7 +78,8 @@ export function answerCommanderQuestion(input: {
   const { state, viewerId, question, now, since } = input;
   const scoped = scopeGameStateFor(state, viewerId);
   const briefing = buildCommanderBriefing({ state, viewerId, now, since });
-  const owned = scoped.parcels.filter((p) => p.ownerId === viewerId);
+  // Plot order, whatever order storage returns the parcels in.
+  const owned = scoped.parcels.filter((p) => p.ownerId === viewerId).sort((a, b) => a.plotId - b.plotId);
   const byId = new Map(owned.map((p) => [p.id, p]));
 
   const result = (
@@ -136,12 +138,15 @@ export function answerCommanderQuestion(input: {
     const target = [...owned].sort(lowestDefenceFirst)[0];
     if (!target) return result("You hold no territory to upgrade yet.", [], null, [reviewResources]);
     const affordable = Object.entries(UPGRADE_COSTS).filter(([, c]) => e.iron >= c.iron && e.fuel >= c.fuel);
+    const defenceAffordable = affordable.some(([name]) => name === "defense");
     const list = affordable.length
       ? affordable.map(([name, c]) => `${name} (${c.iron} iron, ${c.fuel} fuel)`).join("; ")
       : "nothing yet";
     return result(
       `With ${e.iron} iron and ${e.fuel} fuel you can afford: ${list}. ` +
-        `Plot ${target.plotId} has the lowest defence (${target.defenseLevel ?? 0}), the best place for a defence upgrade.`,
+        (defenceAffordable
+          ? `Plot ${target.plotId} has the lowest defence (${target.defenseLevel ?? 0}), the best place for a defence upgrade.`
+          : `Plot ${target.plotId} has the lowest defence (${target.defenseLevel ?? 0}).`),
       [target.plotId],
       focusOf(target.id, "lowest defence: upgrade candidate"),
       [...ownActions(target.id), reviewResources],

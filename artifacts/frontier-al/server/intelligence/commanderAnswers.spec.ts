@@ -219,6 +219,29 @@ describe("commander answers", () => {
     expect(a.answer).not.toContain("deployed");
   });
 
+  it("does not recommend a defence upgrade the viewer cannot afford", () => {
+    const poor = state({
+      players: [{ ...state().players[0], iron: 10, fuel: 5 }, state().players[1]],
+    } as Partial<GameState>);
+    const a = ask("afford_upgrade", poor);
+    expect(a.answer).toContain("nothing yet");
+    expect(a.answer).not.toContain("best place for a defence upgrade");
+  });
+
+  it("lists contested plots in plot order whatever order storage returns them in", () => {
+    const reversed = state({
+      battles: [],
+      parcels: [...state().parcels].reverse().map((p) => (p.ownerId === "me" ? { ...p, activeBattleId: "b-x" } : p)),
+    } as Partial<GameState>);
+    const a = ask("under_attack", reversed);
+    expect(a.evidencePlotIds).toEqual([1, 2]);
+    expect(a.answer.indexOf("Plot 1")).toBeLessThan(a.answer.indexOf("Plot 2"));
+  });
+
+  it("routes 'what can I afford to defend against attacks' to under attack", () => {
+    expect(questionFromText("What can I afford to defend against attacks?")).toBe("under_attack");
+  });
+
   it("does not route 'reclaim' to expansion", () => {
     expect(questionFromText("Which plots can I reclaim?")).toBeNull();
   });
