@@ -48,11 +48,11 @@ export interface CommanderAnswer {
 /** Map free text to one supported question, or null. Deterministic keyword rules only. */
 export function questionFromText(text: string): CommanderQuestion | null {
   const t = text.toLowerCase();
-  if (/attack|incoming|threat/.test(t)) return "under_attack";
   if (/vulnerab|weakest|most exposed/.test(t)) return "vulnerable";
-  if (/afford|upgrade/.test(t)) return "afford_upgrade";
   if (/expand|settle|claim|where should/.test(t)) return "expand";
+  if (/afford|upgrade/.test(t)) return "afford_upgrade";
   if (/attention|which territory/.test(t)) return "attention";
+  if (/attack|incoming|threat/.test(t)) return "under_attack";
   if (/doing|civilization|how is|status/.test(t)) return "civilization";
   return null;
 }
@@ -100,9 +100,12 @@ export function answerCommanderQuestion(input: {
   if (question === "civilization") {
     const e = briefing.economy;
     const biomes = Object.entries(briefing.owned.byBiome).map(([b, n]) => `${n} ${b}`).join(", ") || "none";
-    const commander = briefing.activeCommander
-      ? `Your ${briefing.activeCommander.tier} Commander (attack bonus ${briefing.activeCommander.attackBonus}) is ready.`
-      : "You have no active Commander.";
+    const cmd = briefing.activeCommander;
+    const commander = !cmd
+      ? "You have no active Commander."
+      : cmd.lockedUntil !== null && cmd.lockedUntil > now
+        ? `Your ${cmd.tier} Commander is deployed until ${new Date(cmd.lockedUntil).toISOString()}.`
+        : `Your ${cmd.tier} Commander (attack bonus ${cmd.attackBonus}) is ready.`;
     return result(
       `You hold ${briefing.owned.parcels} territor${briefing.owned.parcels === 1 ? "y" : "ies"} (${biomes}), ` +
         `averaging defence ${briefing.owned.averageDefense}. Stores: ${e.iron} iron, ${e.fuel} fuel, ` +
@@ -164,24 +167,22 @@ export function answerCommanderQuestion(input: {
   }
 
   if (question === "under_attack") {
-    const threat = briefing.threats[0];
-    const contested = owned.find((p) => p.activeBattleId);
-    if (!threat && !contested) return result("No one is attacking you right now.", [], null, []);
-    // Use the threat only when it targets a plot the viewer still holds; otherwise name the contested plot.
-    const threatOwned = threat ? byId.has(threat.targetParcelId) : false;
-    const parcelId = threatOwned ? threat!.targetParcelId : contested ? contested.id : null;
-    const p = parcelId ? byId.get(parcelId) : undefined;
+    const hit = briefing.threats.find((t) => byId.has(t.targetParcelId));
+    const lost = briefing.threats.find((t) => !byId.has(t.targetParcelId));
+    const contested = owned.find((c) => c.activeBattleId);
+    if (!hit && !lost && !contested) return result("No one is attacking you right now.", [], null, []);
+
+    const target = hit ?? null;
+    const p = target ? byId.get(target.targetParcelId) : contested;
     const lines: string[] = [];
-    if (threat && p) {
-      lines.push(`${threat.attackerName} is attacking plot ${p.plotId}, resolving at ${new Date(threat.resolvesAt).toISOString()}.`);
-    } else if (threat) {
+    if (hit && p) {
+      lines.push(`${hit.attackerName} is attacking plot ${p.plotId}, resolving at ${new Date(hit.resolvesAt).toISOString()}.`);
+    } else if (lost) {
       // The pending attack names a plot the viewer no longer holds; say so rather than guess.
-      lines.push(`An attack against you is pending on a plot you no longer hold, resolving at ${new Date(threat.resolvesAt).toISOString()}.`);
+      lines.push(`An attack against you is pending on a plot you no longer hold, resolving at ${new Date(lost.resolvesAt).toISOString()}.`);
     }
     // A contested territory always gets a line, even when no attack record matches it.
-    if (contested && (!threatOwned || contested.id !== threat!.targetParcelId)) {
-      lines.push(`Plot ${contested.plotId} is in a battle now.`);
-    }
+    if (contested && !(hit && hit.targetParcelId === contested.id)) lines.push(`Plot ${contested.plotId} is in a battle now.`);
     return result(
       lines.join(" "),
       p ? [p.plotId] : [],

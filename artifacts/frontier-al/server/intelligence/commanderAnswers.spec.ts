@@ -128,6 +128,36 @@ describe("commander answers", () => {
     expect(a.focus).toBeNull();
   });
 
+  it("reports a live attack on an owned plot even when a pending attack on a lost plot resolves sooner", () => {
+    const s3 = state({
+      battles: [
+        { id: "b-lost", attackerId: "rival", defenderId: "me", targetParcelId: "rival-land", status: "pending", resolveTs: NOW + 60_000 },
+        { id: "b-owned", attackerId: "rival", defenderId: "me", targetParcelId: "p1", status: "pending", resolveTs: NOW + 300_000 },
+      ],
+      parcels: state().parcels.map((p) => (p.id === "p2" ? { ...p, activeBattleId: null } : p)),
+    } as Partial<GameState>);
+    const a = ask("under_attack", s3);
+    expect(a.focus?.plotId).toBe(1);
+    expect(a.answer).toContain("plot 1");
+  });
+
+  it("routes vulnerability and expansion questions even when they mention attacks", () => {
+    expect(questionFromText("Which territory is most vulnerable to attack?")).toBe("vulnerable");
+    expect(questionFromText("Where should I expand my attack force?")).toBe("expand");
+  });
+
+  it("does not call a deployed Commander ready", () => {
+    const deployed = state({
+      players: [
+        { ...state().players[0], commander: { id: "cmd-1", tier: "reaper", attackBonus: 30, lockedUntil: NOW + 3_600_000 } },
+        state().players[1],
+      ],
+    } as Partial<GameState>);
+    const a = ask("civilization", deployed);
+    expect(a.answer).not.toContain("is ready");
+    expect(a.answer).toContain("deployed");
+  });
+
   it("says no unclaimed land is available, not that it is out of reach", () => {
     const full = state({ parcels: state().parcels.map((p) => (p.ownerId ? p : { ...p, ownerId: "rival" })) } as Partial<GameState>);
     expect(ask("expand", full).answer).toBe("No unclaimed land is available right now.");
