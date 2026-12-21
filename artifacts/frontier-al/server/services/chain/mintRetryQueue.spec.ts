@@ -75,7 +75,11 @@ import { mintLandNft, attemptDelivery } from "./land";
 import { refundAlgoPayment } from "./refund";
 import { claimQueueRow, releaseQueueRow } from "./queueLease";
 import { raiseOpsAlert } from "./opsAlerts";
-import { enqueuePlotMintRetry, drainPlotMintRetries, __resetDrainStateForTests } from "./mintRetryQueue";
+import { enqueuePlotMintRetry, drainPlotMintRetries, sweepStuckRefunds, __resetDrainStateForTests } from "./mintRetryQueue";
+import { verifyAlgoPayment } from "./commander";
+
+// The existing refund tests exercise the automatic refund path, which is opt-in.
+process.env.AUTO_PLOT_REFUND = "true";
 import { plotMintRetryQueue } from "../../db-schema";
 
 describe("mintRetryQueue", () => {
@@ -1037,5 +1041,103 @@ describe("mintRetryQueue, recovered ASA holder", () => {
 
     expect(valuesSpy).toHaveBeenCalledWith(expect.objectContaining({ assetId: 9001, mintedToAddress: "ADMIN_ADDR" }));
     expect(sets.some((x) => x.status === "pending")).toBe(true);
+  });
+});
+
+// ── Audit 4: automatic refunds are off until territory release exists; escalation holds, is bounded and is swept.
+describe("mintRetryQueue, audit 4", () => {
+  const rowQ = (over: Record<string, unknown> = {}) => ({
+    id: "retry-q", plotId: 95, playerId: "player-q", buyerAddress: "BUYER_Q", algoPaymentTxId: "PAY_C",
+    amountMicroAlgos: null, status: "pending", attempts: 4, lastError: "x", refundTxId: null,
+    createdAt: Date.now(), incidentAt: Date.now() - 10 * 60_000, updatedAt: Date.now() - 10 * 60_000, ...over,
+  });
+  const queueQ = (r: unknown) => {
+    mockSelect.mockReset();
+    mockSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([r]) }) })
+      .mockReturnValue({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) }) });
+  };
+  const captureQ = () => {
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({ set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockImplementation(() => whereResult()) }; } }));
+    return sets;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    claimWins = true;
+    __resetDrainStateForTests();
+    process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
+    process.env.AUTO_PLOT_REFUND = "true";
+    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }) });
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "clear" });
+    (claimQueueRow as any).mockResolvedValue(1);
+    (mintLandNft as any).mockRejectedValue(new Error("rejected by node"));
+    (refundAlgoPayment as any).mockResolvedValue("REFUND_Q");
+    chainPayments.amounts.set("PAY_C", 1000000);
+  });
+  afterEach(() => { vi.useRealTimers(); process.env.AUTO_PLOT_REFUND = "true"; });
+
+  it("automatic refunds are off by default: a verified, chain-clear failure goes to manual review with the amount recorded, and nothing is sent", async () => {
+    delete process.env.AUTO_PLOT_REFUND;
+    queueQ(rowQ());
+    const sets = captureQ();
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((x) => x.status === "manual_review" && x.amountMicroAlgos === 1000000)).toBe(true);
+    expect(alerts.mock.calls.flat().join(" ")).toMatch(/ALERT.*territory/);
+    alerts.mockRestore();
+  });
+
+  it("an unverifiable chain at escalation is held, and reaches manual review after a day", async () => {
+    queueQ(rowQ({ incidentAt: Date.now() - 2 * 24 * 60 * 60_000 }));
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "unverified", reason: "indexer down" });
+    const sets = captureQ();
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((x) => x.status === "manual_review")).toBe(true);
+    expect(raiseOpsAlert).toHaveBeenCalledWith(expect.objectContaining({ kind: "manual_review" }));
+    alerts.mockRestore();
+  });
+
+  it("a payment verification that never returns is bounded: the row is held, not stuck and not refunded", async () => {
+    vi.useFakeTimers();
+    queueQ(rowQ());
+    (verifyAlgoPayment as any).mockImplementationOnce(() => new Promise(() => {}));
+    const sets = captureQ();
+
+    const drained = drainPlotMintRetries();
+    await vi.advanceTimersByTimeAsync(40_000);
+    await drained;
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((x) => String(x.lastError ?? "").startsWith("infra:"))).toBe(true);
+  });
+
+  it("sweepStuckRefunds raises a persistent alert for a refund that has sat in a claimed state", async () => {
+    const old = Date.now() - 30 * 60_000;
+    mockSelect.mockReset();
+    mockSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([
+          { id: "a", plotId: 5, status: "refunding", updatedAt: old },
+          { id: "b", plotId: 6, status: "refund_needed", updatedAt: old },
+          { id: "c", plotId: 7, status: "refunding", updatedAt: Date.now() - 60_000 },
+        ]),
+      }),
+    });
+    const alerts = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await sweepStuckRefunds();
+
+    expect(raiseOpsAlert).toHaveBeenCalledWith(expect.objectContaining({ kind: "refund_stuck", subject: "plot-5" }));
+    expect(raiseOpsAlert).toHaveBeenCalledWith(expect.objectContaining({ kind: "refund_stuck", subject: "plot-6" }));
+    expect(raiseOpsAlert).not.toHaveBeenCalledWith(expect.objectContaining({ subject: "plot-7" }));
+    alerts.mockRestore();
   });
 });

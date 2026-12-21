@@ -25,7 +25,7 @@ import { randomUUID } from "crypto";
 import { db } from "../../db";
 import { isDbHalted } from "../../dbHaltMiddleware";
 import { plotMintRetryQueue, plotNfts, mintIdempotency } from "../../db-schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { mintLandNft, reconcilePlotAsset } from "./land";
 import { attemptDelivery } from "./land";
 import { refundAlgoPayment } from "./refund";
@@ -193,14 +193,15 @@ async function drainOnce(): Promise<void> {
     // Claim the row in the database. One conditional update decides which process works it,
     // so a second instance or a resumed stale drain cannot work the same row at the same time.
     // The lease expires by itself if this process dies.
-    if (!(await claimQueueRow(db, row.id, now))) {
-      console.warn(`[mintRetryQueue] plotId=${row.plotId} is leased by another worker; skipping`);
+    const lease = await claimQueueRow(db, row.id, now);
+    if (!lease) {
+      console.warn(`[mintRetryQueue] plotId=${row.plotId} is leased by another worker, or no longer pending; skipping`);
       continue;
     }
     try {
       await processRow(row, now);
     } finally {
-      await releaseQueueRow(db, row.id).catch(() => undefined);
+      await releaseQueueRow(db, row.id, lease).catch(() => undefined);
     }
   }
 }
@@ -381,6 +382,44 @@ async function processRow(row: typeof plotMintRetryQueue.$inferSelect, now: numb
     }
 }
 
+/**
+ * Automatic refunds are opt-in (AUTO_PLOT_REFUND=true). The owner's policy requires a confirmed
+ * refund to also release the territory from the buyer; until that exists a refund would leave the
+ * buyer with both the money and the land, so none is sent automatically.
+ */
+function isAutoRefundEnabled(): boolean {
+  return process.env.AUTO_PLOT_REFUND === "true";
+}
+
+/** A refund claimed but not finished for this long needs a person. */
+const STUCK_REFUND_AFTER_MS = 15 * 60_000;
+
+/**
+ * Raise a persistent alert for any refund left in refund_needed or refunding. Those states are
+ * never picked up automatically (a crash may have sent the money), so without this they would
+ * sit silently.
+ */
+export async function sweepStuckRefunds(): Promise<void> {
+  let rows: { plotId: number; status: string; updatedAt: number }[];
+  try {
+    rows = await db
+      .select()
+      .from(plotMintRetryQueue)
+      .where(inArray(plotMintRetryQueue.status, ["refund_needed", "refunding"]));
+  } catch (error) {
+    console.error("[mintRetryQueue] could not sweep stuck refunds:", error instanceof Error ? error.message : error);
+    return;
+  }
+  if (!Array.isArray(rows)) return;
+  const now = Date.now();
+  for (const r of rows) {
+    if (now - r.updatedAt <= STUCK_REFUND_AFTER_MS) continue;
+    const message = `refund is ${r.status} and has not finished; the money may have been sent. Check the chain, then settle it by hand`;
+    console.error(`[ALERT] mintRetryQueue plotId=${r.plotId} ${message}`);
+    await raiseOpsAlert({ kind: "refund_stuck", subject: `plot-${r.plotId}`, message });
+  }
+}
+
 /** Deliveries that fail this many times in a row raise a persistent alert. */
 const DELIVERY_ALERT_AFTER_ATTEMPTS = 20;
 
@@ -494,17 +533,16 @@ async function escalate(
   }
 
   if (check.kind === "unverified") {
-    await db
-      .update(plotMintRetryQueue)
-      .set({ lastError: `infra:${check.reason}`.slice(0, 500), updatedAt: now })
-      .where(eq(plotMintRetryQueue.id, row.id));
-    console.warn(`[mintRetryQueue] plotId=${row.plotId} chain unverified at escalation; not refunded, will retry`);
+    // Never a refund. Held, retried after the backoff, and escalated to a person after a day.
+    await holdForInfrastructure(row, now, `chain unverified at escalation: ${check.reason}`);
     return;
   }
 
   // The chain holds no ASA for this plot: the mint did not happen. The refund is the amount
   // the chain confirms the buyer paid, never a price table and never an unconfirmed stored value.
-  const decision = await determineRefundAmount(row, verifyAlgoPayment);
+  const decision = await determineRefundAmount(row, (params) =>
+    withChainDeadline("payment verification", () => verifyAlgoPayment(params)),
+  );
   if (decision.kind === "hold") {
     await holdForInfrastructure(row, now, decision.reason);
     return;
@@ -513,7 +551,21 @@ async function escalate(
     await sendToManualReview(row, decision.reason);
     return;
   }
-  await db
+  if (!isAutoRefundEnabled()) {
+    // The owner's policy: a confirmed refund must also release the territory from the buyer.
+    // Until that release exists, nothing is refunded automatically; the verified amount is
+    // recorded so an operator can settle the purchase deliberately.
+    await sendToManualReview(
+      row,
+      `the chain holds no ASA and the buyer paid ${decision.microAlgos} microAlgos, but automatic refunds are off until the territory release is implemented; refund by hand and release the territory`,
+      { amountMicroAlgos: decision.microAlgos },
+    );
+    return;
+  }
+
+  // Move to refund_needed only if the row is still pending: a stale snapshot cannot overwrite a
+  // row another worker already refunded or sent to review.
+  const moved = await db
     .update(plotMintRetryQueue)
     .set({
       status: "refund_needed",
@@ -522,7 +574,12 @@ async function escalate(
       lastError: errMsg.slice(0, 500),
       updatedAt: now,
     })
-    .where(eq(plotMintRetryQueue.id, row.id));
+    .where(and(eq(plotMintRetryQueue.id, row.id), eq(plotMintRetryQueue.status, "pending")))
+    .returning({ id: plotMintRetryQueue.id });
+  if (moved.length === 0) {
+    console.warn(`[mintRetryQueue] plotId=${row.plotId} is no longer pending; escalation skipped`);
+    return;
+  }
   await handleRefund({ ...row, status: "refund_needed", amountMicroAlgos: decision.microAlgos });
 }
 
@@ -530,10 +587,11 @@ async function escalate(
 async function sendToManualReview(
   row: typeof plotMintRetryQueue.$inferSelect,
   reason: string,
+  extra: { amountMicroAlgos?: number } = {},
 ): Promise<void> {
   await db
     .update(plotMintRetryQueue)
-    .set({ status: "manual_review", lastError: reason.slice(0, 500), updatedAt: Date.now() })
+    .set({ status: "manual_review", lastError: reason.slice(0, 500), updatedAt: Date.now(), ...extra })
     .where(eq(plotMintRetryQueue.id, row.id));
   console.error(
     `[ALERT] mintRetryQueue plotId=${row.plotId} needs manual review: ${reason}; no automatic refund`
@@ -617,9 +675,9 @@ export function startPlotMintRetryWorker(intervalMs = 60_000): ReturnType<typeof
 
   const handle = setInterval(() => {
     if (isDbHalted()) return;
-    drainPlotMintRetries().catch((err) =>
-      console.error("[mintRetryQueue] Drain failed:", err)
-    );
+    drainPlotMintRetries()
+      .then(() => sweepStuckRefunds())
+      .catch((err) => console.error("[mintRetryQueue] Drain failed:", err));
   }, intervalMs);
 
   handle.unref();

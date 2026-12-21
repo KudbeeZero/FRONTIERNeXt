@@ -29,6 +29,7 @@ vi.mock("./client", async () => {
     confirmHang: false,
     // Who holds the asset: the admin (custody), or nobody the admin can see.
     adminHolds: true,
+    pendingConfirmed: true,
     balances: [] as { address: string; amount: number }[],
     // Indexer view of the admin's created assets (duplicate-ASA guard).
     indexerAssets: [] as any[],
@@ -74,7 +75,7 @@ vi.mock("./client", async () => {
       do: async () => ({ assetHolding: { amount: state.adminHolds ? 1n : 0n } }),
     }),
     pendingTransactionInformation: (_txid: string) => ({
-      do: async () => (state.confirmHang ? new Promise(() => {}) : ({ confirmedRound: 5n, poolError: "", assetIndex: 777n })),
+      do: async () => (state.confirmHang ? new Promise(() => {}) : ({ confirmedRound: state.pendingConfirmed ? 5n : 0n, poolError: "", assetIndex: 777n })),
     }),
   };
   return {
@@ -117,6 +118,7 @@ const chainState = (clientMock as any).__testState as {
   indexerHang: boolean;
   confirmHang: boolean;
   adminHolds: boolean;
+  pendingConfirmed: boolean;
   balances: { address: string; amount: number }[];
 };
 const optInState = (asaMock as any).__optInState as { optedIn: boolean };
@@ -134,6 +136,7 @@ beforeEach(() => {
   chainState.indexerHang = false;
   chainState.confirmHang = false;
   chainState.adminHolds = true;
+  chainState.pendingConfirmed = true;
   chainState.balances = [];
   optInState.optedIn = true;
 });
@@ -430,5 +433,48 @@ describe("recovered ASA holder is verified on chain", () => {
       mintLandNft({ plotId: 140, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" }),
     ).rejects.toBeInstanceOf(ChainUnverifiedError);
     expect(chainState.sent).toHaveLength(0);
+  });
+});
+
+// ── Audit 4, finding 2: a refund decision must consult the durable operation, not the indexer alone.
+describe("reconcilePlotAsset consults the durable operation", () => {
+  it("is unverified while a submitted operation is still inside its validity window, however empty the indexer", async () => {
+    const store = createMemoryMintOperationStore();
+    setMintOperationStore(store);
+    const begun = await store.begin(150, Date.now());
+    if (begun.kind !== "started") throw new Error("setup");
+    await store.recordSubmitted(begun.op.id, { txId: "PENDINGTX", firstValid: 1000, lastValid: 2000 }, Date.now());
+    chainState.indexerAssets = [];
+    // algod reports the transaction as still pending (no confirmed round, no pool error).
+    chainState.pendingConfirmed = false;
+
+    const result = await reconcilePlotAsset(150);
+
+    expect(result.kind).toBe("unverified");
+  });
+
+  it("is exists when a confirmed operation knows the asset, even when the indexer has not caught up", async () => {
+    const store = createMemoryMintOperationStore();
+    setMintOperationStore(store);
+    const begun = await store.begin(151, Date.now());
+    if (begun.kind !== "started") throw new Error("setup");
+    await store.recordSubmitted(begun.op.id, { txId: "OKTX", firstValid: 1000, lastValid: 2000 }, Date.now());
+    await store.recordConfirmed(begun.op.id, { assetId: 8181, holder: adminAddr }, Date.now());
+    chainState.indexerAssets = [];
+
+    await expect(reconcilePlotAsset(151)).resolves.toMatchObject({ kind: "exists", assetId: 8181, holder: adminAddr });
+  });
+
+  it("does not trust an indexer holder that conflicts with algod: the admin holds none yet the indexer shows the admin", async () => {
+    chainState.indexerAssets = [
+      { index: 555, params: { name: "Frontier Plot #152", unitName: "PLOT", url: "https://game.example.com/nft/metadata/152#arc3" } },
+    ];
+    chainState.adminHolds = false;
+    chainState.balances = [{ address: adminAddr, amount: 1 }];
+
+    const result = await reconcilePlotAsset(152);
+
+    expect(result.kind).toBe("exists");
+    expect((result as { holder?: string }).holder).toBeUndefined();
   });
 });

@@ -105,7 +105,11 @@ async function verifyAssetHolder(assetId: number): Promise<string | undefined> {
       const result: any = await withChainDeadline("asset balances lookup", () =>
         getIndexerClient().lookupAssetBalances(assetId).currencyGreaterThan(0).limit(2).do());
       const balances: { address: string }[] = result.balances ?? [];
-      if (balances.length === 1) return balances[0].address;
+      if (balances.length === 1) {
+        // algod just said the admin holds none. An indexer that still shows the admin is stale:
+        // that conflict is not a holder.
+        return balances[0].address === admin ? undefined : balances[0].address;
+      }
     } catch { /* unknown */ }
   }
   return undefined;
@@ -167,6 +171,29 @@ function settleDeps(store: MintOperationStore): SettleDeps {
 export async function reconcilePlotAsset(
   plotId: number,
 ): Promise<PlotMintCheck & { holder?: string; custody?: boolean }> {
+  // A live durable operation outranks the indexer listing: a submitted create that has not yet
+  // been settled means the outcome is unknown, however empty the indexer looks.
+  let live;
+  try {
+    live = await mintStore.findLive(plotId);
+  } catch (error) {
+    return { kind: "unverified", reason: `could not read the mint operation: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  if (live) {
+    let decision;
+    try {
+      decision = await resolveLiveOperation(live, settleDeps(mintStore));
+    } catch (error) {
+      return { kind: "unverified", reason: `could not settle the mint operation: ${error instanceof Error ? error.message : String(error)}` };
+    }
+    if (decision.kind === "wait") return { kind: "unverified", reason: decision.reason };
+    if (decision.kind === "exists") {
+      const holder = await verifyAssetHolder(decision.assetId);
+      return { kind: "exists", assetId: decision.assetId, holder, custody: holder !== undefined && holder === getAdminAccount().addr.toString() };
+    }
+    // proceed: that operation definitely did not create an ASA; fall through to the listing.
+  }
+
   const check = await checkPlotMintExists(plotId, () =>
     withChainDeadline("plot ASA lookup", () => listAdminPlotAssets(plotId)),
   );

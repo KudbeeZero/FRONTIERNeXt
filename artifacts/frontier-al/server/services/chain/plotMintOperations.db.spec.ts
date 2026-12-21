@@ -127,16 +127,25 @@ describe.skipIf(!ADMIN_URL)("durable mint state (disposable local PostgreSQL)", 
     expect(first.length + second.length).toBe(1);
   });
 
-  it("a row lease is exclusive, expires, and can be released", async () => {
+  it("a row lease is exclusive, expires, and can be released only by its holder", async () => {
     const row = queueRow();
     await database.insert(schema.plotMintRetryQueue).values(row as never);
     const dbx = database as never;
     const [a, b] = await Promise.all([claimQueueRow(dbx, row.id, 1_000, 5_000), claimQueueRow(dbx, row.id, 1_000, 5_000)]);
-    expect([a, b].filter(Boolean)).toHaveLength(1);
-    expect(await claimQueueRow(dbx, row.id, 3_000, 5_000)).toBe(false); // still leased
-    expect(await claimQueueRow(dbx, row.id, 7_000, 5_000)).toBe(true);  // the lease expired
-    await releaseQueueRow(dbx, row.id);
-    expect(await claimQueueRow(dbx, row.id, 7_001, 5_000)).toBe(true);  // released
+    expect([a, b].filter((x) => x !== null)).toHaveLength(1);
+    expect(await claimQueueRow(dbx, row.id, 3_000, 5_000)).toBeNull();      // still leased
+    const second = await claimQueueRow(dbx, row.id, 7_000, 5_000);           // the lease expired
+    expect(second).toBe(12_000);
+    await releaseQueueRow(dbx, row.id, 6_000);                               // a stale holder's release is ignored
+    expect(await claimQueueRow(dbx, row.id, 7_001, 5_000)).toBeNull();
+    await releaseQueueRow(dbx, row.id, 12_000);                              // the real holder releases
+    expect(await claimQueueRow(dbx, row.id, 7_002, 5_000)).toBe(12_002);
+  });
+
+  it("a row that is no longer pending cannot be leased, so a stale snapshot cannot be worked", async () => {
+    const row = queueRow({ status: "refunded" });
+    await database.insert(schema.plotMintRetryQueue).values(row as never);
+    expect(await claimQueueRow(database as never, row.id, 1_000, 5_000)).toBeNull();
   });
 
   it("one open alert per (kind, subject): repeats count up; an acknowledged alert starts a new one", async () => {
