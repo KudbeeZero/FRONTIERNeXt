@@ -25,7 +25,8 @@ export type PlotRetryDecision =
 export function plotRetryDecision(status: string): PlotRetryDecision {
   if (status === "delivered") return "already_delivered";
   if (status === "refunded") return "already_refunded";
-  if (status === "refund_needed" || status === "refund_failed") return "refund_blocked";
+  // A refund in progress or awaiting a person must never be reset to pending (third review, finding 1).
+  if (["refund_needed", "refund_failed", "refunding", "manual_review"].includes(status)) return "refund_blocked";
   return "allow";
 }
 

@@ -166,7 +166,8 @@ async function mintLandNftUnlocked(params: MintLandParams): Promise<MintResult> 
   );
 
   if (!assetId) {
-    throw new Error(`[chain/land] mintLandNft: no assetIndex in confirmed create tx ${createTxId} for plotId=${plotId}`);
+    // Confirmed but no asset id: an unknown outcome, never a refund (third review, finding 9).
+    throw new ChainUnverifiedError(`mintLandNft: no assetIndex in confirmed create tx ${createTxId} for plotId=${plotId}`);
   }
 
   console.log(

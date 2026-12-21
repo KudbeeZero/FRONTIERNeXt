@@ -557,3 +557,73 @@ describe("mintRetryQueue refund policy, second review", () => {
     expect(valuesSpy).toHaveBeenCalledWith(expect.objectContaining({ assetId: 4242, mintedToAddress: "ADMIN_ADDR" }));
   });
 });
+
+// Third review (findings 2, 6 and 7).
+describe("mintRetryQueue, third review", () => {
+  const baseRow = (over: Record<string, unknown> = {}) => ({
+    id: "retry-t", plotId: 99, playerId: "player-t", buyerAddress: "BUYER_T", algoPaymentTxId: "PAY_T",
+    amountMicroAlgos: 1000000, status: "pending", attempts: 4, lastError: "previous", refundTxId: null,
+    createdAt: Date.now(), updatedAt: Date.now() - 10 * 60_000, ...over,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.PUBLIC_BASE_URL = "https://test.frontieralgo.xyz";
+    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue(undefined) }) });
+    (reconcilePlotAsset as any).mockResolvedValue({ kind: "clear" });
+  });
+
+  it("a database error on an already-minted row (idempotency hit) is held, never refunded", async () => {
+    mockSelect
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([baseRow()]) }) })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([{ status: "confirmed", assetId: 555 }]),
+          }),
+        }),
+      });
+    (attemptDelivery as any).mockRejectedValue(new Error("db error after mint record"));
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({
+      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockResolvedValue(undefined) }; },
+    }));
+
+    await drainPlotMintRetries();
+
+    expect(refundAlgoPayment).not.toHaveBeenCalled();
+    expect(sets.some((s) => s.attempts === 5 || s.status === "refund_needed")).toBe(false);
+  });
+
+  it("re-enqueueing a row resets its age, so the 24-hour clock starts again", async () => {
+    mockSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([{ id: "old", status: "pending", createdAt: 1 }]) }),
+      }),
+    });
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({
+      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockResolvedValue(undefined) }; },
+    }));
+
+    await enqueuePlotMintRetry({ plotId: 99, playerId: "player-t", buyerAddress: "BUYER_T", algoPaymentTxId: "PAY_T", amountMicroAlgos: 1000000 } as any);
+
+    expect(sets.some((s) => typeof s.createdAt === "number" && s.createdAt > 1)).toBe(true);
+  });
+
+  it("a row that already reached refund_needed is never reset by a re-enqueue", async () => {
+    mockSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([{ id: "x", status: "refund_needed" }]) }),
+      }),
+    });
+    const sets: Record<string, unknown>[] = [];
+    mockUpdate.mockImplementation(() => ({
+      set: (p: Record<string, unknown>) => { sets.push(p); return { where: vi.fn().mockResolvedValue(undefined) }; },
+    }));
+
+    await enqueuePlotMintRetry({ plotId: 99, playerId: "player-t", buyerAddress: "BUYER_T", algoPaymentTxId: "PAY_T", amountMicroAlgos: 1000000 } as any);
+
+    expect(sets.some((s) => s.status === "pending")).toBe(false);
+  });
+});

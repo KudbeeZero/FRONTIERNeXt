@@ -65,7 +65,7 @@ export async function enqueuePlotMintRetry(params: EnqueuePlotMintRetryParams): 
   if (existing) {
     // A row that has reached a refund or a manual decision is never reset: that would
     // let a refund that may already be sent run again (second review, finding 8).
-    const terminal = ["refunding", "refunded", "refund_failed", "manual_review"];
+    const terminal = ["delivered", "refund_needed", "refunding", "refunded", "refund_failed", "manual_review"];
     if (terminal.includes(existing.status)) {
       console.warn(`[mintRetryQueue] plotId=${params.plotId} has a ${existing.status} row; not re-enqueued`);
       return;
@@ -78,6 +78,7 @@ export async function enqueuePlotMintRetry(params: EnqueuePlotMintRetryParams): 
         attempts: 0,
         lastError: null,
         updatedAt: now,
+        createdAt: now, // a new purchase starts a new 24-hour clock (third review, finding 7)
       })
       .where(eq(plotMintRetryQueue.id, existing.id));
     console.log(
@@ -169,6 +170,8 @@ async function drainOnce(): Promise<void> {
         .limit(1);
 
       if (existingIdempotency?.status === "confirmed" && existingIdempotency.assetId) {
+        // The ASA exists: any failure from here is held, never refunded (third review, finding 2).
+        mintSucceeded = true;
         // Already minted — attempt delivery
         const assetId = Number(existingIdempotency.assetId);
         const delivery = await attemptDelivery(assetId, row.buyerAddress, row.plotId);
@@ -206,6 +209,7 @@ async function drainOnce(): Promise<void> {
         .limit(1);
 
       if (existingPlotNft?.assetId) {
+        mintSucceeded = true; // the ASA exists (third review, finding 2)
         // Already minted — attempt delivery
         const assetId = Number(existingPlotNft.assetId);
         const delivery = await attemptDelivery(assetId, row.buyerAddress, row.plotId);

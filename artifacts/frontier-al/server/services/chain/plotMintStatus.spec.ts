@@ -65,3 +65,14 @@ describe("retry button and retry route agree", () => {
     if (body?.status === "failed") expect(plotRetryDecision(status)).toBe("allow");
   });
 });
+
+// Third review (finding 1): the buyer-facing retry route must never reset a row that
+// is mid-refund or awaiting a manual decision; that could pay a second refund.
+describe("retry route never resets a refund in progress (third review, finding 1)", () => {
+  it.each(["refunding", "manual_review", "refund_needed", "refund_failed", "refunded", "delivered"])(
+    "refuses to retry a %s row",
+    (status) => {
+      expect(plotRetryDecision(status)).not.toBe("allow");
+    },
+  );
+});
