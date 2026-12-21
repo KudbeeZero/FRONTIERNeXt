@@ -93,6 +93,35 @@ describe("commander answers", () => {
     expect(ask("under_attack", calm).answer).toBe("No one is attacking you right now.");
   });
 
+  it("names a territory under attack before a low-defence one with a lower plot number", () => {
+    // Plot 1 is undefended but calm; plot 2 is under attack. Attention must point at plot 2.
+    const s = state({ battles: [] } as Partial<GameState>);
+    const ordered = { ...s, parcels: s.parcels.map((p) => (p.id === "p1" ? { ...p, defenseLevel: 0 } : p)) } as GameState;
+    const a = ask("attention", ordered);
+    expect(a.focus?.plotId).toBe(2);
+    expect(a.answer).toContain("Plot 2");
+  });
+
+  it("recognises everyday phrasings of the under-attack question", () => {
+    expect(questionFromText("Is anyone attacking me?")).toBe("under_attack");
+    expect(questionFromText("Who is attacking my land?")).toBe("under_attack");
+  });
+
+  it("still names a contested plot when the pending attack targets a plot the viewer no longer owns", () => {
+    const s = state({
+      battles: [{ id: "b-gone", attackerId: "rival", defenderId: "me", targetParcelId: "rival-land", status: "pending", resolveTs: NOW + 60_000 }],
+    } as Partial<GameState>);
+    const a = ask("under_attack", s);
+    expect(a.focus?.plotId).toBe(2);
+    expect(a.evidencePlotIds).toContain(2);
+    expect(a.answer).not.toContain("unknown");
+  });
+
+  it("says no unclaimed land is available, not that it is out of reach", () => {
+    const full = state({ parcels: state().parcels.map((p) => (p.ownerId ? p : { ...p, ownerId: "rival" })) } as Partial<GameState>);
+    expect(ask("expand", full).answer).toBe("No unclaimed land is available right now.");
+  });
+
   it("still answers when a territory is contested but no matching attack record exists", () => {
     const orphan = state({ battles: [] } as Partial<GameState>); // p2 is contested, no battle record
     const a = ask("under_attack", orphan);

@@ -48,7 +48,7 @@ export interface CommanderAnswer {
 /** Map free text to one supported question, or null. Deterministic keyword rules only. */
 export function questionFromText(text: string): CommanderQuestion | null {
   const t = text.toLowerCase();
-  if (/under attack|being attacked|attacked|incoming|threat/.test(t)) return "under_attack";
+  if (/attack|incoming|threat/.test(t)) return "under_attack";
   if (/vulnerab|weakest|most exposed/.test(t)) return "vulnerable";
   if (/afford|upgrade/.test(t)) return "afford_upgrade";
   if (/expand|settle|claim|where should/.test(t)) return "expand";
@@ -114,7 +114,8 @@ export function answerCommanderQuestion(input: {
   }
 
   if (question === "attention") {
-    const first = briefing.attention[0];
+    // A territory under attack outranks a merely weak one, whatever its plot number.
+    const first = briefing.attention.find((a) => a.reason === "under attack now") ?? briefing.attention[0];
     if (!first) return result("No territory needs your attention right now.", [], null, []);
     const p = byId.get(first.parcelId)!;
     return result(
@@ -152,7 +153,7 @@ export function answerCommanderQuestion(input: {
         if (!best || d < best.d || (d === best.d && u.plotId < best.target.plotId)) best = { target: u, from: o, d };
       }
     }
-    if (!best) return result("No unclaimed land is in reach right now.", [], null, []);
+    if (!best) return result("No unclaimed land is available right now.", [], null, []);
     const { target, from } = best;
     return result(
       `Expand toward plot ${target.plotId} (${target.biome}), the nearest unclaimed land to your plot ${from.plotId}.`,
@@ -166,14 +167,16 @@ export function answerCommanderQuestion(input: {
     const threat = briefing.threats[0];
     const contested = owned.find((p) => p.activeBattleId);
     if (!threat && !contested) return result("No one is attacking you right now.", [], null, []);
-    const parcelId = threat ? threat.targetParcelId : contested!.id;
-    const p = byId.get(parcelId);
+    // Use the threat only when it targets a plot the viewer still holds; otherwise name the contested plot.
+    const threatOwned = threat ? byId.has(threat.targetParcelId) : false;
+    const parcelId = threatOwned ? threat!.targetParcelId : contested ? contested.id : null;
+    const p = parcelId ? byId.get(parcelId) : undefined;
     const lines: string[] = [];
     if (threat) {
       lines.push(`${threat.attackerName} is attacking plot ${p?.plotId ?? "unknown"}, resolving at ${new Date(threat.resolvesAt).toISOString()}.`);
     }
     // A contested territory always gets a line, even when no attack record matches it.
-    if (contested && (!threat || contested.id !== threat.targetParcelId)) {
+    if (contested && (!threatOwned || contested.id !== threat!.targetParcelId)) {
       lines.push(`Plot ${contested.plotId} is in a battle now.`);
     }
     return result(
