@@ -183,10 +183,13 @@ export function answerCommanderQuestion(input: {
       lines.push(`An attack against you is pending on a plot you no longer hold, resolving at ${new Date(lost.resolvesAt).toISOString()}.`);
     }
     // A contested territory always gets a line, even when no attack record matches it.
-    if (contested && !(hit && hit.targetParcelId === contested.id)) lines.push(`Plot ${contested.plotId} is in a battle now.`);
+    const namesContested = contested !== undefined && !(hit && hit.targetParcelId === contested.id);
+    if (namesContested) lines.push(`Plot ${contested.plotId} is in a battle now.`);
+    // Cite every plot the text mentions, so the globe highlights them all.
+    const cited = [p?.plotId, namesContested ? contested.plotId : undefined].filter((n): n is number => n !== undefined);
     return result(
       lines.join(" "),
-      p ? [p.plotId] : [],
+      cited,
       p ? focusOf(p.id, "under attack") : null,
       p ? ownActions(p.id) : [],
     );

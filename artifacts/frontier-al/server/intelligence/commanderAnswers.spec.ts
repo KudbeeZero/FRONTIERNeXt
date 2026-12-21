@@ -175,6 +175,19 @@ describe("commander answers", () => {
     expect(questionFromText("What can I upgrade?")).toBe("afford_upgrade");
   });
 
+  it("cites every plot the under-attack answer mentions, so the globe highlights them all", () => {
+    // Plot 1 is under a pending attack; plot 2 is contested with no matching record.
+    const both = state({ battles: [{ id: "b-two", attackerId: "rival", defenderId: "me", targetParcelId: "p1", status: "pending", resolveTs: NOW + 60_000 }] } as Partial<GameState>);
+    const a = ask("under_attack", both);
+    expect(a.answer).toContain("plot 1");
+    expect(a.answer).toContain("Plot 2 is in a battle now");
+    expect(a.evidencePlotIds).toEqual(expect.arrayContaining([1, 2]));
+  });
+
+  it("treats 'vulnerable to attack' as a vulnerability question (documented precedence)", () => {
+    expect(questionFromText("Is anything vulnerable to attack?")).toBe("vulnerable");
+  });
+
   it("does not route 'reclaim' to expansion", () => {
     expect(questionFromText("Which plots can I reclaim?")).toBeNull();
   });
