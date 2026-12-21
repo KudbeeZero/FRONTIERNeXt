@@ -148,7 +148,8 @@ export function answerCommanderQuestion(input: {
 
   if (question === "expand") {
     if (owned.length === 0) return result("You have no territory to expand from yet.", [], null, [reviewResources]);
-    const unclaimed = scoped.parcels.filter((p) => !p.ownerId && !p.activeBattleId && p.biome !== "water");
+    // Only plots with a price can be bought; the purchase path rejects the rest.
+    const unclaimed = scoped.parcels.filter((p) => !p.ownerId && !p.activeBattleId && p.biome !== "water" && typeof p.purchasePriceAlgo === "number");
     let best: { target: (typeof unclaimed)[number]; from: (typeof owned)[number]; d: number } | null = null;
     for (const u of unclaimed) {
       for (const o of owned) {
@@ -177,7 +178,7 @@ export function answerCommanderQuestion(input: {
     const lines: string[] = [];
     if (hit && p) {
       lines.push(`${hit.attackerName} is attacking plot ${p.plotId}, resolving at ${new Date(hit.resolvesAt).toISOString()}.`);
-    } else if (lost) {
+    } else if (lost && !contested) {
       // The pending attack names a plot the viewer no longer holds; say so rather than guess.
       lines.push(`An attack against you is pending on a plot you no longer hold, resolving at ${new Date(lost.resolvesAt).toISOString()}.`);
     }

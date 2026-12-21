@@ -19,8 +19,9 @@ function state(over: Record<string, unknown> = {}): GameState {
     parcels: [
       parcel("p1", 1, "me", { lat: 0, lng: 0, defenseLevel: 4, biome: "forest" }),
       parcel("p2", 2, "me", { lat: 10, lng: 10, defenseLevel: 1, biome: "desert", activeBattleId: "b-live" }),
-      parcel("u-near", 3, null, { lat: 0, lng: 1 }),
-      parcel("u-far", 4, null, { lat: 40, lng: 40 }),
+      parcel("u-near", 3, null, { lat: 0, lng: 1, purchasePriceAlgo: null }), // nearest, but not for sale
+      parcel("u-far", 4, null, { lat: 40, lng: 40, purchasePriceAlgo: 0.1 }),
+      parcel("u-mid", 6, null, { lat: 0, lng: 2, purchasePriceAlgo: 0.1 }),
       parcel("rival-land", 5, "rival", { lat: -5, lng: -5, defenseLevel: 9 }),
     ],
     players: [me, rival],
@@ -74,9 +75,10 @@ describe("commander answers", () => {
 
   it("recommends the nearest unclaimed land to an owned plot", () => {
     const a = ask("expand");
-    expect(a.focus?.plotId).toBe(3);
-    expect(a.answer).toContain("plot 3");
-    expect(a.evidencePlotIds).toEqual([3, 1]);
+    // Plot 3 is nearer but has no price, so it cannot be bought; plot 6 is the nearest for-sale plot.
+    expect(a.focus?.plotId).toBe(6);
+    expect(a.answer).toContain("plot 6");
+    expect(a.evidencePlotIds).toEqual([6, 1]);
   });
 
   it("reports a pending attack against the viewer, naming the attacker", () => {
@@ -156,6 +158,25 @@ describe("commander answers", () => {
     const a = ask("civilization", deployed);
     expect(a.answer).not.toContain("is ready");
     expect(a.answer).toContain("deployed");
+  });
+
+  it("never recommends a plot that is not for sale", () => {
+    const onlyUnpriced = state({
+      parcels: state().parcels.map((p) => (p.id === "u-far" || p.id === "u-mid" ? { ...p, purchasePriceAlgo: null } : p)),
+    } as Partial<GameState>);
+    const a = ask("expand", onlyUnpriced);
+    expect(a.focus).toBeNull();
+    expect(a.answer).toBe("No unclaimed land is available right now.");
+  });
+
+  it("does not name a lost plot while an owned plot is in a battle", () => {
+    const s4 = state({
+      battles: [{ id: "b-lost2", attackerId: "rival", defenderId: "me", targetParcelId: "rival-land", status: "pending", resolveTs: NOW + 60_000 }],
+    } as Partial<GameState>);
+    const a = ask("under_attack", s4);
+    expect(a.answer).not.toContain("no longer hold");
+    expect(a.answer).toContain("Plot 2 is in a battle now");
+    expect(a.focus?.plotId).toBe(2);
   });
 
   it("says no unclaimed land is available, not that it is out of reach", () => {
