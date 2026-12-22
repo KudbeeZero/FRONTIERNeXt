@@ -16,6 +16,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "open_base",
   "view_defenses",
   "review_resources",
+  "plan_attack", // opens the battle planner; the attack itself is confirmed there
 ]);
 
 export function actionDisabled(action: { kind: string }, state: { acting: boolean; askPending: boolean }): boolean {

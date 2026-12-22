@@ -4,8 +4,8 @@ import { actionDisabled, READ_ONLY_ACTIONS } from "./actionDisabled";
 const idle = { acting: false, askPending: false };
 const questionPending = { acting: false, askPending: true };
 const actionRunning = { acting: true, askPending: false };
-const readOnly = ["focus", "open_base", "view_defenses", "review_resources"];
-const stateChanging = ["claim_starter", "build", "collect", "plan_attack", "set_focus"];
+const readOnly = ["focus", "open_base", "view_defenses", "review_resources", "plan_attack"];
+const stateChanging = ["claim_starter", "build", "collect", "set_focus"];
 
 describe("terminal action buttons", () => {
   it("does not block a read-only navigation action because an unrelated question is pending", () => {
