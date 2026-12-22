@@ -63,7 +63,7 @@ the derived following unit; **HARD RULES / off-limits** preserved. This change
 rides in the same PR so it is reviewed. Final baton commit **without `[skip ci]`**.
 
 ### 6. Merge + sync (step 9 of /ship)
-Merge only when required CI is green on the PR's final head and reviews are complete. If CI cannot be
+Merge only when required CI is green on the PR's final head, reviews are complete and, for UI changes, browser verification is done. If CI cannot be
 read, do not merge: note "CI unverified" and continue other isolated work.
 ```bash
 gh pr merge <PR> --squash --delete-branch

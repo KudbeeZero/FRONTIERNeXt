@@ -21,11 +21,12 @@
  * - Liveness needs both a live PID and a fresh heartbeat (the owner touches it every poll), so a
  *   hard-killed waiter whose PID was reused stops counting after HEARTBEAT_STALE_MS. A silent owner
  *   that no successor has replaced keeps watching when it wakes.
- * - Output last written more than OUTPUT_FRESH_SLACK_MS before the waiter started is ignored, so a
- *   previous run's sentinel cannot end the wait. Start the waiter right after launching the run; for a
- *   wait started later on a run that may already have finished, pass --accept-existing.
+ * - Only output written after the waiter started counts, so a previous run's sentinel can never end
+ *   the wait. Start the waiter right after launching the run; to wait on a run that may already have
+ *   finished, pass --accept-existing.
  * - Nothing here signals or kills any process. It only reads and writes its own lock folder
- *   (override with FRONTIER_MONITOR_LOCK_DIR).
+ *   (override with FRONTIER_MONITOR_LOCK_DIR). Lock folders are never deleted automatically; the
+ *   folder is safe to delete by hand when no waiter is running.
  *
  * Use it as the body of every Monitor command:
  *   node .claude/skills/frontier-director/wait-for-op.mjs --op build --id <sha-or-runid> \
@@ -36,7 +37,8 @@
  *
  * Flags: --accept-existing reads output written before the waiter started.
  * Exit codes: 0 matched, 2 timed out, 3 DUPLICATE (reuse the existing monitor), 4 bad arguments,
- * 5 WAITER_ERROR, 6 OWNERSHIP_LOST (expired or superseded; nothing reported), 130 PARENT_EXITED.
+ * 5 WAITER_ERROR, 6 OWNERSHIP_LOST (expired or superseded; nothing reported), 130 PARENT_EXITED,
+ * 143 SIGNALLED (the waiter was stopped).
  * Self-test: node wait-for-op.mjs --self-test
  */
 import { createHash } from "node:crypto";
@@ -50,8 +52,7 @@ export const LOCK_DIR = process.env.FRONTIER_MONITOR_LOCK_DIR || path.join(os.tm
 /** An owner refreshes its heartbeat every poll; a ticket whose heartbeat is older than this is dead,
  * even if its PID now belongs to another process (a hard-killed waiter whose PID was reused). */
 export const HEARTBEAT_STALE_MS = 60_000;
-/** Output written this long before the waiter started is treated as a previous run's. */
-export const OUTPUT_FRESH_SLACK_MS = 30_000;
+
 /** A ticket with no owner.json counts as still being written for this long after creation. */
 export const UNWRITTEN_GRACE_MS = 10_000;
 /** An owner stands down this long before its maximum age, so it never overlaps a successor. */
@@ -96,30 +97,10 @@ export function heartbeat(tdir, now = Date.now()) {
   } catch { /* gone */ }
 }
 
-/** Key folders whose tickets are all tombstoned and untouched for this long are removed. */
-export const PRUNE_AFTER_MS = 24 * 60 * 60 * 1000;
-
-/** Remove other operations' folders that are finished and old. Never touches `keep`. */
-export function prune(dir, keep, now = Date.now()) {
-  let keys = [];
-  try { keys = fs.readdirSync(dir); } catch { return; }
-  for (const key of keys) {
-    if (key === keep) continue;
-    const kdir = path.join(dir, key);
-    try {
-      const tickets = ticketsIn(kdir).map((n) => path.join(kdir, String(n)));
-      const finished = tickets.every((t) => hasTombstone(t));
-      const newest = Math.max(fs.statSync(kdir).mtimeMs, ...tickets.map((t) => mtimeOf(t) ?? 0));
-      if (finished && now - newest > PRUNE_AFTER_MS) fs.rmSync(kdir, { recursive: true, force: true });
-    } catch { /* another waiter is using it: leave it */ }
-  }
-}
-
 /** Claim the next ticket for `key`. Returns its folder. */
 export function claim(key, { dir = LOCK_DIR, pid = process.pid, now = Date.now(), maxAgeMs = 60 * 60 * 1000 } = {}) {
   const kdir = path.join(dir, key);
   fs.mkdirSync(kdir, { recursive: true });
-  prune(dir, key, now);
   for (let n = Math.max(-1, ...ticketsIn(kdir)) + 1, tries = 0; tries < 100_000; n++, tries++) {
     const tdir = path.join(kdir, String(n));
     try {
@@ -196,8 +177,12 @@ export function parseArgs(argv) {
     if (!arg.startsWith("--")) continue;
     const eq = arg.indexOf("=");
     const name = eq > 0 ? arg.slice(2, eq) : arg.slice(2);
-    if (eq > 0) out[name] = arg.slice(eq + 1);
-    else if (VALUE_FLAGS.has(name)) out[name] = argv[++i]; // a value may itself start with "--"
+    if (eq > 0) {
+      const value = arg.slice(eq + 1);
+      if (VALUE_FLAGS.has(name)) out[name] = value;
+      else if (BOOLEAN_FLAGS.has(name) && (value === "true" || value === "false")) out[name] = value === "true";
+      else out.unknown = [...(out.unknown ?? []), arg.slice(2)];
+    } else if (VALUE_FLAGS.has(name)) out[name] = argv[++i]; // a value may itself start with "--"
     else if (BOOLEAN_FLAGS.has(name)) out[name] = true;
     else out.unknown = [...(out.unknown ?? []), name];
   }
@@ -295,21 +280,9 @@ async function selfTest() {
   check("the sentinel at the end matches", sentinelMatches(log + "\nBUILD_EXIT=0\n", re, 5));
   check("a value starting with -- is accepted", parseArgs(["--until", "--- DONE", "--op", "x"]).until === "--- DONE");
   check("--flag=value is accepted", parseArgs(["--timeout-s=30"])["timeout-s"] === "30");
+  check("a misspelt --name=value flag is reported", JSON.stringify(parseArgs(["--timeout=60"]).unknown) === JSON.stringify(["timeout=60"]));
+  check("--accept-existing=false turns it off", parseArgs(["--accept-existing=false"])["accept-existing"] === false);
   check("an unknown or misspelt flag is reported", JSON.stringify(parseArgs(["--timeout", "60", "--accept_existing"]).unknown) === JSON.stringify(["timeout", "accept_existing"]));
-  {
-    const pdir = path.join(dir, "prune");
-    const oldKey = path.join(pdir, "old.k", "0");
-    fs.mkdirSync(oldKey, { recursive: true });
-    fs.writeFileSync(path.join(oldKey, "tombstone"), "released");
-    const liveKey = path.join(pdir, "live.k", "0");
-    fs.mkdirSync(liveKey, { recursive: true });
-    const t = new Date(Date.now() - PRUNE_AFTER_MS - 60_000);
-    for (const d of [oldKey, path.dirname(oldKey), liveKey, path.dirname(liveKey)]) fs.utimesSync(d, t, t);
-    fs.utimesSync(path.join(oldKey, "tombstone"), t, t);
-    prune(pdir, "other");
-    check("prune removes an old, fully finished operation and keeps one with a live ticket",
-      !fs.existsSync(path.dirname(oldKey)) && fs.existsSync(liveKey));
-  }
 
   // Real processes started at the same instant.
   const self = fileURLToPath(import.meta.url);
@@ -324,7 +297,11 @@ async function selfTest() {
       p.on("exit", (code) => resolve(code));
     });
     const children = Array.from({ length: 8 }, run);
-    await new Promise((r) => setTimeout(r, 4000));
+    const kdir = path.join(dir, keyFor(op, "x"));
+    const claimed = () => { try { return fs.readdirSync(kdir).filter((n) => /^[0-9]+$/.test(n)).length; } catch { return 0; } };
+    const already = claimed();
+    for (let i = 0; i < 200 && claimed() < already + 8; i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 1000));
     fs.appendFileSync(file, "DONE" + String.fromCharCode(10));
     const codes = await Promise.all(children);
     return { won: codes.filter((c) => c === 0).length, dup: codes.filter((c) => c === 3).length, codes };
@@ -372,7 +349,10 @@ async function main() {
   const launchedAt = Date.now(); // freshness baseline: before claiming and deciding, which may take seconds
   const tdir = claim(keyFor(args.op, args.id), { maxAgeMs: (timeoutS + 120) * 1000 + OWNER_MARGIN_MS });
   process.on("exit", () => release(tdir));
-  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => {
+    console.log(`SIGNALLED: the waiter for ${args.op} ${args.id} was stopped (${sig}); the operation was not reported done.`);
+    process.exit(143);
+  });
 
   let verdict = decide(tdir);
   for (let i = 0; verdict === "ambiguous" && i < (UNWRITTEN_GRACE_MS + 2000) / 250; i++) {
@@ -407,7 +387,7 @@ async function main() {
     }
     let text = "";
     const written = mtimeOf(args.file);
-    const fresh = args["accept-existing"] || (written !== null && written >= launchedAt - OUTPUT_FRESH_SLACK_MS);
+    const fresh = args["accept-existing"] || (written !== null && written > launchedAt);
     if (fresh) { try { text = fs.readFileSync(args.file, "utf8"); } catch { /* not written yet */ } }
     if (sentinelMatches(text, done, window)) {
       if (!stillOwner(tdir)) {
@@ -420,6 +400,18 @@ async function main() {
     }
     await sleep(3000);
     heartbeat(tdir);
+  }
+  {
+    const written = mtimeOf(args.file);
+    if ((args["accept-existing"] || (written !== null && written > launchedAt)) && stillOwner(tdir)) {
+      let text = "";
+      try { text = fs.readFileSync(args.file, "utf8"); } catch { /* none */ }
+      if (sentinelMatches(text, done, window)) {
+        const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
+        console.log(lines.slice(-tail).map((l) => l.slice(0, 400)).join("\n"));
+        process.exit(0);
+      }
+    }
   }
   console.log(`TIMEOUT: ${args.op} ${args.id} did not match /${args.until}/ in ${timeoutS}s`);
   process.exit(2);

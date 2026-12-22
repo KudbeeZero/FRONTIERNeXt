@@ -21,7 +21,7 @@ is gated behind `USE_INDEPENDENT_AUDITOR=1` (see step 12).
 - Run it once. It does the entire unit. Do not interleave another chat.
 
 ## Invariants (never relax)
-- **At most two open PRs.** Abort if two PRs into `main` are already open (drafts count; see docs/PR_RULES.md), unless the owner approved a third.
+- **At most two open PRs.** If two PRs into `main` are already open (drafts count; see docs/PR_RULES.md), do not open a third without owner approval: continue the unit on its local branch and open its PR when a slot frees.
 - **Nothing lands on `main` unreviewed.** Merge only after required CI passes on the
   final head and a completed self-audit (or the mandatory second pass
   for funds/ASA/auth).
@@ -120,7 +120,7 @@ gh pr checks <PR>
 - Pin the exact head-commit SHA when you claim green.
 
 ### 9. Merge + sync
-On green CI for the final head:
+On green CI for the final head, with reviews complete and browser verification done for UI changes. If CI cannot be read, leave the PR open, record "CI unverified" in the baton, and end the run with everything pushed:
 ```bash
 gh pr merge <PR> --squash --delete-branch
 git fetch origin && git checkout main && git pull
