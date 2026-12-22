@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Single end-to-end relay orchestrator. Reads the concise baton (docs/HANDOFF.md), implements exactly one unit of work on a fresh branch off clean origin/main, self-verifies (no subagent), self-audits, opens exactly one PR into main with an Audit checklist, confirms green (or notes local-green fallback), squash-merges, syncs main, and rewrites the concise baton (Current -> NEXT) — all in one continuous run with NO pause for user input, except the funds/ASA/auth exception valve.
+description: Single end-to-end relay orchestrator. Reads the concise baton (docs/HANDOFF.md), implements exactly one unit of work on a fresh branch off clean origin/main, self-verifies (no subagent), self-audits, opens exactly one PR into main with an Audit checklist, confirms CI green on the final head (never merges on local green alone), squash-merges, syncs main, and rewrites the concise baton (Current -> NEXT) — all in one continuous run with NO pause for user input, except the funds/ASA/auth exception valve.
 ---
 
 # /ship — one unit from baton to merged, pushed, green PR
@@ -21,9 +21,9 @@ is gated behind `USE_INDEPENDENT_AUDITOR=1` (see step 12).
 - Run it once. It does the entire unit. Do not interleave another chat.
 
 ## Invariants (never relax)
-- **One open PR at a time.** Abort if an open PR into `main` already exists.
-- **Nothing lands on `main` unreviewed.** Merge only after green (or the noted
-  local-green fallback) and a completed self-audit (or the mandatory second pass
+- **At most two open PRs.** If two PRs into `main` are already open (drafts count; see docs/PR_RULES.md), do not open a third without owner approval: push the finished unit's branch without opening a PR (so nothing is left only in the container), name the branch in the dated session note on that branch, and stop there: skip opening, gating and merging (steps 7 to 9) until a slot frees.
+- **Nothing lands on `main` unreviewed.** Merge only after required CI passes on the
+  final head and a completed self-audit (or the mandatory second pass
   for funds/ASA/auth).
 - **Never over-claim.** A result is "validated" only if a test backs it; say
   "untested" otherwise. "CI is green" and "the fix works" are separate claims —
@@ -107,20 +107,20 @@ gh pr create --base main --head <branch> --title "<type>: <scope>" --body "<body
 ```
 The PR body **must** include a **`## Audit checklist`** section that mirrors the
 audit file (claim → `file:line` evidence → test backing). Honest: list what is
-test-backed and what is not. One open PR at a time.
+test-backed and what is not. At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval. CI is non-blocking: keep working while it runs; it must pass on the final head before a merge.
 
 ### 8. Confirm green (with fallback)
 ```bash
 gh pr checks <PR>
 ```
-- **Non-blocking.** If `gh`/GitHub MCP is unavailable or errors, **do not
-  retry-poll**. Trust the local green from step 4, and explicitly note in the
-  audit file: *"CI check unavailable, relying on local green"* — so this is never
-  silently conflated with a verified CI pass.
+- **Non-blocking, but required for merge.** If `gh`/GitHub MCP is unavailable or errors, **do not
+  retry-poll** and **do not merge**: leave the PR open, note *"CI unverified"* in the PR description
+  (not in a commit, which would change the head), keep everything pushed, and continue other isolated work. Merge only once the head's checks
+  can be read and are green. Local green alone never allows a merge.
 - Pin the exact head-commit SHA when you claim green.
 
 ### 9. Merge + sync
-On green (or the noted fallback):
+On green CI for the final head, with reviews complete and browser verification done for UI changes. If CI cannot be read, leave the PR open with "CI unverified" noted in the PR description, keep everything pushed, and continue other isolated work:
 ```bash
 gh pr merge <PR> --squash --delete-branch
 git fetch origin && git checkout main && git pull

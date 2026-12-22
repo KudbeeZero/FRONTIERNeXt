@@ -17,8 +17,9 @@ baton split ([docs/HANDOFF.md](../../../docs/HANDOFF.md)) plus `/ship` now carry
 the next-unit info, so those fields are **derived, not asked**.
 
 ## When /ship invokes this phase
-After step 8 (confirm green) of `/ship`, or any time a unit is fully implemented
-and locally green per `check` / `test:server` / `test`.
+After step 6 of `/ship`: the unit is implemented, locally green per `check` / `test:server` /
+`test`, and its self-audit is written. Local green starts closeout; it never allows the merge step, which needs required CI
+green on the PR's final head.
 
 ## Steps (autonomous — no user pause)
 
@@ -53,7 +54,7 @@ git push -u origin <branch>
 gh pr create --base main --head <branch> --title "<type>: <scope>" --body "<body>"
 ```
 The PR body **must** include an **`## Audit checklist`** mirroring the audit
-file (claim → `file:line` evidence → test backing). One open PR at a time.
+file (claim → `file:line` evidence → test backing). At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval.
 
 ### 5. Rewrite the concise baton (Current -> NEXT)
 Update `docs/HANDOFF.md` (≤80 lines): **Current** = this unit (branch + PR# +
@@ -62,6 +63,9 @@ the derived following unit; **HARD RULES / off-limits** preserved. This change
 rides in the same PR so it is reviewed. Final baton commit **without `[skip ci]`**.
 
 ### 6. Merge + sync (step 9 of /ship)
+Merge only when required CI is green on the PR's final head, reviews are complete and, for UI changes, browser verification is done. If CI cannot be
+read, do not merge: leave the PR open with "CI unverified" noted in the PR description, keep
+everything pushed, and continue other isolated work.
 ```bash
 gh pr merge <PR> --squash --delete-branch
 git fetch origin && git checkout main && git pull
@@ -74,7 +78,7 @@ other gaps: make the conservative choice yourself and note the assumption in the
 audit file.
 
 ## Invariants enforced here
-- Exactly one PR per chat; one open PR at a time.
+- Exactly one PR per chat; one scoped unit per PR. At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval.
 - The baton is rewritten so the next chat knows what's next (no user ask).
 - Never over-claim — the PR and baton say "untested" where it is untested.
 - The final baton commit never uses `[skip ci]`.
