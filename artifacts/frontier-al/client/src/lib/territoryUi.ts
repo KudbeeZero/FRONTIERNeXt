@@ -4,9 +4,12 @@
  */
 import { useSyncExternalStore } from "react";
 
+/** A part of the base window to bring into view when it opens. */
+export type BaseSection = "defenses" | "resources";
+
 export interface TerritoryUiState {
   /** The territory management window; parcelId null = the player's first base. */
-  base: { parcelId: string | null } | null;
+  base: { parcelId: string | null; section: BaseSection | null } | null;
   terminal: boolean;
   dev: boolean;
 }
@@ -21,7 +24,8 @@ function set(patch: Partial<TerritoryUiState>): void {
 
 export const territoryUi = {
   get: () => state,
-  openBase: (parcelId: string | null = null) => set({ base: { parcelId }, terminal: false }),
+  openBase: (parcelId: string | null = null, section: BaseSection | null = null) =>
+    set({ base: { parcelId, section }, terminal: false }),
   closeBase: () => set({ base: null }),
   openTerminal: () => set({ terminal: true, base: null }),
   closeTerminal: () => set({ terminal: false }),
