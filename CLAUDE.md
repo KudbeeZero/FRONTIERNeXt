@@ -39,7 +39,7 @@ artifact, not trust.
    the loop closed (or, when CI cannot be read, the PR left open with "CI unverified" in its
    description), and **everything pushed** (one exception: when both PR slots are full, a finished
    unit may stay on a named local branch per docs/PR_RULES.md section 4, recorded in the pushed session
-   note, until a slot frees) ** — what the owner sees on github.com
+   note, until a slot frees): **what the owner sees on github.com
    must be exactly what you have locally.** The container is ephemeral; unpushed
    work is lost work. Verify with `git status` + `git log origin/<branch>..HEAD`
    (must be empty) before ending any session.

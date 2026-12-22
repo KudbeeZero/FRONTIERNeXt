@@ -90,6 +90,16 @@ export function exitCodeOf(line) {
   return 1;
 }
 
+/** Read an output file as text: UTF-16 (with a BOM) is decoded and a UTF-8 BOM is dropped. */
+export function readOutput(file) {
+  const buf = fs.readFileSync(file);
+  let text;
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) text = buf.subarray(2).toString("utf16le");
+  else if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) text = Buffer.from(buf.subarray(2)).swap16().toString("utf16le");
+  else text = buf.toString("utf8");
+  return text.split(String.fromCharCode(0xfeff)).join("");
+}
+
 /** True when the last `window` non-empty lines of `text` match `re`. */
 export function sentinelMatches(text, re, window = 5) {
   const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
@@ -255,6 +265,8 @@ function positive(value, fallback, name, integer = false) {
   return n;
 }
 
+const LF_ = String.fromCharCode(10);
+
 async function selfTest() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wfo-test-"));
   const results = [];
@@ -366,6 +378,14 @@ async function selfTest() {
   }
   check("a failed operation's sentinel is recognised", exitCodeOf("BUILD_EXIT=1") === 1 && exitCodeOf("BUILD_EXIT=0") === 0 && exitCodeOf("DONE") === null);
   check("PowerShell True/False and unreadable values: only True is success", exitCodeOf("BUILD_EXIT=True") === 0 && exitCodeOf("BUILD_EXIT=False") === 1 && exitCodeOf("BUILD_EXIT=") === 1 && exitCodeOf("BUILD_EXIT=x") === 1);
+  {
+    const u16 = path.join(dir, "u16.txt");
+    fs.writeFileSync(u16, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("build ok" + LF_ + "BUILD_EXIT=0" + LF_, "utf16le")]));
+    const bom8 = path.join(dir, "bom8.txt");
+    fs.writeFileSync(bom8, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("BUILD_EXIT=0", "utf8")]));
+    check("UTF-16 and UTF-8-with-BOM output files match the sentinel",
+      sentinelMatches(readOutput(u16), /^BUILD_EXIT=/, 5) && sentinelMatches(readOutput(bom8), /^BUILD_EXIT=/, 5));
+  }
   check("keys are stable", keyFor("ci", "abc") === keyFor("ci", "abc"));
   check("keys cannot collide across op and id", keyFor("ci-build", "abc") !== keyFor("ci", "build-abc") && keyFor("a", "x:y") !== keyFor("a", "x/y"));
   check("keys are filesystem-safe", /^[A-Za-z0-9._-]+$/.test(keyFor("a b/c", "x:y")));
@@ -451,6 +471,10 @@ async function main() {
     process.exit(4);
   }
   const since = args.since === undefined ? 0 : Number(args.since);
+  if (args.since !== undefined && (since < 1e12 || since > Date.now() + 60_000)) {
+    console.error(`bad --since: ${args.since} is not a launch time in epoch milliseconds (seconds or a future time?)`);
+    process.exit(4);
+  }
   // Output last written at or after the launch time counts (less a tolerance for coarse timestamps).
   const launchedAt = since - MTIME_TOLERANCE_MS;
   const tdir = claim(keyFor(args.op, args.id), { maxAgeMs: (timeoutS + 120) * 1000 + OWNER_MARGIN_MS });
@@ -494,7 +518,7 @@ async function main() {
     let text = "";
     const written = mtimeOf(args.file);
     const fresh = args["accept-existing"] || (written !== null && written > launchedAt);
-    if (fresh) { try { text = fs.readFileSync(args.file, "utf8"); } catch { /* not written yet */ } }
+    if (fresh) { try { text = readOutput(args.file); } catch { /* not written yet */ } }
     if (sentinelMatches(text, done, window)) {
       if (!stillOwner(tdir)) {
         console.log(`OWNERSHIP_LOST: the waiter for ${args.op} ${args.id} expired before reporting; it reports nothing.`);
@@ -517,7 +541,7 @@ async function main() {
     const written = mtimeOf(args.file);
     if ((args["accept-existing"] || (written !== null && written > launchedAt)) && stillOwner(tdir)) {
       let text = "";
-      try { text = fs.readFileSync(args.file, "utf8"); } catch { /* none */ }
+      try { text = readOutput(args.file); } catch { /* none */ }
       if (sentinelMatches(text, done, window)) {
         const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
         if (!claimReport(tdir)) {
