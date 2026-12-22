@@ -24,7 +24,7 @@ Use the GitHub MCP tools (no `gh` CLI in this environment) + local git.
    The PR head must be the branch you think it is.
 2. **Open PRs / duplicates** — list open PRs (`list_pull_requests state=open`). If
    more than one is open, or another PR already covers this branch/scope, **STOP**:
-   refuse a duplicate. One open PR at a time.
+   refuse a duplicate. At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval.
 3. **CI** — the head commit's checks must all be **success** (`pull_request_read
    get_check_runs`). Queued/in_progress/missing = UNKNOWN = blocker. A missing
    check usually means the head used `[skip ci]` — flag it.
@@ -60,5 +60,5 @@ Next:    <the single next action — merge, resolve X, close the duplicate, re-r
 
 ## Invariants
 - Read-only: never merges, pushes, comments, or edits.
-- One open PR at a time — a duplicate is an automatic NO-GO.
+- At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval. A duplicate, or a third without approval, is an automatic NO-GO.
 - UNKNOWN is never a pass. Never report GO on an unverified gate.

@@ -74,7 +74,7 @@ self-merge without this PASS.
 
 ## Invariants enforced here
 - Nothing lands on `main` unreviewed (merge only on PASS).
-- One open PR at a time.
+- At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval.
 - Never over-claim — the audit re-derives truth from the diff and the tests.
 
 ## Bootstrap caveat

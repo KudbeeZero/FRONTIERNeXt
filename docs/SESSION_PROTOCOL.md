@@ -65,8 +65,9 @@ blocker, not a skip (see `/ship` step 12). Audit file format is unchanged
 
 ## Invariants
 
-1. **One open PR at a time.** A new unit does not start until the current PR is
-   merged (and, for funds/ASA/auth, second-audited).
+1. **At most two open PRs** (drafts and #302 count; a third needs owner approval). CI is non-blocking:
+   independent work continues while it runs, and a PR merges only when CI passes on its final head
+   (and, for funds/ASA/auth, after the second audit).
 2. **The baton is the single source of truth** for "what's next." If it isn't in
    the baton, it isn't the plan.
 3. **Nothing lands on `main` unreviewed.** Normal units merge only after green

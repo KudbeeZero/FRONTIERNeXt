@@ -21,7 +21,7 @@ is gated behind `USE_INDEPENDENT_AUDITOR=1` (see step 12).
 - Run it once. It does the entire unit. Do not interleave another chat.
 
 ## Invariants (never relax)
-- **One open PR at a time.** Abort if an open PR into `main` already exists.
+- **At most two open PRs.** Abort if two PRs into `main` are already open (drafts and #302 count), unless the owner approved a third.
 - **Nothing lands on `main` unreviewed.** Merge only after green (or the noted
   local-green fallback) and a completed self-audit (or the mandatory second pass
   for funds/ASA/auth).
@@ -107,7 +107,7 @@ gh pr create --base main --head <branch> --title "<type>: <scope>" --body "<body
 ```
 The PR body **must** include a **`## Audit checklist`** section that mirrors the
 audit file (claim → `file:line` evidence → test backing). Honest: list what is
-test-backed and what is not. One open PR at a time.
+test-backed and what is not. At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval. CI is non-blocking: keep working while it runs; it must pass on the final head before a merge.
 
 ### 8. Confirm green (with fallback)
 ```bash
