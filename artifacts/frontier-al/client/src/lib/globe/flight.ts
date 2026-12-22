@@ -33,6 +33,36 @@ export function flightPosition(from: THREE.Vector3, to: THREE.Vector3, t: number
   return direction.multiplyScalar(THREE.MathUtils.lerp(from.length(), to.length(), eased) + pullOut);
 }
 
+/**
+ * The most flight time one rendered frame may add. A stall or a hidden tab moves the camera at most this
+ * far in one frame (about half of a territory flight) instead of finishing it. A lower cap would make
+ * flights slower again below 1 / MAX_FRAME_ADVANCE_S frames per second.
+ */
+export const MAX_FRAME_ADVANCE_S = 1;
+
+export interface FlightClock {
+  /** Seconds of flight completed. */
+  elapsed: number;
+  /** Clock reading at the previous frame; null until the first rendered frame. */
+  lastMs: number | null;
+}
+
+/**
+ * Advance a flight by one rendered frame, using the clock rather than the frame count: a flight takes
+ * FLIGHT_SECONDS at 60 fps or at 1 fps. The clock starts at the first rendered frame, and one frame
+ * adds at most MAX_FRAME_ADVANCE_S.
+ */
+export function advanceFlight(clock: FlightClock, nowMs: number): { clock: FlightClock; t: number } {
+  const dt = clock.lastMs === null ? 0 : Math.min(MAX_FRAME_ADVANCE_S, Math.max(0, (nowMs - clock.lastMs) / 1000));
+  const elapsed = clock.elapsed + dt;
+  return { clock: { elapsed, lastMs: Math.max(nowMs, clock.lastMs ?? nowMs) }, t: Math.min(1, elapsed / FLIGHT_SECONDS) };
+}
+
+/** Where a flight starts. Under reduced motion it begins already finished, so the view jumps with no sweep. */
+export function flightStartElapsed(reduced: boolean): number {
+  return reduced ? FLIGHT_SECONDS : 0;
+}
+
 /** 0 = look at the planet's centre, 1 = look at the selected plot's ground. */
 export function tiltWeight(camera: THREE.Vector3, focus: THREE.Vector3): number {
   return (1 - ramp(1.35, 2.1, camera.length() / GLOBE_RADIUS)) * (1 - ramp(0.25, 0.6, camera.angleTo(focus)));

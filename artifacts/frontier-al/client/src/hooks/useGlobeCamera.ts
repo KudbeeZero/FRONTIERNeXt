@@ -5,12 +5,13 @@
  */
 
 import * as THREE from "three";
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useLayoutEffect } from "react";
 import { useThree, useFrame } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { GLOBE_RADIUS, STREAM_DWELL_MS, FLY_DISTANCE, FLY_SPEED, FLY_DONE_SQ } from "@/lib/globe/globeConstants";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
-import { FLIGHT_SECONDS, flightPosition, territoryView, tiltWeight } from "@/lib/globe/flight";
+import { advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, type FlightClock } from "@/lib/globe/flight";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { rotateSpeedAt } from "@/lib/globe/lod";
 
 interface UseCameraControllerProps {
@@ -25,11 +26,16 @@ interface UseCameraControllerProps {
 
 export function CameraController({ targetLat, targetLng, controlsRef, streamMode, battleHotspots, flyRequestId }: UseCameraControllerProps) {
   const { camera, gl } = useThree();
+  const reduced = usePrefersReducedMotion();
+  // Read inside the flight effect without making it a dependency: toggling reduced motion while a
+  // territory is selected must not start a new flight. Only a new target or fly request does.
+  const reducedRef = useRef(reduced);
+  useLayoutEffect(() => { reducedRef.current = reduced; }, [reduced]);
 
   const flyTarget  = useRef<THREE.Vector3 | null>(null);
   const prevTarget = useRef<string>("");
   /** The flight to a selected territory, while it lasts. */
-  const flight     = useRef<{ from: THREE.Vector3; to: THREE.Vector3; elapsed: number } | null>(null);
+  const flight     = useRef<{ from: THREE.Vector3; to: THREE.Vector3; clock: FlightClock } | null>(null);
   /** The ground the close view looks at. */
   const focus      = useRef<THREE.Vector3 | null>(null);
   const aim        = useRef(new THREE.Vector3());
@@ -56,7 +62,7 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     flight.current = {
       from: camera.position.clone(),
       to: territoryView(targetLat, targetLng, camera.position.length()),
-      elapsed: 0,
+      clock: { elapsed: flightStartElapsed(reducedRef.current), lastMs: null }, // starts at the first rendered frame
     };
   }, [targetLat, targetLng, flyRequestId, camera]);
 
@@ -96,15 +102,16 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     };
   }, [controlsRef]);
 
-  useFrame((_, delta) => {
+  useFrame(() => {
     const controls = controlsRef.current;
     if (controls) controls.rotateSpeed = rotateSpeedAt(camera.position.length());
 
     const current = flight.current;
     if (current) {
-      // A slow frame must not skip the whole flight.
-      current.elapsed += Math.min(delta, 0.1);
-      const t = Math.min(1, current.elapsed / FLIGHT_SECONDS);
+      // Timed by the clock: the flight takes FLIGHT_SECONDS however many frames it spans.
+      const step = advanceFlight(current.clock, performance.now());
+      current.clock = step.clock;
+      const t = step.t;
       camera.position.copy(flightPosition(current.from, current.to, t));
       if (controls) { controls.autoRotate = false; controls.update(); }
       if (t === 1) flight.current = null;

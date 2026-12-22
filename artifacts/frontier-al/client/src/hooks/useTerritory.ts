@@ -4,6 +4,7 @@
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { CommanderAskTimeout, refreshAfterTimeout, requestCommanderAnswer } from "@/lib/commanderAsk";
 import type { BuildingType, MapBase, TerritoryOverview } from "@shared/territory";
 import type { CommanderMessage, CommanderSession, TerminalPrefs } from "@shared/commander";
 
@@ -25,7 +26,7 @@ export function refreshTerritory(): void {
 }
 
 const get = async <T,>(url: string): Promise<T> => (await apiRequest("GET", url)).json();
-const post = async <T,>(url: string, body: unknown): Promise<T> => (await apiRequest("POST", url, body)).json();
+const post = async <T,>(url: string, body: unknown, signal?: AbortSignal): Promise<T> => (await apiRequest("POST", url, body, { signal })).json();
 
 export function useTerritory(playerId: string | undefined) {
   return useQuery<TerritoryOverview>({
@@ -80,8 +81,18 @@ export function useCommander(playerId: string | undefined, parcelId: string | nu
 export function useAskCommander(playerId: string | undefined) {
   return useMutation({
     mutationFn: (input: { text: string; parcelId: string | null }) =>
-      post<{ message: CommanderMessage; status: CommanderSession["status"] }>("/api/actions/commander/ask", { playerId, ...input }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["commander"] }),
+      requestCommanderAnswer((signal) =>
+        post<{ message: CommanderMessage; status: CommanderSession["status"] }>("/api/actions/commander/ask", { playerId, ...input }, signal),
+      ),
+    // A timed-out or failed ask may still have been stored by the server: refetch the history either way,
+    // and again later after a timeout, in case the answer was stored after the first refetch.
+    onError: (error) => {
+      if (error instanceof CommanderAskTimeout) {
+        // Two cheap, idempotent refetches; they are not cancelled, so a late answer always appears.
+        refreshAfterTimeout(() => void queryClient.invalidateQueries({ queryKey: ["commander"] }));
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["commander"] }),
   });
 }
 
