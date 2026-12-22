@@ -32,7 +32,7 @@
  *
  * Use it as the body of every Monitor command:
  *   node .claude/skills/frontier-director/wait-for-op.mjs --op build --id <sha-or-runid> \
- *        --file <output file> --until "^BUILD_EXIT=" [--timeout-s 1500] [--window 5] [--tail 6]
+ *        --file <output file> --until "^BUILD_EXIT=" --since <epoch ms> [--timeout-s 1500] [--window 5] [--tail 6]
  *
  * The run must create (truncate) its output file itself, for example with a `> file` redirect at
  * launch. --until is tested only against the last --window non-empty lines (default 5).
@@ -77,10 +77,17 @@ export function pidAlive(pid) {
   }
 }
 
-/** The exit code a sentinel line reports (NAME_EXIT=<n>), or null if it reports none. */
+/**
+ * The exit code a sentinel line reports, or null if it is not an exit sentinel. NAME_EXIT=<n> gives n.
+ * PowerShell's $? writes True or False: True is 0, False is 1. Any other value counts as a failure (1),
+ * so an unreadable result is never reported as success.
+ */
 export function exitCodeOf(line) {
-  const m = /_EXIT=(-?[0-9]+)/.exec(line);
-  return m ? Number(m[1]) : null;
+  const m = /_EXIT=(\S*)/.exec(line);
+  if (!m) return null;
+  if (/^-?[0-9]+$/.test(m[1])) return Number(m[1]);
+  if (/^true$/i.test(m[1])) return 0;
+  return 1;
 }
 
 /** True when the last `window` non-empty lines of `text` match `re`. */
@@ -146,7 +153,14 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
     if (hasTombstone(other)) continue;
     const ownerFile = path.join(other, "owner.json");
     const owner = readJson(ownerFile);
-    if (!owner && fs.existsSync(ownerFile)) return "ambiguous"; // being rewritten: look again shortly
+    if (!owner && fs.existsSync(ownerFile)) {
+      // Written once and atomically, so an unreadable record is corrupt (for example after a crash);
+      // wait out the grace period, then treat it as abandoned.
+      const written = mtimeOf(ownerFile);
+      if (written !== null && now - written < UNWRITTEN_GRACE_MS) return "ambiguous";
+      tombstone(other, "corrupt");
+      continue;
+    }
     if (!owner) {
       const created = mtimeOf(other);
       const age = created === null ? Infinity : now - created;
@@ -351,6 +365,7 @@ async function selfTest() {
     check("a wait without --since or --accept-existing exits 4", code2 === 4);
   }
   check("a failed operation's sentinel is recognised", exitCodeOf("BUILD_EXIT=1") === 1 && exitCodeOf("BUILD_EXIT=0") === 0 && exitCodeOf("DONE") === null);
+  check("PowerShell True/False and unreadable values: only True is success", exitCodeOf("BUILD_EXIT=True") === 0 && exitCodeOf("BUILD_EXIT=False") === 1 && exitCodeOf("BUILD_EXIT=") === 1 && exitCodeOf("BUILD_EXIT=x") === 1);
   check("keys are stable", keyFor("ci", "abc") === keyFor("ci", "abc"));
   check("keys cannot collide across op and id", keyFor("ci-build", "abc") !== keyFor("ci", "build-abc") && keyFor("a", "x:y") !== keyFor("a", "x/y"));
   check("keys are filesystem-safe", /^[A-Za-z0-9._-]+$/.test(keyFor("a b/c", "x:y")));
@@ -416,7 +431,7 @@ async function main() {
   }
   for (const k of ["op", "id", "file", "until"]) {
     if (typeof args[k] !== "string" || !args[k]) {
-      console.error("usage: wait-for-op.mjs --op <name> --id <run-id|sha> --file <output> --until <regex> [--timeout-s N] [--window N] [--tail N]");
+      console.error("usage: wait-for-op.mjs --op <name> --id <run-id|sha> --file <output> --until <regex> (--since <epoch ms> | --accept-existing) [--timeout-s N] [--window N] [--tail N]");
       process.exit(4);
     }
   }
@@ -426,14 +441,16 @@ async function main() {
   let done;
   try { done = new RegExp(args.until); } catch { console.error(`bad --until pattern: ${args.until}`); process.exit(4); }
 
-  // Freshness baseline: the run's launch time if given (--since, epoch ms captured before launch),
-  // else the waiter's own start less a small tolerance for coarse timestamps.
+  // Freshness: --since (the run's launch time, epoch ms) or --accept-existing must be given.
   if (args.since === undefined && !args["accept-existing"]) {
     console.error("say which output counts: --since <epoch ms captured just before launching the run>, or --accept-existing");
     process.exit(4);
   }
+  if (args.since !== undefined && !/^[0-9]+$/.test(String(args.since))) {
+    console.error(`bad --since: "${args.since}" (epoch milliseconds, for example from date +%s%3N)`);
+    process.exit(4);
+  }
   const since = args.since === undefined ? 0 : Number(args.since);
-  if (!Number.isFinite(since)) { console.error(`bad --since: ${args.since}`); process.exit(4); }
   // Output last written at or after the launch time counts (less a tolerance for coarse timestamps).
   const launchedAt = since - MTIME_TOLERANCE_MS;
   const tdir = claim(keyFor(args.op, args.id), { maxAgeMs: (timeoutS + 120) * 1000 + OWNER_MARGIN_MS });
