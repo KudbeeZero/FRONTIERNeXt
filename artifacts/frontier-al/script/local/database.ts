@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import EmbeddedPostgres from "embedded-postgres";
 import pg from "pg";
+import { orderedMigrationNames } from "./migrationOrder";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const APP_DIR = path.resolve(here, "..", "..");
@@ -74,7 +75,7 @@ export async function migrate(databaseUrl: string): Promise<string[]> {
       applied.push("baseline (server/db-schema.ts)");
     }
     const done = new Set((await client.query("SELECT name FROM schema_migrations")).rows.map((r) => r.name));
-    for (const name of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
+    for (const name of orderedMigrationNames(readdirSync(MIGRATIONS))) {
       if (done.has(name)) continue;
       await client.query("BEGIN");
       try {
