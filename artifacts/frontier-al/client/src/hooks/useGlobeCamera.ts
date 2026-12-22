@@ -5,7 +5,7 @@
  */
 
 import * as THREE from "three";
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useLayoutEffect } from "react";
 import { useThree, useFrame } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { GLOBE_RADIUS, STREAM_DWELL_MS, FLY_DISTANCE, FLY_SPEED, FLY_DONE_SQ } from "@/lib/globe/globeConstants";
@@ -30,7 +30,7 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
   // Read inside the flight effect without making it a dependency: toggling reduced motion while a
   // territory is selected must not start a new flight. Only a new target or fly request does.
   const reducedRef = useRef(reduced);
-  reducedRef.current = reduced;
+  useLayoutEffect(() => { reducedRef.current = reduced; }, [reduced]);
 
   const flyTarget  = useRef<THREE.Vector3 | null>(null);
   const prevTarget = useRef<string>("");

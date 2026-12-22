@@ -41,6 +41,9 @@ describe("flight start under reduced motion", () => {
     expect(flightStartElapsed(false)).toBe(0);
   });
 
+});
+
+describe("flight landing", () => {
   it("lands exactly on the destination when the flight is complete", () => {
     const from = new THREE.Vector3(0, 0, 300);
     const to = new THREE.Vector3(100, 0, 250);
