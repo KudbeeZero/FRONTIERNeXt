@@ -84,7 +84,8 @@ export function useAskCommander(playerId: string | undefined) {
       requestCommanderAnswer((signal) =>
         post<{ message: CommanderMessage; status: CommanderSession["status"] }>("/api/actions/commander/ask", { playerId, ...input }, signal),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["commander"] }),
+    // A timed-out or failed ask may still have been stored by the server: refetch the history either way.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["commander"] }),
   });
 }
 

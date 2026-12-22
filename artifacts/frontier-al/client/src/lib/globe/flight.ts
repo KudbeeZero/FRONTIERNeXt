@@ -38,6 +38,15 @@ export function flightElapsedSeconds(offset: number, startedAtMs: number, nowMs:
   return offset + Math.max(0, nowMs - startedAtMs) / 1000;
 }
 
+/**
+ * Flight progress for one frame. The clock starts at the first rendered frame (startedAtMs null), so a
+ * stall between the request and that frame does not eat into the flight.
+ */
+export function flightProgress(offset: number, startedAtMs: number | null, nowMs: number): { startedAtMs: number; t: number } {
+  const start = startedAtMs ?? nowMs;
+  return { startedAtMs: start, t: Math.min(1, flightElapsedSeconds(offset, start, nowMs) / FLIGHT_SECONDS) };
+}
+
 /** Where a flight starts. Under reduced motion it begins already finished, so the view jumps with no sweep. */
 export function flightStartElapsed(reduced: boolean): number {
   return reduced ? FLIGHT_SECONDS : 0;

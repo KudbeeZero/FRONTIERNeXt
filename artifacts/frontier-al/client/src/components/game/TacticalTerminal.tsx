@@ -256,8 +256,7 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
           />
         ))}
         {ask.isPending && <p className="animate-pulse text-cyan-500/60">&gt; …</p>}
-        {ask.isError && <p role="alert" className="text-red-300/90">{errorText(ask.error)} Send your question again.</p>}
-        {ask.isError && <p className="text-destructive">&gt; {errorText(ask.error)}</p>}
+        {ask.isError && <p role="alert" className="text-destructive">&gt; {errorText(ask.error)} Send your question again.</p>}
         <div ref={bottom} />
       </div>
 

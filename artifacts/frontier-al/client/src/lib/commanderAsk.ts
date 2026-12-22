@@ -3,7 +3,7 @@
  * state forever: after the timeout the request is aborted and the player gets a message they can act on.
  * Other failures pass through unchanged so the player sees the real cause.
  */
-export const COMMANDER_ASK_TIMEOUT_MS = 20_000;
+export const COMMANDER_ASK_TIMEOUT_MS = 30_000;
 
 export async function requestCommanderAnswer<T>(
   send: (signal: AbortSignal) => Promise<T>,

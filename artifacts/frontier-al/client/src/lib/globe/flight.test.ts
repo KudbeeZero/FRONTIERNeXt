@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { FLIGHT_SECONDS, flightElapsedSeconds, flightStartElapsed } from "./flight";
+import {
+  FLIGHT_SECONDS, MIN_DISTANCE, TERRITORY_DISTANCE,
+  flightElapsedSeconds, flightPosition, flightProgress, flightStartElapsed, territoryView, tiltWeight,
+} from "./flight";
 import { GLOBE_RADIUS } from "./globeConstants";
 import { latLngToVec3 } from "./globeUtils";
-import { MIN_DISTANCE, TERRITORY_DISTANCE, flightPosition, territoryView, tiltWeight } from "./flight";
 
 describe("territory flight", () => {
   const orbit = latLngToVec3(0, 0, GLOBE_RADIUS * 3.8);
@@ -65,5 +67,24 @@ describe("flight timing from the clock", () => {
   it("starts at the offset for a reduced-motion flight, and never goes negative", () => {
     expect(flightElapsedSeconds(FLIGHT_SECONDS, 1000, 1000)).toBeCloseTo(FLIGHT_SECONDS, 6);
     expect(flightElapsedSeconds(0, 5000, 1000)).toBe(0);
+  });
+});
+
+describe("flight clock starts on the first rendered frame", () => {
+  it("starts the clock at the first frame, so a stall before it does not shorten the flight", () => {
+    // The request arrived long ago (a 3 s main-thread stall); the first frame is "now".
+    const first = flightProgress(flightStartElapsed(false), null, 50_000);
+    expect(first.startedAtMs).toBe(50_000);
+    expect(first.t).toBe(0);
+  });
+
+  it("keeps the same start on later frames and reaches the end after FLIGHT_SECONDS", () => {
+    const later = flightProgress(0, 50_000, 50_000 + FLIGHT_SECONDS * 1000);
+    expect(later.startedAtMs).toBe(50_000);
+    expect(later.t).toBe(1);
+  });
+
+  it("arrives on the first frame under reduced motion", () => {
+    expect(flightProgress(flightStartElapsed(true), null, 7_000).t).toBe(1);
   });
 });

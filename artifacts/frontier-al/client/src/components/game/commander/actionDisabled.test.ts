@@ -1,24 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { actionDisabled } from "./actionDisabled";
+import { actionDisabled, READ_ONLY_ACTIONS } from "./actionDisabled";
 
 const idle = { acting: false, askPending: false };
+const questionPending = { acting: false, askPending: true };
+const actionRunning = { acting: true, askPending: false };
+const readOnly = ["focus", "open_base", "view_defenses", "review_resources"];
+const stateChanging = ["claim_starter", "build", "collect", "plan_attack", "set_focus"];
 
 describe("terminal action buttons", () => {
-  it("does not block a navigation action because an unrelated question is pending", () => {
-    expect(actionDisabled({ kind: "focus" }, { acting: false, askPending: true })).toBe(false);
-    expect(actionDisabled({ kind: "open_base" }, { acting: false, askPending: true })).toBe(false);
+  it("does not block a read-only navigation action because an unrelated question is pending", () => {
+    for (const kind of readOnly) expect(actionDisabled({ kind }, questionPending), kind).toBe(false);
   });
 
-  it("blocks a navigation action while another action is executing, so it cannot be submitted twice", () => {
-    expect(actionDisabled({ kind: "focus" }, { acting: true, askPending: false })).toBe(true);
+  it("blocks every action that changes state, or triggers a question, while a question is pending", () => {
+    // Otherwise the reply to the pending question describes a state that has already changed, and
+    // set_focus saves a preference but its follow-up question is dropped.
+    for (const kind of stateChanging) expect(actionDisabled({ kind }, questionPending), kind).toBe(true);
+  });
+
+  it("blocks every action while another action is executing, so nothing is submitted twice", () => {
+    for (const kind of [...readOnly, ...stateChanging]) expect(actionDisabled({ kind }, actionRunning), kind).toBe(true);
   });
 
   it("blocks a question while another question is pending, so it cannot be submitted twice", () => {
-    expect(actionDisabled({ kind: "ask" }, { acting: false, askPending: true })).toBe(true);
+    expect(actionDisabled({ kind: "ask" }, questionPending)).toBe(true);
+  });
+
+  it("treats an unknown action kind as state-changing, the safe default", () => {
+    expect(actionDisabled({ kind: "something_new" }, questionPending)).toBe(true);
   });
 
   it("releases every button once the pending request has finished or failed", () => {
-    expect(actionDisabled({ kind: "focus" }, idle)).toBe(false);
-    expect(actionDisabled({ kind: "ask" }, idle)).toBe(false);
+    for (const kind of [...readOnly, ...stateChanging, "ask"]) expect(actionDisabled({ kind }, idle), kind).toBe(false);
+  });
+
+  it("lists exactly the read-only kinds", () => {
+    expect([...READ_ONLY_ACTIONS].sort()).toEqual([...readOnly].sort());
   });
 });
