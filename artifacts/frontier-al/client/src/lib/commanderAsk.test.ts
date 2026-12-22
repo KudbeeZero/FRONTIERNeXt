@@ -63,27 +63,43 @@ describe("a question that timed out may still have been stored", () => {
 });
 
 describe("which ask error the terminal shows", () => {
-  const log = (...items: [string, string][]) => items.map(([id, role]) => ({ id, role }));
+  const m = (id: string, role: string, text = "") => ({ id, role, lines: [text] });
+  const sent = (replyIdAtSend: string | null, text: string) => ({ replyIdAtSend, text });
 
-  it("hides a timeout once a newer Commander reply is in the log, even if it arrived while the ask was pending", () => {
-    // c1 was the latest reply when the question was sent; c2 is the late answer (found by a poll).
-    expect(askErrorVisible(new CommanderAskTimeout(), log(["c1", "commander"], ["p1", "player"], ["c2", "commander"]), "c1")).toBe(false);
+  it("hides a timeout once this question's own message is followed by a Commander reply, however it arrived", () => {
+    const log = [m("c1", "commander"), m("p1", "player", "next"), m("c2", "commander")];
+    expect(askErrorVisible(new CommanderAskTimeout(), log, sent("c1", "next"))).toBe(false);
   });
 
-  it("keeps the timeout visible while no newer reply has arrived", () => {
-    expect(askErrorVisible(new CommanderAskTimeout(), log(["c1", "commander"], ["p1", "player"]), "c1")).toBe(true);
+  it("keeps the timeout visible when the newer reply answers a different, earlier question", () => {
+    // Q1 ("threats") timed out; its answer c2 arrives late. Q2 ("next") was never stored.
+    const log = [m("c1", "commander"), m("p1", "player", "threats"), m("c2", "commander")];
+    expect(askErrorVisible(new CommanderAskTimeout(), log, sent("c1", "next"))).toBe(true);
+  });
+
+  it("keeps the timeout visible while the question has no reply yet", () => {
+    const log = [m("c1", "commander"), m("p1", "player", "next")];
+    expect(askErrorVisible(new CommanderAskTimeout(), log, sent("c1", "next"))).toBe(true);
   });
 
   it("does not count a briefing as the answer", () => {
-    expect(askErrorVisible(new CommanderAskTimeout(), log(["c1", "commander"], ["b1", "briefing"]), "c1")).toBe(true);
+    const log = [m("c1", "commander"), m("p1", "player", "next"), m("b1", "briefing")];
+    expect(askErrorVisible(new CommanderAskTimeout(), log, sent("c1", "next"))).toBe(true);
   });
 
-  it("never hides a real failure such as a rate limit, whatever arrives later", () => {
-    expect(askErrorVisible(new Error("429: too many questions"), log(["c1", "commander"], ["c2", "commander"]), "c1")).toBe(true);
+  it("ignores an older identical question asked before this one", () => {
+    const log = [m("p0", "player", "next"), m("c1", "commander")];
+    expect(askErrorVisible(new CommanderAskTimeout(), log, sent("c1", "next"))).toBe(true);
   });
 
-  it("hides a timeout for a first question once any reply arrives", () => {
-    expect(askErrorVisible(new CommanderAskTimeout(), log(["p1", "player"], ["c1", "commander"]), null)).toBe(false);
+  it("works for a first question, with no earlier reply", () => {
+    const log = [m("p1", "player", "next"), m("c1", "commander")];
+    expect(askErrorVisible(new CommanderAskTimeout(), log, sent(null, "next"))).toBe(false);
+  });
+
+  it("never hides a real failure such as a rate limit", () => {
+    const log = [m("p1", "player", "next"), m("c1", "commander")];
+    expect(askErrorVisible(new Error("429: too many questions"), log, sent(null, "next"))).toBe(true);
   });
 });
 

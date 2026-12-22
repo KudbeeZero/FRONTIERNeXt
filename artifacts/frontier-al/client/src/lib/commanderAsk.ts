@@ -47,17 +47,19 @@ export function refreshAfterTimeout(refresh: () => void, delaysMs: readonly numb
 
 /**
  * Whether the terminal should still show an ask error. A real failure always shows. A timeout hides
- * once the log holds a Commander reply newer than the one that was latest when the question was sent:
- * that reply is the late answer, however it arrived (the response, a poll or a refresh). Briefings
- * do not count. Ordering, not clocks, decides "newer", so client and server clocks never disagree.
+ * only once the log holds this question's own player message (after the reply that was latest when it
+ * was sent) followed by a Commander reply: that reply is its late answer, however it arrived. A reply
+ * to some other question, or a briefing, does not count. Ordering decides, not clocks.
  */
 export function askErrorVisible(
   error: unknown,
-  history: readonly { id: string; role: string }[],
-  lastReplyIdAtSend: string | null,
+  history: readonly { id: string; role: string; lines: readonly string[] }[],
+  sent: { replyIdAtSend: string | null; text: string },
 ): boolean {
   if (!(error instanceof CommanderAskTimeout)) return true;
-  const replies = history.filter((m) => m.role === "commander");
-  const latest = replies[replies.length - 1];
-  return !latest || latest.id === lastReplyIdAtSend;
+  const from = sent.replyIdAtSend === null ? 0 : history.findIndex((m) => m.id === sent.replyIdAtSend) + 1;
+  if (from === 0 && sent.replyIdAtSend !== null) return true; // the anchor left the log: cannot tell, keep it
+  const question = history.findIndex((m, i) => i >= from && m.role === "player" && m.lines.join(" ").trim() === sent.text);
+  if (question < 0) return true;
+  return !history.slice(question + 1).some((m) => m.role === "commander");
 }

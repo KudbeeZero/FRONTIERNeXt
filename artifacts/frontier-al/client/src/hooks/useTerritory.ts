@@ -78,8 +78,12 @@ export function useCommander(playerId: string | undefined, parcelId: string | nu
   });
 }
 
+/** Late-refresh timers of the last timed-out ask; a new ask cancels them so they cannot pile up. */
+let cancelLateRefresh: () => void = () => {};
+
 export function useAskCommander(playerId: string | undefined) {
   return useMutation({
+    onMutate: () => cancelLateRefresh(),
     mutationFn: (input: { text: string; parcelId: string | null }) =>
       requestCommanderAnswer((signal) =>
         post<{ message: CommanderMessage; status: CommanderSession["status"] }>("/api/actions/commander/ask", { playerId, ...input }, signal),
@@ -87,7 +91,9 @@ export function useAskCommander(playerId: string | undefined) {
     // A timed-out or failed ask may still have been stored by the server: refetch the history either way,
     // and again later after a timeout, in case the answer was stored after the first refetch.
     onError: (error) => {
-      if (error instanceof CommanderAskTimeout) refreshAfterTimeout(() => void queryClient.invalidateQueries({ queryKey: ["commander"] }));
+      if (error instanceof CommanderAskTimeout) {
+        cancelLateRefresh = refreshAfterTimeout(() => void queryClient.invalidateQueries({ queryKey: ["commander"] }));
+      }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["commander"] }),
   });

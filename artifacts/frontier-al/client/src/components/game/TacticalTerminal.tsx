@@ -167,12 +167,12 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
   }, [last?.id]);
 
   // The latest Commander reply when a question was sent: a newer one is the answer to that question.
-  const replyAtSend = useRef<string | null>(null);
+  const sentAsk = useRef<{ replyIdAtSend: string | null; text: string }>({ replyIdAtSend: null, text: "" });
 
   const send = (text: string) => {
     const value = text.trim();
     if (!value || ask.isPending) return;
-    replyAtSend.current = [...history].reverse().find((m) => m.role === "commander")?.id ?? null;
+    sentAsk.current = { replyIdAtSend: [...history].reverse().find((m) => m.role === "commander")?.id ?? null, text: value };
     setDraft("");
     ask.mutate({ text: value, parcelId });
   };
@@ -261,7 +261,7 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
           />
         ))}
         {ask.isPending && <p className="animate-pulse text-cyan-500/60">&gt; …</p>}
-        {ask.isError && askErrorVisible(ask.error, history, replyAtSend.current) && <p role="alert" className="text-destructive">&gt; {errorText(ask.error)}</p>}
+        {ask.isError && askErrorVisible(ask.error, history, sentAsk.current) && <p role="alert" className="text-destructive">&gt; {errorText(ask.error)}</p>}
         <div ref={bottom} />
       </div>
 
