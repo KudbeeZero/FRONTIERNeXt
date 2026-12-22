@@ -4,6 +4,8 @@
  */
 import type { CommanderAction as TerminalAction } from "@shared/commander";
 import type { CommanderAnswer } from "./commanderAnswers";
+import { questionFromText } from "./commanderAnswers";
+import { parseCommand, type Intent } from "../commander/engine";
 
 export interface TerminalReply {
   intent: string;
@@ -33,4 +35,16 @@ export function terminalReply(answer: CommanderAnswer): TerminalReply {
     }
   });
   return { intent: `intelligence:${answer.question}`, lines: [answer.answer], actions };
+}
+
+/** The engine's own commands always win; the answer service takes only messages the engine does not
+ *  recognise, question-like intents it supersedes (threat report, briefing, resources), and a
+ *  navigation word with no plot named ("show me my most vulnerable territory" is a question). */
+const SUPERSEDED: ReadonlySet<Intent> = new Set<Intent>(["threats", "brief", "resources"]);
+
+export function shouldAnswerFirst(text: string): boolean {
+  if (questionFromText(text) === null) return false;
+  const parsed = parseCommand(text);
+  if (parsed.intent === "unknown" || SUPERSEDED.has(parsed.intent)) return true;
+  return parsed.intent === "goto" && parsed.plotId === undefined;
 }
