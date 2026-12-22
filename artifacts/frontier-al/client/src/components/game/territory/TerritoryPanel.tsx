@@ -76,16 +76,8 @@ export function TerritoryPanel({ playerId, parcelId, section = null, selectedUnc
     const el = scroller.current?.querySelector<HTMLElement>(`[data-testid="territory-${section}"]`);
     el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
     setHighlight(section);
-    // The resources block is drawn by a child component, so it is marked directly.
-    el?.classList.add("ring-2", "ring-cyan-400");
-    const timer = setTimeout(() => {
-      setHighlight(null);
-      el?.classList.remove("ring-2", "ring-cyan-400");
-    }, 2500);
-    return () => {
-      clearTimeout(timer);
-      el?.classList.remove("ring-2", "ring-cyan-400");
-    };
+    const timer = setTimeout(() => setHighlight(null), 2500);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, territory?.parcelId]);
   // Countdowns follow the server's clock, not this device's.
@@ -246,7 +238,7 @@ export function TerritoryPanel({ playerId, parcelId, section = null, selectedUnc
 
         {overview && territory && (
           <>
-            <Resources territory={territory} inventory={overview.inventory} />
+            <Resources territory={territory} inventory={overview.inventory} highlighted={highlight === "resources"} />
 
             <Button
               className="w-full font-display uppercase tracking-widest"
@@ -374,10 +366,10 @@ function Checklist({ steps }: { steps: { id: string; label: string; done: boolea
   );
 }
 
-function Resources({ territory, inventory }: { territory: TerritoryView; inventory: Record<TerritoryResource, number> }) {
+function Resources({ territory, inventory, highlighted = false }: { territory: TerritoryView; inventory: Record<TerritoryResource, number>; highlighted?: boolean }) {
   const { power, capacity, base, rates } = territory;
   return (
-    <div className="rounded-lg border border-border/60 p-3" data-testid="territory-resources">
+    <div className={cn("rounded-lg border border-border/60 p-3 transition-shadow", highlighted && "ring-2 ring-cyan-400")} data-testid="territory-resources">
       <div className="mb-1 grid grid-cols-[4.5rem_1fr_3.5rem_4.5rem] gap-2 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
         <span>Resource</span>
         <span>Waiting (limit {capacity})</span>
