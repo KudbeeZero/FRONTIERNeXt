@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #312
-- **PR Title:** fix(commander): Show on Globe works - navigation independent of questions, bounded asks, clock-timed and reduced-motion flight
-- **Merge SHA:** 405622f80557d5886795e5e6800c9fb809d7fb59
-- **Date/Time (UTC):** 2026-12-22T05:06:20Z
-- **Files Changed:** artifacts/frontier-al/client/src/components/game/TacticalTerminal.tsx,artifacts/frontier-al/client/src/components/game/commander/actionDisabled.test.ts,artifacts/frontier-al/client/src/components/game/commander/actionDisabled.ts,artifacts/frontier-al/client/src/hooks/useGlobeCamera.ts,artifacts/frontier-al/client/src/hooks/useTerritory.ts,artifacts/frontier-al/client/src/lib/commanderAsk.test.ts,artifacts/frontier-al/client/src/lib/commanderAsk.ts,artifacts/frontier-al/client/src/lib/globe/flight.test.ts,artifacts/frontier-al/client/src/lib/globe/flight.ts,artifacts/frontier-al/client/src/lib/queryClient.ts,artifacts/frontier-al/session-notes/2026-12-21-commander-action-lifecycle.md,artifacts/frontier-al/session-notes/2026-12-21-globe-reduced-motion.md
+- **PR Number:** #313
+- **PR Title:** docs(workflow): two open PRs, non-blocking CI, one monitor per run
+- **Merge SHA:** c3d12f864706b0f12b604dd5f6971ed9d193bebf
+- **Date/Time (UTC):** 2026-12-22T06:26:04Z
+- **Files Changed:** .claude/skills/closeout/SKILL.md,.claude/skills/end-session/SKILL.md,.claude/skills/frontier-director/SKILL.md,.claude/skills/handoff-audit/SKILL.md,.claude/skills/pr-gate/SKILL.md,.claude/skills/ship/SKILL.md,CLAUDE.md,artifacts/frontier-al/session-notes/2026-12-21-workflow-two-prs-monitor-guard.md,docs/AGENT_CHAIN_OF_AUTHORITY.md,docs/HANDOFF.md,docs/MAINNET_READINESS_FLOW.md,docs/SESSION_PROTOCOL.md
