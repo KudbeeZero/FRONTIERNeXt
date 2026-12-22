@@ -17,7 +17,11 @@
  * --until is tested only against the last --window non-empty lines (default 5), so an earlier line
  * that happens to contain "FAILED" cannot end the wait early. End the output with a sentinel line.
  *
- * Exit codes: 0 matched, 2 timed out, 3 DUPLICATE (reuse the existing monitor), 4 bad arguments.
+ * The output file must be created (truncated) by the run itself, for example with a `> file` redirect at
+ * launch, so an earlier run's sentinel cannot satisfy this wait.
+ *
+ * Exit codes: 0 matched, 2 timed out, 3 DUPLICATE (reuse the existing monitor), 4 bad arguments,
+ * 130 the waiter's parent process ended (it prints PARENT_EXITED; the operation is not reported done).
  * Self-test: node wait-for-op.mjs --self-test
  */
 import { spawn } from "node:child_process";
@@ -56,23 +60,46 @@ export function sentinelMatches(text, re, window = 5) {
 export function acquire(key, { dir = LOCK_DIR, pid = process.pid, now = Date.now(), alive = pidAlive, maxAgeMs = 60 * 60 * 1000 } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${key}.json`);
+  const guard = `${file}.takeover`;
   const tmp = path.join(dir, `${key}.${pid}.${now}.${Math.random().toString(36).slice(2)}.tmp`);
   fs.writeFileSync(tmp, JSON.stringify({ pid, startedAt: now, maxAgeMs }));
+  const isHeld = (holder) => !!holder && now - holder.startedAt < (holder.maxAgeMs ?? maxAgeMs) && alive(holder.pid);
+  const readHolder = () => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
   try {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 60; attempt++) {
       try {
         fs.linkSync(tmp, file); // atomic: fails with EEXIST if a lock exists, never exposes a partial file
         return { ok: true, file };
       } catch (e) {
         if (e.code !== "EEXIST") throw e;
-        let holder = null;
-        try { holder = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* unreadable: treat as stale */ }
-        const fresh = holder && now - holder.startedAt < (holder.maxAgeMs ?? maxAgeMs);
-        if (holder && fresh && alive(holder.pid)) return { ok: false, holder, file };
-        try { fs.unlinkSync(file); } catch { /* another waiter replaced it first; retry the link */ }
+      }
+      const holder = readHolder();
+      if (isHeld(holder)) return { ok: false, holder, file };
+      // The lock looks stale. Only the waiter that holds the takeover guard may replace it, and it
+      // re-reads the lock under the guard, so a fresh lock taken in the meantime is never deleted.
+      try {
+        fs.linkSync(tmp, guard);
+      } catch (e) {
+        if (e.code !== "EEXIST") throw e;
+        try { if (Date.now() - fs.statSync(guard).mtimeMs > 10_000) fs.unlinkSync(guard); } catch { /* gone */ }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); // another waiter is taking over: back off
+        continue;
+      }
+      try {
+        const current = readHolder();
+        if (isHeld(current)) return { ok: false, holder: current, file };
+        try { fs.unlinkSync(file); } catch { /* already gone */ }
+        try {
+          fs.linkSync(tmp, file);
+          return { ok: true, file };
+        } catch (e) {
+          if (e.code !== "EEXIST") throw e;
+        }
+      } finally {
+        try { fs.unlinkSync(guard); } catch { /* already gone */ }
       }
     }
-    return { ok: false, holder: null, file };
+    return { ok: false, holder: readHolder(), file };
   } finally {
     try { fs.unlinkSync(tmp); } catch { /* already gone */ }
   }
@@ -156,6 +183,25 @@ async function selfTest() {
   check(`six simultaneous waiters: exactly one wins (won=${winners}, duplicate=${duplicates})`, winners === 1 && duplicates === 5);
   void lockDir;
 
+  // Six waiters against a stale lock left by a crashed waiter: still exactly one wins.
+  const staleOp = `stale${process.pid}`;
+  fs.mkdirSync(LOCK_DIR, { recursive: true });
+  fs.writeFileSync(path.join(LOCK_DIR, `${keyFor(staleOp, "x")}.json`), JSON.stringify({ pid: 999999, startedAt: Date.now() - 1000, maxAgeMs: 3_600_000 }));
+  const file2 = path.join(dir, "stale-race.txt");
+  fs.writeFileSync(file2, "working\n");
+  const runStale = () => new Promise((resolve) => {
+    const p = spawn(process.execPath, [self, "--op", staleOp, "--id", "x", "--file", file2, "--until", "^DONE$", "--timeout-s", "20"]);
+    p.stdout.on("data", () => {});
+    p.on("exit", (code) => resolve(code));
+  });
+  const staleChildren = Array.from({ length: 6 }, runStale);
+  await new Promise((r) => setTimeout(r, 3500));
+  fs.appendFileSync(file2, "DONE\n");
+  const staleCodes = await Promise.all(staleChildren);
+  const staleWinners = staleCodes.filter((c) => c === 0).length;
+  check(`six waiters racing a stale lock: exactly one wins (won=${staleWinners}, duplicate=${staleCodes.filter((c) => c === 3).length})`,
+    staleWinners === 1 && staleCodes.filter((c) => c === 3).length === 5);
+
   let failed = 0;
   for (const [name, ok] of results) { console.log((ok ? "PASS " : "FAIL ") + name); if (!ok) failed++; }
   fs.rmSync(dir, { recursive: true, force: true });
@@ -189,7 +235,10 @@ async function main() {
   const deadline = Date.now() + timeoutS * 1000;
   const parent = process.ppid;
   while (Date.now() < deadline) {
-    if (!pidAlive(parent)) process.exit(130); // the monitor was stopped: release the lock and leave
+    if (!pidAlive(parent)) {
+      console.log(`PARENT_EXITED: the waiter for ${key} left because its parent process ended. The operation was not reported done.`);
+      process.exit(130); // the monitor was stopped: release the lock and leave
+    }
     let text = "";
     try { text = fs.readFileSync(args.file, "utf8"); } catch { /* not written yet */ }
     if (sentinelMatches(text, done, window)) {

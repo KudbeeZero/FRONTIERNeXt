@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import {
-  FLIGHT_SECONDS, MIN_DISTANCE, TERRITORY_DISTANCE,
-  flightElapsedSeconds, flightPosition, flightProgress, flightStartElapsed, territoryView, tiltWeight,
+  FLIGHT_SECONDS, MAX_FRAME_ADVANCE_S, MIN_DISTANCE, TERRITORY_DISTANCE,
+  advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight,
 } from "./flight";
 import { GLOBE_RADIUS } from "./globeConstants";
 import { latLngToVec3 } from "./globeUtils";
@@ -54,37 +54,51 @@ describe("flight landing", () => {
   });
 });
 
-describe("flight timing from the clock", () => {
-  it("advances with elapsed time, not with frames", () => {
-    expect(flightElapsedSeconds(0, 1000, 1900)).toBeCloseTo(0.9, 6);
-  });
+describe("flight clock", () => {
+  const start = () => ({ elapsed: flightStartElapsed(false), lastMs: null as number | null });
 
-  it("is not held back by a slow frame rate: one long frame can complete the flight", () => {
-    // A single frame 2 s after the start, at 1 fps, must already be past the end.
-    expect(flightElapsedSeconds(0, 1000, 3000) / FLIGHT_SECONDS).toBeGreaterThanOrEqual(1);
-  });
-
-  it("starts at the offset for a reduced-motion flight, and never goes negative", () => {
-    expect(flightElapsedSeconds(FLIGHT_SECONDS, 1000, 1000)).toBeCloseTo(FLIGHT_SECONDS, 6);
-    expect(flightElapsedSeconds(0, 5000, 1000)).toBe(0);
-  });
-});
-
-describe("flight clock starts on the first rendered frame", () => {
-  it("starts the clock at the first frame, so a stall before it does not shorten the flight", () => {
-    // The request arrived long ago (a 3 s main-thread stall); the first frame is "now".
-    const first = flightProgress(flightStartElapsed(false), null, 50_000);
-    expect(first.startedAtMs).toBe(50_000);
+  it("starts at the first rendered frame, so a stall before it does not shorten the flight", () => {
+    const first = advanceFlight(start(), 50_000);
     expect(first.t).toBe(0);
+    expect(first.clock.lastMs).toBe(50_000);
   });
 
-  it("keeps the same start on later frames and reaches the end after FLIGHT_SECONDS", () => {
-    const later = flightProgress(0, 50_000, 50_000 + FLIGHT_SECONDS * 1000);
-    expect(later.startedAtMs).toBe(50_000);
-    expect(later.t).toBe(1);
+  it("advances with elapsed time, not with frames: 60 fps and 1.33 fps both take about FLIGHT_SECONDS", () => {
+    const run = (stepMs: number) => {
+      let clock = start();
+      let now = 1_000;
+      let frames = 0;
+      for (;;) {
+        const step = advanceFlight(clock, now);
+        clock = step.clock;
+        frames++;
+        if (step.t >= 1) return { seconds: (now - 1_000) / 1000, frames };
+        now += stepMs;
+      }
+    };
+    const fast = run(1000 / 60);
+    const slow = run(750);
+    expect(fast.seconds).toBeGreaterThan(FLIGHT_SECONDS - 1e-6); // float rounding, not a real shortfall
+    expect(fast.seconds).toBeLessThan(FLIGHT_SECONDS + 0.05);
+    expect(slow.seconds).toBeGreaterThan(FLIGHT_SECONDS - 1e-6);
+    expect(slow.seconds).toBeLessThan(FLIGHT_SECONDS + 0.75 + 0.01);
+    expect(slow.frames).toBeLessThan(fast.frames / 10);
+  });
+
+  it("does not teleport after a stall or a hidden tab: one frame advances at most MAX_FRAME_ADVANCE_S", () => {
+    const first = advanceFlight(start(), 1_000);
+    const afterStall = advanceFlight(first.clock, 1_000 + 30_000); // 30 s with no frame
+    expect(afterStall.t).toBeCloseTo(MAX_FRAME_ADVANCE_S / FLIGHT_SECONDS, 6);
+    expect(afterStall.t).toBeLessThan(1);
+  });
+
+  it("never runs backwards if the clock reads earlier than the last frame", () => {
+    const first = advanceFlight(start(), 5_000);
+    const back = advanceFlight(first.clock, 4_000);
+    expect(back.clock.elapsed).toBe(first.clock.elapsed);
   });
 
   it("arrives on the first frame under reduced motion", () => {
-    expect(flightProgress(flightStartElapsed(true), null, 7_000).t).toBe(1);
+    expect(advanceFlight({ elapsed: flightStartElapsed(true), lastMs: null }, 7_000).t).toBe(1);
   });
 });

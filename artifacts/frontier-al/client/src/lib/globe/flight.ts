@@ -33,18 +33,25 @@ export function flightPosition(from: THREE.Vector3, to: THREE.Vector3, t: number
   return direction.multiplyScalar(THREE.MathUtils.lerp(from.length(), to.length(), eased) + pullOut);
 }
 
-/** Seconds into a flight, read from the clock. A slow frame rate does not stretch the flight. */
-export function flightElapsedSeconds(offset: number, startedAtMs: number, nowMs: number): number {
-  return offset + Math.max(0, nowMs - startedAtMs) / 1000;
+/** The most flight time one rendered frame may add, so a stall or a hidden tab cannot teleport the camera. */
+export const MAX_FRAME_ADVANCE_S = 1;
+
+export interface FlightClock {
+  /** Seconds of flight completed. */
+  elapsed: number;
+  /** Clock reading at the previous frame; null until the first rendered frame. */
+  lastMs: number | null;
 }
 
 /**
- * Flight progress for one frame. The clock starts at the first rendered frame (startedAtMs null), so a
- * stall between the request and that frame does not eat into the flight.
+ * Advance a flight by one rendered frame, using the clock rather than the frame count: a flight takes
+ * FLIGHT_SECONDS at 60 fps or at 1 fps. The clock starts at the first rendered frame, and one frame
+ * adds at most MAX_FRAME_ADVANCE_S.
  */
-export function flightProgress(offset: number, startedAtMs: number | null, nowMs: number): { startedAtMs: number; t: number } {
-  const start = startedAtMs ?? nowMs;
-  return { startedAtMs: start, t: Math.min(1, flightElapsedSeconds(offset, start, nowMs) / FLIGHT_SECONDS) };
+export function advanceFlight(clock: FlightClock, nowMs: number): { clock: FlightClock; t: number } {
+  const dt = clock.lastMs === null ? 0 : Math.min(MAX_FRAME_ADVANCE_S, Math.max(0, (nowMs - clock.lastMs) / 1000));
+  const elapsed = clock.elapsed + dt;
+  return { clock: { elapsed, lastMs: Math.max(nowMs, clock.lastMs ?? nowMs) }, t: Math.min(1, elapsed / FLIGHT_SECONDS) };
 }
 
 /** Where a flight starts. Under reduced motion it begins already finished, so the view jumps with no sweep. */

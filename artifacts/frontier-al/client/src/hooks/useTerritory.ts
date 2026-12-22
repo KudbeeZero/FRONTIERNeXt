@@ -2,9 +2,9 @@
  * Data for territories and the commander. The server owns every number; the
  * client only asks and re-reads.
  */
-import { requestCommanderAnswer } from "@/lib/commanderAsk";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { CommanderAskTimeout, refreshAfterTimeout, requestCommanderAnswer } from "@/lib/commanderAsk";
 import type { BuildingType, MapBase, TerritoryOverview } from "@shared/territory";
 import type { CommanderMessage, CommanderSession, TerminalPrefs } from "@shared/commander";
 
@@ -84,7 +84,11 @@ export function useAskCommander(playerId: string | undefined) {
       requestCommanderAnswer((signal) =>
         post<{ message: CommanderMessage; status: CommanderSession["status"] }>("/api/actions/commander/ask", { playerId, ...input }, signal),
       ),
-    // A timed-out or failed ask may still have been stored by the server: refetch the history either way.
+    // A timed-out or failed ask may still have been stored by the server: refetch the history either way,
+    // and again later after a timeout, in case the answer was stored after the first refetch.
+    onError: (error) => {
+      if (error instanceof CommanderAskTimeout) refreshAfterTimeout(() => void queryClient.invalidateQueries({ queryKey: ["commander"] }));
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["commander"] }),
   });
 }

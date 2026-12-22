@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { requestCommanderAnswer, COMMANDER_ASK_TIMEOUT_MS } from "./commanderAsk";
+import {
+  requestCommanderAnswer, refreshAfterTimeout, CommanderAskTimeout, COMMANDER_ASK_TIMEOUT_MS, LATE_ANSWER_REFRESH_MS,
+} from "./commanderAsk";
 
 afterEach(() => vi.useRealTimers());
 
@@ -33,5 +35,29 @@ describe("commander question request", () => {
   it("has a bounded default timeout", () => {
     expect(COMMANDER_ASK_TIMEOUT_MS).toBeGreaterThan(0);
     expect(COMMANDER_ASK_TIMEOUT_MS).toBeLessThanOrEqual(60_000);
+  });
+});
+
+describe("a question that timed out may still have been stored", () => {
+  it("raises a distinct timeout error whose message says the question may have gone through", async () => {
+    vi.useFakeTimers();
+    const outcome = requestCommanderAnswer(() => new Promise(() => {}), 100).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(100);
+    const error = await outcome;
+    expect(error).toBeInstanceOf(CommanderAskTimeout);
+    expect((error as Error).message).toMatch(/may still have been received/i);
+  });
+
+  it("does not use the timeout error for an ordinary failure", async () => {
+    await expect(requestCommanderAnswer(async () => { throw new Error("rate limited"); }, 1000)).rejects.not.toBeInstanceOf(CommanderAskTimeout);
+  });
+
+  it("refreshes the history again later, once per delay, so a late stored answer appears", async () => {
+    vi.useFakeTimers();
+    const refresh = vi.fn();
+    refreshAfterTimeout(refresh, LATE_ANSWER_REFRESH_MS);
+    expect(refresh).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(Math.max(...LATE_ANSWER_REFRESH_MS));
+    expect(refresh).toHaveBeenCalledTimes(LATE_ANSWER_REFRESH_MS.length);
   });
 });

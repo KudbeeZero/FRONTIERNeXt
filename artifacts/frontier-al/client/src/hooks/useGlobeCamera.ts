@@ -10,7 +10,7 @@ import { useThree, useFrame } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { GLOBE_RADIUS, STREAM_DWELL_MS, FLY_DISTANCE, FLY_SPEED, FLY_DONE_SQ } from "@/lib/globe/globeConstants";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
-import { flightPosition, flightProgress, flightStartElapsed, territoryView, tiltWeight } from "@/lib/globe/flight";
+import { advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, type FlightClock } from "@/lib/globe/flight";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { rotateSpeedAt } from "@/lib/globe/lod";
 
@@ -35,7 +35,7 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
   const flyTarget  = useRef<THREE.Vector3 | null>(null);
   const prevTarget = useRef<string>("");
   /** The flight to a selected territory, while it lasts. */
-  const flight     = useRef<{ from: THREE.Vector3; to: THREE.Vector3; offset: number; startedAt: number | null } | null>(null);
+  const flight     = useRef<{ from: THREE.Vector3; to: THREE.Vector3; clock: FlightClock } | null>(null);
   /** The ground the close view looks at. */
   const focus      = useRef<THREE.Vector3 | null>(null);
   const aim        = useRef(new THREE.Vector3());
@@ -62,8 +62,7 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     flight.current = {
       from: camera.position.clone(),
       to: territoryView(targetLat, targetLng, camera.position.length()),
-      offset: flightStartElapsed(reducedRef.current),
-      startedAt: null, // set on the first rendered frame
+      clock: { elapsed: flightStartElapsed(reducedRef.current), lastMs: null }, // starts at the first rendered frame
     };
   }, [targetLat, targetLng, flyRequestId, camera]);
 
@@ -103,15 +102,16 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     };
   }, [controlsRef]);
 
-  useFrame((_, delta) => {
+  useFrame(() => {
     const controls = controlsRef.current;
     if (controls) controls.rotateSpeed = rotateSpeedAt(camera.position.length());
 
     const current = flight.current;
     if (current) {
       // Timed by the clock: the flight takes FLIGHT_SECONDS however many frames it spans.
-      const { startedAtMs, t } = flightProgress(current.offset, current.startedAt, performance.now());
-      current.startedAt = startedAtMs;
+      const step = advanceFlight(current.clock, performance.now());
+      current.clock = step.clock;
+      const t = step.t;
       camera.position.copy(flightPosition(current.from, current.to, t));
       if (controls) { controls.autoRotate = false; controls.update(); }
       if (t === 1) flight.current = null;

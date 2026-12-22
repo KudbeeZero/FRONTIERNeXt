@@ -4,7 +4,6 @@
  * player presses one. The plot scan readout is the same component the plot card
  * shows.
  */
-import { actionDisabled } from "./commander/actionDisabled";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Keyboard, Maximize2, Minimize2, Send, Volume2, VolumeX, X } from "lucide-react";
@@ -12,6 +11,7 @@ import type { CommanderAction, CommanderMessage, CommanderSession } from "@share
 import { errorText, useAskCommander, useCommander, useTerminalPrefs } from "@/hooks/useTerritory";
 import { territoryUi } from "@/lib/territoryUi";
 import { resolveApiUrl } from "@/lib/queryClient";
+import { actionDisabled } from "./commander/actionDisabled";
 import { PlotTerminalReadout } from "./PlotTerminalReadout";
 import { cn } from "@/lib/utils";
 
@@ -256,7 +256,7 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
           />
         ))}
         {ask.isPending && <p className="animate-pulse text-cyan-500/60">&gt; …</p>}
-        {ask.isError && <p role="alert" className="text-destructive">&gt; {errorText(ask.error)} Send your question again.</p>}
+        {ask.isError && <p role="alert" className="text-destructive">&gt; {errorText(ask.error)}</p>}
         <div ref={bottom} />
       </div>
 
