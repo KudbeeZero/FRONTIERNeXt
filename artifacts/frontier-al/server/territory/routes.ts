@@ -13,6 +13,10 @@ import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
 import { build, collect, getMapBases, getOverview } from "./service";
 import { briefing, respond, threatStatus } from "../commander/engine";
+import { storage } from "../storage";
+import { answerCommanderQuestion, questionFromText } from "../intelligence/commanderAnswers";
+import { DEFAULT_SINCE_MS } from "../intelligence/commanderBriefing";
+import { shouldAnswerFirst, terminalReply } from "../intelligence/commanderReply";
 import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../commander/session";
 import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchases, submitPurchase } from "../purchase/service";
 
@@ -123,7 +127,13 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
     const now = Date.now();
     const { player } = await store.snapshot(playerId);
     const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
-    const reply = respond(context, text);
+    // The six intelligence questions are answered from the shared service; everything else goes to the rules engine.
+    const question = questionFromText(text);
+    const reply = question && shouldAnswerFirst(text)
+      ? terminalReply(answerCommanderQuestion({
+          state: await storage.getGameState(), viewerId: playerId, question, now, since: now - DEFAULT_SINCE_MS,
+        }))
+      : respond(context, text);
     await addMessage(playerId, { ts: now, role: "player", lines: [text], actions: [] });
     const message = await addMessage(playerId, { ts: now + 1, role: "commander", lines: reply.lines, actions: reply.actions });
     await store.touch(playerId, now);
