@@ -21,7 +21,7 @@ is gated behind `USE_INDEPENDENT_AUDITOR=1` (see step 12).
 - Run it once. It does the entire unit. Do not interleave another chat.
 
 ## Invariants (never relax)
-- **At most two open PRs.** If two PRs into `main` are already open (drafts count; see docs/PR_RULES.md), do not open a third without owner approval: continue the unit on its own branch, push the branch (no PR), record the branch in the PR-less handoff note, and stop there: skip opening, gating and merging (steps 7 to 10) until a slot frees.
+- **At most two open PRs.** If two PRs into `main` are already open (drafts count; see docs/PR_RULES.md), do not open a third without owner approval: keep the unit on its named local branch (not pushed, per docs/PR_RULES.md section 4), record the branch in the dated session note, and stop there: skip opening, gating and merging (steps 7 to 9) until a slot frees; the baton (step 10) records it in the next PR.
 - **Nothing lands on `main` unreviewed.** Merge only after required CI passes on the
   final head and a completed self-audit (or the mandatory second pass
   for funds/ASA/auth).

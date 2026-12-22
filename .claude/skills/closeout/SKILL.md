@@ -17,7 +17,7 @@ baton split ([docs/HANDOFF.md](../../../docs/HANDOFF.md)) plus `/ship` now carry
 the next-unit info, so those fields are **derived, not asked**.
 
 ## When /ship invokes this phase
-When the unit is implemented and locally green per `check` / `test:server` / `test` (step 8 of
+When the unit is implemented and locally green per `check` / `test:server` / `test` (step 4 of
 `/ship`). Local green starts closeout; it never allows the merge step, which needs required CI
 green on the PR's final head.
 

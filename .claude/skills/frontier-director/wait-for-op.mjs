@@ -21,9 +21,10 @@
  * - Liveness needs both a live PID and a fresh heartbeat (the owner touches it every poll), so a
  *   hard-killed waiter whose PID was reused stops counting after HEARTBEAT_STALE_MS. A silent owner
  *   that no successor has replaced keeps watching when it wakes.
- * - Only output written after the waiter started counts, so a previous run's sentinel can never end
- *   the wait. Start the waiter right after launching the run; to wait on a run that may already have
- *   finished, pass --accept-existing, or pass --since <epoch ms> captured before the run was launched.
+ * - Every wait says which output counts: --since <epoch ms> captured just before launching the run
+ *   (output last written at or after it, less MTIME_TOLERANCE_MS for coarse timestamps), or
+ *   --accept-existing (any output). The run must truncate its file at launch (a `>` redirect), so an
+ *   earlier run's sentinel is never in it.
  * - A sentinel such as BUILD_EXIT=<n> with a non-zero n exits 10 (OPERATION_FAILED) after printing.
  * - Nothing here signals or kills any process. It only reads and writes its own lock folder
  *   (override with FRONTIER_MONITOR_LOCK_DIR). Lock folders are never deleted automatically; the
@@ -157,7 +158,7 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
     const wasOwner = fs.existsSync(path.join(other, "heartbeat"));
     const replace = (reason) => {
       tombstone(other, reason);
-      if (wasOwner) inherited = owner.lineage ?? n; // the same watch continues under this ticket
+      if (wasOwner) inherited = lineageOf(other) ?? n; // the same watch continues under this ticket
     };
     if (now - owner.startedAt >= owner.maxAgeMs) { replace("expired"); continue; }
     if (!alive(owner.pid)) { replace("dead"); continue; }
@@ -165,9 +166,9 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
     if (now - beat >= HEARTBEAT_STALE_MS) { replace("silent"); continue; }
     return { lost: owner };
   }
-  const file = path.join(tdir, "owner.json");
-  const me = readJson(file);
-  if (me && inherited !== null && me.lineage === undefined) writeAtomic(file, JSON.stringify({ ...me, lineage: inherited }));
+  if (inherited !== null) {
+    try { fs.writeFileSync(path.join(tdir, "lineage"), String(inherited), { flag: "wx" }); } catch { /* already recorded */ }
+  }
   return "owner";
 }
 
@@ -175,10 +176,13 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
  * Claim the single right to report this watch. A successor that replaced a silent or expired owner
  * shares its lineage, so if the old owner wakes and both reach this point, only one prints.
  */
+function lineageOf(tdir) {
+  try { return Number(fs.readFileSync(path.join(tdir, "lineage"), "utf8")); } catch { return null; }
+}
+
 export function claimReport(tdir) {
   const kdir = path.dirname(tdir);
-  const me = readJson(path.join(tdir, "owner.json"));
-  const lineage = me?.lineage ?? Number(path.basename(tdir));
+  const lineage = lineageOf(tdir) ?? Number(path.basename(tdir));
   try {
     fs.writeFileSync(path.join(kdir, `reported.${lineage}`), String(process.pid), { flag: "wx" });
     return true;
@@ -198,18 +202,13 @@ export function stillOwner(tdir, { now = Date.now() } = {}) {
   return !!owner && !owner.released && now - owner.startedAt < owner.maxAgeMs - OWNER_MARGIN_MS;
 }
 
-/** Give up a ticket. It is marked, never deleted, so ticket numbers are never reused. */
+/** Give up a ticket. It gets a tombstone and is never deleted, so ticket numbers are never reused. */
 export function release(tdir) {
-  const file = path.join(tdir, "owner.json");
-  const owner = readJson(file);
-  if (owner && !owner.released) {
-    try { writeAtomic(file, JSON.stringify({ ...owner, released: true })); } catch { /* gone */ }
-  }
   tombstone(tdir, "released");
 }
 
 const VALUE_FLAGS = new Set(["op", "id", "file", "until", "timeout-s", "window", "tail", "since"]);
-/** Without --since, output this much older than the waiter still counts (coarse file timestamps). */
+/** Output this much older than --since still counts (coarse file timestamps). */
 export const MTIME_TOLERANCE_MS = 2_000;
 const BOOLEAN_FLAGS = new Set(["accept-existing", "self-test"]);
 
@@ -339,11 +338,17 @@ async function selfTest() {
   {
     const self2 = fileURLToPath(import.meta.url);
     const code = await new Promise((resolve) => {
-      const p = spawn(process.execPath, [self2, "--op", "w", "--id", "x", "--file", "f", "--until", "^X$", "--window", "0.5"],
+      const p = spawn(process.execPath, [self2, "--op", "w", "--id", "x", "--file", "f", "--until", "^X$", "--window", "0.5", "--accept-existing"],
         { env: { ...process.env, FRONTIER_MONITOR_LOCK_DIR: dir } });
       p.on("exit", resolve);
     });
     check("a fractional --window exits 4", code === 4);
+    const code2 = await new Promise((resolve) => {
+      const p = spawn(process.execPath, [self2, "--op", "w", "--id", "y", "--file", "f", "--until", "^X$"],
+        { env: { ...process.env, FRONTIER_MONITOR_LOCK_DIR: dir } });
+      p.on("exit", resolve);
+    });
+    check("a wait without --since or --accept-existing exits 4", code2 === 4);
   }
   check("a failed operation's sentinel is recognised", exitCodeOf("BUILD_EXIT=1") === 1 && exitCodeOf("BUILD_EXIT=0") === 0 && exitCodeOf("DONE") === null);
   check("keys are stable", keyFor("ci", "abc") === keyFor("ci", "abc"));
@@ -366,7 +371,7 @@ async function selfTest() {
     const file = path.join(dir, `${op}.txt`);
     fs.writeFileSync(file, "working" + String.fromCharCode(10));
     const run = () => new Promise((resolve) => {
-      const p = spawn(process.execPath, [self, "--op", op, "--id", "x", "--file", file, "--until", "^DONE$", "--timeout-s", "60"],
+      const p = spawn(process.execPath, [self, "--op", op, "--id", "x", "--file", file, "--until", "^DONE$", "--timeout-s", "60", "--since", String(Date.now())],
         { env: { ...process.env, FRONTIER_MONITOR_LOCK_DIR: dir } });
       p.stdout.on("data", () => {});
       p.on("exit", (code) => resolve(code));
@@ -423,9 +428,14 @@ async function main() {
 
   // Freshness baseline: the run's launch time if given (--since, epoch ms captured before launch),
   // else the waiter's own start less a small tolerance for coarse timestamps.
-  const since = args.since === undefined ? undefined : Number(args.since);
-  if (since !== undefined && !Number.isFinite(since)) { console.error(`bad --since: ${args.since}`); process.exit(4); }
-  const launchedAt = since ?? Date.now() - MTIME_TOLERANCE_MS;
+  if (args.since === undefined && !args["accept-existing"]) {
+    console.error("say which output counts: --since <epoch ms captured just before launching the run>, or --accept-existing");
+    process.exit(4);
+  }
+  const since = args.since === undefined ? 0 : Number(args.since);
+  if (!Number.isFinite(since)) { console.error(`bad --since: ${args.since}`); process.exit(4); }
+  // Output last written at or after the launch time counts (less a tolerance for coarse timestamps).
+  const launchedAt = since - MTIME_TOLERANCE_MS;
   const tdir = claim(keyFor(args.op, args.id), { maxAgeMs: (timeoutS + 120) * 1000 + OWNER_MARGIN_MS });
   process.on("exit", () => release(tdir));
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => {
@@ -503,6 +513,10 @@ async function main() {
         process.exit(code !== null && code !== 0 ? 10 : 0);
       }
     }
+  }
+  if (!stillOwner(tdir)) {
+    console.log(`OWNERSHIP_LOST: the waiter for ${args.op} ${args.id} was replaced while it slept; it reports nothing.`);
+    process.exit(6);
   }
   console.log(`TIMEOUT: ${args.op} ${args.id} did not match /${args.until}/ in ${timeoutS}s`);
   process.exit(2);
