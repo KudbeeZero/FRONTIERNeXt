@@ -15,7 +15,7 @@ Open the game (wallet-free PLAY NOW), open the Commander terminal (floating COMM
 ## Changes
 - `lib/globe/targeting.ts` + `globe/SelectionMarker.tsx`: lock-on brackets and scanning arc; reduced
   motion shows them locked and still.
-- `lib/globe/flight.ts` `viewToRemember` + `useGlobeCamera.ts` + `PlanetGlobe.tsx`: remembered view and
+- `lib/globe/flight.ts` `viewForReturn` + `useGlobeCamera.ts` + `PlanetGlobe.tsx`: remembered view and
   Return flight (reduced motion: instant).
 - `lib/territoryUi.ts`: `openBase(parcelId, section)`. `TerritoryPanel.tsx`: Defences card; scroll and
   highlight the requested section. `TerritoryHud.tsx`: View Defenses and Review Resources open their
@@ -32,6 +32,8 @@ Open the game (wallet-free PLAY NOW), open the Commander terminal (floating COMM
   84 MB), `desktop-01..08-*.png`, `mobile-01..03-*.png`.
 
 ## Limits
+- Follow-ups from review (not fixed here): after a manual zoom back to orbit and a new selection, Return goes to the first remembered view, not the newer orbit;
+  touching the globe during a Return flight stops it close to the ground with no Return button; a section request that arrives before any territory exists can highlight later; the camera-hook and panel wiring have no hook or component tests.
 - Follow-up (pre-existing): after Return the plot stays selected; clicking that same plot again does not fly back (only Show on Globe does), and the close view no longer tilts toward it.
 - The Return decision is one pure, tested function (`viewForReturn`); its wiring in the camera hook and the zoom-press stop are verified by reading and the browser demo (no hook test harness).
 - The Defences highlight was missed once by the demo's timing check at about 1 fps; it lasted 2.5 s,
