@@ -106,6 +106,8 @@ import {
   predictionMarkets as predictionMarketsTable,
   marketPositions as marketPositionsTable,
   lootBoxInventory as lootBoxTable,
+  commanderGenesisProfiles as commanderGenesisProfilesTable,
+  type CommanderGenesisProfileRow,
   type TradeOrder,
   type InsertTradeOrder,
 } from "../db-schema";
@@ -137,6 +139,15 @@ import {
 } from "./game-rules";
 import type { SubParcel, SubParcelListing, Season, PredictionMarket, MarketPosition, MarketOutcome, CreateMarketAction, ResolutionSource, SubParcelArchetype, EnergyAlignment, LootBoxTier, LootBoxRecord, OpenLootBoxResult, LootBoxReward } from "@shared/schema";
 import { MARKET_FEE_RATE, LOOT_BOX_INVENTORY_CAP } from "@shared/schema";
+import {
+  GENERATOR_VERSION,
+  canonicalArchetype,
+  dnaSha256,
+  validateDna,
+  type BeginCommanderGenesisResult,
+  type CommanderDnaProfileV1,
+} from "@shared/commanderGenesis";
+import { createPrivateCommanderGenesisMaterial } from "../services/commanderGenesis";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
 import { deriveOutcome, isResolvable, hashResolution, type ResolutionFact } from "../engine/markets/resolve.js";
 import {
@@ -152,6 +163,15 @@ import type { IStorage } from "./interface";
 import { addStats, createDefaultProfile, recomputeDerived, type PlayerWeaponProfile, type WeaponStats } from "@shared/weapons";
 
 type DB = typeof db;
+
+function commanderGenesisProfileFromRow(row: CommanderGenesisProfileRow): CommanderDnaProfileV1 {
+  if (row.generatorVersion !== GENERATOR_VERSION) throw new Error("Unsupported Commander Genesis version");
+  const archetype = canonicalArchetype(row.archetype);
+  const dna = validateDna(row.dna);
+  const expectedHash = dnaSha256(dna);
+  if (row.dnaHash !== expectedHash) throw new Error("Commander Genesis profile integrity check failed");
+  return { generatorVersion: GENERATOR_VERSION, archetype, dna, dnaHash: expectedHash };
+}
 
 export class DbStorage implements IStorage {
   private readonly db: DB;
@@ -673,6 +693,62 @@ export class DbStorage implements IStorage {
       this.db.select().from(lootBoxTable).where(eq(lootBoxTable.playerId, id)).orderBy(lootBoxTable.awardedAt),
     ]);
     return row ? rowToPlayer(row, ownedRows.map((r) => r.id), lootRows.map(rowToLootBox)) : undefined;
+  }
+
+  async getCommanderGenesis(playerId: string, commanderId: string): Promise<CommanderDnaProfileV1 | null> {
+    await this.initialize();
+    const [player] = await this.db.select({ commanders: playersTable.commanders })
+      .from(playersTable).where(eq(playersTable.id, playerId));
+    const commanders = Array.isArray(player?.commanders) ? player.commanders as CommanderAvatar[] : [];
+    if (!player || !commanders.some((commander) => commander.id === commanderId)) throw new Error("Commander not found");
+    const [record] = await this.db.select().from(commanderGenesisProfilesTable)
+      .where(eq(commanderGenesisProfilesTable.commanderId, commanderId));
+    if (!record) return null;
+    if (record.playerId !== playerId) throw new Error("Commander not found");
+    return commanderGenesisProfileFromRow(record);
+  }
+
+  async beginCommanderGenesis(playerId: string, commanderId: string, archetype: string): Promise<BeginCommanderGenesisResult> {
+    await this.initialize();
+    return this.db.transaction(async (tx) => {
+      // Serialize same-player starts across server instances. The Commander id
+      // primary key remains the final uniqueness guard if corrupt rows disagree.
+      await this.lockPlayers(tx, playerId);
+      const [player] = await tx.select({ commanders: playersTable.commanders })
+        .from(playersTable).where(eq(playersTable.id, playerId));
+      const commanders = Array.isArray(player?.commanders) ? player.commanders as CommanderAvatar[] : [];
+      if (!player || !commanders.some((commander) => commander.id === commanderId)) throw new Error("Commander not found");
+
+      const [existing] = await tx.select().from(commanderGenesisProfilesTable)
+        .where(eq(commanderGenesisProfilesTable.commanderId, commanderId));
+      if (existing) {
+        if (existing.playerId !== playerId) throw new Error("Commander not found");
+        return { profile: commanderGenesisProfileFromRow(existing), created: false };
+      }
+
+      const material = createPrivateCommanderGenesisMaterial(archetype);
+      try {
+        const [inserted] = await tx.insert(commanderGenesisProfilesTable).values({
+          commanderId,
+          playerId,
+          archetype: material.profile.archetype,
+          generatorVersion: material.profile.generatorVersion,
+          dna: [...material.profile.dna],
+          dnaHash: material.profile.dnaHash,
+          privateSeed: material.seed.toString("base64"),
+          createdAt: Date.now(),
+        }).onConflictDoNothing().returning();
+
+        if (inserted) return { profile: commanderGenesisProfileFromRow(inserted), created: true };
+
+        const [winner] = await tx.select().from(commanderGenesisProfilesTable)
+          .where(eq(commanderGenesisProfilesTable.commanderId, commanderId));
+        if (!winner || winner.playerId !== playerId) throw new Error("Commander Genesis create conflicted");
+        return { profile: commanderGenesisProfileFromRow(winner), created: false };
+      } finally {
+        material.seed.fill(0);
+      }
+    });
   }
 
   async getBattle(id: string): Promise<Battle | undefined> {

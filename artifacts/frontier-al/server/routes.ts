@@ -52,6 +52,7 @@ import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAl
 import { reconcileStaleCommanderMint } from "./services/chain/commanderAsaLookup";
 import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plotMintStatus";
 import { registerTerritoryRoutes } from "./territory/routes";
+import { registerCommanderGenesisRoutes } from "./commander/genesisRoutes";
 import { registerDevRoutes } from "./dev/routes";
 import { atomicPurchaseEnabled } from "./purchase/service";
 import { refuseWhenAtomic } from "./purchase/guard";
@@ -4520,6 +4521,10 @@ export async function registerRoutes(
     });
   });
 
+  registerCommanderGenesisRoutes(app, {
+    storage,
+    playerIdForRequest: (req) => getAuth(req)?.playerId ?? null,
+  });
   registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty });
   registerDevRoutes(app, { markDirty });
 

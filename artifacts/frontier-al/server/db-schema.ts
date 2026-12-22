@@ -252,6 +252,23 @@ export const players = pgTable(
 // One row per land plot (21,000 total).  x/y/z store the unit-sphere
 // cartesian coordinates derived from lat/lng at seed time.
 
+// Private Commander Genesis records are keyed by the existing CommanderAvatar
+// identity, not embedded in players.commanders (which is serialized to clients).
+export const commanderGenesisProfiles = pgTable("commander_genesis_profiles", {
+  commanderId:      varchar("commander_id", { length: 36 }).primaryKey(),
+  playerId:         varchar("player_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+  archetype:        varchar("archetype", { length: 16 }).notNull(),
+  generatorVersion: integer("generator_version").notNull(),
+  dna:              jsonb("dna").$type<number[]>().notNull(),
+  dnaHash:          varchar("dna_hash", { length: 64 }).notNull(),
+  privateSeed:      text("private_seed").notNull(),
+  createdAt:        bigint("created_at", { mode: "number" }).notNull(),
+}, (t) => ({
+  playerIdx: index("commander_genesis_profiles_player_idx").on(t.playerId),
+}));
+
+export type CommanderGenesisProfileRow = typeof commanderGenesisProfiles.$inferSelect;
+
 export const parcels = pgTable(
   "parcels",
   {

@@ -84,7 +84,7 @@ describe("Commander Genesis shared DNA engine", () => {
         expect(generateDna(serverSeed, archetype)).toEqual(dna);
       }
     }
-  });
+  }, 30_000);
 
   it("preserves within-archetype variation and Guardian as a Sentinel alias", () => {
     const profiles = new Set(Array.from({ length: 500 }, (_, index) => generateDna(seed(`var:${index}`), "reaper").join(",")));

@@ -25,6 +25,12 @@ export interface CommanderDnaProfileV1 {
   dnaHash: string;
 }
 
+export interface BeginCommanderGenesisResult {
+  profile: CommanderDnaProfileV1;
+  /** False means an earlier request already committed and its profile was reused. */
+  created: boolean;
+}
+
 export const ARCHETYPE_SPECIALIZATIONS: Readonly<Record<Archetype, string>> = {
   sentinel: "Bastion Ward",
   phantom: "Veil Recon",
