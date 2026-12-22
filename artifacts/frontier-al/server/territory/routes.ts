@@ -16,7 +16,7 @@ import { briefing, respond, threatStatus } from "../commander/engine";
 import { storage } from "../storage";
 import { answerCommanderQuestion, questionFromText } from "../intelligence/commanderAnswers";
 import { DEFAULT_SINCE_MS } from "../intelligence/commanderBriefing";
-import { terminalReply } from "../intelligence/commanderReply";
+import { shouldAnswerFirst, terminalReply } from "../intelligence/commanderReply";
 import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../commander/session";
 import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchases, submitPurchase } from "../purchase/service";
 
@@ -129,7 +129,7 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
     const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
     // The six intelligence questions are answered from the shared service; everything else goes to the rules engine.
     const question = questionFromText(text);
-    const reply = question
+    const reply = question && shouldAnswerFirst(text)
       ? terminalReply(answerCommanderQuestion({
           state: await storage.getGameState(), viewerId: playerId, question, now, since: now - DEFAULT_SINCE_MS,
         }))
