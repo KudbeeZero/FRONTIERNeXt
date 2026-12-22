@@ -10,7 +10,8 @@ import { useThree, useFrame } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { GLOBE_RADIUS, STREAM_DWELL_MS, FLY_DISTANCE, FLY_SPEED, FLY_DONE_SQ } from "@/lib/globe/globeConstants";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
-import { FLIGHT_SECONDS, flightPosition, territoryView, tiltWeight } from "@/lib/globe/flight";
+import { FLIGHT_SECONDS, flightPosition, flightStartElapsed, territoryView, tiltWeight } from "@/lib/globe/flight";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { rotateSpeedAt } from "@/lib/globe/lod";
 
 interface UseCameraControllerProps {
@@ -25,6 +26,7 @@ interface UseCameraControllerProps {
 
 export function CameraController({ targetLat, targetLng, controlsRef, streamMode, battleHotspots, flyRequestId }: UseCameraControllerProps) {
   const { camera, gl } = useThree();
+  const reduced = usePrefersReducedMotion();
 
   const flyTarget  = useRef<THREE.Vector3 | null>(null);
   const prevTarget = useRef<string>("");
@@ -56,9 +58,9 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     flight.current = {
       from: camera.position.clone(),
       to: territoryView(targetLat, targetLng, camera.position.length()),
-      elapsed: 0,
+      elapsed: flightStartElapsed(reduced),
     };
-  }, [targetLat, targetLng, flyRequestId, camera]);
+  }, [targetLat, targetLng, flyRequestId, camera, reduced]);
 
   // Taking hold of the planet ends a flight.
   useEffect(() => {

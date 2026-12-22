@@ -33,6 +33,11 @@ export function flightPosition(from: THREE.Vector3, to: THREE.Vector3, t: number
   return direction.multiplyScalar(THREE.MathUtils.lerp(from.length(), to.length(), eased) + pullOut);
 }
 
+/** Where a flight starts. Under reduced motion it begins already finished, so the view jumps with no sweep. */
+export function flightStartElapsed(reduced: boolean): number {
+  return reduced ? FLIGHT_SECONDS : 0;
+}
+
 /** 0 = look at the planet's centre, 1 = look at the selected plot's ground. */
 export function tiltWeight(camera: THREE.Vector3, focus: THREE.Vector3): number {
   return (1 - ramp(1.35, 2.1, camera.length() / GLOBE_RADIUS)) * (1 - ramp(0.25, 0.6, camera.angleTo(focus)));
