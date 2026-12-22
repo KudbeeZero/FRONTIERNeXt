@@ -10,7 +10,7 @@ import { useThree, useFrame } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { GLOBE_RADIUS, STREAM_DWELL_MS, FLY_DISTANCE, FLY_SPEED, FLY_DONE_SQ } from "@/lib/globe/globeConstants";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
-import { FLIGHT_SECONDS, flightPosition, flightStartElapsed, territoryView, tiltWeight } from "@/lib/globe/flight";
+import { FLIGHT_SECONDS, flightElapsedSeconds, flightPosition, flightStartElapsed, territoryView, tiltWeight } from "@/lib/globe/flight";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { rotateSpeedAt } from "@/lib/globe/lod";
 
@@ -35,7 +35,7 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
   const flyTarget  = useRef<THREE.Vector3 | null>(null);
   const prevTarget = useRef<string>("");
   /** The flight to a selected territory, while it lasts. */
-  const flight     = useRef<{ from: THREE.Vector3; to: THREE.Vector3; elapsed: number } | null>(null);
+  const flight     = useRef<{ from: THREE.Vector3; to: THREE.Vector3; offset: number; startedAt: number } | null>(null);
   /** The ground the close view looks at. */
   const focus      = useRef<THREE.Vector3 | null>(null);
   const aim        = useRef(new THREE.Vector3());
@@ -62,7 +62,8 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     flight.current = {
       from: camera.position.clone(),
       to: territoryView(targetLat, targetLng, camera.position.length()),
-      elapsed: flightStartElapsed(reducedRef.current),
+      offset: flightStartElapsed(reducedRef.current),
+      startedAt: performance.now(),
     };
   }, [targetLat, targetLng, flyRequestId, camera]);
 
@@ -108,9 +109,8 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
 
     const current = flight.current;
     if (current) {
-      // A slow frame must not skip the whole flight.
-      current.elapsed += Math.min(delta, 0.1);
-      const t = Math.min(1, current.elapsed / FLIGHT_SECONDS);
+      // Timed by the clock: the flight takes FLIGHT_SECONDS however many frames it spans.
+      const t = Math.min(1, flightElapsedSeconds(current.offset, current.startedAt, performance.now()) / FLIGHT_SECONDS);
       camera.position.copy(flightPosition(current.from, current.to, t));
       if (controls) { controls.autoRotate = false; controls.update(); }
       if (t === 1) flight.current = null;

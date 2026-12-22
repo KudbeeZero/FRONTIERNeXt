@@ -33,6 +33,11 @@ export function flightPosition(from: THREE.Vector3, to: THREE.Vector3, t: number
   return direction.multiplyScalar(THREE.MathUtils.lerp(from.length(), to.length(), eased) + pullOut);
 }
 
+/** Seconds into a flight, read from the clock. A slow frame rate does not stretch the flight. */
+export function flightElapsedSeconds(offset: number, startedAtMs: number, nowMs: number): number {
+  return offset + Math.max(0, nowMs - startedAtMs) / 1000;
+}
+
 /** Where a flight starts. Under reduced motion it begins already finished, so the view jumps with no sweep. */
 export function flightStartElapsed(reduced: boolean): number {
   return reduced ? FLIGHT_SECONDS : 0;
