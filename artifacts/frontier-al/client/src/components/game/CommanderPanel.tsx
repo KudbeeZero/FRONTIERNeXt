@@ -20,6 +20,7 @@ import { CommanderCombatRecord } from "./CommanderCombatRecord";
 import { SatelliteCard } from "./commander/SatelliteCard";
 import { DroneCard } from "./commander/DroneCard";
 import { AvatarCard } from "./commander/AvatarCard";
+import { CommanderGenesisProfile } from "./CommanderGenesisProfile";
 import { SubParcelGridPicker } from "./commander/SubParcelGridPicker";
 import { BattleResultCard, type BattleResult } from "./commander/BattleResultCard";
 import { GameTerminal } from "./GameTerminal";
@@ -555,6 +556,8 @@ export function CommanderPanel({
               <p className="text-[9px] text-white/25 mt-1">Use the Mint button above to enlist your first Commander</p>
             </div>
           )}
+
+          {activeCommander && <CommanderGenesisProfile commander={activeCommander} />}
 
           {/* ── Mint Section ── */}
           {(!hasCommander || showMintSection) && (
