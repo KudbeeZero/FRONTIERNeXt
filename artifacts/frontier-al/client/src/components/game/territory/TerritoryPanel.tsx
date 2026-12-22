@@ -76,7 +76,7 @@ export function TerritoryPanel({ playerId, parcelId, section = null, selectedUnc
     const el = scroller.current?.querySelector<HTMLElement>(`[data-testid="territory-${section}"]`);
     el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
     setHighlight(section);
-    const timer = setTimeout(() => setHighlight(null), 2500);
+    const timer = setTimeout(() => setHighlight(null), 4000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, territory?.parcelId]);
