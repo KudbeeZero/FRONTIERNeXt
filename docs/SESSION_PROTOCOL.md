@@ -110,5 +110,5 @@ pnpm --filter @workspace/frontier-al run test         # vitest client suite
 ```
 
 If `gh pr checks` is unavailable, `/ship` does not merge: it leaves the PR open with
-"CI unverified" noted in the PR and the baton, keeps everything pushed, and continues
+"CI unverified" noted in the PR description, keeps everything pushed, and continues
 other isolated work until the head's checks can be read and are green. Local green never stands in for a verified CI pass. Pin the exact head-commit SHA when claiming green.

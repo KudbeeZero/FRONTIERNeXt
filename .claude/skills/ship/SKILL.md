@@ -21,7 +21,7 @@ is gated behind `USE_INDEPENDENT_AUDITOR=1` (see step 12).
 - Run it once. It does the entire unit. Do not interleave another chat.
 
 ## Invariants (never relax)
-- **At most two open PRs.** If two PRs into `main` are already open (drafts count; see docs/PR_RULES.md), do not open a third without owner approval: continue the unit on its own branch, push the branch (no PR) before the run ends, and open its PR when a slot frees.
+- **At most two open PRs.** If two PRs into `main` are already open (drafts count; see docs/PR_RULES.md), do not open a third without owner approval: continue the unit on its own branch, push the branch (no PR), record the branch in the PR-less handoff note, and stop there: skip opening, gating and merging (steps 7 to 10) until a slot frees.
 - **Nothing lands on `main` unreviewed.** Merge only after required CI passes on the
   final head and a completed self-audit (or the mandatory second pass
   for funds/ASA/auth).
@@ -114,13 +114,13 @@ test-backed and what is not. At most two open PRs into `main` (drafts count; see
 gh pr checks <PR>
 ```
 - **Non-blocking, but required for merge.** If `gh`/GitHub MCP is unavailable or errors, **do not
-  retry-poll** and **do not merge**: leave the PR open, note *"CI unverified"* in the PR and the
-  baton, keep everything pushed, and continue other isolated work. Merge only once the head's checks
+  retry-poll** and **do not merge**: leave the PR open, note *"CI unverified"* in the PR description
+  (not in a commit, which would change the head), keep everything pushed, and continue other isolated work. Merge only once the head's checks
   can be read and are green. Local green alone never allows a merge.
 - Pin the exact head-commit SHA when you claim green.
 
 ### 9. Merge + sync
-On green CI for the final head, with reviews complete and browser verification done for UI changes. If CI cannot be read, leave the PR open with "CI unverified" noted in the PR and the baton, keep everything pushed, and continue other isolated work:
+On green CI for the final head, with reviews complete and browser verification done for UI changes. If CI cannot be read, leave the PR open with "CI unverified" noted in the PR description, keep everything pushed, and continue other isolated work:
 ```bash
 gh pr merge <PR> --squash --delete-branch
 git fetch origin && git checkout main && git pull

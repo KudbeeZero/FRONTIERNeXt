@@ -64,7 +64,7 @@ rides in the same PR so it is reviewed. Final baton commit **without `[skip ci]`
 
 ### 6. Merge + sync (step 9 of /ship)
 Merge only when required CI is green on the PR's final head, reviews are complete and, for UI changes, browser verification is done. If CI cannot be
-read, do not merge: leave the PR open with "CI unverified" noted in the PR and the baton, keep
+read, do not merge: leave the PR open with "CI unverified" noted in the PR description, keep
 everything pushed, and continue other isolated work.
 ```bash
 gh pr merge <PR> --squash --delete-branch
@@ -78,7 +78,7 @@ other gaps: make the conservative choice yourself and note the assumption in the
 audit file.
 
 ## Invariants enforced here
-- One scoped unit per PR. At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval.
+- Exactly one PR per chat; one scoped unit per PR. At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval.
 - The baton is rewritten so the next chat knows what's next (no user ask).
 - Never over-claim — the PR and baton say "untested" where it is untested.
 - The final baton commit never uses `[skip ci]`.

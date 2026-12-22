@@ -23,7 +23,8 @@
  *   that no successor has replaced keeps watching when it wakes.
  * - Only output written after the waiter started counts, so a previous run's sentinel can never end
  *   the wait. Start the waiter right after launching the run; to wait on a run that may already have
- *   finished, pass --accept-existing.
+ *   finished, pass --accept-existing, or pass --since <epoch ms> captured before the run was launched.
+ * - A sentinel such as BUILD_EXIT=<n> with a non-zero n exits 10 (OPERATION_FAILED) after printing.
  * - Nothing here signals or kills any process. It only reads and writes its own lock folder
  *   (override with FRONTIER_MONITOR_LOCK_DIR). Lock folders are never deleted automatically; the
  *   folder is safe to delete by hand when no waiter is running.
@@ -38,7 +39,7 @@
  * Flags: --accept-existing reads output written before the waiter started.
  * Exit codes: 0 matched, 2 timed out, 3 DUPLICATE (reuse the existing monitor), 4 bad arguments,
  * 5 WAITER_ERROR, 6 OWNERSHIP_LOST (expired or superseded; nothing reported), 130 PARENT_EXITED,
- * 143 SIGNALLED (the waiter was stopped).
+ * 143 SIGNALLED (the waiter was stopped), 10 OPERATION_FAILED (the sentinel reported a non-zero exit).
  * Self-test: node wait-for-op.mjs --self-test
  */
 import { createHash } from "node:crypto";
@@ -75,10 +76,23 @@ export function pidAlive(pid) {
   }
 }
 
+/** The exit code a sentinel line reports (NAME_EXIT=<n>), or null if it reports none. */
+export function exitCodeOf(line) {
+  const m = /_EXIT=(-?[0-9]+)/.exec(line);
+  return m ? Number(m[1]) : null;
+}
+
 /** True when the last `window` non-empty lines of `text` match `re`. */
 export function sentinelMatches(text, re, window = 5) {
   const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
   return lines.slice(-window).some((l) => re.test(l));
+}
+
+/** Write a whole file atomically: a reader sees the old content or the new, never a partial one. */
+function writeAtomic(file, text) {
+  const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
 }
 
 const ticketsIn = (kdir) => fs.readdirSync(kdir).filter((n) => /^\d+$/.test(n)).map(Number).sort((a, b) => a - b);
@@ -109,7 +123,7 @@ export function claim(key, { dir = LOCK_DIR, pid = process.pid, now = Date.now()
       if (e.code === "EEXIST") continue;
       throw e;
     }
-    fs.writeFileSync(path.join(tdir, "owner.json"), JSON.stringify({ pid, startedAt: now, maxAgeMs }));
+    writeAtomic(path.join(tdir, "owner.json"), JSON.stringify({ pid, startedAt: now, maxAgeMs }));
     return tdir;
   }
   throw new Error(`could not claim a ticket for ${key}`);
@@ -129,7 +143,9 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
     if (n >= mine) break;
     const other = path.join(kdir, String(n));
     if (hasTombstone(other)) continue;
-    const owner = readJson(path.join(other, "owner.json"));
+    const ownerFile = path.join(other, "owner.json");
+    const owner = readJson(ownerFile);
+    if (!owner && fs.existsSync(ownerFile)) return "ambiguous"; // being rewritten: look again shortly
     if (!owner) {
       const created = mtimeOf(other);
       const age = created === null ? Infinity : now - created;
@@ -151,7 +167,7 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
   }
   const file = path.join(tdir, "owner.json");
   const me = readJson(file);
-  if (me && inherited !== null && me.lineage === undefined) fs.writeFileSync(file, JSON.stringify({ ...me, lineage: inherited }));
+  if (me && inherited !== null && me.lineage === undefined) writeAtomic(file, JSON.stringify({ ...me, lineage: inherited }));
   return "owner";
 }
 
@@ -187,12 +203,14 @@ export function release(tdir) {
   const file = path.join(tdir, "owner.json");
   const owner = readJson(file);
   if (owner && !owner.released) {
-    try { fs.writeFileSync(file, JSON.stringify({ ...owner, released: true })); } catch { /* gone */ }
+    try { writeAtomic(file, JSON.stringify({ ...owner, released: true })); } catch { /* gone */ }
   }
   tombstone(tdir, "released");
 }
 
-const VALUE_FLAGS = new Set(["op", "id", "file", "until", "timeout-s", "window", "tail"]);
+const VALUE_FLAGS = new Set(["op", "id", "file", "until", "timeout-s", "window", "tail", "since"]);
+/** Without --since, output this much older than the waiter still counts (coarse file timestamps). */
+export const MTIME_TOLERANCE_MS = 2_000;
 const BOOLEAN_FLAGS = new Set(["accept-existing", "self-test"]);
 
 export function parseArgs(argv) {
@@ -316,8 +334,18 @@ async function selfTest() {
     decide(b, { now: 10, alive: () => true });
     check("a new watch on the same operation after release can report again", claimReport(b));
   }
-  check("a fractional --window is rejected by validation (integer check)", !Number.isInteger(0.5));
+
   check("a stray word is reported", JSON.stringify(parseArgs(["--until", "^BUILD", "EXIT="]).unknown) === JSON.stringify(["EXIT="]));
+  {
+    const self2 = fileURLToPath(import.meta.url);
+    const code = await new Promise((resolve) => {
+      const p = spawn(process.execPath, [self2, "--op", "w", "--id", "x", "--file", "f", "--until", "^X$", "--window", "0.5"],
+        { env: { ...process.env, FRONTIER_MONITOR_LOCK_DIR: dir } });
+      p.on("exit", resolve);
+    });
+    check("a fractional --window exits 4", code === 4);
+  }
+  check("a failed operation's sentinel is recognised", exitCodeOf("BUILD_EXIT=1") === 1 && exitCodeOf("BUILD_EXIT=0") === 0 && exitCodeOf("DONE") === null);
   check("keys are stable", keyFor("ci", "abc") === keyFor("ci", "abc"));
   check("keys cannot collide across op and id", keyFor("ci-build", "abc") !== keyFor("ci", "build-abc") && keyFor("a", "x:y") !== keyFor("a", "x/y"));
   check("keys are filesystem-safe", /^[A-Za-z0-9._-]+$/.test(keyFor("a b/c", "x:y")));
@@ -393,7 +421,11 @@ async function main() {
   let done;
   try { done = new RegExp(args.until); } catch { console.error(`bad --until pattern: ${args.until}`); process.exit(4); }
 
-  const launchedAt = Date.now(); // freshness baseline: before claiming and deciding, which may take seconds
+  // Freshness baseline: the run's launch time if given (--since, epoch ms captured before launch),
+  // else the waiter's own start less a small tolerance for coarse timestamps.
+  const since = args.since === undefined ? undefined : Number(args.since);
+  if (since !== undefined && !Number.isFinite(since)) { console.error(`bad --since: ${args.since}`); process.exit(4); }
+  const launchedAt = since ?? Date.now() - MTIME_TOLERANCE_MS;
   const tdir = claim(keyFor(args.op, args.id), { maxAgeMs: (timeoutS + 120) * 1000 + OWNER_MARGIN_MS });
   process.on("exit", () => release(tdir));
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => {
@@ -447,7 +479,9 @@ async function main() {
         process.exit(6);
       }
       console.log(lines.slice(-tail).map((l) => l.slice(0, 400)).join("\n"));
-      process.exit(0);
+      const matched = [...lines].reverse().find((l) => done.test(l)) ?? "";
+      const code = exitCodeOf(matched);
+      process.exit(code !== null && code !== 0 ? 10 : 0);
     }
     await sleep(3000);
     heartbeat(tdir);
@@ -460,11 +494,13 @@ async function main() {
       if (sentinelMatches(text, done, window)) {
         const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
         if (!claimReport(tdir)) {
-        console.log(`OWNERSHIP_LOST: another waiter in this watch already reported ${args.op} ${args.id}; this one reports nothing.`);
-        process.exit(6);
-      }
-      console.log(lines.slice(-tail).map((l) => l.slice(0, 400)).join("\n"));
-        process.exit(0);
+          console.log(`OWNERSHIP_LOST: another waiter in this watch already reported ${args.op} ${args.id}; this one reports nothing.`);
+          process.exit(6);
+        }
+        console.log(lines.slice(-tail).map((l) => l.slice(0, 400)).join("\n"));
+        const matched = [...lines].reverse().find((l) => done.test(l)) ?? "";
+        const code = exitCodeOf(matched);
+        process.exit(code !== null && code !== 0 ? 10 : 0);
       }
     }
   }
