@@ -39,7 +39,25 @@ export async function requestCommanderAnswer<T>(
   }
 }
 
-/** Run `refresh` once after each delay. */
-export function refreshAfterTimeout(refresh: () => void, delaysMs: readonly number[] = LATE_ANSWER_REFRESH_MS): void {
-  for (const delay of delaysMs) setTimeout(refresh, delay);
+/** Run `refresh` once after each delay. Returns a function that cancels the remaining runs. */
+export function refreshAfterTimeout(refresh: () => void, delaysMs: readonly number[] = LATE_ANSWER_REFRESH_MS): () => void {
+  const timers = delaysMs.map((delay) => setTimeout(refresh, delay));
+  return () => timers.forEach(clearTimeout);
+}
+
+/**
+ * Whether the terminal should still show an ask error. A real failure always shows. A timeout hides
+ * once the log holds a Commander reply newer than the one that was latest when the question was sent:
+ * that reply is the late answer, however it arrived (the response, a poll or a refresh). Briefings
+ * do not count. Ordering, not clocks, decides "newer", so client and server clocks never disagree.
+ */
+export function askErrorVisible(
+  error: unknown,
+  history: readonly { id: string; role: string }[],
+  lastReplyIdAtSend: string | null,
+): boolean {
+  if (!(error instanceof CommanderAskTimeout)) return true;
+  const replies = history.filter((m) => m.role === "commander");
+  const latest = replies[replies.length - 1];
+  return !latest || latest.id === lastReplyIdAtSend;
 }

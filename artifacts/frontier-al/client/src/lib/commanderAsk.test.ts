@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
-  requestCommanderAnswer, refreshAfterTimeout, CommanderAskTimeout, COMMANDER_ASK_TIMEOUT_MS, LATE_ANSWER_REFRESH_MS,
+  askErrorVisible, requestCommanderAnswer, refreshAfterTimeout, CommanderAskTimeout, COMMANDER_ASK_TIMEOUT_MS, LATE_ANSWER_REFRESH_MS,
 } from "./commanderAsk";
 
 afterEach(() => vi.useRealTimers());
@@ -59,5 +59,41 @@ describe("a question that timed out may still have been stored", () => {
     expect(refresh).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(Math.max(...LATE_ANSWER_REFRESH_MS));
     expect(refresh).toHaveBeenCalledTimes(LATE_ANSWER_REFRESH_MS.length);
+  });
+});
+
+describe("which ask error the terminal shows", () => {
+  const log = (...items: [string, string][]) => items.map(([id, role]) => ({ id, role }));
+
+  it("hides a timeout once a newer Commander reply is in the log, even if it arrived while the ask was pending", () => {
+    // c1 was the latest reply when the question was sent; c2 is the late answer (found by a poll).
+    expect(askErrorVisible(new CommanderAskTimeout(), log(["c1", "commander"], ["p1", "player"], ["c2", "commander"]), "c1")).toBe(false);
+  });
+
+  it("keeps the timeout visible while no newer reply has arrived", () => {
+    expect(askErrorVisible(new CommanderAskTimeout(), log(["c1", "commander"], ["p1", "player"]), "c1")).toBe(true);
+  });
+
+  it("does not count a briefing as the answer", () => {
+    expect(askErrorVisible(new CommanderAskTimeout(), log(["c1", "commander"], ["b1", "briefing"]), "c1")).toBe(true);
+  });
+
+  it("never hides a real failure such as a rate limit, whatever arrives later", () => {
+    expect(askErrorVisible(new Error("429: too many questions"), log(["c1", "commander"], ["c2", "commander"]), "c1")).toBe(true);
+  });
+
+  it("hides a timeout for a first question once any reply arrives", () => {
+    expect(askErrorVisible(new CommanderAskTimeout(), log(["p1", "player"], ["c1", "commander"]), null)).toBe(false);
+  });
+});
+
+describe("late refresh timers", () => {
+  it("can be cancelled", async () => {
+    vi.useFakeTimers();
+    const refresh = vi.fn();
+    const cancel = refreshAfterTimeout(refresh, [1_000, 2_000]);
+    cancel();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

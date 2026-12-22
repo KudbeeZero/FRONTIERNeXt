@@ -11,6 +11,7 @@ import type { CommanderAction, CommanderMessage, CommanderSession } from "@share
 import { errorText, useAskCommander, useCommander, useTerminalPrefs } from "@/hooks/useTerritory";
 import { territoryUi } from "@/lib/territoryUi";
 import { resolveApiUrl } from "@/lib/queryClient";
+import { askErrorVisible } from "@/lib/commanderAsk";
 import { actionDisabled } from "./commander/actionDisabled";
 import { PlotTerminalReadout } from "./PlotTerminalReadout";
 import { cn } from "@/lib/utils";
@@ -165,16 +166,13 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last?.id]);
 
-  // A late answer to a timed-out question clears the timeout alert.
-  useEffect(() => {
-    if (ask.isError && last && last.role !== "player") ask.reset();
-    // Runs once per new message.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [last?.id]);
+  // The latest Commander reply when a question was sent: a newer one is the answer to that question.
+  const replyAtSend = useRef<string | null>(null);
 
   const send = (text: string) => {
     const value = text.trim();
     if (!value || ask.isPending) return;
+    replyAtSend.current = [...history].reverse().find((m) => m.role === "commander")?.id ?? null;
     setDraft("");
     ask.mutate({ text: value, parcelId });
   };
@@ -263,7 +261,7 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
           />
         ))}
         {ask.isPending && <p className="animate-pulse text-cyan-500/60">&gt; …</p>}
-        {ask.isError && <p role="alert" className="text-destructive">&gt; {errorText(ask.error)}</p>}
+        {ask.isError && askErrorVisible(ask.error, history, replyAtSend.current) && <p role="alert" className="text-destructive">&gt; {errorText(ask.error)}</p>}
         <div ref={bottom} />
       </div>
 
