@@ -1,0 +1,393 @@
+{
+  "generator_version": 1,
+  "trait_order": [
+    "INT",
+    "LDR",
+    "AGG",
+    "LOY",
+    "ADP",
+    "ENG",
+    "LOG",
+    "DIP",
+    "TAC",
+    "RES"
+  ],
+  "seed_cases_per_archetype": 3,
+  "vectors": [
+    {
+      "id": "sentinel-zero-seed",
+      "archetype": "sentinel",
+      "seed_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "dna": [
+        49,
+        62,
+        42,
+        58,
+        44,
+        50,
+        54,
+        42,
+        60,
+        39
+      ],
+      "dna_sha256": "1f788a26dff01b068151b72588b47447f0ed5bc29eeb218f772296844762f764"
+    },
+    {
+      "id": "sentinel-ascending-bytes",
+      "archetype": "sentinel",
+      "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "dna": [
+        51,
+        59,
+        45,
+        61,
+        48,
+        52,
+        52,
+        39,
+        56,
+        37
+      ],
+      "dna_sha256": "562d15358c27f34df9fd96c5024e56cd854a79bc740b0fe6089ef53444dec663"
+    },
+    {
+      "id": "guardian-alias-ascending-bytes",
+      "archetype": "Guardian",
+      "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "dna": [
+        51,
+        59,
+        45,
+        61,
+        48,
+        52,
+        52,
+        39,
+        56,
+        37
+      ],
+      "dna_sha256": "562d15358c27f34df9fd96c5024e56cd854a79bc740b0fe6089ef53444dec663"
+    },
+    {
+      "id": "sentinel-all-ff",
+      "archetype": "sentinel",
+      "seed_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "dna": [
+        49,
+        62,
+        42,
+        58,
+        47,
+        53,
+        51,
+        42,
+        57,
+        39
+      ],
+      "dna_sha256": "0e7c54ae7a9dfde24163eb0bebd3d92200a7dea9dc6123fa6cc174cb3eb25e6c"
+    },
+    {
+      "id": "phantom-zero-seed",
+      "archetype": "phantom",
+      "seed_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "dna": [
+        63,
+        46,
+        54,
+        40,
+        61,
+        45,
+        45,
+        40,
+        64,
+        42
+      ],
+      "dna_sha256": "4c6cfda449a8f3d48b2aee0631cbee5597d8a14478bee43671f8807e042e826e"
+    },
+    {
+      "id": "phantom-ascending-bytes",
+      "archetype": "phantom",
+      "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "dna": [
+        61,
+        48,
+        52,
+        40,
+        61,
+        44,
+        46,
+        40,
+        64,
+        44
+      ],
+      "dna_sha256": "0bfdeb7aec237167a8981a1856d55fdcd6427c756d81d0ae5c09efa2e3e56e2f"
+    },
+    {
+      "id": "phantom-all-ff",
+      "archetype": "phantom",
+      "seed_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "dna": [
+        59,
+        46,
+        54,
+        41,
+        59,
+        48,
+        42,
+        39,
+        66,
+        46
+      ],
+      "dna_sha256": "1825155473688f4ff9c5bd850d8d6d1022426cab9e5cbc9758570caabdb18e05"
+    },
+    {
+      "id": "reaper-zero-seed",
+      "archetype": "reaper",
+      "seed_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "dna": [
+        44,
+        50,
+        65,
+        38,
+        58,
+        45,
+        45,
+        42,
+        57,
+        56
+      ],
+      "dna_sha256": "eb9f06ec94e35a21ef3fc29ce3fd3c7b8f8f0295c0d5d9c59df2dc6418e4a0da"
+    },
+    {
+      "id": "reaper-ascending-bytes",
+      "archetype": "reaper",
+      "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "dna": [
+        43,
+        50,
+        65,
+        38,
+        55,
+        42,
+        48,
+        42,
+        60,
+        57
+      ],
+      "dna_sha256": "e931ec11dec9180bd133d881130533229da12493dad3dd18b5074dd2b2513eb6"
+    },
+    {
+      "id": "reaper-all-ff",
+      "archetype": "reaper",
+      "seed_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "dna": [
+        47,
+        53,
+        62,
+        39,
+        58,
+        47,
+        43,
+        41,
+        57,
+        53
+      ],
+      "dna_sha256": "17c2f79091c2e31d47b9a994e68e6248178d53a2580d943b395557f272746bbb"
+    },
+    {
+      "id": "architect-zero-seed",
+      "archetype": "architect",
+      "seed_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "dna": [
+        59,
+        45,
+        35,
+        58,
+        53,
+        62,
+        68,
+        42,
+        42,
+        36
+      ],
+      "dna_sha256": "d3ee41e4d1fda15d406f1423a48f2ee9e0923948d63249e4260d85ab44747a79"
+    },
+    {
+      "id": "architect-ascending-bytes",
+      "archetype": "architect",
+      "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "dna": [
+        60,
+        42,
+        38,
+        53,
+        47,
+        65,
+        65,
+        47,
+        48,
+        35
+      ],
+      "dna_sha256": "85de19b79b8270da162051d2566c22a6a5e06914877724565a481c5f9527dfbf"
+    },
+    {
+      "id": "architect-all-ff",
+      "archetype": "architect",
+      "seed_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "dna": [
+        63,
+        45,
+        35,
+        53,
+        50,
+        66,
+        64,
+        47,
+        45,
+        32
+      ],
+      "dna_sha256": "fd53e4550af3fd6e1c2d40e3a87d4be00f6a15f088e13e7b59346de082042f34"
+    },
+    {
+      "id": "diplomat-zero-seed",
+      "archetype": "diplomat",
+      "seed_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "dna": [
+        58,
+        59,
+        41,
+        60,
+        48,
+        41,
+        46,
+        65,
+        42,
+        40
+      ],
+      "dna_sha256": "f1b1c9cb04e98e2a49b69421ede9c459c8ae58299c74e731fc8b63cadb015f26"
+    },
+    {
+      "id": "diplomat-ascending-bytes",
+      "archetype": "diplomat",
+      "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "dna": [
+        57,
+        61,
+        39,
+        57,
+        50,
+        43,
+        44,
+        68,
+        40,
+        41
+      ],
+      "dna_sha256": "f11dfbce3fc0718805a9162dd21264072c05aefec67875a6e371b21e9bb31f08"
+    },
+    {
+      "id": "diplomat-all-ff",
+      "archetype": "diplomat",
+      "seed_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "dna": [
+        59,
+        60,
+        40,
+        58,
+        51,
+        42,
+        45,
+        67,
+        39,
+        39
+      ],
+      "dna_sha256": "78a85fe4a99d8ff674a8905f490ed6482c433a702eec22334d339a66c0001902"
+    }
+  ],
+  "modifier_curve_bp": [
+    {
+      "score": 10,
+      "basis_points": -800
+    },
+    {
+      "score": 20,
+      "basis_points": -655
+    },
+    {
+      "score": 30,
+      "basis_points": -480
+    },
+    {
+      "score": 40,
+      "basis_points": -267
+    },
+    {
+      "score": 50,
+      "basis_points": 0
+    },
+    {
+      "score": 60,
+      "basis_points": 267
+    },
+    {
+      "score": 70,
+      "basis_points": 480
+    },
+    {
+      "score": 80,
+      "basis_points": 655
+    },
+    {
+      "score": 90,
+      "basis_points": 800
+    }
+  ],
+  "evolution_vectors": [
+    {
+      "id": "architect-month-one-aggression-to-engineering",
+      "archetype": "architect",
+      "changes": {
+        "AGG": -1,
+        "ENG": 1
+      },
+      "monthly_points_used": {},
+      "prestige_points_used": {},
+      "dna": [
+        60,
+        45,
+        34,
+        55,
+        50,
+        66,
+        65,
+        45,
+        45,
+        35
+      ]
+    },
+    {
+      "id": "phantom-monthly-and-prestige-boundary",
+      "archetype": "phantom",
+      "changes": {
+        "AGG": -2,
+        "LDR": 2
+      },
+      "monthly_points_used": {},
+      "prestige_points_used": {
+        "AGG": 3,
+        "LDR": 3
+      },
+      "dna": [
+        60,
+        47,
+        53,
+        40,
+        60,
+        45,
+        45,
+        40,
+        65,
+        45
+      ]
+    }
+  ]
+}
