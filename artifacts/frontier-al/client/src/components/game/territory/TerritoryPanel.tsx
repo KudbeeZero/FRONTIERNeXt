@@ -78,17 +78,17 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
   const requestedFound = !parcelId || overview?.territories.some((t) => t.parcelId === parcelId) === true;
   // Each request is acted on once, when its data is ready, so a later refetch never scrolls the panel again.
   const handledRequest = useRef<number | null>(null);
+  /** The highlight's timer: replaced by a new request, cleared on unmount, never cut short by a refetch. */
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (highlightTimer.current) clearTimeout(highlightTimer.current); }, []);
   useEffect(() => {
     if (!section || !territory || !requestedFound || handledRequest.current === request) return;
     handledRequest.current = request;
     const el = scroller.current?.querySelector<HTMLElement>(`[data-testid="territory-${section}"]`);
     el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
     setHighlight(section);
-    const timer = setTimeout(() => setHighlight(null), 4000);
-    return () => {
-      clearTimeout(timer);
-      setHighlight(null); // a cancelled highlight never stays on
-    };
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlight(null), 4000); // always fires, so it never sticks
     // territory and requestedFound only gate readiness; the request number decides when to act.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, territory?.parcelId, request, requestedFound]);

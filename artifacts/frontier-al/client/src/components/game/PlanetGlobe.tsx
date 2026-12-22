@@ -407,6 +407,8 @@ export default function PlanetGlobe({
           <button
             key={label}
             onClick={() => {
+              // A zoom press ends any flight under way, as a drag or wheel does.
+              window.dispatchEvent(new Event("frontier:stop-flight"));
               const cam = controlsRef.current?.object;
               if (!cam) return;
               const d = (cam as THREE.PerspectiveCamera).position.length();

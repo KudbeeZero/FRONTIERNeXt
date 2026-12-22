@@ -32,6 +32,8 @@ Open the game (wallet-free PLAY NOW), open the Commander terminal (floating COMM
   84 MB), `desktop-01..08-*.png`, `mobile-01..03-*.png`.
 
 ## Limits
+- Follow-up (pre-existing): after Return the plot stays selected; clicking that same plot again does not fly back (only Show on Globe does), and the close view no longer tilts toward it.
+- The camera fixes for a click during a Return flight and for zoom presses ending a flight are verified by reading and the browser demo only; the camera hook has no unit test harness.
 - The Defences highlight was missed once by the demo's timing check at about 1 fps; it lasted 2.5 s,
   now 4 s. Not re-measured after the change.
 - Not tried on a GPU browser or a real phone.
