@@ -4520,7 +4520,7 @@ export async function registerRoutes(
     });
   });
 
-  registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty });
+  registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldState: () => stateFeed.refresh() });
   registerDevRoutes(app, { markDirty });
 
   return httpServer;

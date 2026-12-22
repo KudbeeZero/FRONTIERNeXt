@@ -13,7 +13,7 @@ import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
 import { build, collect, getMapBases, getOverview } from "./service";
 import { briefing, respond, threatStatus } from "../commander/engine";
-import { storage } from "../storage";
+import type { GameState } from "@shared/schema";
 import { answerCommanderQuestion, questionFromText } from "../intelligence/commanderAnswers";
 import { DEFAULT_SINCE_MS } from "../intelligence/commanderBriefing";
 import { shouldAnswerFirst, terminalReply } from "../intelligence/commanderReply";
@@ -26,6 +26,8 @@ const BRIEFING_AFTER_MS = 10 * 60_000;
 interface Deps {
   assertPlayerOwnership(req: Request, res: Response, playerId?: string): Promise<string | null>;
   markDirty(): void;
+  /** The shared world state (never older than the last write), so a question does not reload every plot. */
+  worldState(): Promise<GameState>;
 }
 
 const ids = { playerId: z.string().min(1), parcelId: z.string().min(1) };
@@ -131,7 +133,7 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
     const question = questionFromText(text);
     const reply = question && shouldAnswerFirst(text)
       ? terminalReply(answerCommanderQuestion({
-          state: await storage.getGameState(), viewerId: playerId, question, now, since: now - DEFAULT_SINCE_MS,
+          state: await deps.worldState(), viewerId: playerId, question, now, since: now - DEFAULT_SINCE_MS,
         }))
       : respond(context, text);
     await addMessage(playerId, { ts: now, role: "player", lines: [text], actions: [] });
