@@ -59,6 +59,9 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
       flight.current = null;
       focus.current = null;
       prevTarget.current = "";
+      // Nothing selected: the remembered view no longer belongs to anything.
+      savedView.current = null;
+      onReturnAvailable?.(false);
       return;
     }
     const key = `${targetLat.toFixed(4)},${targetLng.toFixed(4)}`;
@@ -82,7 +85,7 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     if (returnRequestId === undefined || returnRequestId === lastReturn.current) return;
     lastReturn.current = returnRequestId;
     const to = savedView.current;
-    if (!to) return;
+    if (!to) { onReturnAvailable?.(false); return; }
     savedView.current = null;
     focus.current = null;
     prevTarget.current = "";

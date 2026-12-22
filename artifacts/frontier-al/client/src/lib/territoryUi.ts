@@ -9,12 +9,14 @@ export type BaseSection = "defenses" | "resources";
 
 export interface TerritoryUiState {
   /** The territory management window; parcelId null = the player's first base. */
-  base: { parcelId: string | null; section: BaseSection | null } | null;
+  /** request numbers each open, so asking for the same section again acts again. */
+  base: { parcelId: string | null; section: BaseSection | null; request: number } | null;
   terminal: boolean;
   dev: boolean;
 }
 
 let state: TerritoryUiState = { base: null, terminal: false, dev: false };
+let requests = 0;
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<TerritoryUiState>): void {
@@ -25,7 +27,7 @@ function set(patch: Partial<TerritoryUiState>): void {
 export const territoryUi = {
   get: () => state,
   openBase: (parcelId: string | null = null, section: BaseSection | null = null) =>
-    set({ base: { parcelId, section }, terminal: false }),
+    set({ base: { parcelId, section, request: ++requests }, terminal: false }),
   closeBase: () => set({ base: null }),
   openTerminal: () => set({ terminal: true, base: null }),
   closeTerminal: () => set({ terminal: false }),

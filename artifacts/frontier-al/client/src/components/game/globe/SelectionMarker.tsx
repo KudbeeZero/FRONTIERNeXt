@@ -2,7 +2,7 @@
  * The selected plot's tactical target marker: its own double ring, four corner brackets that lock on
  * when a territory is targeted, and a scanning arc once locked. Reduced motion: locked at once, still.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
@@ -41,8 +41,8 @@ export function SelectionMarker({ lat, lng }: { lat: number | null; lng: number 
     return { position, quaternion };
   }, [lat, lng]);
 
-  // A new target restarts the lock-on.
-  useEffect(() => { targetedAt.current = null; }, [lat, lng]);
+  // A new target restarts the lock-on before the next frame is drawn, so the old locked state never flashes.
+  useLayoutEffect(() => { targetedAt.current = null; }, [lat, lng]);
 
   useFrame(({ camera, clock }) => {
     if (!ref.current) return;

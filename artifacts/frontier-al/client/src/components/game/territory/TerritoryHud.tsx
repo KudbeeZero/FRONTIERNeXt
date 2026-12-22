@@ -127,6 +127,7 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
           playerId={playerId}
           parcelId={ui.base.parcelId}
           section={ui.base.section}
+          request={ui.base.request}
           selectedUnclaimed={selected && !selected.ownerId ? selected : null}
           onShowOnMap={showOnMap}
         />

@@ -39,6 +39,8 @@ interface Props {
   parcelId: string | null;
   /** A section to bring into view and highlight when the window opens. */
   section?: BaseSection | null;
+  /** Changes on every open, so a repeated request scrolls and highlights again. */
+  request?: number;
   /** The unclaimed plot selected on the globe, offered as the starter. */
   selectedUnclaimed: { id: string; plotId: number } | null;
   onShowOnMap: (parcelId: string) => void;
@@ -58,7 +60,7 @@ const duration = (seconds: number) =>
 
 const rate = (n: number) => (n === 0 ? "—" : `+${n >= 10 ? n.toFixed(0) : n.toFixed(1)}/min`);
 
-export function TerritoryPanel({ playerId, parcelId, section = null, selectedUnclaimed, onShowOnMap }: Props) {
+export function TerritoryPanel({ playerId, parcelId, section = null, request = 0, selectedUnclaimed, onShowOnMap }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const reduced = usePrefersReducedMotion();
   const [highlight, setHighlight] = useState<BaseSection | null>(null);
@@ -71,15 +73,21 @@ export function TerritoryPanel({ playerId, parcelId, section = null, selectedUnc
   const territory = overview?.territories.find((t) => t.parcelId === parcelId) ?? overview?.territories[0] ?? null;
 
   // Opened for a section (View Defenses, Review Resources): bring it into view and mark it briefly.
+  // A named territory that is not (or no longer) the player's falls back to the first base; its
+  // section is not highlighted, so another base's defences are never presented as the target's.
+  const requestedFound = !parcelId || overview?.territories.some((t) => t.parcelId === parcelId) === true;
   useEffect(() => {
-    if (!section || !territory) return;
+    if (!section || !territory || !requestedFound) return;
     const el = scroller.current?.querySelector<HTMLElement>(`[data-testid="territory-${section}"]`);
     el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
     setHighlight(section);
     const timer = setTimeout(() => setHighlight(null), 4000);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      setHighlight(null); // a cancelled highlight never stays on
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, territory?.parcelId]);
+  }, [section, territory?.parcelId, request, requestedFound]);
   // Countdowns follow the server's clock, not this device's.
   const serverNow = overview ? now + (overview.serverNow - query.dataUpdatedAt) : now;
 
