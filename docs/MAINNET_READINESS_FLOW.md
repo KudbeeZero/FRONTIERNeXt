@@ -46,7 +46,7 @@ Both are read-only. They never repoint config at mainnet, move funds, or opt in 
 those are owner actions taken only after a clean gate.
 
 ## Standing guardrails (from CLAUDE.md — unchanged here)
-- At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval. Nothing lands on `main` unreviewed.
+- At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval. Nothing lands on `main` unreviewed.
 - Never over-claim — "validated" requires a test; otherwise say "untested".
 - Off-limits: nothing in `ops/kestra/` points at mainnet; no funds/ASA/transfer
   code to mainnet without `mainnet-gate` **and** `algo-auditor`; do not merge

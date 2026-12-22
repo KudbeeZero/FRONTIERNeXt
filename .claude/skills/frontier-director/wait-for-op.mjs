@@ -18,7 +18,12 @@
  * - The owner re-checks on every poll and before it reports: if its ticket has a tombstone or it is
  *   within OWNER_MARGIN_MS of its maximum age, it stands down with OWNERSHIP_LOST and reports nothing.
  *   So an owner that was paused past its expiry cannot resume as an active owner.
- * - Nothing here signals or kills any process. It only reads and writes its own lock folder.
+ * - Liveness needs both a live PID and a fresh heartbeat (the owner touches it every poll), so a
+ *   hard-killed waiter whose PID was reused stops counting after HEARTBEAT_STALE_MS.
+ * - Output older than the waiter's start (minus OUTPUT_FRESH_SLACK_MS) is ignored, so a previous
+ *   run's sentinel cannot end the wait; pass --accept-existing to read a finished run's output.
+ * - Nothing here signals or kills any process. It only reads and writes its own lock folder
+ *   (override with FRONTIER_MONITOR_LOCK_DIR).
  *
  * Use it as the body of every Monitor command:
  *   node .claude/skills/frontier-director/wait-for-op.mjs --op build --id <sha-or-runid> \
@@ -27,6 +32,7 @@
  * The run must create (truncate) its output file itself, for example with a `> file` redirect at
  * launch. --until is tested only against the last --window non-empty lines (default 5).
  *
+ * Flags: --accept-existing reads output written before the waiter started.
  * Exit codes: 0 matched, 2 timed out, 3 DUPLICATE (reuse the existing monitor), 4 bad arguments,
  * 5 WAITER_ERROR, 6 OWNERSHIP_LOST (expired or superseded; nothing reported), 130 PARENT_EXITED.
  * Self-test: node wait-for-op.mjs --self-test
@@ -38,7 +44,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const LOCK_DIR = path.join(os.tmpdir(), "frontier-monitor-locks-v2");
+export const LOCK_DIR = process.env.FRONTIER_MONITOR_LOCK_DIR || path.join(os.tmpdir(), "frontier-monitor-locks-v2");
+/** An owner refreshes its heartbeat every poll; a ticket whose heartbeat is older than this is dead,
+ * even if its PID now belongs to another process (a hard-killed waiter whose PID was reused). */
+export const HEARTBEAT_STALE_MS = 60_000;
+/** Output written this long before the waiter started is treated as a previous run's. */
+export const OUTPUT_FRESH_SLACK_MS = 5_000;
 /** A ticket with no owner.json counts as still being written for this long after creation. */
 export const UNWRITTEN_GRACE_MS = 10_000;
 /** An owner stands down this long before its maximum age, so it never overlaps a successor. */
@@ -71,6 +82,17 @@ const ticketsIn = (kdir) => fs.readdirSync(kdir).filter((n) => /^\d+$/.test(n)).
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 const tombstone = (tdir, reason) => { try { fs.writeFileSync(path.join(tdir, "tombstone"), reason, { flag: "wx" }); } catch { /* already */ } };
 const hasTombstone = (tdir) => fs.existsSync(path.join(tdir, "tombstone"));
+const mtimeOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
+
+/** Mark this owner as alive now. */
+export function heartbeat(tdir, now = Date.now()) {
+  const file = path.join(tdir, "heartbeat");
+  try {
+    fs.writeFileSync(file, String(now));
+    const t = new Date(now);
+    fs.utimesSync(file, t, t);
+  } catch { /* gone */ }
+}
 
 /** Claim the next ticket for `key`. Returns its folder. */
 export function claim(key, { dir = LOCK_DIR, pid = process.pid, now = Date.now(), maxAgeMs = 60 * 60 * 1000 } = {}) {
@@ -105,8 +127,8 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
     if (hasTombstone(other)) continue;
     const owner = readJson(path.join(other, "owner.json"));
     if (!owner) {
-      let age = Infinity;
-      try { age = Date.now() - fs.statSync(other).mtimeMs; } catch { /* gone */ }
+      const created = mtimeOf(other);
+      const age = created === null ? Infinity : now - created;
       if (age < UNWRITTEN_GRACE_MS) return "ambiguous";
       tombstone(other, "never-written");
       continue;
@@ -114,6 +136,8 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
     if (owner.released) { tombstone(other, "released"); continue; }
     if (now - owner.startedAt >= owner.maxAgeMs) { tombstone(other, "expired"); continue; }
     if (!alive(owner.pid)) { tombstone(other, "dead"); continue; }
+    const beat = mtimeOf(path.join(other, "heartbeat")) ?? owner.startedAt;
+    if (now - beat >= HEARTBEAT_STALE_MS) { tombstone(other, "silent"); continue; }
     return { lost: owner };
   }
   return "owner";
@@ -122,6 +146,8 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
 /** Whether an owner may still act (and report). */
 export function stillOwner(tdir, { now = Date.now() } = {}) {
   if (hasTombstone(tdir)) return false;
+  const beat = mtimeOf(path.join(tdir, "heartbeat"));
+  if (beat !== null && now - beat >= HEARTBEAT_STALE_MS) return false; // silent too long: may have been replaced
   const owner = readJson(path.join(tdir, "owner.json"));
   return !!owner && !owner.released && now - owner.startedAt < owner.maxAgeMs - OWNER_MARGIN_MS;
 }
@@ -215,10 +241,18 @@ async function selfTest() {
     const kdir = path.join(dir, key);
     fs.mkdirSync(path.join(kdir, "0"), { recursive: true }); // claimed, owner.json not written yet
     const b = claim(key, opts({ pid: 61, now: 0 }));
-    check("ambiguous: a lower ticket still being written makes the next waiter wait", decide(b, { now: 1, alive: () => true }) === "ambiguous");
-    const old = new Date(Date.now() - UNWRITTEN_GRACE_MS - 1000);
-    fs.utimesSync(path.join(kdir, "0"), old, old);
-    check("ambiguous: once past the grace period it is treated as abandoned", decide(b, { now: 1, alive: () => true }) === "owner");
+    const created = fs.statSync(path.join(kdir, "0")).mtimeMs;
+    check("ambiguous: a lower ticket still being written makes the next waiter wait", decide(b, { now: created + 1, alive: () => true }) === "ambiguous");
+    check("ambiguous: once past the grace period (injected clock) it is treated as abandoned", decide(b, { now: created + UNWRITTEN_GRACE_MS + 1, alive: () => true }) === "owner");
+  }
+  {
+    const key = keyFor("ci", "killed");
+    const a = claim(key, opts({ pid: 70, now: 0 }));
+    heartbeat(a, 1_000);
+    const b = claim(key, opts({ pid: 71, now: 2_000 }));
+    check("a hard-killed owner whose PID was reused blocks only while its heartbeat is fresh", decide(b, { now: 2_000, alive: () => true }).lost?.pid === 70);
+    check("...and stops counting once its heartbeat is stale", decide(b, { now: 1_000 + HEARTBEAT_STALE_MS + 1, alive: () => true }) === "owner");
+    check("...and the silent owner cannot resume", !stillOwner(a, { now: 1_000 + HEARTBEAT_STALE_MS + 2 }));
   }
   check("keys are stable", keyFor("ci", "abc") === keyFor("ci", "abc"));
   check("keys cannot collide across op and id", keyFor("ci-build", "abc") !== keyFor("ci", "build-abc") && keyFor("a", "x:y") !== keyFor("a", "x/y"));
@@ -237,7 +271,8 @@ async function selfTest() {
     const file = path.join(dir, `${op}.txt`);
     fs.writeFileSync(file, "working" + String.fromCharCode(10));
     const run = () => new Promise((resolve) => {
-      const p = spawn(process.execPath, [self, "--op", op, "--id", "x", "--file", file, "--until", "^DONE$", "--timeout-s", "60"]);
+      const p = spawn(process.execPath, [self, "--op", op, "--id", "x", "--file", file, "--until", "^DONE$", "--timeout-s", "60"],
+        { env: { ...process.env, FRONTIER_MONITOR_LOCK_DIR: dir } });
       p.stdout.on("data", () => {});
       p.on("exit", (code) => resolve(code));
     });
@@ -253,9 +288,10 @@ async function selfTest() {
   }
   const staleOp = `stale${process.pid}`;
   const stale = await race(staleOp, () => {
-    const t = path.join(LOCK_DIR, keyFor(staleOp, "x"), "0");
+    // A crashed owner: silent for two minutes, so it is dead whatever its PID now belongs to.
+    const t = path.join(dir, keyFor(staleOp, "x"), "0");
     fs.mkdirSync(t, { recursive: true });
-    fs.writeFileSync(path.join(t, "owner.json"), JSON.stringify({ pid: 999999, startedAt: Date.now(), maxAgeMs: 3_600_000 }));
+    fs.writeFileSync(path.join(t, "owner.json"), JSON.stringify({ pid: process.pid, startedAt: Date.now() - 120_000, maxAgeMs: 3_600_000 }));
   });
   check(`eight processes with a crashed owner present: exactly one reports (won=${stale.won}, duplicate=${stale.dup})`, stale.won === 1 && stale.dup === 7);
 
@@ -295,13 +331,19 @@ async function main() {
     console.log(`WAITER_ERROR: ownership of ${args.op} ${args.id} stayed ambiguous; nothing is watching it from here.`);
     process.exit(5);
   }
+  if (verdict !== "owner" && verdict.lost === null) {
+    console.log(`OWNERSHIP_LOST: the ticket for ${args.op} ${args.id} was taken over before this waiter decided (it stalled); it reports nothing. Check for an active monitor before starting another.`);
+    process.exit(6);
+  }
   if (verdict !== "owner") {
     const h = verdict.lost;
     console.log(`DUPLICATE: ${args.op} ${args.id} is already watched (waiter pid ${h?.pid ?? "?"} since ${h ? new Date(h.startedAt).toISOString() : "?"}). Reuse that monitor; do not start another.`);
     process.exit(3);
   }
 
-  const deadline = Date.now() + timeoutS * 1000;
+  const startedAt = Date.now();
+  heartbeat(tdir, startedAt);
+  const deadline = startedAt + timeoutS * 1000;
   const parent = process.ppid;
   while (Date.now() < deadline) {
     if (!pidAlive(parent)) {
@@ -313,7 +355,9 @@ async function main() {
       process.exit(6);
     }
     let text = "";
-    try { text = fs.readFileSync(args.file, "utf8"); } catch { /* not written yet */ }
+    const written = mtimeOf(args.file);
+    const fresh = args["accept-existing"] || (written !== null && written >= startedAt - OUTPUT_FRESH_SLACK_MS);
+    if (fresh) { try { text = fs.readFileSync(args.file, "utf8"); } catch { /* not written yet */ } }
     if (sentinelMatches(text, done, window)) {
       if (!stillOwner(tdir)) {
         console.log(`OWNERSHIP_LOST: the waiter for ${args.op} ${args.id} expired before reporting; it reports nothing.`);
@@ -324,6 +368,7 @@ async function main() {
       process.exit(0);
     }
     await sleep(3000);
+    heartbeat(tdir);
   }
   console.log(`TIMEOUT: ${args.op} ${args.id} did not match /${args.until}/ in ${timeoutS}s`);
   process.exit(2);

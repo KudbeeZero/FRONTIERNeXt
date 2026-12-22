@@ -53,7 +53,7 @@ git push -u origin <branch>
 gh pr create --base main --head <branch> --title "<type>: <scope>" --body "<body>"
 ```
 The PR body **must** include an **`## Audit checklist`** mirroring the audit
-file (claim → `file:line` evidence → test backing). At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval.
+file (claim → `file:line` evidence → test backing). At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval.
 
 ### 5. Rewrite the concise baton (Current -> NEXT)
 Update `docs/HANDOFF.md` (≤80 lines): **Current** = this unit (branch + PR# +
@@ -74,7 +74,7 @@ other gaps: make the conservative choice yourself and note the assumption in the
 audit file.
 
 ## Invariants enforced here
-- One scoped unit per PR. At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval.
+- One scoped unit per PR. At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval.
 - The baton is rewritten so the next chat knows what's next (no user ask).
 - Never over-claim — the PR and baton say "untested" where it is untested.
 - The final baton commit never uses `[skip ci]`.

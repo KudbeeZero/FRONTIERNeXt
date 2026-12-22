@@ -43,4 +43,4 @@
 - **Do NOT unify `mem.ts`/`db.ts`** game methods (combat/economy divergence risk).
 - Pre-deploy: migrations `0000`–`0018` applied (`0017`, `0018` by hand, in order); `VITE_TEST_GLOBE` reads `false`; keep `SESSION_SECRET` stable.
 - **Standing owner directive:** proceed without asking when approval is a foregone conclusion; at most two open PRs and HARD RULES remain absolute.
-- At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval. Never commit to `main` directly; never over-claim — say "untested" when untested.
+- At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval. Never commit to `main` directly; never over-claim — say "untested" when untested.

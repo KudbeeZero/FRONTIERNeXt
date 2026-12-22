@@ -32,7 +32,7 @@ artifact, not trust.
    implements exactly one unit (failing-first test for any behavior change),
    self-verifies (`check`/`test:server`/`test`), **self-audits its own diff**
    before opening the PR, opens **exactly one** PR into `main` with an Audit
-   checklist, confirms green (or notes the local-green fallback), squash-merges,
+   checklist, confirms CI green on the final head (never merges on local green alone), squash-merges,
    syncs `main`, and rewrites the concise baton (Current → NEXT). No interim
    manual audit step, no waiting on a second chat.
 3. **End-of-run state is non-negotiable:** `main` green on its real head commit,
@@ -84,7 +84,7 @@ End substantive replies with:
 
 ```
 Summary: <what changed — and does it actually work, test-backed or not?>
-Next:    <merged PR link + pushed + green (or noted local-green fallback)?, or what's the next unit / branch?>
+Next:    <merged PR link + pushed + CI green on the final head?, or what's the next unit / branch?>
 PLAY:    <what the owner can play now, and the shortest route — or pending>
 SEE:     <visual evidence with file paths — or pending>
 RELIABILITY: <what measurably changed, with test counts — or pending>

@@ -35,7 +35,7 @@ case.
             ▼
          open EXACTLY ONE PR into main  (## Audit checklist in body)
             ▼
-         confirm green (gh pr checks; fallback: trust local green, note it explicitly)
+         confirm green (gh pr checks; if unreadable: no merge, note it, keep working)
             ▼
          gh pr merge --squash --delete-branch  ·  fetch + checkout main + pull
             ▼
@@ -65,13 +65,13 @@ blocker, not a skip (see `/ship` step 12). Audit file format is unchanged
 
 ## Invariants
 
-1. **At most two open PRs** (drafts and #302 count; a third needs owner approval). CI is non-blocking:
+1. **At most two open PRs** (drafts count; a third needs owner approval; see docs/PR_RULES.md). CI is non-blocking:
    independent work continues while it runs, and a PR merges only when CI passes on its final head
    (and, for funds/ASA/auth, after the second audit).
 2. **The baton is the single source of truth** for "what's next." If it isn't in
    the baton, it isn't the plan.
-3. **Nothing lands on `main` unreviewed.** Normal units merge only after green
-   (or the explicit local-green fallback) + a completed self-audit. Funds/ASA/auth
+3. **Nothing lands on `main` unreviewed.** Normal units merge only after CI is green
+   on the final head + a completed self-audit (local green alone never merges). Funds/ASA/auth
    units additionally require `/mainnet-gate` PASS + `algo-auditor` PASS + the
    independent second pass.
 4. **Never over-claim.** A result is "validated" only if a test backs it. Say
@@ -109,6 +109,6 @@ pnpm --filter @workspace/frontier-al run test:server  # vitest server suite
 pnpm --filter @workspace/frontier-al run test         # vitest client suite
 ```
 
-If `gh pr checks` is unavailable, `/ship` trusts the local green and notes it
-explicitly in the audit file — never silently conflating local green with a
-verified CI pass. Pin the exact head-commit SHA when claiming green.
+If `gh pr checks` is unavailable, `/ship` does not merge: it notes "CI unverified"
+in the audit file and continues other isolated work until the head's checks can be
+read and are green. Local green never stands in for a verified CI pass. Pin the exact head-commit SHA when claiming green.

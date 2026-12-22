@@ -23,7 +23,7 @@ Use the GitHub MCP tools (no `gh` CLI in this environment) + local git.
 1. **Branch** — what branch are we on / is the PR's head? (`git branch --show-current`).
    The PR head must be the branch you think it is.
 2. **Open PRs / duplicates** — list open PRs (`list_pull_requests state=open`). At most two
-   open PRs into `main` (drafts and PR #302 count). **STOP** only if another PR already covers this
+   open PRs into `main` (drafts count; see docs/PR_RULES.md). **STOP** only if another PR already covers this
    branch or scope (a duplicate), or if opening this PR would make a third without explicit owner
    approval. Gating an already-open PR when two are open is normal, not a stop. When both slots are
    full, independent work may continue locally on its own branch; it waits for a free slot before a
@@ -63,5 +63,5 @@ Next:    <the single next action — merge, resolve X, close the duplicate, re-r
 
 ## Invariants
 - Read-only: never merges, pushes, comments, or edits.
-- At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval. A duplicate, or a third without approval, is an automatic NO-GO.
+- At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval. A duplicate, or a third without approval, is an automatic NO-GO.
 - UNKNOWN is never a pass. Never report GO on an unverified gate.
