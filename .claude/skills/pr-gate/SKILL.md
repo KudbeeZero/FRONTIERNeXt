@@ -22,9 +22,12 @@ Use the GitHub MCP tools (no `gh` CLI in this environment) + local git.
 
 1. **Branch** — what branch are we on / is the PR's head? (`git branch --show-current`).
    The PR head must be the branch you think it is.
-2. **Open PRs / duplicates** — list open PRs (`list_pull_requests state=open`). If
-   more than one is open, or another PR already covers this branch/scope, **STOP**:
-   refuse a duplicate. At most two open PRs into `main` (drafts and PR #302 count); a third needs explicit owner approval.
+2. **Open PRs / duplicates** — list open PRs (`list_pull_requests state=open`). At most two
+   open PRs into `main` (drafts and PR #302 count). **STOP** only if another PR already covers this
+   branch or scope (a duplicate), or if opening this PR would make a third without explicit owner
+   approval. Gating an already-open PR when two are open is normal, not a stop. When both slots are
+   full, independent work may continue locally on its own branch; it waits for a free slot before a
+   PR is opened.
 3. **CI** — the head commit's checks must all be **success** (`pull_request_read
    get_check_runs`). Queued/in_progress/missing = UNKNOWN = blocker. A missing
    check usually means the head used `[skip ci]` — flag it.

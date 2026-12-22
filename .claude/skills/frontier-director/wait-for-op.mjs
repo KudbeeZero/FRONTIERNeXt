@@ -2,46 +2,59 @@
 /**
  * wait-for-op: the only way a Frontier session waits on a background operation.
  *
- * One operation gets one waiter. The key is `<op>-<id>`: the operation name plus its run ID or
- * commit SHA. A second waiter for the same key exits at once with DUPLICATE, so it cannot be started
- * by mistake.
+ * One operation (`--op` plus `--id`, a run ID or commit SHA) gets one active waiter. A second waiter
+ * exits at once with DUPLICATE, so it cannot be started by mistake.
  *
- * The lock is created atomically: the full JSON is written to a private temp file and hard-linked
- * into place, so no waiter can ever see a half-written lock. A lock is stale, and replaced, when its
- * process is dead or it is older than its own maximum age (which also covers a reused process ID).
+ * Ownership, and why it is exclusive:
+ * - Each waiter claims a numbered ticket in the operation's folder with mkdir (atomic: it succeeds or
+ *   fails). Tickets are never deleted, so the set of tickets is always 0..N and every claim takes the
+ *   smallest free number: claim order equals number order.
+ * - A ticket's state is decided from files inside it: owner.json (pid, start, maximum age) and, once
+ *   any waiter has judged it finished, a tombstone. A tombstone is permanent, so a reused PID cannot
+ *   bring a dead ticket back.
+ * - The owner is the lowest ticket that is live. A lower ticket that is dead, expired or released gets
+ *   a tombstone. A lower ticket whose owner.json is not written yet is ambiguous: the waiter waits
+ *   until it resolves rather than guessing.
+ * - The owner re-checks on every poll and before it reports: if its ticket has a tombstone or it is
+ *   within OWNER_MARGIN_MS of its maximum age, it stands down with OWNERSHIP_LOST and reports nothing.
+ *   So an owner that was paused past its expiry cannot resume as an active owner.
+ * - Nothing here signals or kills any process. It only reads and writes its own lock folder.
  *
  * Use it as the body of every Monitor command:
  *   node .claude/skills/frontier-director/wait-for-op.mjs --op build --id <sha-or-runid> \
  *        --file <output file> --until "^BUILD_EXIT=" [--timeout-s 1500] [--window 5] [--tail 6]
  *
- * --until is tested only against the last --window non-empty lines (default 5), so an earlier line
- * that happens to contain "FAILED" cannot end the wait early. End the output with a sentinel line.
- *
- * The output file must be created (truncated) by the run itself, for example with a `> file` redirect at
- * launch, so an earlier run's sentinel cannot satisfy this wait.
+ * The run must create (truncate) its output file itself, for example with a `> file` redirect at
+ * launch. --until is tested only against the last --window non-empty lines (default 5).
  *
  * Exit codes: 0 matched, 2 timed out, 3 DUPLICATE (reuse the existing monitor), 4 bad arguments,
- * 130 the waiter's parent process ended (it prints PARENT_EXITED; the operation is not reported done),
- * 5 an unexpected error (for example a file system that refuses hard links); it prints WAITER_ERROR.
+ * 5 WAITER_ERROR, 6 OWNERSHIP_LOST (expired or superseded; nothing reported), 130 PARENT_EXITED.
  * Self-test: node wait-for-op.mjs --self-test
  */
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const LOCK_DIR = path.join(os.tmpdir(), "frontier-monitor-locks");
+export const LOCK_DIR = path.join(os.tmpdir(), "frontier-monitor-locks-v2");
+/** A ticket with no owner.json counts as still being written for this long after creation. */
+export const UNWRITTEN_GRACE_MS = 10_000;
+/** An owner stands down this long before its maximum age, so it never overlaps a successor. */
+export const OWNER_MARGIN_MS = 30_000;
 
+/** Stable, collision-free key: a readable prefix plus a hash of the exact op and id. */
 export function keyFor(op, id) {
-  const clean = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
-  return `${clean(op)}-${clean(id)}`;
+  const readable = `${op}-${id}`.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 60);
+  const hash = createHash("sha256").update(JSON.stringify([String(op), String(id)])).digest("hex").slice(0, 16);
+  return `${readable}.${hash}`;
 }
 
 export function pidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
-    process.kill(pid, 0);
+    process.kill(pid, 0); // signal 0: an existence check only, it never terminates anything
     return true;
   } catch (e) {
     return e.code === "EPERM";
@@ -54,84 +67,87 @@ export function sentinelMatches(text, re, window = 5) {
   return lines.slice(-window).some((l) => re.test(l));
 }
 
-/**
- * Take the lock for `key`. Returns { ok: true, file } or { ok: false, holder, file }.
- * `maxAgeMs` bounds how long a lock can be trusted, whatever its process ID now belongs to.
- */
-export function acquire(key, { dir = LOCK_DIR, pid = process.pid, now = Date.now(), alive = pidAlive, maxAgeMs = 60 * 60 * 1000 } = {}) {
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${key}.json`);
-  const guard = `${file}.takeover`;
-  const tmp = path.join(dir, `${key}.${pid}.${now}.${Math.random().toString(36).slice(2)}.tmp`);
-  fs.writeFileSync(tmp, JSON.stringify({ pid, startedAt: now, maxAgeMs }));
-  const isHeld = (holder) => !!holder && now - holder.startedAt < (holder.maxAgeMs ?? maxAgeMs) && alive(holder.pid);
-  const readHolder = () => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
-  try {
-    for (let attempt = 0; attempt < 60; attempt++) {
-      try {
-        fs.linkSync(tmp, file); // atomic: fails with EEXIST if a lock exists, never exposes a partial file
-        return { ok: true, file };
-      } catch (e) {
-        if (e.code !== "EEXIST") throw e;
-      }
-      const holder = readHolder();
-      if (isHeld(holder)) return { ok: false, holder, file };
-      // The lock looks stale. Only the waiter that holds the takeover guard may replace it, and it
-      // re-reads the lock under the guard, so a fresh lock taken in the meantime is never deleted.
-      try {
-        fs.linkSync(tmp, guard);
-      } catch (e) {
-        if (e.code !== "EEXIST") throw e;
-        // Reclaim a guard only if the waiter that made it is dead, and only if it is still that guard.
-        try {
-          const g = JSON.parse(fs.readFileSync(guard, "utf8"));
-          if (!alive(g.pid)) {
-            const again = JSON.parse(fs.readFileSync(guard, "utf8"));
-            if (again.pid === g.pid && again.startedAt === g.startedAt) fs.unlinkSync(guard);
-          }
-        } catch { /* gone or being written: retry */ }
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); // another waiter is taking over: back off
-        continue;
-      }
-      try {
-        const current = readHolder();
-        if (isHeld(current)) return { ok: false, holder: current, file };
-        try { fs.unlinkSync(file); } catch { /* already gone */ }
-        try {
-          fs.linkSync(tmp, file);
-          return { ok: true, file };
-        } catch (e) {
-          if (e.code !== "EEXIST") throw e;
-        }
-      } finally {
-        // Release the guard only if it is still ours (it is a hard link of our own temp file).
-        try {
-          const g = JSON.parse(fs.readFileSync(guard, "utf8"));
-          if (g.pid === pid && g.startedAt === now) fs.unlinkSync(guard);
-        } catch { /* already gone */ }
-      }
+const ticketsIn = (kdir) => fs.readdirSync(kdir).filter((n) => /^\d+$/.test(n)).map(Number).sort((a, b) => a - b);
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+const tombstone = (tdir, reason) => { try { fs.writeFileSync(path.join(tdir, "tombstone"), reason, { flag: "wx" }); } catch { /* already */ } };
+const hasTombstone = (tdir) => fs.existsSync(path.join(tdir, "tombstone"));
+
+/** Claim the next ticket for `key`. Returns its folder. */
+export function claim(key, { dir = LOCK_DIR, pid = process.pid, now = Date.now(), maxAgeMs = 60 * 60 * 1000 } = {}) {
+  const kdir = path.join(dir, key);
+  fs.mkdirSync(kdir, { recursive: true });
+  for (let n = Math.max(-1, ...ticketsIn(kdir)) + 1, tries = 0; tries < 100_000; n++, tries++) {
+    const tdir = path.join(kdir, String(n));
+    try {
+      fs.mkdirSync(tdir);
+    } catch (e) {
+      if (e.code === "EEXIST") continue;
+      throw e;
     }
-    return { ok: false, holder: readHolder(), file };
-  } finally {
-    try { fs.unlinkSync(tmp); } catch { /* already gone */ }
+    fs.writeFileSync(path.join(tdir, "owner.json"), JSON.stringify({ pid, startedAt: now, maxAgeMs }));
+    return tdir;
   }
+  throw new Error(`could not claim a ticket for ${key}`);
 }
 
-export function release(file, pid = process.pid) {
-  try {
-    const holder = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (holder.pid === pid) fs.unlinkSync(file);
-  } catch { /* already gone */ }
+/**
+ * Decide ownership for a claimed ticket.
+ * Returns "owner", "ambiguous" (a lower ticket is still being written: retry shortly) or
+ * { lost: holderRecordOrNull }.
+ */
+export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
+  const kdir = path.dirname(tdir);
+  const mine = Number(path.basename(tdir));
+  if (hasTombstone(tdir)) return { lost: null };
+  for (const n of ticketsIn(kdir)) {
+    if (n >= mine) break;
+    const other = path.join(kdir, String(n));
+    if (hasTombstone(other)) continue;
+    const owner = readJson(path.join(other, "owner.json"));
+    if (!owner) {
+      let age = Infinity;
+      try { age = Date.now() - fs.statSync(other).mtimeMs; } catch { /* gone */ }
+      if (age < UNWRITTEN_GRACE_MS) return "ambiguous";
+      tombstone(other, "never-written");
+      continue;
+    }
+    if (owner.released) { tombstone(other, "released"); continue; }
+    if (now - owner.startedAt >= owner.maxAgeMs) { tombstone(other, "expired"); continue; }
+    if (!alive(owner.pid)) { tombstone(other, "dead"); continue; }
+    return { lost: owner };
+  }
+  return "owner";
 }
 
-function parseArgs(argv) {
+/** Whether an owner may still act (and report). */
+export function stillOwner(tdir, { now = Date.now() } = {}) {
+  if (hasTombstone(tdir)) return false;
+  const owner = readJson(path.join(tdir, "owner.json"));
+  return !!owner && !owner.released && now - owner.startedAt < owner.maxAgeMs - OWNER_MARGIN_MS;
+}
+
+/** Give up a ticket. It is marked, never deleted, so ticket numbers are never reused. */
+export function release(tdir) {
+  const file = path.join(tdir, "owner.json");
+  const owner = readJson(file);
+  if (owner && !owner.released) {
+    try { fs.writeFileSync(file, JSON.stringify({ ...owner, released: true })); } catch { /* gone */ }
+  }
+  tombstone(tdir, "released");
+}
+
+const VALUE_FLAGS = new Set(["op", "id", "file", "until", "timeout-s", "window", "tail"]);
+
+export function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith("--")) {
-      const k = argv[i].slice(2);
-      const v = argv[i + 1] !== undefined && !argv[i + 1].startsWith("--") ? argv[++i] : true;
-      out[k] = v;
-    }
+    const arg = argv[i];
+    if (!arg.startsWith("--")) continue;
+    const eq = arg.indexOf("=");
+    const name = eq > 0 ? arg.slice(2, eq) : arg.slice(2);
+    if (eq > 0) out[name] = arg.slice(eq + 1);
+    else if (VALUE_FLAGS.has(name)) out[name] = argv[++i]; // a value may itself start with "--"
+    else out[name] = true;
   }
   return out;
 }
@@ -150,69 +166,98 @@ async function selfTest() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wfo-test-"));
   const results = [];
   const check = (name, cond) => { results.push([name, !!cond]); };
-  const key = keyFor("ci", "abc123");
-  const first = acquire(key, { dir, pid: process.pid });
-  check("first waiter acquires", first.ok);
-  const second = acquire(key, { dir, pid: 999999, alive: (p) => p === process.pid });
-  check("second waiter for the same operation is refused", !second.ok && second.holder.pid === process.pid);
-  check("a different commit gets its own waiter", acquire(keyFor("ci", "def456"), { dir, pid: 999999 }).ok);
-  release(first.file, process.pid);
-  check("release frees the key", acquire(key, { dir, pid: 4242, alive: () => false }).ok);
-  check("a lock held by a dead process is replaced", acquire(key, { dir, pid: 5151, alive: () => false }).ok);
-  // A reused process ID: the PID is alive but the lock is older than its maximum age.
-  const old = acquire(keyFor("ci", "old"), { dir, pid: 7001, now: 1_000, maxAgeMs: 5_000 });
-  check("a lock older than its maximum age is replaced even if its PID is alive",
-    old.ok && acquire(keyFor("ci", "old"), { dir, pid: 7002, now: 10_000, alive: () => true }).ok);
-  check("an unreadable lock file is replaced", (() => {
-    fs.writeFileSync(path.join(dir, `${keyFor("ci", "bad")}.json`), "{not json");
-    return acquire(keyFor("ci", "bad"), { dir, pid: 7003 }).ok;
-  })());
-  check("keys are filesystem-safe", keyFor("a b/c", "x:y") === "a_b_c-x_y");
-  // The sentinel is read from the tail only: an earlier FAILED must not end the wait.
+  const opts = (extra) => ({ dir, ...extra });
+
+  // Deterministic, single-process scenarios (time and liveness injected).
+  {
+    const key = keyFor("ci", "simple");
+    const a = claim(key, opts({ pid: 1, now: 0 }));
+    const b = claim(key, opts({ pid: 2, now: 0 }));
+    check("simultaneous claims: the lower ticket owns", decide(a, { now: 1, alive: () => true }) === "owner");
+    check("simultaneous claims: the higher ticket is a duplicate", decide(b, { now: 1, alive: () => true }).lost?.pid === 1);
+  }
+  {
+    const key = keyFor("ci", "crash");
+    claim(key, opts({ pid: 10, now: 0 }));
+    const b = claim(key, opts({ pid: 11, now: 0 }));
+    check("crash: a dead owner does not block", decide(b, { now: 1, alive: (p) => p !== 10 }) === "owner");
+  }
+  {
+    const key = keyFor("ci", "pause");
+    const a = claim(key, opts({ pid: 20, now: 0, maxAgeMs: 60_000 }));
+    const b = claim(key, opts({ pid: 21, now: 70_000, maxAgeMs: 60_000 }));
+    check("pause: an owner past its maximum age is superseded", decide(b, { now: 70_000, alive: () => true }) === "owner");
+    check("pause: the expired owner cannot resume as owner", !stillOwner(a, { now: 70_001 }) && decide(a, { now: 70_001, alive: () => true }).lost !== undefined);
+  }
+  {
+    const key = keyFor("ci", "margin");
+    const a = claim(key, opts({ pid: 30, now: 0, maxAgeMs: 60_000 }));
+    check("an owner stands down before its expiry margin", stillOwner(a, { now: 29_000 }) && !stillOwner(a, { now: 31_000 }));
+  }
+  {
+    const key = keyFor("ci", "reuse");
+    claim(key, opts({ pid: 40, now: 0 }));
+    const b = claim(key, opts({ pid: 41, now: 0 }));
+    decide(b, { now: 1, alive: (p) => p !== 40 }); // 40 judged dead: tombstoned
+    const c = claim(key, opts({ pid: 42, now: 2 }));
+    check("a reused PID cannot revive a tombstoned ticket", decide(c, { now: 2, alive: () => true }).lost?.pid === 41);
+  }
+  {
+    const key = keyFor("ci", "restart");
+    const a = claim(key, opts({ pid: 50, now: 0 }));
+    release(a);
+    const b = claim(key, opts({ pid: 51, now: 1 }));
+    check("restart: after release a new waiter owns (every PID treated alive)", decide(b, { now: 1, alive: () => true }) === "owner");
+    check("released tickets are kept, so numbers are never reused", fs.existsSync(a) && path.basename(b) === "1");
+  }
+  {
+    const key = keyFor("ci", "ambiguous");
+    const kdir = path.join(dir, key);
+    fs.mkdirSync(path.join(kdir, "0"), { recursive: true }); // claimed, owner.json not written yet
+    const b = claim(key, opts({ pid: 61, now: 0 }));
+    check("ambiguous: a lower ticket still being written makes the next waiter wait", decide(b, { now: 1, alive: () => true }) === "ambiguous");
+    const old = new Date(Date.now() - UNWRITTEN_GRACE_MS - 1000);
+    fs.utimesSync(path.join(kdir, "0"), old, old);
+    check("ambiguous: once past the grace period it is treated as abandoned", decide(b, { now: 1, alive: () => true }) === "owner");
+  }
+  check("keys are stable", keyFor("ci", "abc") === keyFor("ci", "abc"));
+  check("keys cannot collide across op and id", keyFor("ci-build", "abc") !== keyFor("ci", "build-abc") && keyFor("a", "x:y") !== keyFor("a", "x/y"));
+  check("keys are filesystem-safe", /^[A-Za-z0-9._-]+$/.test(keyFor("a b/c", "x:y")));
   const re = /FAILED|^BUILD_EXIT=/;
   const log = "test FAILED_LOGIN retried\n" + Array.from({ length: 12 }, (_, i) => `line ${i}`).join("\n");
   check("an old FAILED line does not match", !sentinelMatches(log, re, 5));
   check("the sentinel at the end matches", sentinelMatches(log + "\nBUILD_EXIT=0\n", re, 5));
+  check("a value starting with -- is accepted", parseArgs(["--until", "--- DONE", "--op", "x"]).until === "--- DONE");
+  check("--flag=value is accepted", parseArgs(["--timeout-s=30"])["timeout-s"] === "30");
 
-  // Six waiters started at the same instant: exactly one holds the key.
+  // Real processes started at the same instant.
   const self = fileURLToPath(import.meta.url);
-  const file = path.join(dir, "race.txt");
-  fs.writeFileSync(file, "working\n");
-  const lockDir = dir; // children use the default LOCK_DIR; use a unique op so nothing else collides
-  const op = `race${process.pid}`;
-  const run = () => new Promise((resolve) => {
-    const p = spawn(process.execPath, [self, "--op", op, "--id", "x", "--file", file, "--until", "^DONE$", "--timeout-s", "20"]);
-    let out = "";
-    p.stdout.on("data", (d) => (out += d));
-    p.on("exit", (code) => resolve({ code, out }));
-  });
-  const children = Array.from({ length: 6 }, run);
-  await new Promise((r) => setTimeout(r, 3500));
-  fs.appendFileSync(file, "DONE\n");
-  const outcomes = await Promise.all(children);
-  const winners = outcomes.filter((o) => o.code === 0).length;
-  const duplicates = outcomes.filter((o) => o.code === 3).length;
-  check(`six simultaneous waiters: exactly one wins (won=${winners}, duplicate=${duplicates})`, winners === 1 && duplicates === 5);
-  void lockDir;
-
-  // Six waiters against a stale lock left by a crashed waiter: still exactly one wins.
+  const race = async (op, prepare) => {
+    prepare?.();
+    const file = path.join(dir, `${op}.txt`);
+    fs.writeFileSync(file, "working" + String.fromCharCode(10));
+    const run = () => new Promise((resolve) => {
+      const p = spawn(process.execPath, [self, "--op", op, "--id", "x", "--file", file, "--until", "^DONE$", "--timeout-s", "60"]);
+      p.stdout.on("data", () => {});
+      p.on("exit", (code) => resolve(code));
+    });
+    const children = Array.from({ length: 8 }, run);
+    await new Promise((r) => setTimeout(r, 4000));
+    fs.appendFileSync(file, "DONE" + String.fromCharCode(10));
+    const codes = await Promise.all(children);
+    return { won: codes.filter((c) => c === 0).length, dup: codes.filter((c) => c === 3).length, codes };
+  };
+  for (let round = 0; round < 3; round++) {
+    const free = await race(`race${process.pid}r${round}`);
+    check(`eight processes at once (round ${round + 1}): exactly one reports (won=${free.won}, duplicate=${free.dup})`, free.won === 1 && free.dup === 7);
+  }
   const staleOp = `stale${process.pid}`;
-  fs.mkdirSync(LOCK_DIR, { recursive: true });
-  fs.writeFileSync(path.join(LOCK_DIR, `${keyFor(staleOp, "x")}.json`), JSON.stringify({ pid: 999999, startedAt: Date.now() - 1000, maxAgeMs: 3_600_000 }));
-  const file2 = path.join(dir, "stale-race.txt");
-  fs.writeFileSync(file2, "working\n");
-  const runStale = () => new Promise((resolve) => {
-    const p = spawn(process.execPath, [self, "--op", staleOp, "--id", "x", "--file", file2, "--until", "^DONE$", "--timeout-s", "20"]);
-    p.stdout.on("data", () => {});
-    p.on("exit", (code) => resolve(code));
+  const stale = await race(staleOp, () => {
+    const t = path.join(LOCK_DIR, keyFor(staleOp, "x"), "0");
+    fs.mkdirSync(t, { recursive: true });
+    fs.writeFileSync(path.join(t, "owner.json"), JSON.stringify({ pid: 999999, startedAt: Date.now(), maxAgeMs: 3_600_000 }));
   });
-  const staleChildren = Array.from({ length: 6 }, runStale);
-  await new Promise((r) => setTimeout(r, 3500));
-  fs.appendFileSync(file2, "DONE\n");
-  const staleCodes = await Promise.all(staleChildren);
-  const staleWinners = staleCodes.filter((c) => c === 0).length;
-  check(`six waiters racing a stale lock: exactly one wins (won=${staleWinners}, duplicate=${staleCodes.filter((c) => c === 3).length})`,
-    staleWinners === 1 && staleCodes.filter((c) => c === 3).length === 5);
+  check(`eight processes with a crashed owner present: exactly one reports (won=${stale.won}, duplicate=${stale.dup})`, stale.won === 1 && stale.dup === 7);
 
   let failed = 0;
   for (const [name, ok] of results) { console.log((ok ? "PASS " : "FAIL ") + name); if (!ok) failed++; }
@@ -220,47 +265,67 @@ async function selfTest() {
   process.exit(failed ? 1 : 0);
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args["self-test"]) return selfTest();
-  if (!args.op || !args.id || !args.file || !args.until || args.op === true || args.id === true || args.file === true || args.until === true) {
-    console.error("usage: wait-for-op.mjs --op <name> --id <run-id|sha> --file <output> --until <regex> [--timeout-s N] [--window N] [--tail N]");
-    process.exit(4);
+  for (const k of ["op", "id", "file", "until"]) {
+    if (typeof args[k] !== "string" || !args[k]) {
+      console.error("usage: wait-for-op.mjs --op <name> --id <run-id|sha> --file <output> --until <regex> [--timeout-s N] [--window N] [--tail N]");
+      process.exit(4);
+    }
   }
   const timeoutS = positive(args["timeout-s"], 1500, "--timeout-s");
   const window = positive(args.window, 5, "--window");
   const tail = positive(args.tail, 6, "--tail");
   let done;
-  try { done = new RegExp(String(args.until)); } catch { console.error(`bad --until pattern: ${args.until}`); process.exit(4); }
+  try { done = new RegExp(args.until); } catch { console.error(`bad --until pattern: ${args.until}`); process.exit(4); }
 
-  const key = keyFor(args.op, args.id);
-  const lock = acquire(key, { maxAgeMs: (timeoutS + 120) * 1000 });
-  if (!lock.ok) {
-    const since = lock.holder ? new Date(lock.holder.startedAt).toISOString() : "unknown time";
-    console.log(`DUPLICATE: ${key} is already watched (waiter pid ${lock.holder?.pid ?? "?"} since ${since}). Reuse that monitor; do not start another.`);
+  const tdir = claim(keyFor(args.op, args.id), { maxAgeMs: (timeoutS + 120) * 1000 + OWNER_MARGIN_MS });
+  process.on("exit", () => release(tdir));
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
+
+  let verdict = decide(tdir);
+  for (let i = 0; verdict === "ambiguous" && i < (UNWRITTEN_GRACE_MS + 2000) / 250; i++) {
+    await sleep(250);
+    verdict = decide(tdir);
+  }
+  if (verdict === "ambiguous") {
+    console.log(`WAITER_ERROR: ownership of ${args.op} ${args.id} stayed ambiguous; nothing is watching it from here.`);
+    process.exit(5);
+  }
+  if (verdict !== "owner") {
+    const h = verdict.lost;
+    console.log(`DUPLICATE: ${args.op} ${args.id} is already watched (waiter pid ${h?.pid ?? "?"} since ${h ? new Date(h.startedAt).toISOString() : "?"}). Reuse that monitor; do not start another.`);
     process.exit(3);
   }
-  const cleanup = () => release(lock.file);
-  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { cleanup(); process.exit(130); });
-  process.on("exit", cleanup);
 
   const deadline = Date.now() + timeoutS * 1000;
   const parent = process.ppid;
   while (Date.now() < deadline) {
     if (!pidAlive(parent)) {
-      console.log(`PARENT_EXITED: the waiter for ${key} left because its parent process ended. The operation was not reported done.`);
-      process.exit(130); // the monitor was stopped: release the lock and leave
+      console.log(`PARENT_EXITED: the waiter for ${args.op} ${args.id} left because its parent process ended. The operation was not reported done.`);
+      process.exit(130);
+    }
+    if (!stillOwner(tdir)) {
+      console.log(`OWNERSHIP_LOST: the waiter for ${args.op} ${args.id} expired or was superseded; it reports nothing.`);
+      process.exit(6);
     }
     let text = "";
     try { text = fs.readFileSync(args.file, "utf8"); } catch { /* not written yet */ }
     if (sentinelMatches(text, done, window)) {
+      if (!stillOwner(tdir)) {
+        console.log(`OWNERSHIP_LOST: the waiter for ${args.op} ${args.id} expired before reporting; it reports nothing.`);
+        process.exit(6);
+      }
       const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
       console.log(lines.slice(-tail).map((l) => l.slice(0, 400)).join("\n"));
       process.exit(0);
     }
-    await new Promise((r) => setTimeout(r, 3000));
+    await sleep(3000);
   }
-  console.log(`TIMEOUT: ${key} did not match /${args.until}/ in ${timeoutS}s`);
+  console.log(`TIMEOUT: ${args.op} ${args.id} did not match /${args.until}/ in ${timeoutS}s`);
   process.exit(2);
 }
 
