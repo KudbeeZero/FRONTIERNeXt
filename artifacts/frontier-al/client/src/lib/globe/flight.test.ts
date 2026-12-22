@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import {
   FLIGHT_SECONDS, MAX_FRAME_ADVANCE_S, MIN_DISTANCE, TERRITORY_DISTANCE,
-  advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight,
+  advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, viewToRemember,
 } from "./flight";
 import { GLOBE_RADIUS } from "./globeConstants";
 import { latLngToVec3 } from "./globeUtils";
@@ -100,5 +100,25 @@ describe("flight clock", () => {
 
   it("arrives on the first frame under reduced motion", () => {
     expect(advanceFlight({ elapsed: flightStartElapsed(true), lastMs: null }, 7_000).t).toBe(1);
+  });
+});
+
+describe("the view Return goes back to", () => {
+  const orbitView = new THREE.Vector3(0, 0, 8);
+  const closeView = new THREE.Vector3(0, 1, 3);
+
+  it("remembers the orbital view when a flight starts from orbit", () => {
+    const saved = viewToRemember(null, false, orbitView);
+    expect(saved?.toArray()).toEqual([0, 0, 8]);
+    expect(saved).not.toBe(orbitView); // a copy: later camera moves must not change it
+  });
+
+  it("keeps the first view across hops from territory to territory", () => {
+    const first = viewToRemember(null, false, orbitView);
+    expect(viewToRemember(first, true, closeView)).toBe(first);
+  });
+
+  it("has nothing to return to when a flight starts while already focused and nothing was saved", () => {
+    expect(viewToRemember(null, true, closeView)).toBeNull();
   });
 });

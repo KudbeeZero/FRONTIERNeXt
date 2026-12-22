@@ -10,7 +10,7 @@ import { useThree, useFrame } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { GLOBE_RADIUS, STREAM_DWELL_MS, FLY_DISTANCE, FLY_SPEED, FLY_DONE_SQ } from "@/lib/globe/globeConstants";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
-import { advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, type FlightClock } from "@/lib/globe/flight";
+import { advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, viewToRemember, type FlightClock } from "@/lib/globe/flight";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { rotateSpeedAt } from "@/lib/globe/lod";
 
@@ -22,9 +22,13 @@ interface UseCameraControllerProps {
   battleHotspots?: { lat: number; lng: number }[];
   /** Increment to force a re-fly even when lat/lng haven't changed. */
   flyRequestId?: number;
+  /** Increment to fly back to the view remembered before the last territory flight. */
+  returnRequestId?: number;
+  /** Told whether there is a remembered view to return to. */
+  onReturnAvailable?: (available: boolean) => void;
 }
 
-export function CameraController({ targetLat, targetLng, controlsRef, streamMode, battleHotspots, flyRequestId }: UseCameraControllerProps) {
+export function CameraController({ targetLat, targetLng, controlsRef, streamMode, battleHotspots, flyRequestId, returnRequestId, onReturnAvailable }: UseCameraControllerProps) {
   const { camera, gl } = useThree();
   const reduced = usePrefersReducedMotion();
   // Read inside the flight effect without making it a dependency: toggling reduced motion while a
@@ -39,6 +43,9 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
   /** The ground the close view looks at. */
   const focus      = useRef<THREE.Vector3 | null>(null);
   const aim        = useRef(new THREE.Vector3());
+  /** Where Return goes: the view before the first territory flight. */
+  const savedView  = useRef<THREE.Vector3 | null>(null);
+  const lastReturn = useRef(returnRequestId);
   const idleTimer  = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isIdle     = useRef(false);
 
@@ -58,13 +65,35 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     if (key === prevTarget.current && flyRequestId === undefined) return;
     prevTarget.current = key;
 
+    savedView.current = viewToRemember(savedView.current, focus.current !== null, camera.position);
+    onReturnAvailable?.(savedView.current !== null);
     focus.current = latLngToVec3(targetLat, targetLng, GLOBE_RADIUS);
     flight.current = {
       from: camera.position.clone(),
       to: territoryView(targetLat, targetLng, camera.position.length()),
       clock: { elapsed: flightStartElapsed(reducedRef.current), lastMs: null }, // starts at the first rendered frame
     };
+    // onReturnAvailable is a notification only; a new callback must not start a flight.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetLat, targetLng, flyRequestId, camera]);
+
+  // Return: fly back out to the remembered view. Declared after the target effect so it wins when both run.
+  useEffect(() => {
+    if (returnRequestId === undefined || returnRequestId === lastReturn.current) return;
+    lastReturn.current = returnRequestId;
+    const to = savedView.current;
+    if (!to) return;
+    savedView.current = null;
+    focus.current = null;
+    prevTarget.current = "";
+    flight.current = {
+      from: camera.position.clone(),
+      to: to.clone(),
+      clock: { elapsed: flightStartElapsed(reducedRef.current), lastMs: null },
+    };
+    onReturnAvailable?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnRequestId, camera]);
 
   // Taking hold of the planet ends a flight.
   useEffect(() => {

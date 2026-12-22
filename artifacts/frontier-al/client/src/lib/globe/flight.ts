@@ -58,6 +58,15 @@ export function advanceFlight(clock: FlightClock, nowMs: number): { clock: Fligh
   return { clock: { elapsed, lastMs: Math.max(nowMs, clock.lastMs ?? nowMs) }, t: Math.min(1, elapsed / FLIGHT_SECONDS) };
 }
 
+/**
+ * The view a Return button goes back to. A flight that starts from orbit remembers where the camera
+ * was; hops from territory to territory keep that first view, so Return always goes back out.
+ */
+export function viewToRemember<T extends { clone(): T }>(saved: T | null, focused: boolean, current: T): T | null {
+  if (saved) return saved;
+  return focused ? null : current.clone();
+}
+
 /** Where a flight starts. Under reduced motion it begins already finished, so the view jumps with no sweep. */
 export function flightStartElapsed(reduced: boolean): number {
   return reduced ? FLIGHT_SECONDS : 0;

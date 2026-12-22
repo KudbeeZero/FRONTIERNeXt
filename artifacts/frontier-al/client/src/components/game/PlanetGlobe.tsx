@@ -110,6 +110,8 @@ interface SceneProps {
   replayVisibleTypes?: Set<string>;
   streamMode?: boolean;
   flyRequestId?: number;
+  returnRequestId?: number;
+  onReturnAvailable?: (available: boolean) => void;
   onObserverOffset?: (ms: number) => void;
   battleScarSeed: BattleScarRecord[];
   plannerOriginParcel?: LandParcel | null;
@@ -122,7 +124,7 @@ interface SceneProps {
 function Scene({
   parcels, players, currentPlayerId, selectedPlotId, onPlotSelect,
   controlsRef, targetLat, targetLng, battles, livePulses, orbitalEvents,
-  replayEvents, replayTime, replayVisibleTypes, streamMode, flyRequestId,
+  replayEvents, replayTime, replayVisibleTypes, streamMode, flyRequestId, returnRequestId, onReturnAvailable,
   onObserverOffset, battleScarSeed, plannerOriginParcel, plannerTargetParcel, bases,
 }: SceneProps) {
   const prefs = useVisualPrefs();
@@ -154,6 +156,8 @@ function Scene({
         streamMode={streamMode}
         battleHotspots={battleHotspots}
         flyRequestId={flyRequestId}
+        returnRequestId={returnRequestId}
+        onReturnAvailable={onReturnAvailable}
       />
       <StarField />
       {/* Low enough that building sides stay darker than their roofs. */}
@@ -308,6 +312,8 @@ export default function PlanetGlobe({
   const [observerOffset, setObserverOffset] = useState(0);
   // Planet view hides every panel and button so only the world is left.
   const [planetView, setPlanetView] = useState(false);
+  const [returnAvailable, setReturnAvailable] = useState(false);
+  const [returnRequestId, setReturnRequestId] = useState(0);
   useEffect(() => {
     if (!planetView) return;
     document.body.classList.add("planet-view");
@@ -359,6 +365,8 @@ export default function PlanetGlobe({
           replayVisibleTypes={replayVisibleTypes}
           streamMode={streamMode}
           flyRequestId={flyRequestId}
+          returnRequestId={returnRequestId}
+          onReturnAvailable={setReturnAvailable}
           onObserverOffset={setObserverOffset}
           battleScarSeed={battleScarSeed}
           plannerOriginParcel={plannerOriginParcel}
@@ -419,6 +427,23 @@ export default function PlanetGlobe({
             }}
           >{label}</button>
         ))}
+        {returnAvailable && (
+          <button
+            onClick={() => setReturnRequestId((n) => n + 1)}
+            aria-label="Return to previous view"
+            title="Return to previous view"
+            data-testid="camera-return"
+            style={{
+              width: 40, height: 40,
+              background: "rgba(4,8,20,0.7)",
+              border: "1px solid rgba(0,229,255,0.6)",
+              borderRadius: 6, color: "rgba(0,229,255,0.95)",
+              fontSize: 18, lineHeight: 1, cursor: "pointer",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              fontFamily: "monospace",
+            }}
+          >↩</button>
+        )}
         <button
           onClick={() => setPlanetView(true)}
           aria-label="Planet view: hide all panels"
