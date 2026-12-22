@@ -19,9 +19,11 @@
  *   within OWNER_MARGIN_MS of its maximum age, it stands down with OWNERSHIP_LOST and reports nothing.
  *   So an owner that was paused past its expiry cannot resume as an active owner.
  * - Liveness needs both a live PID and a fresh heartbeat (the owner touches it every poll), so a
- *   hard-killed waiter whose PID was reused stops counting after HEARTBEAT_STALE_MS.
- * - Output older than the waiter's start (minus OUTPUT_FRESH_SLACK_MS) is ignored, so a previous
- *   run's sentinel cannot end the wait; pass --accept-existing to read a finished run's output.
+ *   hard-killed waiter whose PID was reused stops counting after HEARTBEAT_STALE_MS. A silent owner
+ *   that no successor has replaced keeps watching when it wakes.
+ * - Output last written more than OUTPUT_FRESH_SLACK_MS before the waiter started is ignored, so a
+ *   previous run's sentinel cannot end the wait. Start the waiter right after launching the run; for a
+ *   wait started later on a run that may already have finished, pass --accept-existing.
  * - Nothing here signals or kills any process. It only reads and writes its own lock folder
  *   (override with FRONTIER_MONITOR_LOCK_DIR).
  *
@@ -49,7 +51,7 @@ export const LOCK_DIR = process.env.FRONTIER_MONITOR_LOCK_DIR || path.join(os.tm
  * even if its PID now belongs to another process (a hard-killed waiter whose PID was reused). */
 export const HEARTBEAT_STALE_MS = 60_000;
 /** Output written this long before the waiter started is treated as a previous run's. */
-export const OUTPUT_FRESH_SLACK_MS = 5_000;
+export const OUTPUT_FRESH_SLACK_MS = 30_000;
 /** A ticket with no owner.json counts as still being written for this long after creation. */
 export const UNWRITTEN_GRACE_MS = 10_000;
 /** An owner stands down this long before its maximum age, so it never overlaps a successor. */
@@ -94,10 +96,30 @@ export function heartbeat(tdir, now = Date.now()) {
   } catch { /* gone */ }
 }
 
+/** Key folders whose tickets are all tombstoned and untouched for this long are removed. */
+export const PRUNE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** Remove other operations' folders that are finished and old. Never touches `keep`. */
+export function prune(dir, keep, now = Date.now()) {
+  let keys = [];
+  try { keys = fs.readdirSync(dir); } catch { return; }
+  for (const key of keys) {
+    if (key === keep) continue;
+    const kdir = path.join(dir, key);
+    try {
+      const tickets = ticketsIn(kdir).map((n) => path.join(kdir, String(n)));
+      const finished = tickets.every((t) => hasTombstone(t));
+      const newest = Math.max(fs.statSync(kdir).mtimeMs, ...tickets.map((t) => mtimeOf(t) ?? 0));
+      if (finished && now - newest > PRUNE_AFTER_MS) fs.rmSync(kdir, { recursive: true, force: true });
+    } catch { /* another waiter is using it: leave it */ }
+  }
+}
+
 /** Claim the next ticket for `key`. Returns its folder. */
 export function claim(key, { dir = LOCK_DIR, pid = process.pid, now = Date.now(), maxAgeMs = 60 * 60 * 1000 } = {}) {
   const kdir = path.join(dir, key);
   fs.mkdirSync(kdir, { recursive: true });
+  prune(dir, key, now);
   for (let n = Math.max(-1, ...ticketsIn(kdir)) + 1, tries = 0; tries < 100_000; n++, tries++) {
     const tdir = path.join(kdir, String(n));
     try {
@@ -143,11 +165,13 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
   return "owner";
 }
 
-/** Whether an owner may still act (and report). */
+/**
+ * Whether an owner may still act (and report). Only a tombstone (a successor judged this ticket dead)
+ * or the expiry margin ends ownership. An owner that was silent (a sleep or stall) but has no
+ * successor keeps watching: its next heartbeat makes it live again.
+ */
 export function stillOwner(tdir, { now = Date.now() } = {}) {
   if (hasTombstone(tdir)) return false;
-  const beat = mtimeOf(path.join(tdir, "heartbeat"));
-  if (beat !== null && now - beat >= HEARTBEAT_STALE_MS) return false; // silent too long: may have been replaced
   const owner = readJson(path.join(tdir, "owner.json"));
   return !!owner && !owner.released && now - owner.startedAt < owner.maxAgeMs - OWNER_MARGIN_MS;
 }
@@ -163,6 +187,7 @@ export function release(tdir) {
 }
 
 const VALUE_FLAGS = new Set(["op", "id", "file", "until", "timeout-s", "window", "tail"]);
+const BOOLEAN_FLAGS = new Set(["accept-existing", "self-test"]);
 
 export function parseArgs(argv) {
   const out = {};
@@ -173,7 +198,8 @@ export function parseArgs(argv) {
     const name = eq > 0 ? arg.slice(2, eq) : arg.slice(2);
     if (eq > 0) out[name] = arg.slice(eq + 1);
     else if (VALUE_FLAGS.has(name)) out[name] = argv[++i]; // a value may itself start with "--"
-    else out[name] = true;
+    else if (BOOLEAN_FLAGS.has(name)) out[name] = true;
+    else out.unknown = [...(out.unknown ?? []), name];
   }
   return out;
 }
@@ -252,7 +278,13 @@ async function selfTest() {
     const b = claim(key, opts({ pid: 71, now: 2_000 }));
     check("a hard-killed owner whose PID was reused blocks only while its heartbeat is fresh", decide(b, { now: 2_000, alive: () => true }).lost?.pid === 70);
     check("...and stops counting once its heartbeat is stale", decide(b, { now: 1_000 + HEARTBEAT_STALE_MS + 1, alive: () => true }) === "owner");
-    check("...and the silent owner cannot resume", !stillOwner(a, { now: 1_000 + HEARTBEAT_STALE_MS + 2 }));
+    check("...and once a successor has replaced it, the silent owner cannot resume", !stillOwner(a, { now: 1_000 + HEARTBEAT_STALE_MS + 2 }));
+  }
+  {
+    const key = keyFor("ci", "sleep");
+    const a = claim(key, opts({ pid: 80, now: 0, maxAgeMs: 3_600_000 }));
+    heartbeat(a, 0);
+    check("a silent owner that nobody replaced keeps watching after a long sleep", stillOwner(a, { now: 5 * HEARTBEAT_STALE_MS }));
   }
   check("keys are stable", keyFor("ci", "abc") === keyFor("ci", "abc"));
   check("keys cannot collide across op and id", keyFor("ci-build", "abc") !== keyFor("ci", "build-abc") && keyFor("a", "x:y") !== keyFor("a", "x/y"));
@@ -263,6 +295,21 @@ async function selfTest() {
   check("the sentinel at the end matches", sentinelMatches(log + "\nBUILD_EXIT=0\n", re, 5));
   check("a value starting with -- is accepted", parseArgs(["--until", "--- DONE", "--op", "x"]).until === "--- DONE");
   check("--flag=value is accepted", parseArgs(["--timeout-s=30"])["timeout-s"] === "30");
+  check("an unknown or misspelt flag is reported", JSON.stringify(parseArgs(["--timeout", "60", "--accept_existing"]).unknown) === JSON.stringify(["timeout", "accept_existing"]));
+  {
+    const pdir = path.join(dir, "prune");
+    const oldKey = path.join(pdir, "old.k", "0");
+    fs.mkdirSync(oldKey, { recursive: true });
+    fs.writeFileSync(path.join(oldKey, "tombstone"), "released");
+    const liveKey = path.join(pdir, "live.k", "0");
+    fs.mkdirSync(liveKey, { recursive: true });
+    const t = new Date(Date.now() - PRUNE_AFTER_MS - 60_000);
+    for (const d of [oldKey, path.dirname(oldKey), liveKey, path.dirname(liveKey)]) fs.utimesSync(d, t, t);
+    fs.utimesSync(path.join(oldKey, "tombstone"), t, t);
+    prune(pdir, "other");
+    check("prune removes an old, fully finished operation and keeps one with a live ticket",
+      !fs.existsSync(path.dirname(oldKey)) && fs.existsSync(liveKey));
+  }
 
   // Real processes started at the same instant.
   const self = fileURLToPath(import.meta.url);
@@ -306,6 +353,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args["self-test"]) return selfTest();
+  if (args.unknown) {
+    console.error(`unknown flag(s): ${args.unknown.map((f) => "--" + f).join(", ")}`);
+    process.exit(4);
+  }
   for (const k of ["op", "id", "file", "until"]) {
     if (typeof args[k] !== "string" || !args[k]) {
       console.error("usage: wait-for-op.mjs --op <name> --id <run-id|sha> --file <output> --until <regex> [--timeout-s N] [--window N] [--tail N]");
@@ -318,6 +369,7 @@ async function main() {
   let done;
   try { done = new RegExp(args.until); } catch { console.error(`bad --until pattern: ${args.until}`); process.exit(4); }
 
+  const launchedAt = Date.now(); // freshness baseline: before claiming and deciding, which may take seconds
   const tdir = claim(keyFor(args.op, args.id), { maxAgeMs: (timeoutS + 120) * 1000 + OWNER_MARGIN_MS });
   process.on("exit", () => release(tdir));
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
@@ -341,9 +393,8 @@ async function main() {
     process.exit(3);
   }
 
-  const startedAt = Date.now();
-  heartbeat(tdir, startedAt);
-  const deadline = startedAt + timeoutS * 1000;
+  heartbeat(tdir);
+  const deadline = Date.now() + timeoutS * 1000;
   const parent = process.ppid;
   while (Date.now() < deadline) {
     if (!pidAlive(parent)) {
@@ -356,7 +407,7 @@ async function main() {
     }
     let text = "";
     const written = mtimeOf(args.file);
-    const fresh = args["accept-existing"] || (written !== null && written >= startedAt - OUTPUT_FRESH_SLACK_MS);
+    const fresh = args["accept-existing"] || (written !== null && written >= launchedAt - OUTPUT_FRESH_SLACK_MS);
     if (fresh) { try { text = fs.readFileSync(args.file, "utf8"); } catch { /* not written yet */ } }
     if (sentinelMatches(text, done, window)) {
       if (!stillOwner(tdir)) {
