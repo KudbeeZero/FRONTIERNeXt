@@ -165,6 +165,13 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last?.id]);
 
+  // A late answer to a timed-out question clears the timeout alert.
+  useEffect(() => {
+    if (ask.isError && last && last.role !== "player") ask.reset();
+    // Runs once per new message.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last?.id]);
+
   const send = (text: string) => {
     const value = text.trim();
     if (!value || ask.isPending) return;

@@ -33,7 +33,11 @@ export function flightPosition(from: THREE.Vector3, to: THREE.Vector3, t: number
   return direction.multiplyScalar(THREE.MathUtils.lerp(from.length(), to.length(), eased) + pullOut);
 }
 
-/** The most flight time one rendered frame may add, so a stall or a hidden tab cannot teleport the camera. */
+/**
+ * The most flight time one rendered frame may add. A stall or a hidden tab moves the camera at most this
+ * far in one frame (about half of a territory flight) instead of finishing it. A lower cap would make
+ * flights slower again below 1 / MAX_FRAME_ADVANCE_S frames per second.
+ */
 export const MAX_FRAME_ADVANCE_S = 1;
 
 export interface FlightClock {

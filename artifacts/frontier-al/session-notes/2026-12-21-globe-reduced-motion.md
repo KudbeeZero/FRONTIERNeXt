@@ -10,6 +10,6 @@
 
 **Review fixes:**
 - Toggling reduced motion while a territory is selected no longer starts a new flight. The preference is read from a ref, so only a new target or fly request moves the camera.
-- The original territory-flight tests were accidentally overwritten in the first commit. They are restored from main, and the reduced-motion tests are added alongside them (7 tests in the file).
+- The original territory-flight tests were accidentally overwritten in the first commit. They are restored from main, and the reduced-motion tests are added alongside them (7 tests in the file at that commit; 12 after the later clock changes).
 
 **Known gap:** the wiring from the preference into the controller (the ref and the flight start) has no direct test; the helper it calls is tested. A browser check is the verification for the wiring.
