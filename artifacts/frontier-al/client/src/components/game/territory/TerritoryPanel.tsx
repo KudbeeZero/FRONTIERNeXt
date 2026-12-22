@@ -82,7 +82,14 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (highlightTimer.current) clearTimeout(highlightTimer.current); }, []);
   useEffect(() => {
-    if (!section || !territory || !requestedFound || handledRequest.current === request) return;
+    if (handledRequest.current === request || !overview) return;
+    // A new request with no section, or for a territory that is not the player's: clear any highlight.
+    if (!section || !territory || !requestedFound) {
+      handledRequest.current = request;
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+      setHighlight(null);
+      return;
+    }
     handledRequest.current = request;
     const el = scroller.current?.querySelector<HTMLElement>(`[data-testid="territory-${section}"]`);
     el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });

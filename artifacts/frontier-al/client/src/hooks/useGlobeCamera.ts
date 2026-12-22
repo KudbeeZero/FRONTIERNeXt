@@ -10,7 +10,7 @@ import { useThree, useFrame } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { GLOBE_RADIUS, STREAM_DWELL_MS, FLY_DISTANCE, FLY_SPEED, FLY_DONE_SQ } from "@/lib/globe/globeConstants";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
-import { advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, viewToRemember, type FlightClock } from "@/lib/globe/flight";
+import { advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, viewForReturn, type FlightClock } from "@/lib/globe/flight";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { rotateSpeedAt } from "@/lib/globe/lod";
 
@@ -49,7 +49,7 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
   /** True while a Return flight is under way. */
   const returning  = useRef(false);
   /** Where an interrupted Return flight was going: the next selection remembers it. */
-  const interruptedReturn = useRef<THREE.Vector3 | null>(null);
+  const interruptedReturn = useRef<{ to: THREE.Vector3; atMs: number } | null>(null);
   const idleTimer  = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isIdle     = useRef(false);
 
@@ -60,11 +60,13 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
   useEffect(() => {
     if (targetLat === null || targetLng === null) {
       flyTarget.current = null;
-      flight.current = null;
       focus.current = null;
       prevTarget.current = "";
-      // Nothing selected: the remembered view no longer belongs to anything.
+      // Nothing selected: the remembered view no longer belongs to anything. A Return flight under way
+      // still finishes, so the camera is never left mid-air.
+      if (!returning.current) flight.current = null;
       savedView.current = null;
+      interruptedReturn.current = null;
       onReturnAvailable?.(false);
       return;
     }
@@ -73,9 +75,14 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     prevTarget.current = key;
 
     // A target picked during a Return flight remembers where that flight was going, not a mid-air point.
-    const returnTo = (returning.current && flight.current ? flight.current.to : null) ?? interruptedReturn.current;
+    savedView.current = viewForReturn({
+      saved: savedView.current,
+      current: camera.position,
+      returningTo: returning.current && flight.current ? flight.current.to : null,
+      interrupted: interruptedReturn.current,
+      nowMs: performance.now(),
+    });
     interruptedReturn.current = null;
-    savedView.current = viewToRemember(savedView.current, returnTo ? false : focus.current !== null, returnTo ?? camera.position);
     returning.current = false;
     onReturnAvailable?.(savedView.current !== null);
     focus.current = latLngToVec3(targetLat, targetLng, GLOBE_RADIUS);
@@ -111,7 +118,7 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
   useEffect(() => {
     const stop = () => {
       // A click on a plot during a Return flight lands here before the new selection does.
-      if (returning.current && flight.current) interruptedReturn.current = flight.current.to.clone();
+      if (returning.current && flight.current) interruptedReturn.current = { to: flight.current.to.clone(), atMs: performance.now() };
       flight.current = null;
       returning.current = false;
     };

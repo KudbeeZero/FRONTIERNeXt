@@ -22,7 +22,7 @@ Open the game (wallet-free PLAY NOW), open the Commander terminal (floating COMM
   section.
 
 ## Evidence
-- Tests: targeting 5, remembered view 4, territory windows 4 (all failed before the code). Client
+- Tests: targeting 5, Return view 5 (`viewForReturn`: orbital only, first view kept, Return destination, same-click interruption), territory windows 4 (all failed before the code). Client
   suite 110 files / 659 tests; tsc clean.
 - Recorded browser demo (headless Chromium, software WebGL, wallet-free, dev-mode build): all steps
   passed. Return visible after the flight and hidden after use; Defences card level 1, Secure;
@@ -33,7 +33,7 @@ Open the game (wallet-free PLAY NOW), open the Commander terminal (floating COMM
 
 ## Limits
 - Follow-up (pre-existing): after Return the plot stays selected; clicking that same plot again does not fly back (only Show on Globe does), and the close view no longer tilts toward it.
-- The camera fixes for a click during a Return flight and for zoom presses ending a flight are verified by reading and the browser demo only; the camera hook has no unit test harness.
+- The Return decision is one pure, tested function (`viewForReturn`); its wiring in the camera hook and the zoom-press stop are verified by reading and the browser demo (no hook test harness).
 - The Defences highlight was missed once by the demo's timing check at about 1 fps; it lasted 2.5 s,
   now 4 s. Not re-measured after the change.
 - Not tried on a GPU browser or a real phone.

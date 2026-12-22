@@ -61,14 +61,27 @@ export function advanceFlight(clock: FlightClock, nowMs: number): { clock: Fligh
 /** Views at least this far from the planet's centre count as orbital, so Return can go back to them. */
 export const RETURN_MIN_DISTANCE = GLOBE_RADIUS * 2;
 
+/** An interrupted Return counts as the start of a new flight only within this time (the same click). */
+export const INTERRUPT_GRACE_MS = 1000;
+
 /**
- * The view a Return button goes back to. A flight that starts from an orbital view remembers it; hops
- * from territory to territory keep that first view, and a close-up is never remembered, so Return
- * always goes back out.
+ * The view Return goes back to when a territory flight starts. One decision, in order:
+ * 1. a view already remembered stays (hops between territories keep the first one);
+ * 2. a Return flight under way, or interrupted by this same click, gives its destination;
+ * 3. otherwise the current view, but only if it is orbital: a close-up is never remembered.
  */
-export function viewToRemember<T extends { clone(): T; length(): number }>(saved: T | null, focused: boolean, current: T): T | null {
-  if (saved) return saved;
-  return !focused && current.length() >= RETURN_MIN_DISTANCE ? current.clone() : null;
+export function viewForReturn<T extends { clone(): T; length(): number }>(o: {
+  saved: T | null;
+  current: T;
+  returningTo: T | null;
+  interrupted: { to: T; atMs: number } | null;
+  nowMs: number;
+}): T | null {
+  if (o.saved) return o.saved;
+  const fresh = o.interrupted && o.nowMs - o.interrupted.atMs <= INTERRUPT_GRACE_MS ? o.interrupted.to : null;
+  const fromReturn = o.returningTo ?? fresh;
+  if (fromReturn) return fromReturn.clone();
+  return o.current.length() >= RETURN_MIN_DISTANCE ? o.current.clone() : null;
 }
 
 /** Where a flight starts. Under reduced motion it begins already finished, so the view jumps with no sweep. */
