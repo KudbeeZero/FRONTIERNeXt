@@ -17,7 +17,7 @@ const TARGET_COLOUR = "#00e5ff";
 const BRACKET_STARTS = [0, 1, 2, 3].map((k) => (k * Math.PI) / 2 + Math.PI / 4 - Math.PI / 9);
 const BRACKET_LENGTH = (2 * Math.PI) / 9;
 
-export function SelectionMarker({ lat, lng }: { lat: number | null; lng: number | null }) {
+export function SelectionMarker({ lat, lng, requestId }: { lat: number | null; lng: number | null; requestId?: number }) {
   const ref = useRef<THREE.Group>(null);
   const rings = useRef<THREE.Group>(null);
   const brackets = useRef<THREE.Group>(null);
@@ -42,7 +42,8 @@ export function SelectionMarker({ lat, lng }: { lat: number | null; lng: number 
   }, [lat, lng]);
 
   // A new target restarts the lock-on before the next frame is drawn, so the old locked state never flashes.
-  useLayoutEffect(() => { targetedAt.current = null; }, [lat, lng]);
+  // A new fly request to the same plot (Show on Globe again) also replays it.
+  useLayoutEffect(() => { targetedAt.current = null; }, [lat, lng, requestId]);
 
   useFrame(({ camera, clock }) => {
     if (!ref.current) return;

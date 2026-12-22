@@ -177,7 +177,7 @@ function Scene({
           onPlotSelect={onPlotSelect}
         />
         <GlobeBases bases={bases} currentPlayerId={currentPlayerId} colourOf={colourOf} onSelect={onPlotSelect} />
-        <SelectionMarker lat={targetLat} lng={targetLng} />
+        <SelectionMarker lat={targetLat} lng={targetLng} requestId={flyRequestId} />
         {/* Sub-parcel 3×3 grids — archetype-colored, LOD-gated (only visible when zoomed in) */}
         {!streamMode && (
           <SubParcelOverlay

@@ -76,8 +76,11 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
   // A named territory that is not (or no longer) the player's falls back to the first base; its
   // section is not highlighted, so another base's defences are never presented as the target's.
   const requestedFound = !parcelId || overview?.territories.some((t) => t.parcelId === parcelId) === true;
+  // Each request is acted on once, when its data is ready, so a later refetch never scrolls the panel again.
+  const handledRequest = useRef<number | null>(null);
   useEffect(() => {
-    if (!section || !territory || !requestedFound) return;
+    if (!section || !territory || !requestedFound || handledRequest.current === request) return;
+    handledRequest.current = request;
     const el = scroller.current?.querySelector<HTMLElement>(`[data-testid="territory-${section}"]`);
     el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
     setHighlight(section);
@@ -86,6 +89,7 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
       clearTimeout(timer);
       setHighlight(null); // a cancelled highlight never stays on
     };
+    // territory and requestedFound only gate readiness; the request number decides when to act.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, territory?.parcelId, request, requestedFound]);
   // Countdowns follow the server's clock, not this device's.

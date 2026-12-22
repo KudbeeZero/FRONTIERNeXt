@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import {
   FLIGHT_SECONDS, MAX_FRAME_ADVANCE_S, MIN_DISTANCE, TERRITORY_DISTANCE,
-  advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, viewToRemember,
+  advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, viewToRemember, RETURN_MIN_DISTANCE,
 } from "./flight";
 import { GLOBE_RADIUS } from "./globeConstants";
 import { latLngToVec3 } from "./globeUtils";
@@ -116,6 +116,12 @@ describe("the view Return goes back to", () => {
   it("keeps the first view across hops from territory to territory", () => {
     const first = viewToRemember(null, false, orbitView);
     expect(viewToRemember(first, true, closeView)).toBe(first);
+  });
+
+  it("does not remember a close-up view, so Return always goes back out to orbit", () => {
+    const closeUnfocused = new THREE.Vector3(0, 0, RETURN_MIN_DISTANCE * 0.9);
+    expect(viewToRemember(null, false, closeUnfocused)).toBeNull();
+    expect(viewToRemember(null, false, new THREE.Vector3(0, 0, RETURN_MIN_DISTANCE))?.length()).toBeCloseTo(RETURN_MIN_DISTANCE, 6);
   });
 
   it("has nothing to return to when a flight starts while already focused and nothing was saved", () => {

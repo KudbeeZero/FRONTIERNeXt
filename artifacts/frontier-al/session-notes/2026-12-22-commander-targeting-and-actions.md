@@ -22,7 +22,7 @@ Open the game (wallet-free PLAY NOW), open the Commander terminal (floating COMM
   section.
 
 ## Evidence
-- Tests: targeting 5, remembered view 3, territory windows 3 (all failed before the code). Client
+- Tests: targeting 5, remembered view 4, territory windows 4 (all failed before the code). Client
   suite 110 files / 659 tests; tsc clean.
 - Recorded browser demo (headless Chromium, software WebGL, wallet-free, dev-mode build): all steps
   passed. Return visible after the flight and hidden after use; Defences card level 1, Secure;

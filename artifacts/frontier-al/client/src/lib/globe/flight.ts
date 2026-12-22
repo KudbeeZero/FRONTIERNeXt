@@ -58,13 +58,17 @@ export function advanceFlight(clock: FlightClock, nowMs: number): { clock: Fligh
   return { clock: { elapsed, lastMs: Math.max(nowMs, clock.lastMs ?? nowMs) }, t: Math.min(1, elapsed / FLIGHT_SECONDS) };
 }
 
+/** Views at least this far from the planet's centre count as orbital, so Return can go back to them. */
+export const RETURN_MIN_DISTANCE = GLOBE_RADIUS * 2;
+
 /**
- * The view a Return button goes back to. A flight that starts from orbit remembers where the camera
- * was; hops from territory to territory keep that first view, so Return always goes back out.
+ * The view a Return button goes back to. A flight that starts from an orbital view remembers it; hops
+ * from territory to territory keep that first view, and a close-up is never remembered, so Return
+ * always goes back out.
  */
-export function viewToRemember<T extends { clone(): T }>(saved: T | null, focused: boolean, current: T): T | null {
+export function viewToRemember<T extends { clone(): T; length(): number }>(saved: T | null, focused: boolean, current: T): T | null {
   if (saved) return saved;
-  return focused ? null : current.clone();
+  return !focused && current.length() >= RETURN_MIN_DISTANCE ? current.clone() : null;
 }
 
 /** Where a flight starts. Under reduced motion it begins already finished, so the view jumps with no sweep. */

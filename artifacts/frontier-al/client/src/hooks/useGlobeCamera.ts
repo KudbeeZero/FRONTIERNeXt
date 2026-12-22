@@ -46,6 +46,8 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
   /** Where Return goes: the view before the first territory flight. */
   const savedView  = useRef<THREE.Vector3 | null>(null);
   const lastReturn = useRef(returnRequestId);
+  /** True while a Return flight is under way. */
+  const returning  = useRef(false);
   const idleTimer  = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isIdle     = useRef(false);
 
@@ -68,7 +70,10 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     if (key === prevTarget.current && flyRequestId === undefined) return;
     prevTarget.current = key;
 
-    savedView.current = viewToRemember(savedView.current, focus.current !== null, camera.position);
+    // A target picked during a Return flight remembers where that flight was going, not a mid-air point.
+    const returnTo = returning.current && flight.current ? flight.current.to : null;
+    savedView.current = viewToRemember(savedView.current, returnTo ? false : focus.current !== null, returnTo ?? camera.position);
+    returning.current = false;
     onReturnAvailable?.(savedView.current !== null);
     focus.current = latLngToVec3(targetLat, targetLng, GLOBE_RADIUS);
     flight.current = {
@@ -94,13 +99,14 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
       to: to.clone(),
       clock: { elapsed: flightStartElapsed(reducedRef.current), lastMs: null },
     };
+    returning.current = true;
     onReturnAvailable?.(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returnRequestId, camera]);
 
   // Taking hold of the planet ends a flight.
   useEffect(() => {
-    const stop = () => { flight.current = null; };
+    const stop = () => { flight.current = null; returning.current = false; };
     const canvas = gl.domElement;
     canvas.addEventListener("pointerdown", stop);
     canvas.addEventListener("wheel", stop, { passive: true });
@@ -146,7 +152,7 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
       const t = step.t;
       camera.position.copy(flightPosition(current.from, current.to, t));
       if (controls) { controls.autoRotate = false; controls.update(); }
-      if (t === 1) flight.current = null;
+      if (t === 1) { flight.current = null; returning.current = false; }
     }
 
     // Orbit controls always face the centre; near a selected plot, face the plot.
