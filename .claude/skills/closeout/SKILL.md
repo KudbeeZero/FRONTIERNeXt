@@ -17,9 +17,9 @@ baton split ([docs/HANDOFF.md](../../../docs/HANDOFF.md)) plus `/ship` now carry
 the next-unit info, so those fields are **derived, not asked**.
 
 ## When /ship invokes this phase
-After step 8 (confirm green) of `/ship`: the unit is implemented, locally green per `check` /
-`test:server` / `test`, and its PR's required CI is green on the final head. Local green alone never
-allows the merge step.
+When the unit is implemented and locally green per `check` / `test:server` / `test` (step 8 of
+`/ship`). Local green starts closeout; it never allows the merge step, which needs required CI
+green on the PR's final head.
 
 ## Steps (autonomous — no user pause)
 
@@ -64,7 +64,8 @@ rides in the same PR so it is reviewed. Final baton commit **without `[skip ci]`
 
 ### 6. Merge + sync (step 9 of /ship)
 Merge only when required CI is green on the PR's final head, reviews are complete and, for UI changes, browser verification is done. If CI cannot be
-read, do not merge: note "CI unverified" and continue other isolated work.
+read, do not merge: leave the PR open with "CI unverified" noted in the PR and the baton, keep
+everything pushed, and continue other isolated work.
 ```bash
 gh pr merge <PR> --squash --delete-branch
 git fetch origin && git checkout main && git pull

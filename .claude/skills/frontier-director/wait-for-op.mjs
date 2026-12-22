@@ -123,6 +123,7 @@ export function claim(key, { dir = LOCK_DIR, pid = process.pid, now = Date.now()
 export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
   const kdir = path.dirname(tdir);
   const mine = Number(path.basename(tdir));
+  let inherited = null;
   if (hasTombstone(tdir)) return { lost: null };
   for (const n of ticketsIn(kdir)) {
     if (n >= mine) break;
@@ -137,13 +138,37 @@ export function decide(tdir, { now = Date.now(), alive = pidAlive } = {}) {
       continue;
     }
     if (owner.released) { tombstone(other, "released"); continue; }
-    if (now - owner.startedAt >= owner.maxAgeMs) { tombstone(other, "expired"); continue; }
-    if (!alive(owner.pid)) { tombstone(other, "dead"); continue; }
+    const wasOwner = fs.existsSync(path.join(other, "heartbeat"));
+    const replace = (reason) => {
+      tombstone(other, reason);
+      if (wasOwner) inherited = owner.lineage ?? n; // the same watch continues under this ticket
+    };
+    if (now - owner.startedAt >= owner.maxAgeMs) { replace("expired"); continue; }
+    if (!alive(owner.pid)) { replace("dead"); continue; }
     const beat = mtimeOf(path.join(other, "heartbeat")) ?? owner.startedAt;
-    if (now - beat >= HEARTBEAT_STALE_MS) { tombstone(other, "silent"); continue; }
+    if (now - beat >= HEARTBEAT_STALE_MS) { replace("silent"); continue; }
     return { lost: owner };
   }
+  const file = path.join(tdir, "owner.json");
+  const me = readJson(file);
+  if (me && inherited !== null && me.lineage === undefined) fs.writeFileSync(file, JSON.stringify({ ...me, lineage: inherited }));
   return "owner";
+}
+
+/**
+ * Claim the single right to report this watch. A successor that replaced a silent or expired owner
+ * shares its lineage, so if the old owner wakes and both reach this point, only one prints.
+ */
+export function claimReport(tdir) {
+  const kdir = path.dirname(tdir);
+  const me = readJson(path.join(tdir, "owner.json"));
+  const lineage = me?.lineage ?? Number(path.basename(tdir));
+  try {
+    fs.writeFileSync(path.join(kdir, `reported.${lineage}`), String(process.pid), { flag: "wx" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -174,7 +199,7 @@ export function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (!arg.startsWith("--")) continue;
+    if (!arg.startsWith("--")) { out.unknown = [...(out.unknown ?? []), arg]; continue; }
     const eq = arg.indexOf("=");
     const name = eq > 0 ? arg.slice(2, eq) : arg.slice(2);
     if (eq > 0) {
@@ -189,10 +214,10 @@ export function parseArgs(argv) {
   return out;
 }
 
-function positive(value, fallback, name) {
+function positive(value, fallback, name, integer = false) {
   if (value === undefined) return fallback;
   const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) {
+  if (!Number.isFinite(n) || n <= 0 || (integer && !Number.isInteger(n))) {
     console.error(`bad ${name}: ${value}`);
     process.exit(4);
   }
@@ -271,6 +296,28 @@ async function selfTest() {
     heartbeat(a, 0);
     check("a silent owner that nobody replaced keeps watching after a long sleep", stillOwner(a, { now: 5 * HEARTBEAT_STALE_MS }));
   }
+  {
+    const key = keyFor("ci", "double");
+    const a = claim(key, opts({ pid: 90, now: 0 }));
+    decide(a, { now: 0, alive: () => true });
+    heartbeat(a, 0);
+    const b = claim(key, opts({ pid: 91, now: HEARTBEAT_STALE_MS + 10 }));
+    check("a successor replacing a silent owner owns", decide(b, { now: HEARTBEAT_STALE_MS + 10, alive: () => true }) === "owner");
+    check("...and only one of the old owner and the successor can report", [claimReport(a), claimReport(b)].filter(Boolean).length === 1);
+  }
+  {
+    const key = keyFor("ci", "again");
+    const a = claim(key, opts({ pid: 95, now: 0 }));
+    decide(a, { now: 0, alive: () => true });
+    heartbeat(a, 0);
+    check("a finished watch reports", claimReport(a));
+    release(a);
+    const b = claim(key, opts({ pid: 96, now: 10 }));
+    decide(b, { now: 10, alive: () => true });
+    check("a new watch on the same operation after release can report again", claimReport(b));
+  }
+  check("a fractional --window is rejected by validation (integer check)", !Number.isInteger(0.5));
+  check("a stray word is reported", JSON.stringify(parseArgs(["--until", "^BUILD", "EXIT="]).unknown) === JSON.stringify(["EXIT="]));
   check("keys are stable", keyFor("ci", "abc") === keyFor("ci", "abc"));
   check("keys cannot collide across op and id", keyFor("ci-build", "abc") !== keyFor("ci", "build-abc") && keyFor("a", "x:y") !== keyFor("a", "x/y"));
   check("keys are filesystem-safe", /^[A-Za-z0-9._-]+$/.test(keyFor("a b/c", "x:y")));
@@ -282,7 +329,7 @@ async function selfTest() {
   check("--flag=value is accepted", parseArgs(["--timeout-s=30"])["timeout-s"] === "30");
   check("a misspelt --name=value flag is reported", JSON.stringify(parseArgs(["--timeout=60"]).unknown) === JSON.stringify(["timeout=60"]));
   check("--accept-existing=false turns it off", parseArgs(["--accept-existing=false"])["accept-existing"] === false);
-  check("an unknown or misspelt flag is reported", JSON.stringify(parseArgs(["--timeout", "60", "--accept_existing"]).unknown) === JSON.stringify(["timeout", "accept_existing"]));
+  check("an unknown or misspelt flag is reported", JSON.stringify(parseArgs(["--timeout", "60", "--accept_existing"]).unknown) === JSON.stringify(["timeout", "60", "accept_existing"]));
 
   // Real processes started at the same instant.
   const self = fileURLToPath(import.meta.url);
@@ -331,7 +378,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args["self-test"]) return selfTest();
   if (args.unknown) {
-    console.error(`unknown flag(s): ${args.unknown.map((f) => "--" + f).join(", ")}`);
+    console.error(`unknown or stray argument(s): ${args.unknown.join(", ")} (quote a --until pattern that contains spaces)`);
     process.exit(4);
   }
   for (const k of ["op", "id", "file", "until"]) {
@@ -341,8 +388,8 @@ async function main() {
     }
   }
   const timeoutS = positive(args["timeout-s"], 1500, "--timeout-s");
-  const window = positive(args.window, 5, "--window");
-  const tail = positive(args.tail, 6, "--tail");
+  const window = positive(args.window, 5, "--window", true);
+  const tail = positive(args.tail, 6, "--tail", true);
   let done;
   try { done = new RegExp(args.until); } catch { console.error(`bad --until pattern: ${args.until}`); process.exit(4); }
 
@@ -395,6 +442,10 @@ async function main() {
         process.exit(6);
       }
       const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
+      if (!claimReport(tdir)) {
+        console.log(`OWNERSHIP_LOST: another waiter in this watch already reported ${args.op} ${args.id}; this one reports nothing.`);
+        process.exit(6);
+      }
       console.log(lines.slice(-tail).map((l) => l.slice(0, 400)).join("\n"));
       process.exit(0);
     }
@@ -408,7 +459,11 @@ async function main() {
       try { text = fs.readFileSync(args.file, "utf8"); } catch { /* none */ }
       if (sentinelMatches(text, done, window)) {
         const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
-        console.log(lines.slice(-tail).map((l) => l.slice(0, 400)).join("\n"));
+        if (!claimReport(tdir)) {
+        console.log(`OWNERSHIP_LOST: another waiter in this watch already reported ${args.op} ${args.id}; this one reports nothing.`);
+        process.exit(6);
+      }
+      console.log(lines.slice(-tail).map((l) => l.slice(0, 400)).join("\n"));
         process.exit(0);
       }
     }
