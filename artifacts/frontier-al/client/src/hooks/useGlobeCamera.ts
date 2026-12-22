@@ -27,6 +27,10 @@ interface UseCameraControllerProps {
 export function CameraController({ targetLat, targetLng, controlsRef, streamMode, battleHotspots, flyRequestId }: UseCameraControllerProps) {
   const { camera, gl } = useThree();
   const reduced = usePrefersReducedMotion();
+  // Read inside the flight effect without making it a dependency: toggling reduced motion while a
+  // territory is selected must not start a new flight. Only a new target or fly request does.
+  const reducedRef = useRef(reduced);
+  reducedRef.current = reduced;
 
   const flyTarget  = useRef<THREE.Vector3 | null>(null);
   const prevTarget = useRef<string>("");
@@ -58,9 +62,9 @@ export function CameraController({ targetLat, targetLng, controlsRef, streamMode
     flight.current = {
       from: camera.position.clone(),
       to: territoryView(targetLat, targetLng, camera.position.length()),
-      elapsed: flightStartElapsed(reduced),
+      elapsed: flightStartElapsed(reducedRef.current),
     };
-  }, [targetLat, targetLng, flyRequestId, camera, reduced]);
+  }, [targetLat, targetLng, flyRequestId, camera]);
 
   // Taking hold of the planet ends a flight.
   useEffect(() => {
