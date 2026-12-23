@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CommanderAvatar } from "@shared/schema";
-import { DbStorage } from "./db";
+// Imported lazily: ./db throws at import time without DATABASE_URL, which would fail the suite instead of skipping it.
+import type { DbStorage } from "./db";
 
 const databaseUrl = process.env.DATABASE_URL;
 const legacyCommander: CommanderAvatar = {
@@ -36,7 +37,8 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
     const commander = { ...legacyCommander, id: commanderId };
     await client.query("INSERT INTO players (id, commanders) VALUES ($1, $2::jsonb), ($3, '[]'::jsonb)", [ownerId, JSON.stringify([commander]), rivalId]);
 
-    storage = new DbStorage();
+    const { DbStorage: Db } = await import("./db");
+    storage = new Db();
     vi.spyOn(storage, "initialize").mockResolvedValue(undefined);
   }, 30_000);
 
