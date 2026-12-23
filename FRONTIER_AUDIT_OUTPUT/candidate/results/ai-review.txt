@@ -1,0 +1,12 @@
+﻿## 1. Win chance of the AI's standard attack (server/storage/ai-engine.ts:302-345: 1-2 troops + 30 iron + 20 fuel)
+- 1 troop(s), attack power 41: plains d1: 100% · plains d2: 100% · plains d3: 5% · plains d5: 0% · forest d1: 100% · forest d2: 100% · forest d3: 0% · forest d5: 0% · mountain d1: 100% · mountain d2: 38% · mountain d3: 0% · mountain d5: 0%
+  after a loss (morale −15%), vs plains d3: 0%
+- 2 troop(s), attack power 51: plains d1: 100% · plains d2: 100% · plains d3: 100% · plains d5: 0% · forest d1: 100% · forest d2: 100% · forest d3: 62% · forest d5: 0% · mountain d1: 100% · mountain d2: 100% · mountain d3: 0% · mountain d5: 0%
+  after a loss (morale −15%), vs plains d3: 33%
+
+## 2. AI factions in the local game (disposable copy)
+- KRONOS (defensive): 0 plots, avg defence -, iron 840 fuel 445; can afford an attack: true; cooldown no, morale debuff no; enemy plots within attack range 0.11 rad: 0; nearest enemy - rad; attacks launched 0, won 0
+- NEXUS-7 (expansionist): 773 plots, avg defence 1.0, iron 11532 fuel 4689; can afford an attack: true; cooldown no, morale debuff no; enemy plots within attack range 0.11 rad: 1; nearest enemy 0.055 rad; attacks launched 4, won 4
+- SPECTRE (economic): 796 plots, avg defence 1.0, iron 7928 fuel 7660; can afford an attack: true; cooldown no, morale debuff no; enemy plots within attack range 0.11 rad: 0; nearest enemy 0.298 rad; attacks launched 0, won 0
+- VANGUARD (raider): 1 plots, avg defence 2.0, iron 3756 fuel 1937; can afford an attack: true; cooldown no, morale debuff no; enemy plots within attack range 0.11 rad: 0; nearest enemy 1.017 rad; attacks launched 0, won 0
+- battles recorded: 4 total, AI vs AI 0

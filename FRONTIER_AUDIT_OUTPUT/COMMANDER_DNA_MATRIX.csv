@@ -1,0 +1,11 @@
+trait,trait_id,description,min,max,default,genesis_points,gameplay_effect,tradeoff_note,evolution_rate_per_month,max_shift_per_prestige
+Intelligence,INT,Analytical capacity and research acumen,10,90,50,100,"Research speed, upgrade cost reduction, tactical analysis accuracy","High INT reduces Aggression ceiling","2","5"
+Leadership,LDR,Troop morale and territory command presence,10,90,50,100,"Defense efficiency, territory influence gain, troop morale","High LDR requires higher Loyalty upkeep","2","5"
+Aggression,AGG,Offensive mindset and conquest drive,10,90,50,100,"Attack power, pillage rate, conquest speed","High AGG reduces Diplomacy floor","2","5"
+Loyalty,LOY,Devotion to player and territory retention,10,90,50,100,"Territory defense, revolt resistance, commander retention","High LOY slows expansion into new factions","2","5"
+Adaptability,ADP,Ability to operate in unfamiliar biomes,10,90,50,100,"Terraforming speed, biome transition penalty reduction","High ADP reduces specialization depth","2","5"
+Engineering,ENG,Construction and mechanical aptitude,10,90,50,100,"Construction speed, building cost reduction, repair rate","High ENG increases build time for military structures","2","5"
+Logistics,LOG,Resource transport and supply chain efficiency,10,90,50,100,"Resource transport, storage capacity, supply line efficiency","High LOG reduces combat burst capacity","2","5"
+Diplomacy,DIP,Negotiation and faction relations skill,10,90,50,100,"Faction standing, trade rates, negotiation outcomes","High DIP reduces Aggression ceiling","2","5"
+Tactical awareness,TAC,Battlefield perception and ambush detection,10,90,50,100,"Battle preview accuracy, ambush detection, retreat preservation","High TAC increases analysis time (slower decisions)","2","5"
+Resilience,RES,Physical and mental hardiness under pressure,10,90,50,100,"Commander lock time reduction, battle survival, recovery speed","High RES reduces Aggression growth rate","2","5"

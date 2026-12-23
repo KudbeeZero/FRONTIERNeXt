@@ -1,0 +1,11 @@
+{
+  "source": "FRONTIER_AUDIT_OUTPUT/CODEX_GENESIS/verify_commander_genesis_v2.mjs expected profile vectors",
+  "validation_note": "V2 browser verification states the visual prototype preserves the validated V1 DNA engine; these are its five exact profile examples.",
+  "profiles": {
+    "sentinel": { "name": "Mara Vance", "callsign": "Aegis", "dna": [50, 62, 42, 58, 46, 50, 54, 42, 58, 38] },
+    "phantom": { "name": "Eli Ren", "callsign": "Sable", "dna": [60, 45, 55, 40, 60, 45, 45, 40, 65, 45] },
+    "reaper": { "name": "Nia Osei", "callsign": "Redline", "dna": [45, 50, 65, 40, 55, 45, 45, 40, 60, 55] },
+    "architect": { "name": "Anika Rao", "callsign": "Groundline", "dna": [60, 45, 35, 55, 50, 65, 65, 45, 45, 35] },
+    "diplomat": { "name": "David Okoro", "callsign": "Meridian", "dna": [58, 60, 40, 60, 50, 42, 45, 65, 40, 40] }
+  }
+}

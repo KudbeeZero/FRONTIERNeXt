@@ -1,0 +1,49 @@
+category,method,endpoint,file:line,auth,schema,db_writes,blockchain,idempotency,notes
+auth,POST,/api/auth/nonce,server/auth.ts,none,address,nonce store (Redis),no,per-IP (authLimiter),Issues one-time nonce
+auth,POST,/api/auth/verify,server/auth.ts,none,address+signedTxn,session cookie (HMAC),no,per-IP (authLimiter),Ed25519 self-contained verify, 7-day TTL
+game_actions,POST,/api/actions/mine,routes.ts,assertPlayerOwnership,mineActionSchema,parcel.lastMineTs + player balances,no,idempotencyKey,Deterministic yield, cooldown
+game_actions,POST,/api/actions/upgrade,routes.ts,assertPlayerOwnership,upgradeActionSchema,player ASCEND + parcel improvements,no,idempotencyKey,Replays original result on duplicate
+game_actions,POST,/api/actions/build,routes.ts:2101,assertPlayerOwnership,buildActionSchema,parcel improvements + ASCEND burn,no,withIdempotency,Facility/defense builds
+game_actions,POST,/api/actions/attack,routes.ts,assertPlayerOwnership,attackActionSchema,battles + influence + resources,no,attackIdempotencyScope,Battle proof verification
+game_actions,POST,/api/actions/claim,routes.ts:~2121,assertPlayerOwnership,claimAscendActionSchema,player ascend,clawback ASCEND,idempotencyKey,Claim accrued ASCEND
+game_actions,POST,/api/actions/purchase,routes.ts:2132,refuseWhenAtomic + wallet,purchaseActionSchema,parcels + players + purchase_intents,verifyAlgoPayment (ALGO),paymentReplayGuard (redeemed_payments),Plot purchase, FREE_PURCHASES skip
+game_actions,POST,/api/actions/open-loot-box,routes.ts,assertPlayerOwnership,openLootBoxActionSchema,lootBoxes + rare minerals,no,idempotencyKey (server-side),not_found→404, already_opened→409
+game_actions,POST,/api/actions/mint-avatar,routes.ts:~2500,assertPlayerOwnership,mintAvatarActionSchema,players + commanderMintIdempotency,mintCommanderNft (admin),commanderMintIdempotency,Commander NFT, ASCEND + ALGO
+game_actions,POST,/api/actions/special-attack,routes.ts,assertPlayerOwnership,specialAttackActionSchema,battles + ASCEND burn,no,idempotencyKey,orbital_strike, emp_blast, siege_barrage, sabotage
+game_actions,POST,/api/actions/deploy-drone,routes.ts:3041,assertPlayerOwnership,deployDroneActionSchema,drones,no,none,Scan ping world event
+game_actions,POST,/api/actions/deploy-satellite,routes.ts:3071,assertPlayerOwnership,deploySatelliteActionSchema,satellites,no,none,Scan ping world event
+game_actions,POST,/api/actions/switch-commander,routes.ts,assertPlayerOwnership,none,players.activeCommanderIndex,no,none,Commander swap
+land,GET,/api/game/state,routes.ts,session,none,read-only,no,none,Full world snapshot (~14.8 MB near-empty)
+land,GET,/api/game/parcel/:id,routes.ts,session,none,read-only,no,enumerationLimiter,Parcel detail
+land,GET,/api/game/player/:id,routes.ts,session,none,read-only,no,enumerationLimiter,Player detail
+land,GET,/api/parcels/attackable,routes.ts:3107,session,none,read-only,no,enumerationLimiter,Up to 50 attackable parcels
+land,GET,/api/territory-map,routes.ts,session,none,read-only,no,enumerationLimiter,All bases
+land,POST,/api/sub-parcels/:id/purchase,routes.ts:~3495,wallet + adminKey,none,subParcels + treasury_ledger,ASCEND transfer,none,70/30 treasury split
+nft,POST,/api/nft/deliver/:plotId,routes.ts:~1202,wallet,none,plotNfts,transferLandNft (admin),evaluateNftDeliveryClaim,Plot NFT delivery, ownership gate
+nft,POST,/api/nft/deliver-commander/:commanderId,routes.ts:~1311,wallet,none,commanderNfts,transferCommanderNft (admin),evaluateNftDeliveryClaim,Commander NFT delivery
+nft,POST,/api/weapons/deliver-nft/:ownedWeaponId,routes.ts:2934,assertPlayerOwnership,{ address },weaponProfile (recordWeaponNft),transferWeaponNft (admin),evaluateNftDeliveryClaim + isAddressOptedIn,NEW - weapon NFT delivery, opt-in check
+nft,GET,/nft/metadata/weapon/:ownedWeaponId,routes.ts:2990,none,none,read-only (scan all players),no,none,ARC-3 metadata
+weapons,POST,/api/weapons/mint,routes.ts:~2880,assertPlayerOwnership,mintWeaponNftActionSchema,weaponProfile.nftAssetId,mintWeaponNft (admin),weaponMintInFlight (memory),In-flight dedup
+weapons,POST,/api/weapons/fire,routes.ts:~2600,assertPlayerOwnership,fireWeaponActionSchema,battles + ASCEND burn,no,idempotencyKey,Weapon strike
+weapons,POST,/api/weapons/upgrade,routes.ts:~2673,assertPlayerOwnership,upgradeWeaponActionSchema,weaponProfile,no,idempotencyKey,Weapon tier upgrade
+weapons,POST,/api/weapons/deploy-defense,routes.ts,assertPlayerOwnership,deployDefenseActionSchema,parcel defenses,no,idempotencyKey,Defensive weapon
+weapons,POST,/api/weapons/unlock,routes.ts,assertPlayerOwnership,unlockWeaponActionSchema,weaponProfile,no,none,Unlock weapon spec
+weapons,GET,/api/weapons/profile,routes.ts,session,none,read-only,no,none,Owned weapons
+factions,POST,/api/factions/join,routes.ts:~1840,session,none,players.playerFactionId,no,none,24h switch cooldown
+factions,POST,/api/factions/leave,routes.ts:1890,session,none,players.playerFactionId=null,no,none,
+factions,GET,/api/factions/:name/members,routes.ts:1915,session,none,read-only,no,enumerationLimiter,Member list
+trade,POST,/api/trade/*,routes.ts,strictLimiter,createTradeOrderSchema,tradeOrders,no,none,Trade orders
+markets,POST,/api/markets/*,routes.ts:~3300,strictLimiter,createMarketSchema + placeBetSchema,markets,no,none,Prediction markets
+markets,POST,/api/markets/:id/claim,routes.ts:~3300,none,none,market resolution,no,none,Claim winnings
+admin,GET/POST,/api/admin/*,routes.ts:~4079,requireAdminKey,various,various,no,none,Season settle, metrics, chain events, reset
+admin,GET,/api/admin/status,routes.ts,requireAdminKey,none,read-only,no,none,Deep health
+dev,*,/api/dev/*,dev/routes.ts,APP_ENV=local + localhost,various,various,no,none,Dev panel, test players, reset world
+health,GET,/health,index.ts:174,none,none,none,no,none,Healthcheck, plain text
+health,GET,/,index.ts:178,none,none,none,no,none,Healthcheck or HTML app
+health,GET,/healthz,lib/api-spec/openapi.yaml,none,HealthStatus,none,no,none,OpenAPI-documented only endpoint
+territory,*,/api/territory/*,territory/routes.ts,session,various,territory_bases + territory_players,no,none,Bases, buildings, stock, collections
+territory,*,/api/commander/*,territory/routes.ts,session,various,commanderMessages,no,none,Tactical AI terminal
+websocket,push,game_state_update,wsServer.ts,session token,none,no,none,Invalidates TanStack Query cache
+websocket,push,world_event,wsServer.ts,session token,none,no,none,Activity feed
+websocket,push,weapon_engagement,wsServer.ts,session token,none,no,none,Live missile/intercept FX
+websocket,tick,battle countdown,routes.ts:~3093,none,none,WS only,none,1 second

@@ -1,0 +1,22 @@
+Tool,IdentityRequired,ScopeRequired,DataSensitivity,AllowedEnvironment,AuthRequirements,RateLimit,AuditRequired,RedactSensitiveData,Notes
+combat.simulate,None,None,Low,localnet+testnet,None,100/min,No,No,Read-only battle simulation
+combat.montecarlo,None,None,Low,localnet+testnet,None,20/min,No,No,Expensive: capped at 10000 trials
+territory.listPlots,None,None,Low,localnet+testnet,None,60/min,No,No,Simulated plot data, no DB
+territory.projectYield,None,None,Low,localnet+testnet,None,60/min,No,No,Read-only yield projection
+economy.simulate,None,None,Low,localnet+testnet,None,30/min,No,No,Economic projection, capped 365 days
+economy.healthScore,None,None,Low,localnet+testnet,None,60/min,No,No,Computed score from inputs
+commander.profile,None,None,Low,localnet+testnet,None,60/min,No,No,Simulated Commander stats
+commander.inherit,None,None,Low,localnet+testnet,None,30/min,No,No,Simulated inheritance
+nft.lookup,None,None,Low,localnet+testnet only,None,60/min,No,No,testnet/localnet only, rejects mainnet
+chain.localnetStatus,None,None,Low,localnet+testnet,None,10/min,No,No,Network identity, simulated
+security.status,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token required,30/min,Yes,No,Harness status
+security.permissions,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token + subjectId,30/min,Yes,Yes,Lists grants for subject
+security.auditSummary,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token required,10/min,Yes,No,Aggregate audit counts
+budget.remaining,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token + budgetId,30/min,Yes,No,Remaining budget
+budget.forecast,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token + budgetId,30/min,Yes,No,Depletion forecast
+treasury.simulate,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token required,10/min,Yes,No,Supply projection, capped 365 days
+treasury.reconcile,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token required,5/min,Yes,No,Reconcile invariant check
+economy.supply,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token required,10/min,Yes,No,ASCEND supply snapshot
+delegation.status,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token + playerId,30/min,Yes,Yes,Delegation details for player
+transaction.preview,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token required,30/min,Yes,No,Deny-by-default preview
+transaction.reconciliationStatus,Authenticated session,Audience=studio,Medium,localnet+testnet,Session token + txId,30/min,Yes,No,Tx lifecycle status

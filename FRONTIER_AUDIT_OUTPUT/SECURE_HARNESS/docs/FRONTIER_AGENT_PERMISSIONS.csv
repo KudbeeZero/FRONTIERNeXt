@@ -1,0 +1,7 @@
+subjectId,domain,resource,action,audience,ttlMs,active,notes
+agent:cli,auth,session,create,"cli",604800000,true,CLI agent session grant
+agent:studio,ai,simulate,run,"studio",604800000,true,Studio agent simulation grant
+agent:studio,economy,treasury,read,"studio",0,true,Treasury read (no expiry)
+player:alice,economy,transfer,send,,86400000,true,Player transfer allowance (1 day)
+agent:ops,auth,session,create,,0,false,Ops agent (inactive — revoked)
+player:carol,economy,transfer,send,,0,false,Carol (inactive — revoked)

@@ -1,0 +1,161 @@
+{
+  "format": "WebP",
+  "quality": 82,
+  "sourcePreserved": true,
+  "responsiveWidths": [
+    384,
+    768,
+    1080
+  ],
+  "intendedUse": {
+    "cards": "384w source candidate; use sizes for card width and device pixel ratio",
+    "profile": "768w or 1080w source candidate; use sizes for hero width and device pixel ratio"
+  },
+  "images": [
+    {
+      "source": "commander-architect.png",
+      "sourceWidth": 1086,
+      "sourceHeight": 1448,
+      "sourceBytes": 2726749,
+      "variants": [
+        {
+          "path": "responsive/commander-architect-384.webp",
+          "width": 384,
+          "height": 512,
+          "bytes": 25000,
+          "reductionPercent": 99.1
+        },
+        {
+          "path": "responsive/commander-architect-768.webp",
+          "width": 768,
+          "height": 1024,
+          "bytes": 108660,
+          "reductionPercent": 96
+        },
+        {
+          "path": "responsive/commander-architect-1080.webp",
+          "width": 1080,
+          "height": 1440,
+          "bytes": 201646,
+          "reductionPercent": 92.6
+        }
+      ]
+    },
+    {
+      "source": "commander-diplomat.png",
+      "sourceWidth": 1086,
+      "sourceHeight": 1448,
+      "sourceBytes": 2441056,
+      "variants": [
+        {
+          "path": "responsive/commander-diplomat-384.webp",
+          "width": 384,
+          "height": 512,
+          "bytes": 21666,
+          "reductionPercent": 99.1
+        },
+        {
+          "path": "responsive/commander-diplomat-768.webp",
+          "width": 768,
+          "height": 1024,
+          "bytes": 86192,
+          "reductionPercent": 96.5
+        },
+        {
+          "path": "responsive/commander-diplomat-1080.webp",
+          "width": 1080,
+          "height": 1440,
+          "bytes": 148240,
+          "reductionPercent": 93.9
+        }
+      ]
+    },
+    {
+      "source": "commander-phantom.png",
+      "sourceWidth": 1086,
+      "sourceHeight": 1448,
+      "sourceBytes": 2211344,
+      "variants": [
+        {
+          "path": "responsive/commander-phantom-384.webp",
+          "width": 384,
+          "height": 512,
+          "bytes": 13142,
+          "reductionPercent": 99.4
+        },
+        {
+          "path": "responsive/commander-phantom-768.webp",
+          "width": 768,
+          "height": 1024,
+          "bytes": 48656,
+          "reductionPercent": 97.8
+        },
+        {
+          "path": "responsive/commander-phantom-1080.webp",
+          "width": 1080,
+          "height": 1440,
+          "bytes": 92940,
+          "reductionPercent": 95.8
+        }
+      ]
+    },
+    {
+      "source": "commander-reaper.png",
+      "sourceWidth": 1086,
+      "sourceHeight": 1448,
+      "sourceBytes": 2281887,
+      "variants": [
+        {
+          "path": "responsive/commander-reaper-384.webp",
+          "width": 384,
+          "height": 512,
+          "bytes": 13618,
+          "reductionPercent": 99.4
+        },
+        {
+          "path": "responsive/commander-reaper-768.webp",
+          "width": 768,
+          "height": 1024,
+          "bytes": 59898,
+          "reductionPercent": 97.4
+        },
+        {
+          "path": "responsive/commander-reaper-1080.webp",
+          "width": 1080,
+          "height": 1440,
+          "bytes": 119828,
+          "reductionPercent": 94.7
+        }
+      ]
+    },
+    {
+      "source": "commander-sentinel.png",
+      "sourceWidth": 1122,
+      "sourceHeight": 1402,
+      "sourceBytes": 2211007,
+      "variants": [
+        {
+          "path": "responsive/commander-sentinel-384.webp",
+          "width": 384,
+          "height": 478,
+          "bytes": 10890,
+          "reductionPercent": 99.5
+        },
+        {
+          "path": "responsive/commander-sentinel-768.webp",
+          "width": 768,
+          "height": 958,
+          "bytes": 50564,
+          "reductionPercent": 97.7
+        },
+        {
+          "path": "responsive/commander-sentinel-1080.webp",
+          "width": 1080,
+          "height": 1348,
+          "bytes": 96114,
+          "reductionPercent": 95.7
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+✔ exactly five canonical archetypes and ten traits in a fixed order (4.3263ms)
+✔ every archetype template totals exactly 500 and stays within 10-90 (0.9545ms)
+✔ 10,000 synthetic generations: 500 total, bounds, within 3 of the template, deterministic (685.2868ms)
+✔ different seeds give varied Commanders within an archetype (14.8077ms)
+✔ Guardian is a legacy alias for Sentinel: identical DNA for the same seed, any casing or spacing (5.8441ms)
+✔ battle tiers are not archetypes and unknown doctrines are rejected (0.5913ms)
+✔ only a 32-byte server seed is accepted (0.2533ms)
+✔ validation rejects wrong totals, lengths, fractions and out-of-range traits (0.7322ms)
+✔ evolution is zero-sum and capped: 2 points per trait per month, 5 per prestige window (0.9948ms)
+✔ modifier curve is zero at 50, symmetric, monotone, diminishing and bounded to +/-800 bp (0.9092ms)
+✔ reference test double: a legacy Commander is unseeded until its owner begins Genesis, and reads do not seed it (2.8624ms)
+✔ reference test double: twenty concurrent Begin Genesis requests generate exactly once (1.8248ms)
+✔ reference test double: a retry, even with a different doctrine, returns the first committed DNA (1.023ms)
+✔ reference test double: only the authenticated owner may begin Genesis; unknown Commanders are rejected (1.5601ms)
+✔ reference test double: identity, tier, name, battle values and kills are unchanged by Genesis (1.1101ms)
+✔ reference test double: Guardian seeds a Sentinel (0.853ms)
+✔ reference test double: the raw seed never appears in owner or public views; rivals see no DNA (1.8794ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 994.8026

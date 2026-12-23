@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Commander Genesis V2 · Frontier dossier</title>
+  <style>
+    :root { color-scheme:dark; font-family:"Segoe UI Variable",Aptos,Inter,system-ui,sans-serif; background:#080c11; color:#e8edf0; --accent:#83d4dc; --accent-rgb:131,212,220; --muted:#9da9af; --line:#334149; --panel:rgba(16,24,31,.88); --gold:#c6aa78; --space:#090e14; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; min-width:320px; background:radial-gradient(ellipse at 74% 8%,#1a2830 0,transparent 34%),radial-gradient(ellipse at 8% 45%,#172027 0,transparent 35%),linear-gradient(180deg,#0b1016,#080c11 70%); }
+    body::before { position:fixed; inset:0; z-index:-1; content:""; opacity:.24; pointer-events:none; background-image:radial-gradient(1px 1px at 8% 16%,#a9dbe4 98%,transparent),radial-gradient(1px 1px at 29% 61%,#d1c6a8 98%,transparent),radial-gradient(1px 1px at 71% 29%,#a9dbe4 98%,transparent),radial-gradient(1px 1px at 89% 72%,#9db9c4 98%,transparent),radial-gradient(1px 1px at 53% 84%,#d1c6a8 98%,transparent); background-size:440px 390px; }
+    button { font:inherit; color:inherit; }
+    a { color:inherit; }
+    .shell { max-width:1440px; margin:auto; padding:0 34px 70px; }
+    .topbar { height:76px; display:flex; align-items:center; justify-content:space-between; gap:18px; border-bottom:1px solid rgba(155,184,194,.16); }
+    .brand { display:flex; align-items:center; gap:12px; min-width:0; }
+    .brand-mark { width:34px; height:34px; display:grid; place-items:center; border:1px solid rgba(var(--accent-rgb),.56); color:var(--accent); transform:rotate(45deg); }
+    .brand-mark svg { width:21px; height:21px; transform:rotate(-45deg); }
+    .brand-copy { line-height:1.15; }
+    .brand-copy strong { display:block; font-size:.72rem; letter-spacing:.19em; font-weight:650; }
+    .brand-copy span { color:#7f929b; font-size:.61rem; letter-spacing:.18em; }
+    .top-links { display:flex; gap:24px; color:#a8b4b9; font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; }
+    .top-links a { text-decoration:none; transition:color .2s; }
+    .top-links a:hover,.top-links a:focus-visible { color:var(--accent); }
+    .sim-banner { display:flex; align-items:center; gap:10px; color:#d9c895; border:1px solid rgba(198,170,120,.36); background:rgba(59,46,27,.25); padding:9px 12px; font-size:.68rem; letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; }
+    .sim-dot { width:6px; height:6px; border-radius:50%; background:#d2ad6c; box-shadow:0 0 9px #d2ad6c; }
+    .hero { display:grid; grid-template-columns:minmax(330px,.78fr) minmax(0,1.22fr); gap:32px; margin:30px 0 44px; align-items:stretch; }
+    .portrait-frame { position:relative; min-height:560px; margin:0; overflow:hidden; background:#111a21; border:1px solid rgba(var(--accent-rgb),.3); box-shadow:0 18px 60px rgba(0,0,0,.35); }
+    .portrait-frame::after { position:absolute; inset:0; pointer-events:none; content:""; background:linear-gradient(180deg,rgba(8,12,17,.04) 26%,rgba(8,12,17,.2) 55%,rgba(8,12,17,.96) 100%),linear-gradient(90deg,rgba(8,12,17,.18),transparent 45%,rgba(8,12,17,.12)); }
+    .portrait-frame img { display:block; width:100%; height:100%; min-height:560px; position:absolute; inset:0; object-fit:cover; object-position:50% 25%; filter:saturate(.82) contrast(1.04); transition:filter .5s,transform .7s; }
+    .portrait-frame:hover img { filter:saturate(1) contrast(1.04); transform:scale(1.018); }
+    .portrait-grid { position:absolute; z-index:1; inset:0; opacity:.14; pointer-events:none; background:linear-gradient(rgba(var(--accent-rgb),.24) 1px,transparent 1px),linear-gradient(90deg,rgba(var(--accent-rgb),.24) 1px,transparent 1px); background-size:48px 48px; mask-image:linear-gradient(transparent,black 35%,transparent 92%); }
+    .portrait-scan { position:absolute; z-index:2; top:-18%; left:0; right:0; height:18%; opacity:.42; pointer-events:none; background:linear-gradient(180deg,transparent,rgba(var(--accent-rgb),.17),transparent); animation:scan 8s linear infinite; }
+    .portrait-corner { position:absolute; z-index:3; width:24px; height:24px; border-color:var(--accent); opacity:.82; }
+    .portrait-corner.tl { top:16px; left:16px; border-top:1px solid; border-left:1px solid; }
+    .portrait-corner.br { bottom:16px; right:16px; border-bottom:1px solid; border-right:1px solid; }
+    .portrait-caption { position:absolute; z-index:3; bottom:19px; left:22px; right:22px; display:flex; align-items:end; justify-content:space-between; gap:14px; }
+    .portrait-caption small { color:var(--accent); display:block; font-size:.61rem; letter-spacing:.2em; text-transform:uppercase; }
+    .portrait-caption strong { display:block; margin-top:5px; font-size:.9rem; letter-spacing:.12em; text-transform:uppercase; }
+    .portrait-caption .signal { color:#91a1a7; text-align:right; font-size:.62rem; line-height:1.5; letter-spacing:.1em; }
+    .hero-info { display:flex; flex-direction:column; justify-content:center; padding:4px 0; min-width:0; }
+    .eyebrow { color:var(--accent); font-size:.67rem; letter-spacing:.22em; text-transform:uppercase; }
+    .identity-line { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin:15px 0 8px; }
+    h1 { font-family:Georgia,"Times New Roman",serif; font-weight:400; letter-spacing:.01em; font-size:clamp(2.7rem,6vw,5.2rem); line-height:.96; margin:0; }
+    .callsign { display:block; margin-top:10px; color:#c4ccd0; font-size:.82rem; letter-spacing:.18em; text-transform:uppercase; }
+    .rank-chip { flex:0 0 auto; border-left:1px solid var(--accent); padding:7px 0 7px 12px; color:#b9c4c8; line-height:1.4; font-size:.68rem; text-align:left; }
+    .rank-chip strong { display:block; color:#edf1f2; letter-spacing:.08em; font-size:.75rem; }
+    .faction-line { display:flex; align-items:center; gap:12px; margin:14px 0 20px; color:#bbc6ca; }
+    .faction-mark { width:42px; height:42px; flex:0 0 42px; display:grid; place-items:center; border:1px solid rgba(var(--accent-rgb),.46); color:var(--accent); background:rgba(var(--accent-rgb),.06); }
+    .faction-mark svg { width:29px; height:29px; }
+    .faction-copy small { display:block; color:#82939a; font-size:.59rem; letter-spacing:.16em; text-transform:uppercase; }
+    .faction-copy strong { display:block; font-size:.94rem; font-weight:540; margin-top:3px; }
+    .role-line { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin:0 0 17px; }
+    .role-pill { color:var(--accent); border:1px solid rgba(var(--accent-rgb),.3); background:rgba(var(--accent-rgb),.07); padding:7px 10px; font-size:.69rem; letter-spacing:.08em; }
+    .role-pill.secondary { color:#b3c0c5; border-color:rgba(162,182,190,.18); background:rgba(132,153,161,.05); }
+    .xp-block { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; margin:4px 0 19px; }
+    .xp-block small { color:#8d9ba0; font-size:.63rem; letter-spacing:.1em; text-transform:uppercase; }
+    .xp-track { height:5px; background:#1e2a31; overflow:hidden; }
+    .xp-fill { width:68%; height:100%; background:linear-gradient(90deg,var(--accent),rgba(var(--accent-rgb),.35)); box-shadow:0 0 10px rgba(var(--accent-rgb),.24); }
+    .xp-num { color:#b7c3c7; font-size:.66rem; font-variant-numeric:tabular-nums; }
+    .origin-card { border-left:2px solid var(--accent); padding:5px 0 5px 15px; color:#c4cdd0; max-width:700px; }
+    .origin-card small { display:block; color:#82939a; font-size:.6rem; letter-spacing:.16em; text-transform:uppercase; margin-bottom:7px; }
+    .origin-card p { font-family:Georgia,"Times New Roman",serif; font-size:1.02rem; line-height:1.55; margin:0; }
+    .history { display:flex; gap:10px; margin-top:19px; flex-wrap:wrap; }
+    .history-item { min-width:140px; flex:1 1 140px; border-top:1px solid rgba(154,179,188,.2); padding-top:8px; color:#9daab0; font-size:.67rem; line-height:1.4; }
+    .history-item b { display:block; color:#e0e7e9; font-weight:560; margin-bottom:3px; }
+    .section { margin-top:62px; scroll-margin-top:24px; }
+    .section-head { display:flex; align-items:end; justify-content:space-between; gap:20px; border-bottom:1px solid rgba(155,184,194,.17); padding-bottom:13px; margin-bottom:19px; }
+    .section-kicker { color:var(--accent); display:block; font-size:.63rem; letter-spacing:.2em; text-transform:uppercase; margin-bottom:6px; }
+    h2 { margin:0; font-family:Georgia,"Times New Roman",serif; font-size:clamp(1.7rem,3vw,2.5rem); font-weight:400; }
+    .section-note { color:#92a0a6; font-size:.67rem; line-height:1.5; max-width:380px; text-align:right; }
+    .archetype-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; }
+    .archetype-card { --card-accent:#83d4dc; appearance:none; text-align:left; cursor:pointer; position:relative; min-width:0; min-height:194px; padding:0; overflow:hidden; border:1px solid rgba(164,188,197,.16); background:#10171d; transition:border-color .25s,transform .25s,box-shadow .25s; }
+    .archetype-card:hover { transform:translateY(-3px); border-color:var(--card-accent); }
+    .archetype-card[aria-pressed="true"] { border-color:var(--card-accent); box-shadow:inset 0 0 0 1px var(--card-accent),0 0 20px color-mix(in srgb,var(--card-accent) 14%,transparent); }
+    .card-portrait { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 22%; opacity:.54; filter:saturate(.7); transition:opacity .3s,filter .3s,transform .5s; }
+    .archetype-card:hover .card-portrait,.archetype-card[aria-pressed="true"] .card-portrait { opacity:.76; filter:saturate(.9); transform:scale(1.04); }
+    .card-shade { position:absolute; inset:0; background:linear-gradient(180deg,rgba(5,8,12,.03),rgba(6,10,14,.2) 28%,rgba(7,11,16,.96) 89%); }
+    .card-content { position:absolute; inset:auto 12px 12px; display:block; }
+    .card-role { color:var(--card-accent); display:block; font-size:.55rem; letter-spacing:.12em; text-transform:uppercase; margin-bottom:4px; }
+    .card-name { display:block; font-family:Georgia,"Times New Roman",serif; font-size:1.1rem; }
+    .card-special { display:block; color:#aebac0; font-size:.64rem; margin-top:3px; }
+    .card-index { position:absolute; top:10px; left:11px; z-index:2; color:#d6e2e5; font-size:.58rem; letter-spacing:.13em; }
+    .card-mark { position:absolute; top:8px; right:9px; z-index:2; width:28px; height:28px; color:var(--card-accent); border:1px solid color-mix(in srgb,var(--card-accent) 62%,transparent); display:grid; place-items:center; background:rgba(7,12,16,.5); }
+    .card-mark svg { width:19px; height:19px; }
+    .surface { position:relative; border:1px solid rgba(161,187,196,.17); background:linear-gradient(145deg,rgba(21,31,38,.95),rgba(11,17,23,.94)); box-shadow:0 18px 44px rgba(0,0,0,.13); }
+    .surface::before { position:absolute; content:""; pointer-events:none; top:-1px; left:24px; width:74px; height:1px; background:var(--accent); opacity:.7; }
+    .dna-grid { display:grid; grid-template-columns:minmax(350px,.9fr) minmax(430px,1.1fr); gap:14px; }
+    .radar-surface { min-height:482px; display:flex; flex-direction:column; padding:18px; }
+    .surface-topline { display:flex; align-items:center; justify-content:space-between; gap:12px; color:#aab7bd; font-size:.65rem; letter-spacing:.12em; text-transform:uppercase; }
+    .signal-tag { display:inline-flex; align-items:center; gap:7px; color:var(--accent); font-size:.59rem; letter-spacing:.13em; text-transform:uppercase; }
+    .signal-tag::before { content:""; width:5px; height:5px; border-radius:50%; background:var(--accent); box-shadow:0 0 8px var(--accent); }
+    #radar { width:min(100%,370px); height:auto; margin:auto; overflow:visible; }
+    .radar-ring { fill:none; stroke:rgba(152,184,193,.2); stroke-width:1; }
+    .radar-axis { stroke:rgba(152,184,193,.2); stroke-width:1; }
+    .radar-label { fill:#9cabb0; font-size:10px; }
+    .radar-shape { fill:rgba(var(--accent-rgb),.16); stroke:var(--accent); stroke-width:2; transition:fill .4s; }
+    .radar-node { fill:#edf4f4; stroke:var(--accent); stroke-width:2; }
+    .radar-sweep { stroke:var(--accent); stroke-width:1.5; opacity:.33; transform-origin:180px 175px; animation:rotate 12s linear infinite; }
+    .radar-legend { display:flex; justify-content:center; gap:17px; color:#9eaaaf; font-size:.62rem; }
+    .radar-legend span { display:inline-flex; align-items:center; gap:6px; }
+    .legend-dot { width:7px; height:7px; border-radius:50%; background:var(--accent); }
+    .legend-line { width:17px; height:2px; background:#a5b2b7; }
+    .trait-surface { padding:18px; }
+    .traits { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; margin-top:14px; }
+    .trait-button { appearance:none; border:0; border-bottom:1px solid rgba(155,181,190,.1); padding:7px 4px; display:grid; grid-template-columns:24px minmax(0,1fr) 32px; align-items:center; gap:8px; text-align:left; background:transparent; cursor:pointer; min-width:0; }
+    .trait-button:hover,.trait-button[aria-pressed="true"] { background:rgba(var(--accent-rgb),.06); }
+    .trait-code { color:var(--accent); font-size:.58rem; letter-spacing:.04em; }
+    .trait-name { color:#c7d0d4; font-size:.68rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .trait-value { text-align:right; color:#eef3f3; font-variant-numeric:tabular-nums; font-size:.72rem; }
+    .trait-meter { grid-column:2/4; margin-top:-2px; height:2px; background:#26343b; }
+    .trait-meter i { display:block; height:100%; width:50%; background:linear-gradient(90deg,rgba(var(--accent-rgb),.45),var(--accent)); }
+    .trait-insight { min-height:102px; margin-top:15px; border-left:2px solid var(--accent); background:rgba(var(--accent-rgb),.045); padding:10px 13px; }
+    .trait-insight small { color:var(--accent); font-size:.59rem; letter-spacing:.15em; text-transform:uppercase; }
+    .trait-insight strong { display:block; margin:5px 0 4px; font-size:.85rem; font-weight:570; }
+    .trait-insight p { color:#aab6bb; margin:0; font-size:.68rem; line-height:1.45; }
+    .budget-panel { margin-top:14px; padding:15px 18px; display:grid; grid-template-columns:165px minmax(0,1fr); gap:16px; align-items:center; }
+    .budget-total { border-right:1px solid rgba(158,184,193,.18); padding-right:16px; }
+    .budget-total b { display:block; font-family:Georgia,"Times New Roman",serif; color:var(--accent); font-size:2.4rem; font-weight:400; line-height:1; }
+    .budget-total span { display:block; color:#96a4a9; font-size:.6rem; letter-spacing:.13em; text-transform:uppercase; margin-top:5px; }
+    .budget-detail { min-width:0; }
+    .budget-line { display:flex; justify-content:space-between; gap:10px; color:#abb6bb; font-size:.64rem; margin-bottom:9px; }
+    .budget-line strong { color:#edf3f3; font-weight:550; }
+    .budget-stack { display:flex; height:12px; gap:2px; background:#0b1116; padding:2px; }
+    .budget-segment { min-width:3px; height:100%; background:var(--accent); opacity:.45; }
+    .budget-segment:nth-child(2n) { opacity:.78; }
+    .budget-caption { color:#829197; font-size:.61rem; margin-top:7px; }
+    .preview-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+    .preview-card { min-height:154px; padding:15px; }
+    .preview-card small { display:block; color:var(--accent); letter-spacing:.14em; text-transform:uppercase; font-size:.57rem; }
+    .preview-card h3 { font-family:Georgia,"Times New Roman",serif; font-weight:400; font-size:1.12rem; margin:10px 0 5px; }
+    .preview-number { display:flex; justify-content:space-between; color:#b8c4c8; font-size:.65rem; }
+    .preview-number b { color:#edf3f3; font-weight:540; font-variant-numeric:tabular-nums; }
+    .preview-bar { margin-top:8px; height:3px; background:#233038; }
+    .preview-bar i { display:block; height:100%; width:50%; background:var(--accent); }
+    .preview-card p { color:#839197; font-size:.62rem; line-height:1.42; margin:10px 0 0; }
+    .comparison-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr); gap:14px; }
+    .comparison-surface { padding:18px; }
+    .compare-row { display:grid; grid-template-columns:96px minmax(0,1fr) 48px; align-items:center; gap:10px; margin:12px 0; color:#adb9bd; font-size:.67rem; }
+    .compare-bar { height:5px; background:#202c33; overflow:hidden; }
+    .compare-bar i { display:block; height:100%; background:var(--accent); }
+    .compare-distance { text-align:right; color:#d5dfe1; font-variant-numeric:tabular-nums; }
+    .compare-foot { color:#87959a; font-size:.62rem; line-height:1.5; border-top:1px solid rgba(155,181,190,.13); padding-top:10px; margin-top:13px; }
+    .evolution { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(220px,.8fr); gap:14px; }
+    .tree-surface { padding:19px; }
+    .tree-root { width:min(280px,100%); margin:0 auto 24px; }
+    .tree-branches { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; position:relative; }
+    .tree-branches::before { content:""; position:absolute; top:-13px; left:12%; right:12%; height:1px; background:rgba(var(--accent-rgb),.3); }
+    .tree-node { appearance:none; width:100%; min-height:118px; position:relative; cursor:pointer; text-align:left; border:1px solid rgba(154,182,191,.18); background:rgba(6,11,15,.38); padding:12px; transition:border-color .2s,background .2s; }
+    .tree-node::before { content:""; position:absolute; top:-14px; left:50%; width:1px; height:14px; background:rgba(var(--accent-rgb),.3); }
+    .tree-node:hover,.tree-node[aria-pressed="true"] { border-color:var(--accent); background:rgba(var(--accent-rgb),.07); }
+    .tree-node[data-state="locked"] { opacity:.7; }
+    .tree-node small { display:block; color:#89989e; font-size:.55rem; letter-spacing:.14em; text-transform:uppercase; }
+    .tree-node strong { display:block; margin:7px 0 4px; font-size:.77rem; font-weight:560; }
+    .tree-node span { display:block; color:var(--accent); font-size:.58rem; }
+    .tree-detail { padding:18px; display:flex; flex-direction:column; justify-content:center; }
+    .tree-detail small { color:var(--accent); font-size:.58rem; letter-spacing:.16em; text-transform:uppercase; }
+    .tree-detail h3 { font-family:Georgia,"Times New Roman",serif; font-weight:400; font-size:1.45rem; margin:9px 0; }
+    .tree-detail p { color:#a4b0b5; font-size:.71rem; line-height:1.55; margin:0; }
+    .dialogue-layout { display:grid; grid-template-columns:minmax(210px,.65fr) minmax(0,1.35fr); gap:14px; }
+    .scenario-list { display:grid; gap:7px; }
+    .scenario-button { appearance:none; cursor:pointer; text-align:left; border:1px solid rgba(155,182,191,.16); background:rgba(8,13,18,.42); padding:12px; color:#b5c1c5; font-size:.67rem; line-height:1.42; }
+    .scenario-button:hover,.scenario-button[aria-pressed="true"] { color:#eef3f4; border-color:var(--accent); background:rgba(var(--accent-rgb),.07); }
+    .voice-card { min-height:190px; padding:21px; display:flex; flex-direction:column; justify-content:center; }
+    .voice-card small { color:var(--accent); font-size:.6rem; letter-spacing:.16em; text-transform:uppercase; }
+    .voice-card blockquote { margin:15px 0 13px; max-width:850px; font-family:Georgia,"Times New Roman",serif; font-size:clamp(1.25rem,2.5vw,2rem); line-height:1.4; color:#eef1ee; }
+    .voice-card cite { color:#96a4a8; font-size:.65rem; font-style:normal; letter-spacing:.07em; }
+    .service-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+    .service-record { padding:15px; border-top:1px solid var(--accent); background:rgba(16,24,31,.68); }
+    .service-record small { color:#829198; font-size:.59rem; letter-spacing:.14em; text-transform:uppercase; }
+    .service-record strong { display:block; margin:8px 0 5px; font-size:.8rem; font-weight:560; }
+    .service-record p { margin:0; color:#9ca9af; font-size:.66rem; line-height:1.5; }
+    details.dev-details { margin-top:42px; border:1px solid rgba(155,181,190,.15); background:rgba(9,14,19,.58); }
+    details.dev-details summary { list-style:none; cursor:pointer; padding:15px 18px; color:#b6c0c5; font-size:.69rem; letter-spacing:.14em; text-transform:uppercase; }
+    details.dev-details summary::-webkit-details-marker { display:none; }
+    details.dev-details summary::after { content:"+"; float:right; color:var(--accent); font-size:1.1rem; }
+    details.dev-details[open] summary::after { content:"−"; }
+    .dev-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:0 18px 18px; }
+    .dev-grid div { border-top:1px solid rgba(155,181,190,.15); padding-top:10px; }
+    .dev-grid small { display:block; color:#7f8e94; font-size:.58rem; letter-spacing:.1em; text-transform:uppercase; }
+    .dev-grid strong { display:block; color:#c6d0d3; font-size:.72rem; margin-top:5px; font-weight:500; }
+    .footer-disclosure { margin-top:24px; display:flex; justify-content:space-between; gap:15px; border-top:1px solid rgba(155,181,190,.15); padding-top:14px; color:#7f8c92; font-size:.61rem; line-height:1.5; }
+    .footer-disclosure strong { color:#c4b184; font-weight:550; }
+    .visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    @keyframes scan { from { transform:translateY(0); } to { transform:translateY(680%); } }
+    @keyframes rotate { to { transform:rotate(360deg); } }
+    @media (max-width:1080px) { .shell { padding-inline:22px; } .hero { grid-template-columns:minmax(300px,.72fr) minmax(0,1.28fr); gap:22px; } .archetype-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .archetype-card { min-height:180px; } .dna-grid { grid-template-columns:minmax(300px,.85fr) minmax(360px,1.15fr); } }
+    @media (max-width:860px) { .hero { grid-template-columns:1fr; } .portrait-frame { min-height:470px; max-height:560px; } .portrait-frame img { min-height:470px; } .hero-info { padding:8px 2px 0; } .dna-grid { grid-template-columns:1fr; } .radar-surface { min-height:420px; } .evolution { grid-template-columns:1fr; } }
+    @media (max-width:680px) { .shell { padding:0 16px 50px; } .topbar { height:auto; min-height:68px; flex-wrap:wrap; padding:12px 0; } .top-links { order:3; width:100%; justify-content:space-between; gap:8px; font-size:.59rem; } .sim-banner { font-size:.56rem; padding:7px 8px; letter-spacing:.07em; } .hero { margin-top:18px; gap:18px; } .portrait-frame { min-height:420px; max-height:480px; } .portrait-frame img { min-height:420px; } .identity-line { flex-wrap:wrap; } .rank-chip { margin-left:auto; } h1 { font-size:clamp(2.5rem,12vw,4rem); } .section { margin-top:45px; } .section-head { align-items:flex-start; flex-direction:column; } .section-note { max-width:none; text-align:left; } .archetype-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; } .archetype-card { min-height:182px; } .dna-grid { grid-template-columns:minmax(0,1fr); } .traits { grid-template-columns:1fr 1fr; gap:3px 7px; } .budget-panel { grid-template-columns:105px minmax(0,1fr); gap:11px; padding:13px; } .budget-total b { font-size:2rem; } .preview-grid { grid-template-columns:1fr 1fr; gap:9px; } .comparison-layout { grid-template-columns:1fr; } .tree-branches { grid-template-columns:1fr 1fr; row-gap:20px; } .tree-branches::before { left:25%; right:25%; } .dialogue-layout { grid-template-columns:1fr; } .scenario-list { grid-template-columns:1fr 1fr; } .service-strip { grid-template-columns:1fr; gap:8px; } .dev-grid { grid-template-columns:1fr 1fr; } .footer-disclosure { flex-direction:column; } }
+    @media (max-width:390px) { .shell { padding-inline:12px; } .archetype-card { min-height:164px; } .card-content { inset:auto 9px 10px; } .card-name { font-size:.98rem; } .card-special { font-size:.58rem; } .traits { grid-template-columns:1fr; } .tree-branches { grid-template-columns:1fr 1fr; } .scenario-list { grid-template-columns:1fr; } .budget-panel { grid-template-columns:92px minmax(0,1fr); } .budget-total b { font-size:1.8rem; } }
+    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; scroll-behavior:auto!important; transition:none!important; } }
+    @media (forced-colors:active) { .archetype-card[aria-pressed="true"],.trait-button[aria-pressed="true"],.tree-node[aria-pressed="true"] { outline:2px solid Highlight; } }
+    /* Readability pass: keep supporting labels legible at desktop and phone scale. */
+    .brand-copy span, .top-links, .sim-banner, .portrait-caption small, .portrait-caption .signal,
+    .faction-copy small, .xp-block small, .xp-num, .origin-card small, .history-item,
+    .section-kicker, .section-note, .card-role, .card-special, .card-index,
+    .surface-topline, .signal-tag, .radar-legend, .radar-label, .trait-code,
+    .trait-insight small, .budget-total span, .budget-line, .budget-caption,
+    .preview-card small, .preview-number, .preview-card p, .compare-row, .compare-foot,
+    .tree-node small, .tree-node span, .tree-detail small, .scenario-button,
+    .voice-card small, .voice-card cite, .service-record small, .service-record p,
+    .dev-grid small, .footer-disclosure { font-size:.7rem; line-height:1.4; }
+    .radar-label { font-size:11px; }
+  </style>
+</head>
+<body>
+<main class="shell" id="top">
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.7 19.2 6.8v8.4L12 19.3l-7.2-4.1V6.8L12 2.7Z" stroke="currentColor" stroke-width="1.2"/><path d="M12 7.3v9.4M7.8 9.7l8.4 4.6M16.2 9.7l-8.4 4.6" stroke="currentColor" stroke-width="1"/></svg></div><div class="brand-copy"><strong>FRONTIER / COMMAND</strong><span>GENESIS DOSSIER · V2</span></div></div>
+    <nav class="top-links" aria-label="Dossier sections"><a href="#dna">DNA</a><a href="#evolution">Evolution</a><a href="#voice">Voice</a></nav>
+    <div class="sim-banner"><i class="sim-dot"></i>Simulation only · modifiers dormant</div>
+  </header>
+
+  <section class="hero" aria-labelledby="commanderName">
+    <figure class="portrait-frame">
+      <img id="heroPortrait" src="assets/responsive/commander-sentinel-768.webp" srcset="assets/responsive/commander-sentinel-384.webp 384w, assets/responsive/commander-sentinel-768.webp 768w, assets/responsive/commander-sentinel-1080.webp 1080w" sizes="(max-width: 680px) calc(100vw - 24px), 520px" alt="Commander Mara Vance in a dark orbital command uniform" fetchpriority="high" decoding="async">
+      <div class="portrait-grid" aria-hidden="true"></div><div class="portrait-scan" aria-hidden="true"></div><span class="portrait-corner tl" aria-hidden="true"></span><span class="portrait-corner br" aria-hidden="true"></span>
+      <figcaption class="portrait-caption"><span><small>Active dossier / <span id="portraitCode">S-01</span></small><strong id="portraitRole">Aegis command</strong></span><span class="signal">GENESIS<br>DNA / 01</span></figcaption>
+    </figure>
+    <div class="hero-info">
+      <div class="eyebrow"><span class="sample-disclosure">Fictional sample profile · not player data</span></div>
+      <div class="identity-line"><div><h1 id="commanderName">Mara Vance</h1><span class="callsign">Callsign / <span id="callsign">Aegis</span></span></div><div class="rank-chip"><strong id="rank">Field Commander</strong><span id="level">LEVEL 17</span></div></div>
+      <div class="faction-line"><div id="factionMark" class="faction-mark" aria-hidden="true"></div><div class="faction-copy"><small>Faction insignia / affiliation</small><strong id="faction">Asterion Compact</strong></div></div>
+      <div class="role-line"><span id="archetypePill" class="role-pill">Sentinel · Defensive specialist</span><span id="specialtyPill" class="role-pill secondary">Bastion Ward</span></div>
+      <div class="xp-block"><small>Command XP</small><div class="xp-track" role="progressbar" aria-label="Command experience" aria-valuemin="0" aria-valuemax="100" aria-valuenow="68"><div id="xpFill" class="xp-fill"></div></div><span id="xpText" class="xp-num">32,400 / 47,500</span></div>
+      <div class="origin-card"><small>Origin record</small><p id="origin">She held the western shield line through the first evacuation window. The settlement remembers that she stayed after the fleet withdrew.</p></div>
+      <div id="serviceHistory" class="history" aria-label="Recent service history"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="archetypeTitle">
+    <div class="section-head"><div><span class="section-kicker">Choose a command doctrine</span><h2 id="archetypeTitle">Select an archetype</h2></div><div class="section-note">Five balanced examples · each profile allocates the same 500 DNA points. Select a card to change the full dossier.</div></div>
+    <div id="archetypeCards" class="archetype-grid" role="group" aria-label="Commander archetype"></div>
+  </section>
+
+  <section id="dna" class="section" aria-labelledby="dnaTitle">
+    <div class="section-head"><div><span class="section-kicker">Signal map / version 1 profile rules</span><h2 id="dnaTitle">DNA constellation</h2></div><div class="section-note">Tap or focus any trait for its profile read. Values are bounded examples, not live game bonuses.</div></div>
+    <div class="dna-grid">
+      <section class="surface radar-surface" aria-label="Animated Commander DNA radar"><div class="surface-topline"><span>Trait resonance</span><span class="signal-tag">Profile stable</span></div><svg id="radar" viewBox="0 0 360 350" role="img" aria-label="Ten-trait DNA radar"></svg><div class="radar-legend"><span><i class="legend-dot"></i>Current DNA</span><span><i class="legend-line"></i>Neutral 50</span></div></section>
+      <section class="surface trait-surface" aria-labelledby="traitsTitle"><div class="surface-topline"><span id="traitsTitle">Trait register</span><span id="strongestTrait" class="signal-tag">Leadership</span></div><div id="traitList" class="traits"></div><div id="traitInsight" class="trait-insight" aria-live="polite"></div></section>
+    </div>
+    <section class="surface budget-panel" aria-label="DNA budget integrity"><div class="budget-total"><b id="budgetTotal">500</b><span>Allocated / 500 points</span></div><div class="budget-detail"><div class="budget-line"><span>All traits / neutral center 50</span><strong id="budgetState">Balanced total confirmed</strong></div><div id="budgetStack" class="budget-stack" role="img" aria-label="DNA points allocated across ten traits"></div><div class="budget-caption">Every profile remains zero-sum. Archetype choice redistributes the fixed budget.</div></div></section>
+  </section>
+
+  <section class="section" aria-labelledby="previewTitle"><div class="section-head"><div><span class="section-kicker">Planning lens / illustrative only</span><h2 id="previewTitle">Field projections</h2></div><div class="section-note">Weighted trait patterns help compare command styles. These indexes are not active combat, economy, building or reward modifiers.</div></div><div id="impactPreview" class="preview-grid"></div></section>
+
+  <section class="section" aria-labelledby="compareTitle"><div class="section-head"><div><span class="section-kicker">Relative profile shape</span><h2 id="compareTitle">Archetype comparison</h2></div><div class="section-note">Distance is the sum of absolute per-trait point differences between the selected example and each balanced template.</div></div><div class="comparison-layout"><section class="surface comparison-surface"><div class="surface-topline"><span>Template distance / Σ |Δ|</span><span id="comparisonSelected" class="signal-tag">Sentinel selected</span></div><div id="comparisonRows"></div></section><section class="surface comparison-surface"><div class="surface-topline"><span>Doctrine profile</span><span class="signal-tag">No budget drift</span></div><p id="doctrineSummary" style="color:#c2cdd1;font-family:Georgia,serif;font-size:1.2rem;line-height:1.55;margin:20px 0 14px"></p><div id="doctrineTags" class="role-line"></div><div class="compare-foot">Strength and trade-off summaries describe the example profile only. Balance remains exact at 500.</div></section></div></section>
+
+  <section id="evolution" class="section" aria-labelledby="evolutionTitle"><div class="section-head"><div><span class="section-kicker">Development branch / illustrative progression</span><h2 id="evolutionTitle">Evolution path</h2></div><div class="section-note">Current development is shown separately from locked mastery and prestige. No progression state is persisted.</div></div><div class="evolution"><section class="surface tree-surface"><div class="tree-root"><button class="tree-node" data-node="current" aria-pressed="true"><small>Current development</small><strong id="treeCurrent">Field doctrine / 03</strong><span>Active profile</span></button></div><div id="treeBranches" class="tree-branches"></div></section><section id="treeDetail" class="surface tree-detail" aria-live="polite"></section></div></section>
+
+  <section id="voice" class="section" aria-labelledby="voiceTitle"><div class="section-head"><div><span class="section-kicker">Same event / different command voice</span><h2 id="voiceTitle">Personality preview</h2></div><div class="section-note">Example dialogue is generated for this prototype only; it is not a stored Commander conversation.</div></div><div class="dialogue-layout"><div id="scenarioList" class="scenario-list" role="group" aria-label="Strategic situation"></div><section class="surface voice-card"><small id="voiceLabel">Sentinel response / situation 01</small><blockquote id="voiceQuote"></blockquote><cite id="voiceByline">Mara Vance · Aegis</cite></section></div></section>
+
+  <section class="section" aria-labelledby="serviceTitle"><div class="section-head"><div><span class="section-kicker">Archive record / sample entries</span><h2 id="serviceTitle">Service history</h2></div><div class="section-note">Fictional example milestones. Persistent history and equipped Commander linkage remain future implementation work.</div></div><div id="serviceRecords" class="service-strip"></div></section>
+
+  <details class="dev-details"><summary>Developer details · math and compatibility</summary><div class="dev-grid"><div><small>DNA v1 contract</small><strong>10 integer traits · each 10–90 · total 500</strong></div><div><small>Deterministic generation</small><strong>Versioned server seed; no client seed or seed display</strong></div><div><small>Archetype naming</small><strong>Guardian is a display alias for Sentinel</strong></div><div><small>Legacy Commander</small><strong>Unseeded legacy identity stays explicit; do not infer a profile</strong></div><div><small>Modifiers</small><strong>Inactive in gameplay; all projections above are illustrative</strong></div><div><small>Data state</small><strong>No database, equipped Commander or player data connection</strong></div></div></details>
+  <footer class="footer-disclosure"><span><strong>Simulation disclosure:</strong> all portraits, origins, dialogue and history are fictional sample content. This prototype does not load player or game data.</span><span>Commander Genesis V2 / visual study</span></footer>
+</main>
+<script>
+  const TRAITS=[
+    {id:"INT",name:"Intelligence",copy:"Reasoning under uncertainty and the ability to connect incomplete field signals."},
+    {id:"LDR",name:"Leadership",copy:"Coordinating people and keeping a shared plan legible under pressure."},
+    {id:"AGG",name:"Aggression",copy:"Preference for direct initiative and decisive action when a window opens."},
+    {id:"LOY",name:"Loyalty",copy:"Commitment to a crew, settlement or alliance through changing conditions."},
+    {id:"ADP",name:"Adaptability",copy:"Changing the operating plan when terrain, intelligence or timing shifts."},
+    {id:"ENG",name:"Engineering",copy:"Reading technical systems and shaping infrastructure to meet a need."},
+    {id:"LOG",name:"Logistics",copy:"Planning supply, movement and sustainment across distance."},
+    {id:"DIP",name:"Diplomacy",copy:"Finding agreements across factions with different goals and constraints."},
+    {id:"TAC",name:"Tactical Awareness",copy:"Maintaining a clear model of position, timing and likely next moves."},
+    {id:"RES",name:"Resilience",copy:"Maintaining performance and judgment through extended strain."},
+  ];
+  const RESPONSIVE_IMG="assets/responsive/commander-";
+  const portraitSrc=(slug,width)=>`${RESPONSIVE_IMG}${slug}-${width}.webp`;
+  const portraitSrcSet=(slug)=>`${portraitSrc(slug,384)} 384w, ${portraitSrc(slug,768)} 768w, ${portraitSrc(slug,1080)} 1080w`;
+  const ARCHETYPES={
+    sentinel:{name:"Sentinel",role:"Defensive specialist",specialty:"Bastion Ward",fullName:"Mara Vance",callsign:"Aegis",faction:"Asterion Compact",rank:"Field Commander",level:17,xp:"32,400 / 47,500",xpPercent:68,code:"S-01",portrait:"sentinel",alt:"Commander Mara Vance in a dark orbital command uniform",accent:"#83d4dc",rgb:"131,212,220",doctrine:"Hold the line. Keep the route open.",origin:"She held the western shield line through the first evacuation window. The settlement remembers that she stayed after the fleet withdrew.",strength:"Resilience and leadership",tradeoff:"Lower aggression and diplomacy",dna:[50,62,42,58,46,50,54,42,58,38],history:[["CIRRUS HOLD","Held the evacuation corridor through a 19-hour storm."],["KESTREL PASS","Restored a contested supply route without losing the settlement."],["VANGUARD / 4TH","Commanded the 4th survey escort during frontier withdrawal."]],projections:["Defense posture","Crew cohesion","Supply endurance","Terrain response"],dialogue:["Keep the west corridor clear. We hold until the last shuttle is away.","Send two quiet teams through the service ring. No lights, no public channel.","We can break their line, but I want the civilian route marked first."]},
+    phantom:{name:"Phantom",role:"Intelligence & infiltration",specialty:"Veil Recon",fullName:"Eli Ren",callsign:"Sable",faction:"Veil Assembly",rank:"Senior Operative",level:14,xp:"26,800 / 42,000",xpPercent:64,code:"P-07",portrait:"phantom",alt:"Commander Eli Ren in an indigo intelligence uniform",accent:"#a99be9",rgb:"169,155,233",doctrine:"Know the room before you enter it.",origin:"Ren mapped a silent relay through abandoned orbital infrastructure, then used the route to evacuate a station before anyone knew it was exposed.",strength:"Intelligence and tactical awareness",tradeoff:"Lower loyalty and diplomacy",dna:[60,45,55,40,60,45,45,40,65,45],history:[["MIRROR RELAY","Found a dormant signal path below the debris field."],["NIGHT GLASS","Recovered a crew roster without exposing the source."],["VEIL / 09","Built the first reliable map of the silent corridor."]],projections:["Signal reading","Route secrecy","Counter-surveillance","Rapid adaptation"],dialogue:["Three exits, one decoy channel. We move when their scan turns east.","Give me six minutes and a quiet channel. I will find who changed the manifest.","Their command net is blind for a moment. Mark the window, then move."]},
+    reaper:{name:"Reaper",role:"Offensive warfare",specialty:"Spearpoint",fullName:"Nia Osei",callsign:"Redline",faction:"Vanguard Reach",rank:"Strike Commander",level:19,xp:"38,100 / 51,000",xpPercent:75,code:"R-03",portrait:"reaper",alt:"Commander Nia Osei in a graphite field uniform",accent:"#e39a72",rgb:"227,154,114",doctrine:"Choose the moment. Commit cleanly.",origin:"Osei ended a three-week blockade by opening one narrow lane and refusing to spend lives on a second. Her unit still calls it the red line.",strength:"Initiative and tactical awareness",tradeoff:"Lower loyalty and diplomacy",dna:[45,50,65,40,55,45,45,40,60,55],history:[["RED LINE","Opened one controlled corridor through the blockade."],["VESTA ARC","Secured the extraction window before the front shifted."],["VANGUARD / 2ND","Led the 2nd mobile group through a contested orbit."]],projections:["Initiative window","Pressure response","Target prioritization","Field resilience"],dialogue:["Two minutes. Mark the approach, commit once, and get the evacuees clear.","Leave the relay intact. The pattern tells us who is watching it.","We have one clean window. Take it, then regroup beyond their sensor arc."]},
+    architect:{name:"Architect",role:"Construction & terraforming",specialty:"Worldshaper",fullName:"Anika Rao",callsign:"Groundline",faction:"Frontier Works Guild",rank:"Chief Engineer",level:16,xp:"29,700 / 45,000",xpPercent:66,code:"A-12",portrait:"architect",alt:"Commander Anika Rao in a slate engineering command coat",accent:"#a9c78b",rgb:"169,199,139",doctrine:"Make the terrain part of the plan.",origin:"Rao turned an unstable landing shelf into a habitable plateau. She still marks the original fault line on every map she approves.",strength:"Engineering and logistics",tradeoff:"Lower aggression and resilience",dna:[60,45,35,55,50,65,65,45,45,35],history:[["NOVA SHELF","Stabilized the north landing shelf for long-term settlement."],["GREENHOUSE 6","Routed water and heat through a fractured habitat ring."],["FRONTIER WORKS","Designed a modular build sequence for rough terrain."]],projections:["Infrastructure planning","Settlement systems","Resource flow","Terrain adaptation"],dialogue:["Keep the west wall low. The land is already doing half the work for us.","The maintenance hatch has a second feed. Give me one quiet pass to trace it.","Brace the ledge, stage the second lift and keep the crew clear of the fault line."]},
+    diplomat:{name:"Diplomat",role:"Trade & faction influence",specialty:"Meridian Accord",fullName:"David Okoro",callsign:"Meridian",faction:"Concord Assembly",rank:"Envoy Commander",level:13,xp:"23,900 / 39,000",xpPercent:61,code:"D-05",portrait:"diplomat",alt:"Commander David Okoro in a midnight-blue diplomatic command uniform",accent:"#d9c27e",rgb:"217,194,126",doctrine:"Create an agreement that survives the room.",origin:"Okoro secured a shared passage through a disputed system by making each faction's cost visible before anyone had to concede ground.",strength:"Diplomacy and leadership",tradeoff:"Lower aggression and resilience",dna:[58,60,40,60,50,42,45,65,40,40],history:[["THREE HARBORS","Negotiated a shared refuel window for rival crews."],["SOLAR CHARTER","Turned a contested water route into a monitored exchange."],["CONCORD / 3RD","Built a coalition roster that survived a leadership change."]],projections:["Coalition building","Trade alignment","Crew cohesion","Negotiation range"],dialogue:["Keep the channel open. I want their terms beside ours before anyone moves.","We can meet at the outer relay. Keep the cargo list private until we agree on scope.","Offer the neutral corridor. It costs less than holding the line for another week."]},
+  };
+  const SCENARIOS=[
+    {id:"corridor",label:"A settlement needs an evacuation corridor in 90 seconds."},
+    {id:"signal",label:"An unknown signal appears inside a restricted relay."},
+    {id:"treaty",label:"Two factions dispute access to the same water route."},
+  ];
+  const PROJECTION_TRAITS=[["Defense posture",["RES","LOY","LDR"]],["Field intelligence",["INT","TAC","ADP"]],["Settlement systems",["ENG","LOG","ADP"]],["Coalition reach",["DIP","LDR","LOY"]]];
+  const TREE={
+    current:{title:"Current development",status:"Active profile",copy:"This example Commander has a balanced 500-point profile. Its selected archetype determines the reference template; no server seed or player save exists in this study."},
+    specialization:{title:"Available specialization",status:"Available · concept",copy:"A role focus can be previewed for this archetype. Specializations remain design examples and do not unlock live abilities."},
+    mastery:{title:"Mastery branch",status:"Locked · example",copy:"A future mastery path would require an approved progression contract, persisted counters and failing-first tests."},
+    prestige:{title:"Prestige record",status:"Locked · example",copy:"Prestige could permit bounded reallocation only. It must not mint extra DNA points or change the exact 500-point budget."},
+    legacy:{title:"Legacy service",status:"Record only",copy:"Legacy Commander tier remains independent from DNA. If an existing Commander has no DNA record, show an explicit unseeded state instead of inferring an archetype."},
+  };
+  let selected="sentinel", selectedTrait="LDR", selectedScenario="corridor", selectedNode="current";
+  const $=(selector)=>document.querySelector(selector);
+  function svgMark(kind){
+    const paths={
+      sentinel:'<path d="M12 2.5 20 5v6.2c0 4.9-3.3 8.3-8 10.3-4.7-2-8-5.4-8-10.3V5l8-2.5Z"/><path d="m8 12 2.6 2.6L16.7 8"/>',
+      phantom:'<path d="M16.9 4.1a8.4 8.4 0 1 0 3 14.4A9.7 9.7 0 0 1 16.9 4.1Z"/><path d="m6 7 1 1M5 15l1-.4M13 4v1"/>',
+      reaper:'<path d="M12 2.8 19 20l-7-4.2L5 20l7-17.2Z"/><path d="M12 4v14"/>',
+      architect:'<path d="m3.5 7 8.5-4.2L20.5 7 12 11.2 3.5 7Z"/><path d="M3.5 7v9.7L12 21l8.5-4.3V7M12 11.2V21M7.4 9l8.5-4.2"/>',
+      diplomat:'<circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.4" ry="8.5" transform="rotate(48 12 12)"/><path d="M4 12h16"/>',
+    };
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[kind]}</svg>`;
+  }
+  function renderCards(){
+    $("#archetypeCards").innerHTML=Object.entries(ARCHETYPES).map(([id,p],index)=>`<button class="archetype-card" style="--card-accent:${p.accent}" data-archetype="${id}" aria-pressed="${selected===id}" aria-label="Select ${p.name}, ${p.role}"><img class="card-portrait" src="${portraitSrc(p.portrait,384)}" srcset="${portraitSrcSet(p.portrait)}" sizes="(max-width:680px) 50vw, 18vw" alt="" loading="lazy" decoding="async"><span class="card-shade"></span><span class="card-index">DOCTRINE / 0${index+1}</span><span class="card-mark">${svgMark(id)}</span><span class="card-content"><span class="card-role">${p.role}</span><span class="card-name">${p.name}</span><span class="card-special">${p.specialty}</span></span></button>`).join("");
+    document.querySelectorAll(".archetype-card").forEach((button)=>button.addEventListener("click",()=>setArchetype(button.dataset.archetype)));
+  }
+  function drawRadar(values){
+    const svg=$("#radar"), ns="http://www.w3.org/2000/svg", cx=180,cy=175,r=112;
+    svg.replaceChildren();
+    for(const ratio of [.25,.5,.75,1]){const ring=document.createElementNS(ns,"polygon");ring.setAttribute("class","radar-ring");ring.setAttribute("points",TRAITS.map((_,i)=>radarPoint(i,r*ratio,cx,cy).join(",")).join(" "));svg.append(ring);}
+    const points=[];
+    TRAITS.forEach((trait,i)=>{const outer=radarPoint(i,r,cx,cy), value=radarPoint(i,r*values[i]/90,cx,cy);points.push(value.join(","));const axis=document.createElementNS(ns,"line");axis.setAttribute("class","radar-axis");axis.setAttribute("x1",cx);axis.setAttribute("y1",cy);axis.setAttribute("x2",outer[0]);axis.setAttribute("y2",outer[1]);svg.append(axis);const label=document.createElementNS(ns,"text");label.setAttribute("class","radar-label");label.setAttribute("x",radarPoint(i,r+19,cx,cy)[0]);label.setAttribute("y",radarPoint(i,r+19,cx,cy)[1]+3);label.setAttribute("text-anchor","middle");label.textContent=trait.id;svg.append(label);});
+    const shape=document.createElementNS(ns,"polygon");shape.setAttribute("class","radar-shape");shape.setAttribute("points",points.join(" "));svg.append(shape);
+    points.forEach((entry)=>{const [x,y]=entry.split(",");const node=document.createElementNS(ns,"circle");node.setAttribute("class","radar-node");node.setAttribute("cx",x);node.setAttribute("cy",y);node.setAttribute("r","3.5");svg.append(node);});
+    const sweep=document.createElementNS(ns,"line");sweep.setAttribute("class","radar-sweep");sweep.setAttribute("x1",cx);sweep.setAttribute("y1",cy);sweep.setAttribute("x2",cx);sweep.setAttribute("y2",cy-r-7);svg.append(sweep);
+  }
+  function radarPoint(index,r,cx,cy){const angle=-Math.PI/2+index*(Math.PI*2/TRAITS.length);return [Math.round((cx+Math.cos(angle)*r)*10)/10,Math.round((cy+Math.sin(angle)*r)*10)/10];}
+  function renderTraits(){
+    const p=ARCHETYPES[selected],list=$("#traitList");
+    list.innerHTML=TRAITS.map((trait,index)=>`<button class="trait-button" data-trait="${trait.id}" aria-pressed="${selectedTrait===trait.id}" aria-label="${trait.name}, ${p.dna[index]} points"><span class="trait-code">${trait.id}</span><span class="trait-name">${trait.name}</span><span class="trait-value">${p.dna[index]}</span><span class="trait-meter"><i style="width:${p.dna[index]/90*100}%"></i></span></button>`).join("");
+    list.querySelectorAll("button").forEach((button)=>button.addEventListener("click",()=>{selectedTrait=button.dataset.trait;renderTraits();}));
+    const index=TRAITS.findIndex((trait)=>trait.id===selectedTrait),trait=TRAITS[index],score=p.dna[index],signal=score>=60?"Strong signal":score<45?"Growth edge":"Balanced signal",comparison=score-50;
+    $("#traitInsight").innerHTML=`<small>${signal} / ${trait.id} · ${comparison>0?"+":""}${comparison} vs neutral</small><strong>${trait.name} / ${score} points</strong><p>${trait.copy} Profile score only; there is no active gameplay modifier.</p>`;
+    const strongestIndex=p.dna.indexOf(Math.max(...p.dna));$("#strongestTrait").textContent=`Peak / ${TRAITS[strongestIndex].name}`;
+  }
+  function renderBudget(){const p=ARCHETYPES[selected],total=p.dna.reduce((a,b)=>a+b,0);$("#budgetTotal").textContent=total;$("#budgetState").textContent=total===500?"Balanced total confirmed":"Budget invalid";$("#budgetStack").innerHTML=p.dna.map((value,index)=>`<i class="budget-segment" title="${TRAITS[index].name}: ${value}" style="width:${value/total*100}%"></i>`).join("");}
+  function renderProjections(){const p=ARCHETYPES[selected];$("#impactPreview").innerHTML=PROJECTION_TRAITS.map(([name,ids])=>{const score=Math.round(ids.reduce((sum,id)=>sum+p.dna[TRAITS.findIndex(t=>t.id===id)],0)/ids.length);return `<article class="surface preview-card"><small>Pattern index · example</small><h3>${name}</h3><div class="preview-number"><span>Relative trait alignment</span><b>${score} / 90</b></div><div class="preview-bar"><i style="width:${score/90*100}%"></i></div><p>Weighted profile read, not a live stat or gameplay bonus.</p></article>`;}).join("");}
+  function renderComparison(){const p=ARCHETYPES[selected];$("#comparisonSelected").textContent=`${p.name} selected`;$("#comparisonRows").innerHTML=Object.entries(ARCHETYPES).map(([id,other])=>{const distance=p.dna.reduce((sum,value,index)=>sum+Math.abs(value-other.dna[index]),0);return `<div class="compare-row"><span>${other.name}</span><span class="compare-bar"><i style="width:${Math.min(100,distance/2)}%"></i></span><span class="compare-distance">${distance} Δ</span></div>`;}).join("");$("#doctrineSummary").textContent=p.doctrine;$("#doctrineTags").innerHTML=`<span class="role-pill">Strength / ${p.strength}</span><span class="role-pill secondary">Trade-off / ${p.tradeoff}</span>`;}
+  function renderTree(){const p=ARCHETYPES[selected];$("#treeCurrent").textContent=`${p.name} doctrine / 03`;const nodes=[["specialization","Available specialization","Available · concept",p.specialty],["mastery","Mastery branch","Locked · example","Advanced ability"],["prestige","Prestige","Locked · example","Bounded reallocation"],["legacy","Legacy record","Record only","Tier kept separate"]];$("#treeBranches").innerHTML=nodes.map(([id,title,status,label])=>`<button class="tree-node" data-node="${id}" data-state="${id==="specialization"?"available":id==="legacy"?"record":"locked"}" aria-pressed="${selectedNode===id}"><small>${status}</small><strong>${title}</strong><span>${id==="specialization"?label:id==="legacy"?"No inferred DNA":"Requires a later design"}</span></button>`).join("");$("#treeBranches").querySelectorAll("button").forEach((button)=>button.addEventListener("click",()=>{selectedNode=button.dataset.node;renderTree();}));const node=TREE[selectedNode];$("#treeDetail").innerHTML=`<small>${node.status}</small><h3>${node.title}</h3><p>${selectedNode==="specialization"?`${p.specialty} is the current ${p.name} concept focus. ${node.copy}`:node.copy}</p>`;$(".tree-root button").setAttribute("aria-pressed",String(selectedNode==="current"));}
+  function renderDialogue(){const p=ARCHETYPES[selected];$("#scenarioList").innerHTML=SCENARIOS.map((s,index)=>`<button class="scenario-button" data-scenario="${s.id}" aria-pressed="${selectedScenario===s.id}"><span style="color:var(--accent);font-size:.58rem;letter-spacing:.12em">SITUATION / 0${index+1}</span><br>${s.label}</button>`).join("");$("#scenarioList").querySelectorAll("button").forEach((button)=>button.addEventListener("click",()=>{selectedScenario=button.dataset.scenario;renderDialogue();}));const index=SCENARIOS.findIndex((s)=>s.id===selectedScenario);$("#voiceLabel").textContent=`${p.name} response / situation 0${index+1}`;$("#voiceQuote").textContent=`“${p.dialogue[index]}”`;$("#voiceByline").textContent=`${p.fullName} · ${p.callsign} · example dialogue`;
+  }
+  function renderHistory(){const p=ARCHETYPES[selected];$("#serviceHistory").innerHTML=p.history.slice(0,2).map(([name,note])=>`<div class="history-item"><b>${name}</b>${note}</div>`).join("");$("#serviceRecords").innerHTML=p.history.map(([name,note],index)=>`<article class="service-record"><small>Archive / 0${index+1}</small><strong>${name}</strong><p>${note}</p></article>`).join("");}
+  function renderIdentity(){const p=ARCHETYPES[selected];document.documentElement.style.setProperty("--accent",p.accent);document.documentElement.style.setProperty("--accent-rgb",p.rgb);$("#heroPortrait").src=portraitSrc(p.portrait,768);$("#heroPortrait").srcset=portraitSrcSet(p.portrait);$("#heroPortrait").sizes="(max-width: 680px) calc(100vw - 24px), 520px";$("#heroPortrait").alt=p.alt;$("#portraitCode").textContent=p.code;$("#portraitRole").textContent=p.specialty;$("#commanderName").textContent=p.fullName;$("#callsign").textContent=p.callsign;$("#rank").textContent=p.rank;$("#level").textContent=`LEVEL ${p.level}`;$("#faction").textContent=p.faction;$("#factionMark").innerHTML=svgMark(selected);$("#archetypePill").textContent=`${p.name} · ${p.role}`;$("#specialtyPill").textContent=p.specialty;$("#xpText").textContent=p.xp;$("#xpFill").style.width=`${p.xpPercent}%`;$(".xp-block [role=progressbar]").setAttribute("aria-valuenow",p.xpPercent);$("#origin").textContent=p.origin;}
+  function setArchetype(id){selected=id;const p=ARCHETYPES[id];selectedTrait=TRAITS[p.dna.indexOf(Math.max(...p.dna))].id;selectedNode="current";renderIdentity();renderCards();drawRadar(p.dna);renderTraits();renderBudget();renderProjections();renderComparison();renderTree();renderDialogue();renderHistory();}
+  $(".tree-root button").addEventListener("click",()=>{selectedNode="current";renderTree();});
+  renderIdentity();renderCards();drawRadar(ARCHETYPES[selected].dna);renderTraits();renderBudget();renderProjections();renderComparison();renderTree();renderDialogue();renderHistory();
+</script>
+</body>
+</html>

@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FRONTIER — Secure Token Harness (Simulated)</title>
+<style>
+  :root{
+    --bg:#070a12; --panel:#0f172a; --panel-border:#1e293b; --text:#f8fafc; --muted:#94a3b8;
+    --accent:#818cf8; --accent-hover:#a5b4fc; --ok:#34d399; --warn:#fbbf24; --bad:#f87171;
+    --sim:#4338ca; --danger:#7f1d1d; --input:#1e293b; --ring:#818cf8;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;-webkit-font-smoothing:antialiased;}
+  body{line-height:1.5;}
+  .banner{background:linear-gradient(90deg,#312e81,#1e1b4b);color:#e0e7ff;padding:10px 16px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;border-bottom:1px solid #1e1b4b;}
+  .banner sim{color:#c4b5fd;font-weight:900;}
+  .banner .sim-right{float:right;font-weight:400;color:#9ca3af;font-size:11px;}
+  .wrap{max-width:1400px;margin:0 auto;padding:16px;}
+  h1{font-size:22px;margin:0 0 4px 0;letter-spacing:-0.02em;}
+  h1 .small{font-weight:400;font-size:13px;color:#94a3b8;}
+  p.sub{color:var(--muted);font-size:13px;margin:0 0 18px 0;}
+  h2{font-size:13px;margin:22px 0 10px 0;color:#94a3b8;text-transform:uppercase;letter-spacing:0.1em;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-bottom:14px;}
+  .card{background:var(--panel);border:1px solid var(--panel-border);border-radius:10px;padding:14px;}
+  .card .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .card h3{font-size:12.5px;margin:0;color:#cbd5e1;text-transform:uppercase;letter-spacing:0.06em;}
+  .stat{font-size:26px;font-weight:700;color:var(--text);margin:0 0 3px 0;}
+  .stat .unit{font-size:13px;color:var(--muted);font-weight:400;}
+  .small{font-size:12px;color:var(--muted);margin:2px 0 0 0;}
+  .ok{color:var(--ok);}.warn{color:var(--warn);}.bad{color:var(--bad);}.muted{color:var(--muted);}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;}
+  th{text-align:left;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--panel-border);text-transform:uppercase;letter-spacing:0.05em;}
+  td{padding:6px 8px;border-bottom:1px solid var(--panel-border);color:var(--text);}
+  tr:hover td{background:#141b2a;}
+  .pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10.5px;font-weight:700;border:1px solid transparent;}
+  .pill.active{background:#14532d;color:#86efac;border-color:#166534;}
+  .pill.sim{background:#3730a3;color:#a5b4fc;border-color:#4f46e5;}
+  .pill.expired{background:#450a0a;color:#fecaca;border-color:#7f1d1d;}
+  .pill.warn{background:#453404;color:#fde047;border-color:#78350f;}
+  .btn{background:#334155;color:var(--text);border:1px solid #475569;border-radius:6px;padding:5px 12px;font-size:12px;cursor:pointer;}
+  .btn:hover{background:#475569;}
+  .btn:disabled{opacity:0.5;cursor:not-allowed;}
+  .btn.danger{background:var(--danger);border-color:#991b1b;}
+  .btn.danger:hover{background:#991b1b;}
+  .btn.primary{background:var(--accent);color:#0f172a;border-color:var(--accent);}
+  .btn.primary:hover{background:var(--accent-hover);}
+  .btn.small{padding:3px 8px;font-size:11px;}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .tag{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:3px 8px;font-size:11px;color:var(--muted);margin-right:6px;}
+  .alert{background:#7f1d1d;color:#fecaca;border:1px solid #991b1b;border-radius:6px;padding:10px 12px;margin:10px 0;font-size:13px;}
+  .alert.info{background:#1e3a8a;color:#bfdbfe;border-color:#2563eb;}
+  .alert.sim{background:#312e81;color:#c4b5fd;border-color:#4f46e5;}
+  footer{margin-top:26px;color:var(--muted);font-size:11px;border-top:1px solid var(--panel-border);padding-top:12px;}
+  .sim-badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#c4b5fd;background:#1e1b4b;border:1px solid #4f46e5;border-radius:10px;padding:2px 10px;margin-left:8px;}
+  .sim-badge dot{width:6px;height:6px;background:#c4b5fd;border-radius:50%;animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.4;}}
+  .flow{width:100%;height:200px;background:#0b0f19;border:1px solid var(--panel-border);border-radius:8px;overflow:hidden;position:relative;margin-top:8px;}
+  .flow svg{width:100%;height:100%;display:block;}
+  .flow-label{position:absolute;font-size:11px;color:var(--muted);pointer-events:none;}
+  .flow-node{fill:#1e293b;stroke:#475569;stroke-width:2;cursor:pointer;}
+  .flow-node.active{fill:#3730a3;stroke:#818cf8;}
+  .flow-link{fill:none;stroke:#334155;stroke-width:2;}
+  .flow-link.active{stroke:#818cf8;stroke-width:3;}
+  .flow-amt{font-size:11px;fill:var(--muted);font-variant-numeric:tabular-nums;}
+  .sim-label{font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.08em;}
+  .score-card{background:linear-gradient(135deg,#1e1b4b,#0f172a);border:1px solid #4f46e5;border-radius:10px;padding:16px;margin-top:12px;}
+  .score-big{font-size:40px;font-weight:800;color:#c4b5fd;}
+  .score-breakdown{font-size:12px;color:#cbd5e1;margin-top:8px;}
+  .score-item{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1e293b;}
+  .score-item:last-child{border-bottom:none;}
+  .score-ok{color:var(--ok);}.score-warn{color:var(--warn);}.score-bad{color:var(--bad);}
+  input[type=range]{width:100%;accent-color:var(--accent);}
+  input[type=number]{background:var(--input);border:1px solid var(--panel-border);color:var(--text);border-radius:6px;padding:4px 8px;width:90px;}
+  .sim-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:10px;}
+  .ctrl{background:var(--panel);border:1px solid var(--panel-border);border-radius:8px;padding:10px;}
+  .ctrl label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:6px;}
+  .ctrl .val{font-size:13px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;}
+  .network-indicator{display:flex;align-items:center;gap:8px;font-size:11px;margin-top:4px;}
+  .net-dot{width:8px;height:8px;border-radius:50%;}
+  .net-dot.sim{background:#c4b5fd;box-shadow:0 0 8px #c4b5fd;}
+  .net-dot.off{background:#64748b;}
+  .reconcile-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+  .hidden{display:none!important;}
+  @media (max-width:768px){
+    .wrap{padding:10px;}
+    .grid{grid-template-columns:1fr;}
+    h1{font-size:18px;}
+    .flow{height:150px;}
+    table{font-size:11px;}
+    th,td{padding:4px 6px;}
+  }
+</style>
+</head>
+<body>
+<div class="banner">
+  <sim>SIMULATED</sim> &mdash; FRONTIER Secure Token Harness &middot; Security Command Center
+  <span class="sim-right">Read-only offline demo &middot; No real funds &middot; No on-chain calls &middot; No secrets</span>
+</div>
+
+<div class="wrap">
+  <h1>Security Command Center <span class="small">· Agent Governance · Treasury · Delegations</span> <span class="sim-badge"><dot></dot>SIMULATED DATA</span></h1>
+  <p class="sub">Three token domains: <b>A</b>uth &amp; capability tokens &nbsp;•&nbsp; <b>B</b> AI inference &amp; compute budgets &nbsp;•&nbsp; <b>C</b> ASCEND economic currency. All values are simulated for demonstration. Nothing here touches application state, production databases, wallets, or on-chain programs.</p>
+
+  <!-- Treasury Overview -->
+  <h2>Treasury Overview</h2>
+  <div class="card">
+    <div class="grid">
+      <div class="card" style="padding:0;">
+        <div class="stat ok" id="statReconcile">—</div>
+        <div class="small">Reconcile invariant · issuance − burned = accounts + reserves</div>
+      </div>
+      <div class="card" style="padding:0;">
+        <div class="stat" id="statIssued">—</div>
+        <div class="small">Total issued (ASCEND)</div>
+      </div>
+      <div class="card" style="padding:0;">
+        <div class="stat bad" id="statBurned">—</div>
+        <div class="small">Total burned (ASCEND)</div>
+      </div>
+      <div class="card" style="padding:0;">
+        <div class="stat" id="statCirculating">—</div>
+        <div class="small">Circulating supply (ASCEND)</div>
+      </div>
+      <div class="card" style="padding:0;">
+        <div class="stat" id="statReserves">—</div>
+        <div class="small">Earmarked reserves (ASCEND)</div>
+      </div>
+    </div>
+    <div class="flow" id="flowCanvas">
+      <svg id="flowSvg" viewBox="0 0 1000 200" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <!-- Agent Identities -->
+  <h2>Agent Identities</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <span class="tag sim">Simulated</span>
+      <span class="tag">Read-only</span>
+      <span class="tag">No wallet credentials exposed</span>
+    </div>
+    <table id="agentTable">
+      <thead><tr><th>Identity</th><th>Type</th><th>Active</th><th>Role</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Active Permissions -->
+  <h2>Active Permissions (deny-by-default)</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <span class="tag">Audience-restricted</span>
+      <span class="tag">Short-lived</span>
+      <span class="tag">Revocable</span>
+      <span class="tag">No implicit privileges</span>
+    </div>
+    <table id="permTable">
+      <thead><tr><th>Subject</th><th>Domain</th><th>Resource</th><th>Action</th><th>Audience</th><th>Expires</th><th>State</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Commander Allowances -->
+  <h2>Commander Delegations</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <span class="tag sim">Simulated</span>
+      <span class="tag">Owner-controlled</span>
+      <span class="tag">Emergency stop</span>
+    </div>
+    <table id="delTable">
+      <thead><tr><th>Player</th><th>Commander</th><th>Daily Budget</th><th>Spent</th><th>Remaining</th><th>State</th><th>Action</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Transaction Lifecycle -->
+  <h2>Transaction Lifecycle</h2>
+  <div class="card">
+    <table id="txTable">
+      <thead><tr><th>Tx Id</th><th>Subject</th><th>Domain</th><th>Action</th><th>Amount (micro)</th><th>Status</th><th>Reconciled</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Economic Simulation Controls -->
+  <h2>Economic Simulation (Controls)</h2>
+  <div class="card">
+    <div class="sim-controls">
+      <div class="ctrl">
+        <label>Daily Emissions (ASCEND)</label>
+        <input type="range" id="ctrlEmissions" min="0" max="100000" step="1000" value="10000">
+        <div class="val" id="valEmissions">10,000</div>
+      </div>
+      <div class="ctrl">
+        <label>Daily Burn (ASCEND)</label>
+        <input type="range" id="ctrlBurn" min="0" max="50000" step="500" value="2000">
+        <div class="val" id="valBurn">2,000</div>
+      </div>
+      <div class="ctrl">
+        <label>Days</label>
+        <input type="range" id="ctrlDays" min="7" max="365" step="1" value="30">
+        <div class="val" id="valDays">30</div>
+      </div>
+      <div class="ctrl">
+        <label>Starting Balance (ASCEND)</label>
+        <input type="number" id="ctrlStart" value="0">
+      </div>
+      <div class="ctrl" style="display:flex;align-items:flex-end;gap:6px;">
+        <button class="btn primary small" id="btnRunSim">Run Simulation</button>
+      </div>
+    </div>
+    <div id="simResult" class="hidden">
+      <h3 style="font-size:13px;margin:10px 0 6px;">Simulation Result</h3>
+      <table id="simTable">
+        <thead><tr><th>Day</th><th>Issued</th><th>Burned</th><th>Net</th><th>Balance</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="small muted" id="simNote">All values are experimental simulation parameters. Not financial advice.</p>
+    </div>
+  </div>
+
+  <!-- Network Identity -->
+  <h2>Network Identity</h2>
+  <div class="card">
+    <div class="row">
+      <div class="network-indicator">
+        <span class="net-dot sim"></span>
+        <span><b>Network:</b> testnet (simulated)</span>
+      </div>
+      <div class="network-indicator" style="margin-left:auto;">
+        <span><b>ASA ID:</b> 755818217 (not single-sourced — see PHASE8_NETWORK_IDENTITY.md)</span>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <span class="tag">APP_ENV: unset (MainNet rules apply)</span>
+      <span class="tag">ALGORAND_NETWORK: testnet (default)</span>
+      <span class="tag">LocalNet: not running</span>
+    </div>
+    <div class="alert sim" style="margin-top:10px;">
+      <b>Simulated only.</b> This indicator is not verified against a live algod/indexer node. ASA IDs in this codebase are not single-sourced (764083761 in ascendMetadata.ts vs 755818217 in tests/MCP; ASA 1005 ungrounded).
+    </div>
+  </div>
+
+  <!-- Emergency Suspension -->
+  <h2>Emergency Controls</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px;">
+      <button class="btn danger small" id="btnEmergencyStop">Emergency Stop All Budgets</button>
+      <button class="btn small" id="btnResumeAll">Resume All</button>
+    </div>
+    <div class="alert info" id="emergencyAlert" style="display:none;">
+      <b>EMERGENCY STOP ACTIVE</b> — All budget reservations are suspended. Revocation of all sessions pending.
+    </div>
+    <table id="suspTable">
+      <thead><tr><th>Budget</th><th>Subject</th><th>Suspended</th><th>Action</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Reconciliation Dashboard -->
+  <h2>Reconciliation Dashboard</h2>
+  <div class="card">
+    <div class="reconcile-row">
+      <span class="tag" id="tagReconcileOk">—</span>
+      <span class="tag" id="tagDrift">—</span>
+      <button class="btn small" id="btnReconcile">Run Reconcile</button>
+    </div>
+    <table id="recTable">
+      <thead><tr><th>Check</th><th>Expected</th><th>Actual</th><th>Drift</th><th>Status</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Security Readiness Score -->
+  <div class="score-card">
+    <div class="head">
+      <h3 style="margin:0;color:var(--text);">Security Readiness Score</h3>
+      <span class="score-big" id="scoreBig">—</span>
+    </div>
+    <div class="score-breakdown" id="scoreBreakdown">Computing&hellip;</div>
+    <p class="small muted" style="margin-top:8px;">Transparent criteria. Lower score = more integration work needed before production use.</p>
+  </div>
+
+  <div class="alert sim" style="margin-top:14px;">
+    <b>IMPORTANT:</b> This dashboard is a <b>simulation</b>. It does not enforce anything in the running application, does not move real ASCEND, and does not connect to any blockchain. Use only for demonstration and design review.
+  </div>
+
+  <footer>
+    FRONTIER Secure Token Harness — simulated dashboard. Source: <code>FRONTIER_AUDIT_OUTPUT/SECURE_HARNESS/</code>. See PHASE8_READINESS_REPORT.md for limitations.
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+const MICRO = 1_000_000;
+const asc = (m) => (m / MICRO).toFixed(4);
+const fmtMoney = (n) => n.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Demo state (SIMULATED only — mirrors policy-engine seed data)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+const state = {
+  agents: [
+    { id: "agent:cli", type: "ai", active: true, role: "CLI agent" },
+    { id: "agent:studio", type: "ai", active: true, role: "Studio agent" },
+    { id: "agent:ops", type: "ai", active: false, role: "Operations agent" },
+    { id: "player:alice", type: "player", active: true, role: "Human player" },
+    { id: "player:bob", type: "player", active: true, role: "Human player" },
+    { id: "player:carol", type: "player", active: false, role: "Human player" },
+  ],
+  grants: [
+    { subjectId: "agent:cli", domain: "auth", resource: "session", action: "create", audience: ["cli"], expiresAt: Date.now() + 7*86400000 },
+    { subjectId: "agent:studio", domain: "ai", resource: "simulate", action: "run", audience: ["studio"], expiresAt: Date.now() + 7*86400000 },
+    { subjectId: "agent:studio", domain: "economy", resource: "treasury", action: "read", audience: ["studio"], expiresAt: null },
+    { subjectId: "player:alice", domain: "economy", resource: "transfer", action: "send", audience: [], expiresAt: Date.now() + 24*3600000 },
+  ],
+  budgets: [
+    { id: "bud:studio", subjectId: "agent:studio", domain: "ai", total: 5000*MICRO, reserved: 500*MICRO, consumed: 1200*MICRO, suspended: false },
+    { id: "bud:cli", subjectId: "agent:cli", domain: "ai", total: 2000*MICRO, reserved: 0, consumed: 2000*MICRO, suspended: true },
+    { id: "bud:alice", subjectId: "player:alice", domain: "economy", total: 10000*MICRO, reserved: 500*MICRO, consumed: 2000*MICRO, suspended: false },
+  ],
+  treasury: {
+    issuance: 10_000_000*MICRO,
+    burned: 150_000*MICRO,
+    reserves: { "player_rewards": 5_000_000*MICRO, "faction_treasury": 3_000_000*MICRO, "reserve": 1_000_000*MICRO },
+    accounts: { "treasury:issuance": 500_000*MICRO, "player:alice": 1_950_000*MICRO, "player:bob": 1_000_000*MICRO },
+    history: [
+      { ts: Date.now()-86400000, type: "mint", from: null, to: "treasury:issuance", amountMicro: 10_000_000*MICRO, ref: "genesis" },
+      { ts: Date.now()-43200000, type: "transfer", from: "treasury:issuance", to: "player:alice", amountMicro: 2_000_000*MICRO, ref: "airdrop" },
+      { ts: Date.now()-21600000, type: "transfer", from: "treasury:issuance", to: "player:bob", amountMicro: 1_000_000*MICRO, ref: "airdrop" },
+      { ts: Date.now()-10800000, type: "burn", from: "player:alice", to: null, amountMicro: 50_000*MICRO, ref: "tx_fee" },
+    ],
+  },
+  delegations: [
+    { id: "del:1", playerId: "player:alice", commanderId: "cmd:sentinel-1", dailyBudget: 1000*MICRO, dailySpent: 300*MICRO, emergencyStop: false, revoked: false, active: true, history: 4 },
+    { id: "del:2", playerId: "player:bob", commanderId: "cmd:reaper-3", dailyBudget: 400*MICRO, dailySpent: 400*MICRO, emergencyStop: true, revoked: false, active: false, history: 2 },
+  ],
+  txs: [
+    { id: "tx:a1", subjectId: "player:alice", domain: "economy", action: "transfer", amount: 300*MICRO, status: "confirmed", reconciled: true },
+    { id: "tx:a2", subjectId: "agent:cli", domain: "ai", action: "simulate", amount: 50*MICRO, status: "rejected", reconciled: true, reason: "budget_suspended" },
+    { id: "tx:a3", subjectId: "player:bob", domain: "economy", action: "transfer", amount: 100*MICRO, status: "manual_review", reconciled: false },
+    { id: "tx:a4", subjectId: "agent:studio", domain: "ai", action: "simulate", amount: 200*MICRO, status: "confirmed", reconciled: true },
+  ],
+  emergencyActive: false,
+};
+
+let flowInterval = null;
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Rendering
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function fmt(d){return d?new Date(d).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"never";}
+function now(){return Date.now();}
+
+function renderStats(){
+  const issued = state.treasury.issuance;
+  const burned = state.treasury.burned;
+  const circulating = issued - burned;
+  const reserveSum = Object.values(state.treasury.reserves).reduce((a,b)=>a+b,0);
+  const acctSum = Object.values(state.treasury.accounts).reduce((a,b)=>a+b,0);
+  const drift = (issued - burned) - (acctSum + reserveSum);
+  const ok = drift === 0;
+
+  const el=(id,v,cls)=>{const e=document.getElementById(id);if(e){e.textContent=v;if(cls)e.className="stat "+(cls||"");}};
+  el("statReconcile", ok ? "0 (ok)" : "drift: "+drift, ok?"ok":"bad");
+  el("statIssued", asc(issued));
+  el("statBurned", asc(burned),"bad");
+  el("statCirculating", asc(circulating));
+  el("statReserves", asc(reserveSum));
+  el("statAgents", state.agents.filter(a=>a.active).length);
+  el("statSessions", state.grants.filter(g=>!g.expiresAt||now()<=g.expiresAt).length);
+  el("statGrants", state.grants.filter(g=>!g.expiresAt||now()<=g.expiresAt).length);
+  const activeDels = state.delegations.filter(d=>d.active&&!d.emergencyStop&&!d.revoked).length;
+  el("statDelegations", activeDels);
+
+  // Emergency alert
+  const alertEl=document.getElementById("emergencyAlert");
+  if(alertEl) alertEl.style.display = state.emergencyActive ? "block" : "none";
+
+  renderTables();
+  renderFlow();
+  renderScore(ok, drift);
+}
+
+function renderTables(){
+  // Agents
+  const atb=document.querySelector("#agentTable tbody");
+  atb.innerHTML = state.agents.map(a=>`<tr><td>${esc(a.id)}</td><td>${esc(a.type)}</td><td><span class="pill ${a.active?'active':'expired'}">${a.active?"active":"inactive"}</span></td><td>${esc(a.role)}</td></tr>`).join("");
+
+  // Permissions
+  const ptb=document.querySelector("#permTable tbody");
+  ptb.innerHTML = state.grants.map(g=>{
+    const expired = g.expiresAt && now() > g.expiresAt;
+    return `<tr><td>${esc(g.subjectId)}</td><td>${esc(g.domain)}</td><td>${esc(g.resource)}</td><td>${esc(g.action)}</td><td>${g.audience.join(",")||"&mdash;"}</td><td>${fmt(g.expiresAt)}</td><td><span class="pill ${expired?'expired':'active'}">${expired?"expired":"active"}</span></td></tr>`;
+  }).join("");
+
+  // Budgets (suspension table)
+  const btb=document.querySelector("#suspTable tbody");
+  btb.innerHTML = state.budgets.map(b=>{
+    const rem = b.total - b.reserved - b.consumed;
+    return `<tr><td>${esc(b.id)}</td><td>${esc(b.subjectId)}</td><td><span class="pill ${b.suspended?'expired':'active'}">${b.suspended?"yes":"no"}</span></td><td><button class="btn small danger" ${b.suspended?'disabled':''} onclick="suspendBudget('${esc(b.id)}')">Suspend</button> <button class="btn small" ${!b.suspended?'disabled':''} onclick="resumeBudget('${esc(b.id)}')">Resume</button></td></tr>`;
+  }).join("");
+
+  // Budget table
+  const budTbody=document.querySelector("#budgetTable tbody")||document.createElement("tbody");
+  if(document.querySelector("#budgetTable")) document.querySelector("#budgetTable tbody").innerHTML = state.budgets.map(b=>{
+    const rem = b.total - b.reserved - b.consumed;
+    return `<tr><td>${esc(b.subjectId)}</td><td>${esc(b.domain)}</td><td>${asc(b.total)}</td><td>${asc(b.reserved)}</td><td>${asc(b.consumed)}</td><td>${asc(rem)}</td><td><span class="pill ${b.suspended?'expired':'active'}">${b.suspended?"suspended":"ok"}</span></td></tr>`;
+  }).join("");
+
+  // Treasury accounts
+  const ttb=document.querySelector("#treasTable tbody");
+  ttb.innerHTML = Object.entries(state.treasury.accounts).map(([acct,bal])=>`<tr><td>${esc(acct)}</td><td>${bal}</td><td>${asc(bal)}</td></tr>`).join("");
+
+  // Delegations
+  const dtb=document.querySelector("#delTable tbody");
+  dtb.innerHTML = state.delegations.map(d=>{
+    const rem = d.dailyBudget - d.dailySpent;
+    let cls="active", label="active";
+    if(d.emergencyStop){cls="expired";label="stopped";}
+    else if(d.revoked){cls="expired";label="revoked";}
+    return `<tr><td>${esc(d.playerId)}</td><td>${esc(d.commanderId)}</td><td>${asc(d.dailyBudget)}</td><td>${asc(d.dailySpent)}</td><td>${asc(rem)}</td><td><span class="pill ${cls}">${label}</span></td><td><button class="btn small danger" ${d.emergencyStop||d.revoked?'disabled':''} onclick="stopDelegation('${esc(d.id)}')">Stop</button></td></tr>`;
+  }).join("");
+
+  // Transactions
+  const xtb=document.querySelector("#txTable tbody");
+  xtb.innerHTML = state.txs.map(t=>{
+    let cls=t.status==="confirmed"?"active":t.status==="rejected"?"expired":"warn";
+    return `<tr><td>${esc(t.id)}</td><td>${esc(t.subjectId)}</td><td>${esc(t.domain)}</td><td>${esc(t.action)}</td><td>${t.amount}</td><td><span class="pill ${cls}">${t.status}</span></td><td>${t.reconciled?"yes":"pending"}</td></tr>`;
+  }).join("");
+
+  // Reconcile table
+  const rtb=document.querySelector("#recTable tbody");
+  const issued = state.treasury.issuance;
+  const burned = state.treasury.burned;
+  const acctSum = Object.values(state.treasury.accounts).reduce((a,b)=>a+b,0);
+  const reserveSum = Object.values(state.treasury.reserves).reduce((a,b)=>a+b,0);
+  const expected = issued - burned;
+  const actual = acctSum + reserveSum;
+  const drift = expected - actual;
+  const ok = drift === 0;
+
+  rtb.innerHTML = `
+    <tr><td>issuance − burned</td><td>${expected}</td><td>${actual}</td><td class="${ok?'ok':'bad'}">${drift}</td><td><span class="pill ${ok?'ok':'bad'}">${ok?"PASS":"FAIL"}</span></td></tr>
+    <tr><td>sum(account balances)</td><td>${acctSum}</td><td>${acctSum}</td><td>0</td><td><span class="pill ok">PASS</span></td></tr>
+    <tr><td>sum(reserves)</td><td>${reserveSum}</td><td>${reserveSum}</td><td>0</td><td><span class="pill ok">PASS</span></td></tr>
+    <tr><td>total supply conservation</td><td>${issued}</td><td>${issued}</td><td>0</td><td><span class="pill ok">PASS</span></td></tr>
+  `;
+  document.getElementById("tagReconcileOk").textContent = ok ? "reconcile OK" : "DRIFT DETECTED";
+  document.getElementById("tagReconcileOk").className = "tag " + (ok?"":"bad");
+  document.getElementById("tagDrift").textContent = "drift: "+drift;
+  document.getElementById("tagDrift").className = "tag "+(ok?"":"bad");
+}
+
+function renderFlow(){
+  const svg = document.getElementById("flowSvg");
+  if(!svg) return;
+  const w = svg.clientWidth || 1000;
+  const h = svg.clientHeight || 200;
+  svg.setAttribute("width", w);
+  svg.setAttribute("height", h);
+
+  const issued = state.treasury.issuance;
+  const burned = state.treasury.burned;
+  const acctSum = Object.values(state.treasury.accounts).reduce((a,b)=>a+b,0);
+  const reserveSum = Object.values(state.treasury.reserves).reduce((a,b)=>a+b,0);
+
+  // Clear
+  svg.innerHTML = "";
+
+  // Defs / marker
+  const defs = document.createElementNS("http://www.w3.org/2000/svg","defs");
+  const marker = document.createElementNS("http://www.w3.org/2000/svg","marker");
+  marker.setAttribute("id","arrow"); marker.setAttribute("viewBox","0 0 10 10"); marker.setAttribute("refX","9"); marker.setAttribute("refY","5");
+  marker.setAttribute("markerWidth","6"); marker.setAttribute("markerHeight","6"); marker.setAttribute("orient","auto");
+  const path = document.createElementNS("http://www.w3.org/2000/svg","path");
+  path.setAttribute("d","M0,0 L10,5 L0,10 z"); path.setAttribute("fill","#475569");
+  marker.appendChild(path); defs.appendChild(marker); svg.appendChild(defs);
+
+  // Nodes
+  const nodes = [
+    { id:"issuance", label:"Treasury Issuance", x:80, y:100, amt: issued, color:"#818cf8" },
+    { id:"alice", label:"player:alice", x:420, y:60, amt: state.treasury.accounts["player:alice"]||0, color:"#34d399" },
+    { id:"bob", label:"player:bob", x:420, y:140, amt: state.treasury.accounts["player:bob"]||0, color:"#34d399" },
+    { id:"reserves", label:"Reserves", x:700, y:100, amt: reserveSum, color:"#fbbf24" },
+    { id:"burned", label:"Burned", x:880, y:100, amt: burned, color:"#f87171" },
+  ];
+
+  // Draw links
+  const links = [
+    { from:"issuance", to:"alice", amt: state.treasury.accounts["player:alice"]||0 },
+    { from:"issuance", to:"bob", amt: state.treasury.accounts["player:bob"]||0 },
+    { from:"issuance", to:"reserves", amt: reserveSum },
+    { from:"alice", to:"burned", amt: 50_000*MICRO },
+  ];
+
+  links.forEach(l=>{
+    const n1=nodes.find(n=>n.id===l.from); const n2=nodes.find(n=>n.id===l.to);
+    if(!n1||!n2) return;
+    const line = document.createElementNS("http://www.w3.org/2000/svg","line");
+    line.setAttribute("x1", n1.x); line.setAttribute("y1", n1.y);
+    line.setAttribute("x2", n2.x); line.setAttribute("y2", n2.y);
+    line.setAttribute("stroke", "#334155"); line.setAttribute("stroke-width", Math.max(1, Math.min(6, l.amt/issued*8)));
+    line.setAttribute("marker-end","url(#arrow)");
+    line.classList.add("flow-link");
+    svg.appendChild(line);
+
+    // Animate dash offset
+    const len = line.getTotalLength ? line.getTotalLength() : 0;
+    if(len>0){
+      line.style.strokeDasharray = len;
+      line.style.strokeDashoffset = len;
+      line.animate([{strokeDashoffset: len},{strokeDashoffset: 0}], {duration: 2000, iterations: Infinity});
+    }
+
+    // Label
+    const midX = (n1.x+n2.x)/2; const midY = (n1.y+n2.y)/2;
+    const lbl = document.createElementNS("http://www.w3.org/2000/svg","text");
+    lbl.setAttribute("x", midX); lbl.setAttribute("y", midY-4);
+    lbl.setAttribute("text-anchor","middle"); lbl.setAttribute("fill","#94a3b8"); lbl.setAttribute("font-size","10");
+    lbl.textContent = asc(l.amt) + " ASCEND";
+    svg.appendChild(lbl);
+  });
+
+  // Draw nodes
+  nodes.forEach(n=>{
+    const circle = document.createElementNS("http://www.w3.org/2000/svg","circle");
+    circle.setAttribute("cx", n.x); circle.setAttribute("cy", n.y);
+    circle.setAttribute("r", 14); circle.setAttribute("fill", n.color); circle.setAttribute("stroke","#475569"); circle.setAttribute("stroke-width","2");
+    circle.classList.add("flow-node","active");
+    svg.appendChild(circle);
+
+    const lbl = document.createElementNS("http://www.w3.org/2000/svg","text");
+    lbl.setAttribute("x", n.x); lbl.setAttribute("y", n.y-22);
+    lbl.setAttribute("text-anchor","middle"); lbl.setAttribute("fill","#94a3b8"); lbl.setAttribute("font-size","10");
+    lbl.textContent = n.label;
+    svg.appendChild(lbl);
+
+    const amt = document.createElementNS("http://www.w3.org/2000/svg","text");
+    amt.setAttribute("x", n.x); amt.setAttribute("y", n.y+20);
+    amt.setAttribute("text-anchor","middle"); amt.setAttribute("fill","#cbd5e1"); amt.setAttribute("font-size","11"); amt.setAttribute("font-variant-numeric","tabular-nums");
+    amt.classList.add("flow-amt");
+    amt.textContent = asc(n.amt);
+    svg.appendChild(amt);
+  });
+}
+
+function renderScore(ok, drift){
+  let score = 100;
+  const items = [];
+
+  if(!ok){ score -= 40; items.push({k:"Treasury reconcile invariant", v:"FAIL", c:"score-bad", note:"drift = "+drift}); }
+  else { items.push({k:"Treasury reconcile invariant", v:"PASS", c:"score-ok", note:"zero drift"}); }
+
+  const suspendedBudgets = state.budgets.filter(b=>b.suspended).length;
+  if(suspendedBudgets>0){ score -= 10; items.push({k:"Budgets suspended", v:suspendedBudgets, c:"score-warn", note:"emergency stop active"}); }
+  else { items.push({k:"Budgets suspended", v:"0", c:"score-ok", note:"none"}); }
+
+  const activeDels = state.delegations.filter(d=>d.active&&!d.emergencyStop&&!d.revoked).length;
+  items.push({k:"Active delegations", v:activeDels, c:"score-ok", note:"owner-controlled"});
+
+  const expiredGrants = state.grants.filter(g=>g.expiresAt&&now()>g.expiresAt).length;
+  if(expiredGrants>0){ score -= 5; items.push({k:"Expired grants", v:expiredGrants, c:"score-warn", note:"pending cleanup"}); }
+  else { items.push({k:"Expired grants", v:"0", c:"score-ok", note:"none"}); }
+
+  // Structural limitations (always reduce score — not production ready)
+  score -= 30; // in-memory only, no server-enforced MCP auth, no rate limiting, no redaction
+  items.push({k:"Persistence & server auth", v:"prototype", c:"score-warn", note:"in-memory; no server-enforced MCP authorization"});
+
+  if(score<0) score=0;
+  const el=document.getElementById("scoreBig"); if(el) el.textContent = score + "/100";
+  const cls = score>=80?"score-ok": score>=50?"score-warn":"score-bad";
+  if(el) el.className = "score-big "+cls;
+
+  const brk=document.getElementById("scoreBreakdown");
+  if(brk) brk.innerHTML = items.map(i=>`<div class="score-item"><span>${esc(i.k)}</span><span class="${i.c}">${esc(i.v)}</span><span class="muted">${esc(i.note)}</span></div>`).join("");
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Controls
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+function suspendBudget(id){ const b=state.budgets.find(x=>x.id===id); if(b){b.suspended=true; renderStats();} }
+function resumeBudget(id){ const b=state.budgets.find(x=>x.id===id); if(b){b.suspended=false; renderStats();} }
+function stopDelegation(id){ const d=state.delegations.find(x=>x.id===id); if(d){d.emergencyStop=true; d.active=false; renderStats();} }
+
+window.suspendBudget = suspendBudget;
+window.resumeBudget = resumeBudget;
+window.stopDelegation = stopDelegation;
+
+document.getElementById("btnEmergencyStop").onclick = ()=>{
+  state.budgets.forEach(b=>{b.suspended=true;});
+  state.emergencyActive = true;
+  renderStats();
+  alert("EMERGENCY STOP: All budgets suspended. This is simulated only.");
+};
+
+document.getElementById("btnResumeAll").onclick = ()=>{
+  state.budgets.forEach(b=>{b.suspended=false;});
+  state.emergencyActive = false;
+  renderStats();
+};
+
+document.getElementById("btnReconcile").onclick = ()=>{ renderStats(); };
+
+// Economic simulation controls
+const ctrlEmissions = document.getElementById("ctrlEmissions");
+const ctrlBurn = document.getElementById("ctrlBurn");
+const ctrlDays = document.getElementById("ctrlDays");
+const ctrlStart = document.getElementById("ctrlStart");
+const valEmissions = document.getElementById("valEmissions");
+const valBurn = document.getElementById("valBurn");
+const valDays = document.getElementById("valDays");
+const simResult = document.getElementById("simResult");
+const simTable = document.querySelector("#simTable tbody");
+const simNote = document.getElementById("simNote");
+
+ctrlEmissions.oninput = ()=>{ valEmissions.textContent = Number(ctrlEmissions.value).toLocaleString(); };
+ctrlBurn.oninput = ()=>{ valBurn.textContent = Number(ctrlBurn.value).toLocaleString(); };
+ctrlDays.oninput = ()=>{ valDays.textContent = ctrlDays.value; };
+
+document.getElementById("btnRunSim").onclick = ()=>{
+  const days = Math.min(Math.max(Math.floor(Number(ctrlDays.value)),1),365);
+  const emitPerDay = Number(ctrlEmissions.value)*MICRO;
+  const burnPerDay = Number(ctrlBurn.value)*MICRO;
+  let balance = Number(ctrlStart.value)*MICRO;
+  let totalIssued=0, totalBurned=0;
+  let html="";
+  for(let d=1; d<=days; d++){
+    balance += emitPerDay - burnPerDay;
+    totalIssued += emitPerDay;
+    totalBurned += burnPerDay;
+    html += `<tr><td>${d}</td><td>${asc(emitPerDay)}</td><td>${asc(burnPerDay)}</td><td>${asc(emitPerDay-burnPerDay)}</td><td>${asc(balance)}</td></tr>`;
+  }
+  simTable.innerHTML = html;
+  simResult.classList.remove("hidden");
+  simNote.textContent = "Ending balance: "+asc(balance)+" ASCEND · Net change: "+asc(totalIssued-totalBurned)+" ASCEND · All values are experimental simulation parameters. Not financial advice.";
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Init
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+renderStats();
+flowInterval = setInterval(renderFlow, 16);
+// Redraw flow on resize
+window.addEventListener("resize", ()=>{ clearInterval(flowInterval); flowInterval = setInterval(renderFlow, 16); });
+</script>
+</body>
+</html>

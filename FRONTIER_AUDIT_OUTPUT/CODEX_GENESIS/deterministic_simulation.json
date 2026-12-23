@@ -1,0 +1,218 @@
+{
+  "generator_version": 1,
+  "simulation_domain": "FRONTIER-CODEX-GENESIS-SIMULATION/1",
+  "samples_per_archetype": 1000,
+  "archetypes": 5,
+  "total_profiles": 5000,
+  "all_profiles_total_500_and_bounded": true,
+  "all_biases_net_zero": true,
+  "max_abs_jitter_from_template": 3,
+  "corpus_sha256": "02eb8cbb92a8913a58cdfe5286597da5fec54916f3a46376174ec57e7f2dca96",
+  "per_archetype": {
+    "sentinel": {
+      "samples": 1000,
+      "trait_min": {
+        "INT": 47,
+        "LDR": 59,
+        "AGG": 39,
+        "LOY": 55,
+        "ADP": 43,
+        "ENG": 47,
+        "LOG": 51,
+        "DIP": 39,
+        "TAC": 55,
+        "RES": 35
+      },
+      "trait_max": {
+        "INT": 53,
+        "LDR": 65,
+        "AGG": 45,
+        "LOY": 61,
+        "ADP": 49,
+        "ENG": 53,
+        "LOG": 57,
+        "DIP": 45,
+        "TAC": 61,
+        "RES": 41
+      },
+      "mean_hundredths": {
+        "INT": 4999,
+        "LDR": 6191,
+        "AGG": 4210,
+        "LOY": 5800,
+        "ADP": 4607,
+        "ENG": 5004,
+        "LOG": 5396,
+        "DIP": 4200,
+        "TAC": 5793,
+        "RES": 3801
+      },
+      "dna_corpus_sha256": "ed08c92eee1d2dd026e5a1c6c079b28460a5290d4b6810a46c5fed032708b62c",
+      "bias_sum": 0
+    },
+    "phantom": {
+      "samples": 1000,
+      "trait_min": {
+        "INT": 57,
+        "LDR": 42,
+        "AGG": 52,
+        "LOY": 37,
+        "ADP": 57,
+        "ENG": 42,
+        "LOG": 42,
+        "DIP": 37,
+        "TAC": 62,
+        "RES": 42
+      },
+      "trait_max": {
+        "INT": 63,
+        "LDR": 48,
+        "AGG": 58,
+        "LOY": 43,
+        "ADP": 63,
+        "ENG": 48,
+        "LOG": 48,
+        "DIP": 43,
+        "TAC": 68,
+        "RES": 48
+      },
+      "mean_hundredths": {
+        "INT": 6010,
+        "LDR": 4489,
+        "AGG": 5511,
+        "LOY": 4000,
+        "ADP": 5999,
+        "ENG": 4493,
+        "LOG": 4507,
+        "DIP": 4000,
+        "TAC": 6501,
+        "RES": 4490
+      },
+      "dna_corpus_sha256": "7fa1f56be82929ea48757235f5671f4e7b1cfc9fe373bc200585e7cc69269e85",
+      "bias_sum": 0
+    },
+    "reaper": {
+      "samples": 1000,
+      "trait_min": {
+        "INT": 42,
+        "LDR": 47,
+        "AGG": 62,
+        "LOY": 37,
+        "ADP": 52,
+        "ENG": 42,
+        "LOG": 42,
+        "DIP": 37,
+        "TAC": 57,
+        "RES": 52
+      },
+      "trait_max": {
+        "INT": 48,
+        "LDR": 53,
+        "AGG": 68,
+        "LOY": 43,
+        "ADP": 58,
+        "ENG": 48,
+        "LOG": 48,
+        "DIP": 43,
+        "TAC": 63,
+        "RES": 58
+      },
+      "mean_hundredths": {
+        "INT": 4492,
+        "LDR": 5006,
+        "AGG": 6494,
+        "LOY": 4004,
+        "ADP": 5495,
+        "ENG": 4501,
+        "LOG": 4499,
+        "DIP": 3996,
+        "TAC": 6005,
+        "RES": 5508
+      },
+      "dna_corpus_sha256": "1bc358f094ba50a3a1c06088f3ee03f8827ad46ee1ae2284b50f87711886f86d",
+      "bias_sum": 0
+    },
+    "architect": {
+      "samples": 1000,
+      "trait_min": {
+        "INT": 57,
+        "LDR": 42,
+        "AGG": 32,
+        "LOY": 52,
+        "ADP": 47,
+        "ENG": 62,
+        "LOG": 62,
+        "DIP": 42,
+        "TAC": 42,
+        "RES": 32
+      },
+      "trait_max": {
+        "INT": 63,
+        "LDR": 48,
+        "AGG": 38,
+        "LOY": 58,
+        "ADP": 53,
+        "ENG": 68,
+        "LOG": 68,
+        "DIP": 48,
+        "TAC": 48,
+        "RES": 38
+      },
+      "mean_hundredths": {
+        "INT": 5991,
+        "LDR": 4498,
+        "AGG": 3503,
+        "LOY": 5503,
+        "ADP": 5004,
+        "ENG": 6510,
+        "LOG": 6490,
+        "DIP": 4497,
+        "TAC": 4496,
+        "RES": 3510
+      },
+      "dna_corpus_sha256": "a487cbba096090efd7e18190a4193eb4d80470022e73fe22a5fee9aecdfac32c",
+      "bias_sum": 0
+    },
+    "diplomat": {
+      "samples": 1000,
+      "trait_min": {
+        "INT": 55,
+        "LDR": 57,
+        "AGG": 37,
+        "LOY": 57,
+        "ADP": 47,
+        "ENG": 39,
+        "LOG": 42,
+        "DIP": 62,
+        "TAC": 37,
+        "RES": 37
+      },
+      "trait_max": {
+        "INT": 61,
+        "LDR": 63,
+        "AGG": 43,
+        "LOY": 63,
+        "ADP": 53,
+        "ENG": 45,
+        "LOG": 48,
+        "DIP": 68,
+        "TAC": 43,
+        "RES": 43
+      },
+      "mean_hundredths": {
+        "INT": 5789,
+        "LDR": 5996,
+        "AGG": 4004,
+        "LOY": 6005,
+        "ADP": 4996,
+        "ENG": 4193,
+        "LOG": 4507,
+        "DIP": 6495,
+        "TAC": 4004,
+        "RES": 4011
+      },
+      "dna_corpus_sha256": "93f1f20b580e32718d0b2d2ff6f4d2e1175859f5359a51c879c4f5453f5b134a",
+      "bias_sum": 0
+    }
+  }
+}

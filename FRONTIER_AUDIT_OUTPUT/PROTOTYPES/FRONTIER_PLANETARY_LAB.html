@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FRONTIER Planetary Laboratory — Phase 5: Living Planet & Real Data</title>
+<style>
+  :root {
+    --navy: #050a14;
+    --navy-2: #0b1220;
+    --charcoal: #162135;
+    --cyan: #22d3ee;
+    --cyan-dim: rgba(34, 211, 238, 0.1);
+    --magenta: #f472b6;
+    --magenta-dim: rgba(244, 114, 182, 0.1);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.1);
+    --emerald: #34d399;
+    --emerald-dim: rgba(52, 211, 153, 0.1);
+    --rose: #fb7185;
+    --rose-dim: rgba(251, 113, 133, 0.1);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #334155;
+    --live: #10b981;
+    --sim: #f59e0b;
+    --unavail: #6b7280;
+    --glow: 0 0 16px rgba(34, 211, 238, 0.35);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+    background: var(--navy); color: var(--text); line-height: 1.6; min-height: 100vh;
+    overflow: hidden;
+  }
+  /* ---------- Shell ---------- */
+  .shell { display: grid; grid-template-columns: 340px 1fr; grid-template-rows: 56px 1fr; min-height: 100vh; gap: 0; }
+  @media (max-width: 900px) { .shell { grid-template-columns: 1fr; grid-template-rows: 56px auto 1fr; } }
+  @media (max-width: 520px) { .shell { grid-template-rows: 48px auto 1fr; } }
+
+  header { grid-column: 1 / -1; background: var(--navy-2); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 22px; z-index: 120; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.1rem; letter-spacing: -0.5px; }
+  .brand .dot { width: 7px; height: 7px; background: var(--magenta); border-radius: 50%; box-shadow: 0 0 12px var(--magenta); }
+  .runbar { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; color: var(--muted); font-family: monospace; }
+
+  .sidebar { grid-row: 2 / 4; background: var(--navy-2); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 110; }
+  @media (max-width: 900px) { .sidebar { grid-row: 3 / 5; border-right: none; border-bottom: 1px solid var(--border); max-height: 52vh; order: 2; } }
+  .panel { background: var(--charcoal); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .panel h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .panel h3 .icon { font-size: 0.9rem; }
+
+  .ctrl-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button.ctrl {
+    flex: 1 1 48%; min-width: 44px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: transparent; color: var(--text); font-size: 0.8rem; cursor: pointer; transition: all 0.15s; text-align: left;
+  }
+  button.ctrl:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  button.ctrl.active { background: var(--magenta-dim); border-color: var(--magenta); color: var(--magenta); }
+  button.ctrl.primary { background: var(--magenta); color: var(--navy); font-weight: 700; border-color: var(--magenta); }
+  button.ctrl.primary:hover { box-shadow: var(--glow); }
+
+  .select-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  button.sel { padding: 8px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--charcoal);
+    color: var(--text); font-size: 0.75rem; cursor: pointer; transition: all 0.15s; text-align: center; }
+  button.sel.active { border-color: var(--amber); color: var(--amber); background: var(--amber-dim); }
+  button.sel:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  .range { width: 100%; margin: 6px 0; }
+  input.range { width: 100%; accent-color: var(--cyan); }
+
+  .stat { display: flex; justify-content: space-between; font-size: 0.78rem; margin: 3px 0; }
+  .stat .val { font-family: monospace; font-weight: 700; color: var(--cyan); }
+  .stat .val.warn { color: var(--amber); }
+  .stat .val.bad { color: var(--rose); }
+  .stat .val.live { color: var(--live); }
+  .stat .val.sim { color: var(--sim); }
+  .stat .val.na { color: var(--unavail); }
+
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.62rem; font-weight: 700;
+    padding: 2px 7px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .badge.live { background: rgba(16,185,129,0.15); color: var(--live); border: 1px solid rgba(16,185,129,0.3); }
+  .badge.sim { background: rgba(245,158,11,0.15); color: var(--sim); border: 1px solid rgba(245,158,11,0.3); }
+  .badge.na { background: rgba(107,114,128,0.15); color: var(--unavail); border: 1px solid rgba(107,114,128,0.3); }
+
+  .hint { font-size: 0.7rem; color: var(--muted); font-style: italic; margin-top: 4px; border-top: 1px solid var(--border); padding-top: 6px; }
+
+  /* ---------- Main canvas ---------- */
+  .main { grid-column: 2 / -1; grid-row: 2 / 4; background: var(--navy); position: relative; overflow: hidden; z-index: 10; }
+  @media (max-width: 900px) { .main { grid-row: 4 / 5; grid-column: 1 / -1; height: 48vh; } }
+  #glcanvas { width: 100%; height: 100%; display: block; background: #02040a; }
+
+  /* ---------- Unified nav ---------- */
+  .unified-nav {
+    grid-column: 1 / -1; background: var(--navy-2); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 7px 22px; z-index: 115; font-size: 0.82rem;
+  }
+  .unified-nav .nav-brand { display: flex; align-items: center; gap: 7px; font-weight: 800; letter-spacing: -0.5px; color: var(--text); }
+  .unified-nav .nav-brand .dot { width: 6px; height: 6px; background: var(--magenta); border-radius: 50%; box-shadow: 0 0 8px var(--magenta); }
+  .unified-nav .nav-links { display: flex; gap: 5px; flex-wrap: wrap; }
+  .unified-nav .nav-link {
+    padding: 5px 11px; border-radius: 6px; border: 1px solid var(--border); background: var(--charcoal);
+    color: var(--muted); text-decoration: none; font-size: 0.78rem; transition: all 0.18s;
+  }
+  .unified-nav .nav-link:hover { border-color: var(--magenta); color: var(--magenta); background: var(--magenta-dim); }
+  .unified-nav .nav-link.active { border-color: var(--magenta); color: var(--magenta); background: var(--magenta-dim); }
+  .unified-nav .nav-status { display: flex; align-items: center; gap: 6px; font-family: monospace; font-size: 0.74rem; }
+  .unified-nav .nav-status .dot { width: 5px; height: 5px; border-radius: 50%; box-shadow: 0 0 7px var(--emerald); }
+
+  /* ---------- Overlay HUD ---------- */
+  .hud-layer { position: absolute; inset: 0; pointer-events: none; z-index: 60; }
+  .hud { position: absolute; pointer-events: auto; }
+  .hud-top-left { top: 14px; left: 14px; }
+  .hud-top-right { top: 14px; right: 14px; }
+  .hud-bottom-left { bottom: 14px; left: 14px; }
+  .hud-bottom-right { bottom: 14px; right: 14px; }
+
+  .hud-card { background: rgba(10, 17, 30, 0.75); backdrop-filter: blur(8px); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; min-width: 150px; pointer-events: auto; }
+  .hud-card .t { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+  .hud-card .v { font-family: 'Courier New', monospace; font-size: 0.9rem; font-weight: 800; color: var(--text); }
+  .hud-card .v.ok { color: var(--emerald); }
+  .hud-card .v.warn { color: var(--amber); }
+
+  /* ---------- Cinematic overlay ---------- */
+  .cinematic { position: absolute; inset: 0; z-index: 200; display: flex; flex-direction: column; pointer-events: none; }
+  .letterbox { position: absolute; left: 0; right: 0; height: 18%; background: #000; z-index: 1; pointer-events: none; }
+  .letterbox.top { top: 0; }
+  .letterbox.bottom { bottom: 0; }
+  .cinematic-title { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center;
+    z-index: 2; pointer-events: auto; color: var(--text); text-transform: uppercase; letter-spacing: 0.15em; }
+  .cinematic-title .main { font-size: 2.2rem; font-weight: 900; text-shadow: 0 0 24px rgba(244,114,182,0.6); margin-bottom: 6px; }
+  .cinematic-title .sub { font-size: 0.85rem; color: var(--muted); letter-spacing: 0.08em; }
+
+  .cinema-controls { position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 10px; align-items: center; z-index: 5; pointer-events: auto; background: rgba(8,14,26,0.8);
+    padding: 8px 14px; border-radius: 30px; border: 1px solid var(--border); backdrop-filter: blur(6px); }
+  .cinema-controls button { padding: 7px 16px; border: 1px solid var(--border); border-radius: 20px;
+    background: transparent; color: var(--text); font-size: 0.8rem; cursor: pointer; transition: all 0.15s; }
+  .cinema-controls button:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  .cinema-controls button.primary { background: var(--magenta); color: var(--navy); border-color: var(--magenta); font-weight: 700; }
+
+  /* ---------- Notification ---------- */
+  .notification { position: absolute; top: 120px; left: 50%; transform: translateX(-50%);
+    background: rgba(8,14,26,0.9); border: 1px solid var(--amber); border-radius: 8px; padding: 12px 20px;
+    color: var(--amber); font-weight: 700; z-index: 201; pointer-events: none; text-align: center;
+    box-shadow: var(--glow); animation: notifIn 0.5s ease; }
+  @keyframes notifIn { from { opacity: 0; transform: translateX(-50%) translateY(-20px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+
+  /* ---------- Commander panel ---------- */
+  .commander { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    width: min(720px, 94vw); background: rgba(8,14,26,0.85); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 18px; z-index: 150; pointer-events: auto; backdrop-filter: blur(8px); display: none; flex-direction: column; gap: 12px; }
+  .commander.visible { display: flex; }
+  .commander .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .commander .header .label { font-size: 0.7rem; text-transform: uppercase; color: var(--muted); margin-right: 8px; }
+  .commander .header .status { font-size: 0.72rem; font-family: monospace; color: var(--emerald); }
+  .commander .cmd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (max-width: 640px) { .commander .cmd-grid { grid-template-columns: 1fr 1fr; } }
+  .commander button.cmd {
+    padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--charcoal);
+    color: var(--text); font-size: 0.8rem; cursor: pointer; transition: all 0.15s; text-align: left; display: flex; flex-direction: column; gap: 4px;
+  }
+  .commander button.cmd .k { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+  .commander button.cmd .v { font-size: 0.85rem; font-weight: 700; margin-top: 2px; }
+  .commander button.cmd:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  .commander button.cmd.active { background: var(--magenta-dim); border-color: var(--magenta); color: var(--magenta); }
+  .commander .answer { margin-top: 10px; padding: 10px 12px; background: rgba(10,17,30,0.6); border: 1px solid var(--border); border-radius: 8px; font-size: 0.82rem; line-height: 1.5; }
+  .commander .answer .q { color: var(--cyan); font-weight: 700; margin-bottom: 4px; }
+  .commander .answer .a { color: var(--text); }
+  .commander .answer .focus { margin-top: 6px; font-size: 0.72rem; color: var(--amber); font-family: monospace; }
+  .commander .answer .actions { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .commander .answer .actions button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--muted); font-size: 0.72rem; cursor: pointer; }
+  .commander .answer .actions button:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  /* ---------- Timeline ---------- */
+  .timeline { position: absolute; bottom: 86px; left: 50%; transform: translateX(-50%);
+    width: min(700px, 90vw); height: 40px; z-index: 140; pointer-events: auto; }
+  .timeline-track { width: 100%; height: 6px; background: var(--border); border-radius: 3px; position: relative; }
+  .timeline-fill { height: 100%; background: linear-gradient(90deg, var(--amber), var(--cyan)); border-radius: 3px; width: 33%; }
+  .timeline-thumb { width: 16px; height: 16px; background: var(--magenta); border-radius: 50%; position: absolute; left: 33%; top: -5px;
+    border: 2px solid var(--navy); box-shadow: var(--glow); cursor: pointer; }
+  .timeline-labels { display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--muted); margin-top: 6px; }
+  .timeline-labels span.sim { color: var(--amber); font-weight: 700; }
+
+  /* ---------- Battle preview ---------- */
+  .battle-hud { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    text-align: center; z-index: 210; pointer-events: auto; display: none; }
+  .battle-hud.visible { display: block; }
+  .battle-panel { background: rgba(8,14,26,0.9); border: 1px solid var(--rose); border-radius: 10px;
+    padding: 20px; min-width: 320px; backdrop-filter: blur(8px); box-shadow: 0 0 40px rgba(251,113,133,0.25); }
+  .battle-panel .t { text-transform: uppercase; letter-spacing: 0.15em; font-size: 0.7rem; color: var(--rose); font-weight: 800; margin-bottom: 10px; }
+  .battle-panel h2 { font-size: 1.3rem; margin-bottom: 6px; color: var(--text); }
+  .battle-panel p { color: var(--muted); font-size: 0.85rem; margin-bottom: 14px; line-height: 1.5; }
+  .battle-chip { display: inline-block; padding: 4px 10px; border: 1px solid var(--border); border-radius: 12px;
+    font-size: 0.75rem; color: var(--muted); margin: 2px 4px; }
+
+  /* ---------- Quality / perf ---------- */
+  .quality-badge { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(8,14,26,0.8); border: 1px solid var(--border); border-radius: 20px; padding: 4px 12px;
+    font-size: 0.7rem; color: var(--muted); z-index: 70; pointer-events: none; }
+
+  .hidden { display: none !important; }
+
+  /* ---------- Data source indicator ---------- */
+  .data-source { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; z-index: 70; pointer-events: none; }
+  .data-source .src { font-size: 0.68rem; padding: 3px 8px; border-radius: 12px; border: 1px solid var(--border); color: var(--muted); background: var(--charcoal); }
+  .data-source .src.live { border-color: var(--live); color: var(--live); background: rgba(16,185,129,0.1); }
+  .data-source .src.sim { border-color: var(--sim); color: var(--sim); background: rgba(245,158,11,0.1); }
+  .data-source .src.na { border-color: var(--unavail); color: var(--unavail); background: rgba(107,114,128,0.1); }
+
+  /* mobile adjustments */
+  @media (max-width: 520px) {
+    .cinematic-title .main { font-size: 1.4rem; }
+    .cinema-controls { bottom: 22px; gap: 6px; }
+    .cinema-controls button { padding: 6px 10px; font-size: 0.72rem; }
+    .commander { width: 94vw; padding: 8px 10px; gap: 8px; }
+    .commander .cmd-grid { grid-template-columns: 1fr; }
+    .commander button.cmd { padding: 8px 10px; font-size: 0.75rem; flex-direction: row; justify-content: space-between; }
+    .commander button.cmd .v { margin-top: 0; }
+    .sidebar { padding: 10px; gap: 8px; }
+    .panel { padding: 10px; gap: 8px; }
+  }
+
+  /* ---------- Subplot grid ---------- */
+  .subplot-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  button.subplot {
+    padding: 6px 4px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--charcoal); color: var(--text); font-size: 0.7rem; cursor: pointer;
+    transition: all 0.15s; text-align: center;
+  }
+  button.subplot.active { border-color: var(--amber); color: var(--amber); background: var(--amber-dim); }
+  button.subplot:hover { border-color: var(--cyan); color: var(--cyan); }
+  button.subplot.building { border-color: var(--emerald); color: var(--emerald); background: var(--emerald-dim); }
+  button.subplot.mine { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  button.subplot.defense { border-color: var(--rose); color: var(--rose); background: var(--rose-dim); }
+  button.subplot.hq { border-color: var(--amber); color: var(--amber); background: var(--amber-dim); }
+
+  /* ---------- Perspectives ---------- */
+  .perspective-chip { padding: 4px 10px; border: 1px solid var(--border); border-radius: 20px;
+    background: transparent; color: var(--muted); font-size: 0.72rem; cursor: pointer; transition: all 0.15s; }
+  .perspective-chip:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  .perspective-chip.active { border-color: var(--magenta); color: var(--magenta); background: var(--magenta-dim); }
+
+  /* ---------- Battle replay ---------- */
+  .battle-replay { position: absolute; inset: 0; z-index: 220; display: none; flex-direction: column; pointer-events: none; }
+  .battle-replay.visible { display: flex; }
+  .replay-hud { position: absolute; top: 60px; left: 50%; transform: translateX(-50%);
+    background: rgba(8,14,26,0.85); border: 1px solid var(--rose); border-radius: 8px; padding: 10px 16px;
+    z-index: 221; pointer-events: auto; font-size: 0.8rem; }
+  .replay-phase { color: var(--rose); font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.7rem; }
+  .replay-time { color: var(--cyan); font-family: monospace; font-weight: 700; }
+  .replay-status { color: var(--muted); font-size: 0.72rem; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand"><div class="dot"></div>FRONTIER <span style="color:var(--muted);font-weight:400;font-size:0.85rem;">Phase 5 · Living Planet</span></div>
+    <div class="runbar" id="runbar">live://frontier.local:5000 · read-only</div>
+  </header>
+
+  <div class="unified-nav">
+    <div class="nav-brand"><div class="dot"></div>PLANETARY LAB</div>
+    <div class="nav-links">
+      <a href="#" class="nav-link" onclick="app.navTo('lab');return false;">Lab</a>
+      <a href="#" class="nav-link" onclick="app.navTo('combat');return false;">Combat</a>
+      <a href="#" class="nav-link" onclick="app.navTo('perspectives');return false;">Perspectives</a>
+      <a href="#" class="nav-link" onclick="app.navTo('commander');return false;">Commander</a>
+      <a href="#" class="nav-link" onclick="app.navTo('replay');return false;">Battle Replay</a>
+    </div>
+    <div class="nav-status" id="navStatus">
+      <div class="dot" id="statusDot" style="background:var(--sim)"></div>
+      <span id="statusText">SIMULATED</span>
+    </div>
+  </div>
+
+  <div class="aside">
+    <div class="sidebar">
+      <!-- Data Source Panel -->
+      <div class="panel">
+        <h3><span class="icon">📡</span>Data Source</h3>
+        <div class="ctrl-row">
+          <button class="ctrl" onclick="app.setSource('live')" id="btnSourceLive">LIVE</button>
+          <button class="ctrl" onclick="app.setSource('sim')" id="btnSourceSim">SIM</button>
+        </div>
+        <div class="hint">LIVE = real Frontier API · SIM = prototype simulation · mixed mode shows both</div>
+      </div>
+
+      <!-- Live Data Status -->
+      <div class="panel">
+        <h3><span class="icon">🔗</span>Connection</h3>
+        <div class="stat"><span>API Proxy</span><span class="val" id="valApiStatus">—</span></div>
+        <div class="stat"><span>Parcels</span><span class="val" id="valParcelCount">—</span></div>
+        <div class="stat"><span>Factions</span><span class="val" id="valFactionCount">—</span></div>
+        <div class="stat"><span>Battles</span><span class="val" id="valBattleCount">—</span></div>
+        <div class="stat"><span>Last Sync</span><span class="val" id="valLastSync">—</span></div>
+      </div>
+
+      <!-- Territory Overview (LIVE data) -->
+      <div class="panel" id="panelTerritory" style="display:none;">
+        <h3><span class="icon">🌍</span>Territory (LIVE)</h3>
+        <div id="territoryList"></div>
+      </div>
+
+      <!-- Commander (LIVE/API) -->
+      <div class="panel" id="panelCommanderData" style="display:none;">
+        <h3><span class="icon">🎖️</span>Commander Briefing</h3>
+        <div id="commanderBriefing"></div>
+      </div>
+
+      <!-- Simulation Controls -->
+      <div class="panel">
+        <h3><span class="icon">🎮</span>Camera</h3>
+        <div class="ctrl-row">
+          <button class="ctrl" onclick="app.setCamera('deepspace')">Deep Space</button>
+          <button class="ctrl" onclick="app.setCamera('orbit')">Orbit</button>
+        </div>
+        <div class="ctrl-row">
+          <button class="ctrl" onclick="app.setCamera('continental')">Continental</button>
+          <button class="ctrl" onclick="app.setCamera('territory')">Territory</button>
+        </div>
+        <div class="ctrl-row">
+          <button class="ctrl" onclick="app.setCamera('subplot')">Subplot</button>
+          <button class="ctrl" onclick="app.setCamera('settlement')">Settlement</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3><span class="icon">🔄</span>Terraform</h3>
+        <div class="range"><input type="range" class="range" id="terraformRange" min="0" max="3" value="0" oninput="app.setTerraform(this.value)"></div>
+        <div class="stat"><span>Level</span><span class="val" id="valTerraform">0</span></div>
+      </div>
+
+      <div class="panel">
+        <h3><span class="icon">⚔️</span>Battle</h3>
+        <div class="ctrl-row">
+          <button class="ctrl" onclick="app.battleDecide('offense')">Offense</button>
+          <button class="ctrl" onclick="app.battleDecide('defense')">Defense</button>
+        </div>
+      </div>
+
+      <!-- Perspectives -->
+      <div class="panel">
+        <h3><span class="icon">🎨</span>Perspective</h3>
+        <div class="ctrl-row">
+          <button class="perspective-chip active" onclick="app.setPerspective('none')">None</button>
+          <button class="perspective-chip" onclick="app.setPerspective('economic')">Economic</button>
+          <button class="perspective-chip" onclick="app.setPerspective('military')">Military</button>
+          <button class="perspective-chip" onclick="app.setPerspective('political')">Political</button>
+          <button class="perspective-chip" onclick="app.setPerspective('resource')">Resource</button>
+          <button class="perspective-chip" onclick="app.setPerspective('environmental')">Environmental</button>
+          <button class="perspective-chip" onclick="app.setPerspective('weather')">Weather</button>
+          <button class="perspective-chip" onclick="app.setPerspective('infrastructure')">Infrastructure</button>
+          <button class="perspective-chip" onclick="app.setPerspective('vulnerability')">Vulnerability</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <canvas id="glcanvas"></canvas>
+
+    <div class="hud-layer">
+      <div class="hud hud-top-left">
+        <div class="hud-card">
+          <div class="t">Camera Mode</div>
+          <div class="v" id="hudCamera">deepspace</div>
+        </div>
+      </div>
+      <div class="hud hud-top-right">
+        <div class="hud-card">
+          <div class="t">FPS</div>
+          <div class="v" id="hudFps">60</div>
+        </div>
+        <div class="hud-card">
+          <div class="t">Frame Time</div>
+          <div class="v" id="hudFrameTime">16.7ms</div>
+        </div>
+      </div>
+      <div class="hud hud-bottom-left">
+        <div class="hud-card">
+          <div class="t">Data Source</div>
+          <div class="v" id="hudSource">sim</div>
+        </div>
+      </div>
+      <div class="hud hud-bottom-right">
+        <div class="hud-card">
+          <div class="t">WebGL</div>
+          <div class="v" id="hudWebgl">active</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="data-source" id="dataSource">
+      <div class="src live" id="srcLive">LIVE API</div>
+      <div class="src sim" id="srcSim">SIMULATED</div>
+      <div class="src na" id="srcNa">UNAVAILABLE</div>
+    </div>
+
+    <div class="cinematic" id="cinematic">
+      <div class="letterbox top"></div>
+      <div class="letterbox bottom"></div>
+      <div class="cinematic-title">
+        <div class="main" id="cinemaTitle">FRONTIER</div>
+        <div class="sub" id="cinemaSub">Living Planet</div>
+      </div>
+    </div>
+
+    <div class="cinema-controls">
+      <button onclick="app.cinematicDescent()">Descent</button>
+      <button onclick="app.cinematicPause()">Pause</button>
+      <button class="primary" onclick="app.cinematicResume()">Resume</button>
+    </div>
+
+    <div class="notification" id="notification" style="display:none;"></div>
+
+    <div class="commander" id="commanderPanel">
+      <div class="header">
+        <div class="label">Tactical Commander</div>
+        <div class="status" id="cmdStatus">standing by</div>
+      </div>
+      <div class="cmd-grid">
+        <button class="cmd" onclick="app.cmdAsk('vulnerable')"><span class="k">Most Vulnerable</span><span class="v" id="cmdVuln">—</span></button>
+        <button class="cmd" onclick="app.cmdAsk('civilization')"><span class="k">My Civilization</span><span class="v" id="cmdCiv">—</span></button>
+        <button class="cmd" onclick="app.cmdAsk('expand')"><span class="k">Where to Expand</span><span class="v" id="cmdExpand">—</span></button>
+        <button class="cmd" onclick="app.cmdAsk('under_attack')"><span class="k">Incoming Threats</span><span class="v" id="cmdThreats">—</span></button>
+        <button class="cmd" onclick="app.cmdAsk('afford_upgrade')"><span class="k">What Can I Upgrade</span><span class="v" id="cmdUpgrade">—</span></button>
+        <button class="cmd" onclick="app.cmdAsk('attention')"><span class="k">Needs Attention</span><span class="v" id="cmdAttention">—</span></button>
+      </div>
+      <div class="answer" id="cmdAnswer" style="display:none;">
+        <div class="q" id="cmdAnswerQ">Question</div>
+        <div class="a" id="cmdAnswerA">Answer</div>
+        <div class="focus" id="cmdAnswerFocus">Focus: —</div>
+        <div class="actions" id="cmdAnswerActions"></div>
+      </div>
+    </div>
+
+    <div class="timeline">
+      <div class="timeline-track"><div class="timeline-fill"></div><div class="timeline-thumb"></div></div>
+      <div class="timeline-labels"><span class="sim">SIMULATED</span><span>LIVE API</span><span>REPLAY</span></div>
+    </div>
+
+    <div class="battle-hud" id="battleHud">
+      <div class="battle-panel">
+        <div class="t">Battle Replay</div>
+        <h2 id="battleTitle">Threat Detected</h2>
+        <p id="battleDesc">A hostile fleet is approaching your territory.</p>
+        <div id="battleChips"></div>
+      </div>
+    </div>
+
+    <div class="battle-replay" id="battleReplay">
+      <div class="replay-hud">
+        <div class="replay-phase" id="replayPhase">Threat Detection</div>
+        <div class="replay-time" id="replayTime">00:00</div>
+        <div class="replay-status" id="replayStatus">Scanning sector...</div>
+      </div>
+    </div>
+
+    <div class="quality-badge" id="qualityBadge">Quality: Ultra</div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+// Phase 5 — Planetary Lab: Living Planet & Real Game Data Integration
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const API_BASE = ''; // same-origin proxy on port 5050 → port 5000
+const DATA_SOURCE_LIVE = 'live';
+const DATA_SOURCE_SIM = 'sim';
+
+let state = {
+  cameraMode: 'deepspace',
+  cameraPos: { x: 0, y: 0, z: 3 },
+  cameraTarget: { x: 0, y: 0, z: 0 },
+  cameraTransition: null,
+  rotation: 0,
+  subplotView: false,
+  selectedSubplot: null,
+  terraformLevel: 0,
+  battleActive: false,
+  battleDecision: null,
+  battleOutcome: null,
+  quality: 'ultra',
+  dataSource: DATA_SOURCE_SIM,
+  perspective: 'none',
+  cinematicActive: false,
+  cinematicPaused: false,
+  lastSync: null,
+  apiConnected: false,
+  fps: 60,
+  frameTime: 16.7,
+  frameTimes: [],
+  frameCount: 0,
+  lastFpsTime: 0,
+
+  // Real data (from API)
+  realParcels: [],
+  realFactions: [],
+  realEconomics: null,
+  realBases: [],
+  realBattles: [],
+  commanderBriefing: null,
+  commanderAnswer: null,
+
+  // Simulated data (prototype)
+  simulation: {
+    factions: [
+      { name: 'Aegis Dominion', color: '#3b82f6', behavior: 'defensive' },
+      { name: 'Obsidian Syndicate', color: '#ef4444', behavior: 'raider' },
+      { name: 'Verdant Concord', color: '#22c55e', behavior: 'economic' },
+      { name: 'NEXUS-7', color: '#8b5cf6', behavior: 'expansionist' },
+      { name: 'KRONOS', color: '#f59e0b', behavior: 'defensive' }
+    ],
+    settlements: [
+      { lat: 0.3, lon: 0.7, wealth: 0.94, power: 0.8, faction: 'Aegis Dominion' },
+      { lat: -0.2, lon: -0.5, wealth: 0.6, power: 0.4, faction: 'Obsidian Syndicate' },
+      { lat: 0.5, lon: -0.8, wealth: 0.75, power: 0.6, faction: 'Verdant Concord' }
+    ],
+    subplots: []
+  },
+  territory: null,
+  subplots: [],
+  battleStartTime: 0,
+  battleTime: 0,
+  _battleCur: null,
+  _notifT: null,
+  _animId: null,
+  _lastTime: 0
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// REAL DATA BRIDGE — Read-only API client
+// ═══════════════════════════════════════════════════════════════════════════════
+
+async function apiFetch(path, opts = {}) {
+  try {
+    const res = await fetch(path, { ...opts, credentials: 'omit' });
+    if (!res.ok) return { error: res.status, data: null };
+    const data = await res.json();
+    return { error: null, data };
+  } catch (e) {
+    return { error: e.message, data: null };
+  }
+}
+
+async function loadLiveData() {
+  setStatus('connecting', 'Connecting to Frontier API...');
+
+  // Fetch all read-only endpoints in parallel
+  const [parcelsRes, factionsRes, economicsRes, basesRes] = await Promise.all([
+    apiFetch('/api/game/slim-state'),
+    apiFetch('/api/factions'),
+    apiFetch('/api/economics'),
+    apiFetch('/api/territory-map')
+  ]);
+
+  let connected = false;
+  let parcelCount = 0;
+  let factionCount = 0;
+  let battleCount = 0;
+
+  if (!parcelsRes.error && parcelsRes.data) {
+    state.realParcels = parcelsRes.data.parcels || [];
+    parcelCount = state.realParcels.length;
+    connected = true;
+  }
+  if (!factionsRes.error && factionsRes.data) {
+    state.realFactions = factionsRes.data.factions || [];
+    factionCount = state.realFactions.length;
+  }
+  if (!economicsRes.error && economicsRes.data) {
+    state.realEconomics = economicsRes.data;
+  }
+  if (!basesRes.error && basesRes.data) {
+    state.realBases = basesRes.data.bases || [];
+  }
+
+  // Count active battles from parcels
+  battleCount = state.realParcels.filter(p => p.activeBattleId).length;
+  state.realBattles = state.realParcels.filter(p => p.activeBattleId);
+
+  state.apiConnected = connected;
+  state.lastSync = Date.now();
+
+  updateLiveUI(parcelCount, factionCount, battleCount);
+  setStatus(connected ? 'live' : 'error', connected ? 'LIVE API connected' : 'API unavailable — simulation only');
+
+  if (connected) {
+    notify(`Real data loaded: ${parcelCount} parcels, ${factionCount} factions, ${battleCount} active battles`);
+    buildSubplotsFromRealData();
+  } else {
+    notify('API unavailable — running in simulation mode');
+  }
+}
+
+function updateLiveUI(parcels, factions, battles) {
+  const el = id => document.getElementById(id);
+  el('valApiStatus').textContent = state.apiConnected ? 'connected' : 'disconnected';
+  el('valApiStatus').className = 'val ' + (state.apiConnected ? 'live' : 'bad');
+  el('valParcelCount').textContent = parcels;
+  el('valFactionCount').textContent = factions;
+  el('valBattleCount').textContent = battles;
+  el('valLastSync').textContent = new Date(state.lastSync).toLocaleTimeString();
+  el('hudSource').textContent = state.dataSource;
+  el('hudSource').className = 'val ' + (state.dataSource === DATA_SOURCE_LIVE ? 'live' : 'sim');
+
+  // Show territory panel if we have parcels
+  const panel = el('panelTerritory');
+  if (state.realParcels.length > 0) {
+    panel.style.display = 'block';
+    renderTerritoryList();
+  }
+
+  // Update data source badges
+  el('srcLive').className = 'src ' + (state.dataSource === DATA_SOURCE_LIVE ? 'live' : '');
+  el('srcSim').className = 'src ' + (state.dataSource === DATA_SOURCE_SIM ? 'sim' : '');
+  el('srcNa').className = 'src na';
+}
+
+function renderTerritoryList() {
+  const container = document.getElementById('territoryList');
+  if (!container) return;
+  // Show first 8 owned parcels from real data
+  const owned = state.realParcels.filter(p => p.ownerId).slice(0, 8);
+  container.innerHTML = owned.map(p => `
+    <div style="font-size:0.72rem;margin-bottom:6px;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--navy-2);">
+      <div style="display:flex;justify-content:space-between;">
+        <span style="font-weight:700;color:var(--cyan)">Plot ${p.plotId}</span>
+        <span class="badge ${p.ownerType === 'ai' ? 'na' : 'live'}">${p.ownerType || 'unowned'}</span>
+      </div>
+      <div style="font-size:0.65rem;color:var(--muted)">${p.biome} · ${p.lat.toFixed(2)},${p.lng.toFixed(2)}</div>
+      <div style="font-size:0.65rem;color:var(--muted)">def:${p.defenseLevel} · ${p.effectiveFaction || '—'}</div>
+    </div>
+  `).join('');
+}
+
+function setSource(source) {
+  state.dataSource = source;
+  if (source === DATA_SOURCE_LIVE && !state.apiConnected) {
+    loadLiveData();
+  }
+  updateLiveUI(
+    state.realParcels.length,
+    state.realFactions.length,
+    state.realBattles.length
+  );
+  notify(`Data source: ${source.toUpperCase()}`);
+}
+
+function setStatus(type, text) {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  if (type === 'live') { dot.style.background = 'var(--live)'; txt.textContent = 'LIVE'; }
+  else if (type === 'connecting') { dot.style.background = 'var(--sim)'; txt.textContent = text; }
+  else if (type === 'error') { dot.style.background = 'var(--rose)'; txt.textContent = 'OFFLINE'; }
+  else { dot.style.background = 'var(--sim)'; txt.textContent = text; }
+}
+
+function notify(msg) {
+  const el = document.getElementById('notification');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(state._notifT);
+  state._notifT = setTimeout(() => el.style.display = 'none', 4000);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Build subplots from real parcel data
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function buildSubplotsFromRealData() {
+  // Take up to 9 parcels from real data and build a subplot model
+  const sample = state.realParcels.slice(0, 9);
+  state.subplots = sample.map((p, i) => {
+    const building = inferBuildingFromParcel(p);
+    return {
+      index: i,
+      parcelId: p.id,
+      plotId: p.plotId,
+      lat: p.lat,
+      lng: p.lng,
+      biome: p.biome,
+      richness: p.richness || 50,
+      defenseLevel: p.defenseLevel || 1,
+      ownerId: p.ownerId,
+      ownerType: p.ownerType,
+      effectiveFaction: p.effectiveFaction,
+      ironStored: p.ironStored || 0,
+      fuelStored: p.fuelStored || 0,
+      crystalStored: p.crystalStored || 0,
+      hazardLevel: p.hazardLevel || 0,
+      stability: p.stability || 100,
+      terraformLevel: p.terraformLevel || 0,
+      terraformStatus: p.terraformStatus || 'none',
+      activeBattleId: p.activeBattleId,
+      improvements: p.improvements || [],
+      building: building,
+      dataSource: 'live'
+    };
+  });
+  state.subplotView = false;
+  renderSubplotGrid();
+}
+
+function inferBuildingFromParcel(p) {
+  // Infer dominant building type from parcel data
+  if (p.improvements && p.improvements.length > 0) {
+    return p.improvements[0];
+  }
+  // Use defense level and biome to guess
+  if (p.defenseLevel >= 2) return 'defense';
+  if (p.biome === 'mountain' || p.biome === 'volcanic') return 'mine';
+  if (p.biome === 'plains' || p.biome === 'forest') return 'farm';
+  if (p.ownerId) return 'headquarters';
+  return 'mine';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Commander Experience — Real API integration
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const COMMANDER_QUESTIONS = [
+  'civilization', 'attention', 'afford_upgrade', 'expand', 'under_attack', 'vulnerable'
+];
+
+async function askCommander(questionId) {
+  const btnMap = {
+    'vulnerable': 'cmdVuln', 'civilization': 'cmdCiv', 'expand': 'cmdExpand',
+    'under_attack': 'cmdThreats', 'afford_upgrade': 'cmdUpgrade', 'attention': 'cmdAttention'
+  };
+
+  // Try real API first (requires auth — will likely return 401)
+  const res = await apiFetch(`/api/intelligence/commander-answer?question=${questionId}`);
+
+  const answerEl = document.getElementById(btnMap[questionId]);
+  const answerPanel = document.getElementById('cmdAnswer');
+  const answerQ = document.getElementById('cmdAnswerQ');
+  const answerA = document.getElementById('cmdAnswerA');
+  const answerFocus = document.getElementById('cmdAnswerFocus');
+  const answerActions = document.getElementById('cmdAnswerActions');
+
+  if (!res.error && res.data) {
+    // REAL DATA from API
+    state.commanderAnswer = res.data;
+    answerEl.textContent = 'LIVE';
+    answerEl.className = 'val live';
+    renderCommanderAnswer(res.data);
+  } else {
+    // SIMULATED from real parcel data
+    const sim = simulateCommanderAnswer(questionId);
+    answerEl.textContent = 'SIM';
+    answerEl.className = 'val sim';
+    renderCommanderAnswer(sim);
+  }
+
+  answerPanel.style.display = 'block';
+  answerQ.textContent = questionId.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  state.commanderActive = questionId;
+  setCameraForCommander(questionId);
+}
+
+function simulateCommanderAnswer(questionId) {
+  const owned = state.realParcels.filter(p => p.ownerId);
+  const unclaimed = state.realParcels.filter(p => !p.ownerId && p.purchasePriceAlgo != null);
+  const underAttack = state.realParcels.filter(p => p.activeBattleId);
+  const lowDef = state.realParcels.filter(p => p.ownerId && (p.defenseLevel || 0) <= 1);
+
+  switch (questionId) {
+    case 'vulnerable':
+      const worst = (lowDef.length > 0 ? lowDef : owned).sort((a, b) => (a.defenseLevel || 0) - (b.defenseLevel || 0))[0];
+      return {
+        question: 'vulnerable',
+        answer: worst ? `Your most vulnerable territory is plot ${worst.plotId} (${worst.biome}): defence level ${worst.defenseLevel || 0}.` : 'You hold no territory to defend.',
+        evidencePlotIds: worst ? [worst.plotId] : [],
+        focus: worst ? { parcelId: worst.id, plotId: worst.plotId, lat: worst.lat, lng: worst.lng, reason: 'most vulnerable' } : null,
+        actions: worst ? [
+          { kind: 'show_on_globe', parcelId: worst.id },
+          { kind: 'inspect_territory', parcelId: worst.id },
+          { kind: 'view_defenses', parcelId: worst.id }
+        ] : []
+      };
+    case 'civilization':
+      const biomes = {};
+      owned.forEach(p => { biomes[p.biome] = (biomes[p.biome] || 0) + 1; });
+      const biomeList = Object.entries(biomes).map(([b, n]) => `${n} ${b}`).join(', ') || 'none';
+      return {
+        question: 'civilization',
+        answer: `You hold ${owned.length} territory${owned.length === 1 ? 'y' : 'ies'} (${biomeList}). Average defence ${owned.length ? Math.round(owned.reduce((s,p)=>s+(p.defenseLevel||0),0)/owned.length*10)/10 : 0}.`,
+        evidencePlotIds: owned.map(p => p.plotId),
+        focus: null,
+        actions: [{ kind: 'review_resources' }]
+      };
+    case 'expand':
+      if (owned.length === 0) return { question: 'expand', answer: 'You have no territory to expand from yet.', evidencePlotIds: [], focus: null, actions: [] };
+      if (unclaimed.length === 0) return { question: 'expand', answer: 'No unclaimed land is available right now.', evidencePlotIds: [], focus: null, actions: [] };
+      // Find nearest unclaimed to nearest owned
+      let best = null;
+      for (const u of unclaimed.slice(0, 20)) {
+        for (const o of owned.slice(0, 20)) {
+          const d = Math.hypot(u.lat - o.lat, u.lng - o.lng);
+          if (!best || d < best.d) best = { target: u, from: o, d };
+        }
+      }
+      return best ? {
+        question: 'expand',
+        answer: `Expand toward plot ${best.target.plotId} (${best.target.biome}), nearest unclaimed land to your plot ${best.from.plotId}.`,
+        evidencePlotIds: [best.target.plotId, best.from.plotId],
+        focus: { parcelId: best.target.id, plotId: best.target.plotId, lat: best.target.lat, lng: best.target.lng, reason: 'nearest unclaimed land' },
+        actions: [
+          { kind: 'show_on_globe', parcelId: best.target.id },
+          { kind: 'inspect_territory', parcelId: best.target.id }
+        ]
+      } : { question: 'expand', answer: 'No expansion targets found.', evidencePlotIds: [], focus: null, actions: [] };
+    case 'under_attack':
+      if (underAttack.length === 0) return { question: 'under_attack', answer: 'No one is attacking you right now.', evidencePlotIds: [], focus: null, actions: [] };
+      const t = underAttack[0];
+      return {
+        question: 'under_attack',
+        answer: `Plot ${t.plotId} is in a battle now.`,
+        evidencePlotIds: underAttack.map(p => p.plotId),
+        focus: { parcelId: t.id, plotId: t.plotId, lat: t.lat, lng: t.lng, reason: 'under attack' },
+        actions: [{ kind: 'show_on_globe', parcelId: t.id }, { kind: 'view_defenses', parcelId: t.id }]
+      };
+    case 'afford_upgrade':
+      const target = owned.sort((a, b) => (a.defenseLevel || 0) - (b.defenseLevel || 0))[0];
+      if (!target) return { question: 'afford_upgrade', answer: 'You hold no territory to upgrade yet.', evidencePlotIds: [], focus: null, actions: [{ kind: 'review_resources' }] };
+      return {
+        question: 'afford_upgrade',
+        answer: `Plot ${target.plotId} has the lowest defence (${target.defenseLevel || 0}), the best place for a defence upgrade.`,
+        evidencePlotIds: [target.plotId],
+        focus: { parcelId: target.id, plotId: target.plotId, lat: target.lat, lng: target.lng, reason: 'lowest defence: upgrade candidate' },
+        actions: [
+          { kind: 'show_on_globe', parcelId: target.id },
+          { kind: 'inspect_territory', parcelId: target.id },
+          { kind: 'view_defenses', parcelId: target.id },
+          { kind: 'review_resources' }
+        ]
+      };
+    case 'attention':
+      const first = underAttack.length > 0 ? underAttack[0] : (lowDef.length > 0 ? lowDef[0] : null);
+      if (!first) return { question: 'attention', answer: 'No territory needs your attention right now.', evidencePlotIds: [], focus: null, actions: [] };
+      return {
+        question: 'attention',
+        answer: `Plot ${first.plotId} needs you first: ${underAttack.length > 0 ? 'under attack now' : `defence level ${first.defenseLevel || 0}`}.`,
+        evidencePlotIds: [first.plotId],
+        focus: { parcelId: first.id, plotId: first.plotId, lat: first.lat, lng: first.lng, reason: first.reason || 'attention needed' },
+        actions: [{ kind: 'show_on_globe', parcelId: first.id }, { kind: 'inspect_territory', parcelId: first.id }]
+      };
+    default:
+      return { question: questionId, answer: 'Unknown question.', evidencePlotIds: [], focus: null, actions: [] };
+  }
+}
+
+function renderCommanderAnswer(ans) {
+  const answerPanel = document.getElementById('cmdAnswer');
+  const answerA = document.getElementById('cmdAnswerA');
+  const answerFocus = document.getElementById('cmdAnswerFocus');
+  const answerActions = document.getElementById('cmdAnswerActions');
+
+  answerA.textContent = ans.answer;
+  answerFocus.textContent = ans.focus ? `Focus: Plot ${ans.focus.plotId} (${ans.focus.reason})` : 'Focus: —';
+  answerActions.innerHTML = (ans.actions || []).map(a => `
+    <button onclick="app.cmdAction('${a.kind}', '${a.parcelId || ''}')">${a.kind.replace(/_/g, ' ')} ${a.parcelId ? '→ ' + a.parcelId.slice(0,8) : ''}</button>
+  `).join('');
+  answerPanel.style.display = 'block';
+}
+
+function setCameraForCommander(questionId) {
+  if (state.territory) {
+    setCameraMode('territory');
+    return;
+  }
+  // Find a relevant parcel to focus on
+  const target = state.realParcels.find(p => p.ownerId && (p.activeBattleId || (p.defenseLevel || 0) <= 1));
+  if (target) {
+    state.territory = { faction: target.effectiveFaction || 'Unknown', plotId: target.plotId, lat: target.lat, lng: target.lng, parcelId: target.id };
+    setCameraMode('territory');
+    notify(`Commander focusing on plot ${target.plotId}`);
+  }
+}
+
+window.app = {
+  cmdAsk: askCommander,
+  cmdAction: (kind, parcelId) => {
+    notify(`Commander action: ${kind} on ${parcelId || 'all'}`);
+    if (parcelId) {
+      const p = state.realParcels.find(x => x.id === parcelId);
+      if (p) {
+        state.territory = { faction: p.effectiveFaction || 'Unknown', plotId: p.plotId, lat: p.lat, lng: p.lng, parcelId: p.id };
+        setCameraMode('territory');
+      }
+    }
+  },
+  setSource,
+  setCamera: (mode) => setCameraMode(mode),
+  setTerraform: (v) => { state.terraformLevel = parseInt(v); document.getElementById('valTerraform').textContent = v; },
+  battleDecide: (d) => { state.battleDecision = d; state.battleOutcome = d === 'offense' ? 'OFFENSIVE: Fleet engages. Shields breached at 42%.' : 'DEFENSIVE: Shields hold at 98%. Hostile fleet repelled.'; notify(`Battle decision: ${d}`); },
+  cinematicDescent: () => startCinematicDescent(),
+  cinematicPause: () => { state.cinematicPaused = true; },
+  cinematicResume: () => { state.cinematicPaused = false; },
+  navTo: (section) => {
+    document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
+    event.target.classList.add('active');
+    notify(`Section: ${section}`);
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Camera system — smooth cinematic descent
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function setCameraMode(mode) {
+  state.cameraMode = mode;
+  state.rotation = (state.rotation || 0) + 10;
+  document.getElementById('hudCamera').textContent = mode;
+  updateUI();
+}
+
+function startCinematicDescent() {
+  if (state.cinematicActive) return;
+  state.cinematicActive = true;
+  state.cinematicPaused = false;
+  const levels = ['deepspace', 'orbit', 'continental', 'territory', 'subplot', 'settlement'];
+  let idx = 0;
+
+  function step() {
+    if (state.cinematicPaused) { requestAnimationFrame(step); return; }
+    if (idx >= levels.length) {
+      state.cinematicActive = false;
+      return;
+    }
+    const mode = levels[idx];
+    const title = mode.charAt(0).toUpperCase() + mode.slice(1);
+    document.getElementById('cinemaTitle').textContent = title;
+    document.getElementById('cinemaSub').textContent = `Altitude ${(6 - idx) * 2000} km`;
+    document.getElementById('cinematic').style.opacity = '1';
+    setCameraMode(mode);
+    idx++;
+    setTimeout(() => {
+      document.getElementById('cinematic').style.opacity = '0';
+      step();
+    }, 1500);
+  }
+  step();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// WebGL rendering
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const vs = `
+attribute vec2 a_pos;
+uniform vec2 u_res;
+uniform float u_rot;
+uniform float u_scale;
+uniform vec4 u_color;
+varying vec4 v_color;
+void main() {
+  float r = u_rot;
+  mat2 rot = mat2(cos(r), -sin(r), sin(r), cos(r));
+  vec2 p = (a_pos * u_scale) * rot;
+  p = p / u_res * 2.0 - 1.0;
+  gl_Position = vec4(p, 0.0, 1.0);
+  v_color = u_color;
+}
+`;
+
+const fs = `
+precision mediump float;
+varying vec4 v_color;
+void main() {
+  gl_FragColor = v_color;
+}
+`;
+
+let gl, prog, bufPos, locRes, locRot, locScale, locColor;
+
+function initGL() {
+  const canvas = document.getElementById('glcanvas');
+  gl = canvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) {
+    document.getElementById('hudWebgl').textContent = 'failed';
+    document.getElementById('hudWebgl').style.color = 'var(--rose)';
+    return;
+  }
+  document.getElementById('hudWebgl').textContent = 'active';
+
+  prog = gl.createProgram();
+  function shader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    gl.attachShader(prog, s);
+  }
+  shader(gl.VERTEX_SHADER, vs);
+  shader(gl.FRAGMENT_SHADER, fs);
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  bufPos = gl.createBuffer();
+  locRes = gl.getUniformLocation(prog, 'u_res');
+  locRot = gl.getUniformLocation(prog, 'u_rot');
+  locScale = gl.getUniformLocation(prog, 'u_scale');
+  locColor = gl.getUniformLocation(prog, 'u_color');
+}
+
+function drawRect(x, y, w, h, color, rot, scale) {
+  gl.useProgram(prog);
+  gl.uniform2f(locRes, gl.canvas.width, gl.canvas.height);
+  gl.uniform1f(locRot, rot || 0);
+  gl.uniform1f(locScale, scale || 1);
+  gl.uniform4fv(locColor, color);
+
+  const px = 2, py = 2;
+  const vertices = new Float32Array([
+    x - w/2, y - h/2,
+    x + w/2, y - h/2,
+    x - w/2, y + h/2,
+    x + w/2, y + h/2
+  ]);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufPos);
+  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+  const locPos = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(locPos);
+  gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function hexToRgb(hex) {
+  const c = hex.replace('#', '');
+  return [parseInt(c.substring(0, 2), 16) / 255, parseInt(c.substring(2, 4), 16) / 255, parseInt(c.substring(4, 6), 16) / 255, 1];
+}
+
+function drawSphere(lat, lon, radius, color) {
+  const x = Math.cos(lat * Math.PI / 180) * Math.sin(lon * Math.PI / 180);
+  const y = Math.sin(lat * Math.PI / 180);
+  const z = Math.cos(lat * Math.PI / 180) * Math.cos(lon * Math.PI / 180);
+  // Project to screen
+  const screenX = x * 0.5 + 0.5;
+  const screenY = y * 0.5 + 0.5;
+  drawRect(screenX * gl.canvas.width, screenY * gl.canvas.height, radius * 20, radius * 20, color, state.rotation * 0.01, 1);
+}
+
+function drawBuilding(lat, lon, type, level, color, size) {
+  const x = Math.cos(lat * Math.PI / 180) * Math.sin(lon * Math.PI / 180);
+  const y = Math.sin(lat * Math.PI / 180);
+  const screenX = x * 0.5 + 0.5;
+  const screenY = y * 0.5 + 0.5;
+  const h = size * (level || 1) * 15;
+  drawRect(screenX * gl.canvas.width, screenY * gl.canvas.height, size * 8, h, color, 0, 1);
+}
+
+const BUILDING_COLORS = {
+  headquarters: [1, 0.7, 0.2, 1],
+  mine: [0.2, 0.8, 1, 1],
+  farm: [0.4, 1, 0.4, 1],
+  power_plant: [1, 0.4, 0.4, 1],
+  warehouse: [0.8, 0.8, 0.4, 1],
+  research_facility: [0.6, 0.4, 1, 1],
+  defense: [1, 0.3, 0.6, 1],
+  mine: [0.2, 0.8, 1, 1]
+};
+
+const BIOME_COLORS = {
+  desert: [0.9, 0.8, 0.4, 1],
+  forest: [0.4, 0.8, 0.4, 1],
+  ice: [0.8, 0.9, 1, 1],
+  toxic: [0.6, 1, 0.6, 1],
+  plains: [0.7, 0.9, 0.5, 1],
+  mountain: [0.6, 0.6, 0.7, 1],
+  tundra: [0.8, 0.8, 0.9, 1],
+  volcanic: [0.8, 0.3, 0.2, 1],
+  swamp: [0.5, 0.7, 0.5, 1],
+  water: [0.2, 0.4, 0.8, 1]
+};
+
+function draw() {
+  const now = performance.now();
+
+  // FPS calculation
+  state.frameCount++;
+  if (now - state.lastFpsTime >= 1000) {
+    state.fps = state.frameCount;
+    state.frameTimes.push(state.frameTime);
+    if (state.frameTimes.length > 120) state.frameTimes.shift();
+    state.frameCount = 0;
+    state.lastFpsTime = now;
+    document.getElementById('hudFps').textContent = state.fps;
+    const sorted = [...state.frameTimes].sort((a, b) => a - b);
+    const p1 = sorted[Math.floor(sorted.length * 0.01)] || 16.7;
+    document.getElementById('hudFrameTime').textContent = p1.toFixed(1) + 'ms (1% low)';
+  }
+
+  const dt = (now - state._lastTime) / 1000;
+  state._lastTime = now;
+  state.frameTime = dt * 1000;
+
+  gl.clearColor(0.01, 0.02, 0.04, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+
+  // Handle camera transition
+  if (state.cameraTransition) {
+    state.cameraTransition.progress += dt / state.cameraTransition.duration;
+    if (state.cameraTransition.progress >= 1) {
+      state.cameraTransition.progress = 1;
+      state.cameraTransition = null;
+    }
+    const t = state.cameraTransition.progress;
+    const ease = 1 - Math.pow(1 - t, 3);
+    state.cameraPos.x = state.cameraTransition.fromPos.x + (state.cameraTransition.toPos.x - state.cameraTransition.fromPos.x) * ease;
+    state.cameraPos.y = state.cameraTransition.fromPos.y + (state.cameraTransition.toPos.y - state.cameraTransition.fromPos.y) * ease;
+    state.cameraPos.z = state.cameraTransition.fromPos.z + (state.cameraTransition.toPos.z - state.cameraTransition.fromPos.z) * ease;
+    state.cameraTarget.x = state.cameraTransition.fromTgt.x + (state.cameraTransition.toTgt.x - state.cameraTransition.fromTgt.x) * ease;
+    state.cameraTarget.y = state.cameraTransition.fromTgt.y + (state.cameraTransition.toTgt.y - state.cameraTransition.fromTgt.y) * ease;
+    state.cameraTarget.z = state.cameraTransition.fromTgt.z + (state.cameraTransition.toTgt.z - state.cameraTransition.fromTgt.z) * ease;
+  }
+
+  // Draw based on camera mode
+  if (state.cameraMode === 'deepspace') {
+    drawStarfield();
+    drawSphere(0, state.rotation % 360, 60, [0.1, 0.15, 0.25, 1]);
+  } else if (state.cameraMode === 'orbit') {
+    drawSphere(0, state.rotation % 360, 40, [0.15, 0.2, 0.3, 1]);
+    drawGridLines();
+  } else if (state.cameraMode === 'continental') {
+    drawContinents();
+  } else if (state.cameraMode === 'territory') {
+    drawTerritoryView();
+  } else if (state.cameraMode === 'subplot') {
+    drawSubplotView();
+  } else if (state.cameraMode === 'settlement') {
+    drawSettlementView();
+  }
+
+  // Battle overlay
+  if (state.battleActive) {
+    drawBattleHUD();
+  }
+
+  state._animId = requestAnimationFrame(draw);
+}
+
+function drawStarfield() {
+  for (let i = 0; i < 100; i++) {
+    const x = (Math.sin(i * 123.45) * 0.5 + 0.5) * gl.canvas.width;
+    const y = (Math.cos(i * 67.89) * 0.5 + 0.5) * gl.canvas.height;
+    drawRect(x, y, 1, 1, [1, 1, 1, 0.5], 0, 1);
+  }
+}
+
+function drawGridLines() {
+  for (let i = -3; i <= 3; i++) {
+    drawRect(gl.canvas.width/2 + i * 80, 0, 2, gl.canvas.height, [0.2, 0.3, 0.4, 0.5], 0, 1);
+    drawRect(0, gl.canvas.height/2 + i * 80, gl.canvas.width, 2, [0.2, 0.3, 0.4, 0.5], 0, 1);
+  }
+}
+
+function drawContinents() {
+  // Draw biome-colored regions based on real parcel data
+  const parcels = state.dataSource === DATA_SOURCE_LIVE ? state.realParcels : [];
+  if (parcels.length > 0) {
+    parcels.forEach(p => {
+      const color = BIOME_COLORS[p.biome] || [0.5, 0.5, 0.5, 1];
+      drawSphere(p.lat, p.lng, 3, color);
+      if (p.ownerId) {
+        drawSphere(p.lat, p.lng, 1.5, [1, 1, 1, 0.8]); // ownership marker
+      }
+    });
+  } else {
+    // Fallback simulated
+    for (let i = 0; i < 30; i++) {
+      const lat = (Math.random() - 0.5) * 180;
+      const lon = (Math.random() - 0.5) * 360;
+      const biome = Object.keys(BIOME_COLORS)[Math.floor(Math.random() * Object.keys(BIOME_COLORS).length)];
+      drawSphere(lat, lon, 3, BIOME_COLORS[biome]);
+    }
+  }
+}
+
+function drawTerritoryView() {
+  // Show parcels as territory with building indicators
+  const parcels = state.subplots.length > 0 ? state.subplots :
+    (state.dataSource === DATA_SOURCE_LIVE ? state.realParcels.slice(0, 20) : []);
+
+  parcels.forEach((p, i) => {
+    const lat = p.lat != null ? p.lat : (Math.random() - 0.5) * 180;
+    const lng = p.lng != null ? p.lng : (Math.random() - 0.5) * 360;
+    const biomeColor = BIOME_COLORS[p.biome] || [0.5, 0.5, 0.5, 1];
+    const buildingColor = BUILDING_COLORS[p.building || 'mine'] || [0.5, 0.5, 0.5, 1];
+
+    // Draw biome base
+    drawSphere(lat, lng, 5, biomeColor);
+
+    // Draw building if present
+    if (p.building && p.building !== 'mine') {
+      drawBuilding(lat, lng, p.building, p.defenseLevel || 1, buildingColor, 3);
+    }
+
+    // Draw ownership indicator
+    if (p.ownerId) {
+      drawSphere(lat, lng, 2, [1, 1, 1, 0.9]);
+    }
+
+    // Draw battle indicator
+    if (p.activeBattleId) {
+      drawSphere(lat, lng, 3.5, [1, 0.2, 0.2, 1]);
+    }
+  });
+}
+
+function drawSubplotView() {
+  // 9-subplot grid view
+  const subplots = state.subplots.length > 0 ? state.subplots : [];
+  const cx = gl.canvas.width / 2;
+  const cy = gl.canvas.height / 2;
+  const spacing = 120;
+
+  subplots.forEach((p, i) => {
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    const x = cx + (col - 1) * spacing;
+    const y = cy + (row - 1) * spacing;
+
+    const biomeColor = BIOME_COLORS[p.biome] || [0.5, 0.5, 0.5, 1];
+    const buildingColor = BUILDING_COLORS[p.building || 'mine'] || [0.5, 0.5, 0.5, 1];
+
+    // Subplot base
+    drawRect(x, y, 80, 80, biomeColor, 0, 1);
+
+    // Building
+    if (p.building) {
+      drawRect(x, y - 15, 30, 40, buildingColor, 0, 1);
+    }
+
+    // Selection highlight
+    if (state.selectedSubplot === i) {
+      drawRect(x, y, 95, 95, [1, 1, 1, 0.3], 0, 1);
+    }
+
+    // Terraform level indicator
+    if (p.terraformLevel > 0) {
+      drawRect(x, y + 35, 20 + p.terraformLevel * 10, 6, [0.4, 1, 0.4, 1], 0, 1);
+    }
+
+    // Battle indicator
+    if (p.activeBattleId) {
+      drawRect(x, y - 40, 12, 12, [1, 0.2, 0.2, 1], 0, 1);
+    }
+  });
+}
+
+function drawSettlementView() {
+  // Close-up settlement view with detailed buildings
+  const cx = gl.canvas.width / 2;
+  const cy = gl.canvas.height / 2;
+
+  // Draw central HQ
+  drawRect(cx, cy - 60, 60, 100, [1, 0.7, 0.2, 1], 0, 1);
+  drawRect(cx, cy - 110, 20, 10, [1, 1, 1, 0.9], 0, 1);
+
+  // Draw surrounding buildings
+  const buildings = [
+    { type: 'mine', x: cx - 90, y: cy + 40, color: [0.2, 0.8, 1, 1] },
+    { type: 'farm', x: cx + 90, y: cy + 40, color: [0.4, 1, 0.4, 1] },
+    { type: 'power_plant', x: cx - 90, y: cy - 40, color: [1, 0.4, 0.4, 1] },
+    { type: 'warehouse', x: cx + 90, y: cy - 40, color: [0.8, 0.8, 0.4, 1] }
+  ];
+  buildings.forEach(b => {
+    drawRect(b.x, b.y, 40, 60, b.color, 0, 1);
+    drawRect(b.x, b.y - 35, 10, 8, [1, 1, 1, 0.8], 0, 1);
+  });
+
+  // Draw transport routes
+  gl.begin ? null : null;
+  // Simple route lines as rects
+  drawRect(cx, cy, 2, 120, [0.4, 0.6, 0.8, 0.4], 0, 1);
+  drawRect(cx, cy, 120, 2, [0.4, 0.6, 0.8, 0.4], 0, 1);
+
+  // Settlement lighting (glow)
+  drawRect(cx, cy, 200, 200, [1, 0.8, 0.4, 0.05], 0, 1);
+}
+
+function drawBattleHUD() {
+  // Battle visualization overlay
+  const cx = gl.canvas.width / 2;
+  const cy = gl.canvas.height / 2;
+  const t = state.battleTime || 0;
+
+  // Pulsing attack indicator
+  const pulse = 1 + Math.sin(t * 5) * 0.3;
+  drawRect(cx, cy, 40 * pulse, 40 * pulse, [1, 0.2, 0.2, 0.6], t * 2, 1);
+
+  // Defensive shield
+  drawRect(cx, cy, 60, 60, [0.2, 0.8, 1, 0.3], -t, 1);
+}
+
+function updateUI() {
+  const subplotGrid = document.querySelector('.subplot-grid');
+  if (state.cameraMode === 'subplot' && state.subplots.length > 0) {
+    // Subplot grid rendered in sidebar
+  }
+}
+
+function renderSubplotGrid() {
+  const grid = document.querySelector('.subplot-grid');
+  if (!grid || state.subplots.length === 0) return;
+  grid.innerHTML = state.subplots.map((p, i) => `
+    <button class="subplot ${state.selectedSubplot === i ? 'active' : ''} ${p.building || ''}"
+            onclick="app.selectSubplot(${i})">
+      ${i+1}<br><small style="opacity:0.7">${p.building || '—'}</small><br>
+      <small style="opacity:0.5">L${p.terraformLevel || 0}</small>
+    </button>
+  `).join('');
+}
+
+window.app.selectSubplot = (i) => {
+  state.selectedSubplot = i;
+  renderSubplotGrid();
+  notify(`Subplot ${i+1}: ${state.subplots[i]?.biome || 'unknown'} · L${state.subplots[i]?.terraformLevel || 0}`);
+};
+
+window.app.advanceTerraform = () => {
+  if (state.selectedSubplot !== null && state.subplots[state.selectedSubplot]) {
+    const p = state.subplots[state.selectedSubplot];
+    p.terraformLevel = Math.min(3, (p.terraformLevel || 0) + 1);
+    state.terraformLevel = p.terraformLevel;
+    document.getElementById('valTerraform').textContent = p.terraformLevel;
+    renderSubplotGrid();
+    notify(`Terraformed plot ${p.plotId} to level ${p.terraformLevel}`);
+  }
+};
+
+window.app.exitSubplot = () => {
+  state.subplotView = false;
+  setCameraMode('territory');
+};
+
+window.app.enterSubplot = () => {
+  state.subplotView = true;
+  setCameraMode('subplot');
+};
+
+window.app.selectTerritory = (factionIdx, lat, lon) => {
+  state.territory = { faction: state.simulation.factions[factionIdx]?.name || 'Unknown', factionIdx, lat, lon };
+  state.subplotView = false;
+  setCameraMode('territory');
+  notify(`Territory selected: ${state.territory.faction}`);
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Battle replay prototype
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const BATTLE_PHASES = [
+  { phase: 'Threat Detection', duration: 1500, msg: 'Scanning sector... hostile signature detected.' },
+  { phase: 'Commander Warning', duration: 1500, msg: 'Commander: Incoming fleet approaching your territory.' },
+  { phase: 'Fleet Approach', duration: 2000, msg: 'Enemy fleet inbound. ETA to target: 45 seconds.' },
+  { phase: 'Defensive Activation', duration: 1500, msg: 'Shield generators online. Point defense active.' },
+  { phase: 'Subplot Targeting', duration: 1500, msg: 'Targeting subplot grid. Priority: headquarters and mines.' },
+  { phase: 'Building Damage', duration: 2000, msg: 'Impact on subplot 4. Building damage: 34%. Repairs en route.' },
+  { phase: 'Tactical Response', duration: 1500, msg: 'Counter-strike deployed. Hostile fleet retreating.' },
+  { phase: 'After-Action Report', duration: 2000, msg: 'Battle resolved. Territory held. Minimal casualties.' }
+];
+
+let battleReplayIdx = 0;
+let battleReplayTime = 0;
+let battleReplayActive = false;
+
+window.app.startBattleReplay = () => {
+  battleReplayActive = true;
+  battleReplayIdx = 0;
+  battleReplayTime = 0;
+  document.getElementById('battleReplay').classList.add('visible');
+  document.getElementById('battleHud').classList.remove('visible');
+  runBattleReplay();
+};
+
+function runBattleReplay() {
+  if (!battleReplayActive || battleReplayIdx >= BATTLE_PHASES.length) {
+    battleReplayActive = false;
+    document.getElementById('battleReplay').classList.remove('visible');
+    return;
+  }
+  const phase = BATTLE_PHASES[battleReplayIdx];
+  document.getElementById('replayPhase').textContent = phase.phase;
+  document.getElementById('replayStatus').textContent = phase.msg;
+  document.getElementById('replayTime').textContent = formatTime(battleReplayTime);
+
+  setTimeout(() => {
+    battleReplayTime += phase.duration;
+    battleReplayIdx++;
+    runBattleReplay();
+  }, phase.duration);
+}
+
+function formatTime(ms) {
+  const s = Math.floor(ms / 1000);
+  return `${s < 10 ? '0' : ''}${s}:${(ms % 1000 < 100 ? '0' : '')}${Math.floor((ms % 1000) / 100)}`;
+}
+
+window.app.battleStart = () => {
+  if (state.battleActive) return;
+  state.battleActive = true;
+  state.battleTime = 0;
+  state._battleCur = null;
+  document.getElementById('battleHud').classList.add('visible');
+  notify('Battle started');
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Initialization
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function init() {
+  initGL();
+
+  // Initialize simulated subplots
+  const simSubplots = [
+    { index: 0, parcelId: 'sim-0', plotId: 101, lat: 10, lng: 10, biome: 'plains', richness: 70, defenseLevel: 2, ownerId: 'player-1', building: 'headquarters', terraformLevel: 1, ironStored: 50, fuelStored: 30, crystalStored: 10, dataSource: 'sim' },
+    { index: 1, parcelId: 'sim-1', plotId: 102, lat: 10, lng: 40, biome: 'forest', richness: 50, defenseLevel: 1, ownerId: 'player-1', building: 'mine', terraformLevel: 0, ironStored: 20, fuelStored: 10, crystalStored: 5, dataSource: 'sim' },
+    { index: 2, parcelId: 'sim-2', plotId: 103, lat: 10, lng: -40, biome: 'desert', richness: 30, defenseLevel: 1, ownerId: null, building: 'mine', terraformLevel: 0, ironStored: 0, fuelStored: 0, crystalStored: 0, dataSource: 'sim' },
+    { index: 3, parcelId: 'sim-3', plotId: 104, lat: -10, lng: 10, biome: 'mountain', richness: 90, defenseLevel: 3, ownerId: 'ai-1', building: 'mine', terraformLevel: 2, ironStored: 80, fuelStored: 40, crystalStored: 30, dataSource: 'sim' },
+    { index: 4, parcelId: 'sim-4', plotId: 105, lat: -10, lng: 40, biome: 'plains', richness: 60, defenseLevel: 1, ownerId: 'player-1', building: 'farm', terraformLevel: 1, ironStored: 10, fuelStored: 5, crystalStored: 2, dataSource: 'sim' },
+    { index: 5, parcelId: 'sim-5', plotId: 106, lat: -10, lng: -40, biome: 'tundra', richness: 20, defenseLevel: 0, ownerId: null, building: null, terraformLevel: 0, ironStored: 0, fuelStored: 0, crystalStored: 0, dataSource: 'sim' },
+    { index: 6, parcelId: 'sim-6', plotId: 107, lat: 30, lng: 0, biome: 'volcanic', richness: 40, defenseLevel: 2, ownerId: 'ai-2', building: 'power_plant', terraformLevel: 0, ironStored: 5, fuelStored: 60, crystalStored: 0, dataSource: 'sim' },
+    { index: 7, parcelId: 'sim-7', plotId: 108, lat: -30, lng: 0, biome: 'swamp', richness: 35, defenseLevel: 1, ownerId: null, building: 'research_facility', terraformLevel: 0, ironStored: 0, fuelStored: 0, crystalStored: 15, dataSource: 'sim' },
+    { index: 8, parcelId: 'sim-8', plotId: 109, lat: 0, lng: 0, biome: 'ice', richness: 25, defenseLevel: 1, ownerId: 'player-1', building: 'warehouse', terraformLevel: 0, ironStored: 100, fuelStored: 100, crystalStored: 50, dataSource: 'sim' }
+  ];
+  state.subplots = simSubplots;
+  renderSubplotGrid();
+
+  // Try to load live data (non-blocking)
+  loadLiveData();
+
+  state._lastTime = performance.now();
+  state.lastFpsTime = performance.now();
+  draw();
+
+  // Auto-connect status
+  setTimeout(() => {
+    if (!state.apiConnected) {
+      setStatus('sim', 'Simulation mode — API not yet connected');
+    }
+  }, 3000);
+}
+
+// Expose for global access
+window.app.startBattleReplay = window.app.startBattleReplay || (() => {});
+
+init();
+</script>
+</body>
+</html>

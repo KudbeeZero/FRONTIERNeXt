@@ -1,0 +1,200 @@
+﻿✔ parity: candidate CURRENT_RULES defender power equals the real server resolver (4.6353ms)
+✔ parity: exact win probability matches the real server over 4,000 seeds (±2.5 points) (30.5ms)
+✖ battle forecast: defender power shown equals the server's (5.7619ms)
+✖ battle forecast: win chance within 5 points of the server for weak, equal and overwhelming forces (6.2505ms)
+✖ sabotage: upgrades survive expiry (multipliers 1.0 to 3.0) (0.7624ms)
+✖ sabotage: repeated sabotage cannot permanently compound (0.5729ms)
+✖ sabotage: reapplication refreshes (one ×0.5 while active, never ×0.25) (1.4184ms)
+✖ EMP: defence levels 1-10 return exactly to their base after expiry (0.9012ms)
+✖ EMP: repeated and overlapping EMP leave the base unchanged after expiry (0.9792ms)
+✖ Data Centre: level 3 contributes exactly the advertised +15% (0.8492ms)
+✖ siege splash: hits the nearest enemy plots even when they are not in the first 500 rows (7.1875ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 2
+ℹ fail 9
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1037.8013
+
+✖ failing tests:
+
+test at wave1.regression.test.mts:1:6071
+✖ battle forecast: defender power shown equals the server's (5.7619ms)
+  AssertionError [ERR_ASSERTION]: volcanic d2 + turret L2: forecast 96 vs server 169
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\wave1.regression.test.mts:127:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at wave1.regression.test.mts:1:6434
+✖ battle forecast: win chance within 5 points of the server for weak, equal and overwhelming forces (6.2505ms)
+  AssertionError [ERR_ASSERTION]: plains d3, weak: shown 40% vs server 0%
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\wave1.regression.test.mts:135:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at wave1.regression.test.mts:1:6978
+✖ sabotage: upgrades survive expiry (multipliers 1.0 to 3.0) (0.7624ms)
+  AssertionError [ERR_ASSERTION]: ×2.4 → 2
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\wave1.regression.test.mts:139:54)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at wave1.regression.test.mts:1:7193
+✖ sabotage: repeated sabotage cannot permanently compound (0.5729ms)
+  AssertionError [ERR_ASSERTION]: 2× → 0.5
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\wave1.regression.test.mts:142:38)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at wave1.regression.test.mts:1:7406
+✖ sabotage: reapplication refreshes (one ×0.5 while active, never ×0.25) (1.4184ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0.25 !== 0.5
+  
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\wave1.regression.test.mts:145:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0.25,
+    expected: 0.5,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at wave1.regression.test.mts:1:7543
+✖ EMP: defence levels 1-10 return exactly to their base after expiry (0.9012ms)
+  AssertionError [ERR_ASSERTION]: defence 1
+  
+  3 !== 1
+  
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\wave1.regression.test.mts:148:40)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at wave1.regression.test.mts:1:7701
+✖ EMP: repeated and overlapping EMP leave the base unchanged after expiry (0.9792ms)
+  AssertionError [ERR_ASSERTION]: defence 5, 2 EMPs
+  
+  3 !== 5
+  
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\wave1.regression.test.mts:151:58)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 5,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at wave1.regression.test.mts:1:7890
+✖ Data Centre: level 3 contributes exactly the advertised +15% (0.8492ms)
+  AssertionError [ERR_ASSERTION]: L3 = +30%
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\wave1.regression.test.mts:154:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at wave1.regression.test.mts:1:8111
+✖ siege splash: hits the nearest enemy plots even when they are not in the first 500 rows (7.1875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'near1',
+  -   'near2'
+  - ]
+  
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\wave1.regression.test.mts:160:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'near1', 'near2' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

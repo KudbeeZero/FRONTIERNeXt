@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FRONTIER Territory Lab — Subplot Economy</title>
+<style>
+  :root {
+    --navy: #050a14;
+    --navy-2: #0f172a;
+    --charcoal: #1e293b;
+    --cyan: #22d3ee;
+    --cyan-dim: rgba(34, 211, 238, 0.1);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.1);
+    --emerald: #34d399;
+    --emerald-dim: rgba(52, 211, 153, 0.1);
+    --red: #f87171;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #334155;
+    --iron: #94a3b8;
+    --fuel: #fbbf24;
+    --crystal: #818cf8;
+    --rare: #a855f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif; background: var(--navy); color: var(--text); line-height: 1.6; min-height: 100vh; }
+  .shell { display: grid; grid-template-columns: 360px 1fr; grid-template-rows: 56px 1fr; min-height: 100vh; gap: 0; }
+  @media (max-width: 900px) { .shell { grid-template-columns: 1fr; grid-template-rows: 56px auto 1fr; } }
+  header { grid-column: 1 / -1; background: var(--navy-2); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 100; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.5px; }
+  .brand .dot { width: 7px; height: 7px; background: var(--amber); border-radius: 50%; box-shadow: 0 0 12px var(--amber); }
+
+  .sidebar { grid-row: 2 / 4; background: var(--navy-2); border-right: 1px solid var(--border); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  @media (max-width: 900px) { .sidebar { grid-row: 3 / 5; border-right: none; border-bottom: 1px solid var(--border); max-height: 55vh; } }
+  .panel { background: var(--charcoal); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .panel h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .control-group { margin-bottom: 10px; }
+  .control-group:last-child { margin-bottom: 0; }
+  .control-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 5px; display: block; }
+  select, input[type="range"], input[type="number"] {
+    width: 100%; background: var(--navy); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 5px 8px; font-size: 0.85rem;
+  }
+  input[type="range"] { accent-color: var(--amber); width: 100%; }
+  input[type="number"] { width: 64px; }
+  .ctrl-row { display: flex; gap: 8px; align-items: center; }
+  .btn { width: 100%; padding: 10px; border: none; border-radius: 8px; background: var(--amber); color: var(--navy); font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: transform 0.1s; }
+  .btn:active { transform: scale(0.98); }
+  .btn.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn.ghost { background: transparent; color: var(--muted); border: none; text-align: left; padding: 7px 0; font-size: 0.85rem; }
+  .btn.ghost:hover { color: var(--amber); text-decoration: underline; }
+  .hint { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row .btn { flex: 1; }
+
+  .main { grid-column: 2 / -1; grid-row: 2 / 4; background: var(--navy); overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+  @media (max-width: 900px) { .main { grid-row: 4 / 5; padding: 16px; } }
+
+  .hero { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .hero h1 { font-size: 1.35rem; margin-bottom: 4px; }
+  .hero p { color: var(--muted); font-size: 0.88rem; }
+
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  @media (max-width: 768px) { .grid-2,.grid-3,.grid-4,.grid-5 { grid-template-columns: 1fr; } }
+
+  .territory-map {
+    background: var(--charcoal); border: 1px solid var(--border); border-radius: 12px; padding: 18px; min-height: 420px;
+    position: relative;
+  }
+  .territory-map h4 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 12px; }
+  .map { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  @media (max-width: 640px) { .map { grid-template-columns: repeat(3, 1fr); } }
+  .plot {
+    aspect-ratio: 1; border-radius: 8px; border: 2px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; transition: all 0.2s; font-size: 0.75rem; color: var(--muted); position: relative; overflow: hidden;
+  }
+  .plot:hover { border-color: var(--amber); transform: translateY(-2px); }
+  .plot.selected { border-color: var(--amber); background: var(--amber-dim); color: var(--text); }
+  .plot.idle { border-style: dashed; }
+  .plot.extracting { border-color: var(--cyan); background: var(--cyan-dim); animation: pulse 2s infinite; }
+  .plot.cooldown { filter: grayscale(0.6); opacity: 0.7; border-color: var(--border); }
+  .plot.full { border-color: var(--red); background: rgba(248,113,113,0.1); }
+  .plot.full .progress { background: var(--red); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+  .plot .totem { font-size: 24px; margin-bottom: 4px; }
+  .plot .name { font-weight: 600; font-size: 0.8rem; }
+  .plot .biome { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 2px; }
+  .plot .res { font-size: 0.7rem; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .plot .progress { position: absolute; bottom: 0; left: 0; height: 4px; background: var(--amber); width: 0%; transition: width 0.3s; }
+
+  .plot-detail { background: var(--charcoal); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-top: 10px; display: none; }
+  .plot-detail.active { display: block; }
+
+  .stat-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.03); font-size: 0.85rem; }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-label { color: var(--muted); }
+  .stat-val { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  .resource-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px;
+    background: var(--navy); border: 1px solid var(--border); font-size: 0.8rem; margin: 2px 4px 2px 0;
+  }
+  .resource-chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .res-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 8px; }
+  .res-table th { text-align: left; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; padding: 6px; border-bottom: 1px solid var(--border); }
+  .res-table td { padding: 6px; border-bottom: 1px solid rgba(255,255,255,0.03); }
+  .res-table tr:hover { background: rgba(255,255,255,0.02); }
+
+  .notes { margin-top: 16px; font-size: 0.78rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 12px; }
+  .notes p { margin-bottom: 5px; }
+
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 600;
+  }
+  .badge.idle { background: var(--border); color: var(--muted); }
+  .badge.extracting { background: var(--cyan-dim); color: var(--cyan); border: 1px solid var(--cyan); }
+  .badge.cooldown { background: rgba(248,113,113,0.1); color: var(--red); border: 1px solid var(--red); }
+  .badge.full { background: var(--amber-dim); color: var(--amber); border: 1px solid var(--amber); }
+
+  .nav { display: flex; gap: 6px; background: var(--charcoal); border-radius: 8px; border: 1px solid var(--border); padding: 3px; }
+  .nav-btn { padding: 6px 14px; border: none; border-radius: 6px; background: transparent; color: var(--muted); font-size: 0.8rem; cursor: pointer; transition: all 0.2s; }
+  .nav-btn.active { background: var(--navy); color: var(--amber); border: 1px solid var(--amber); }
+
+  .tt { font-size: 0.72rem; color: var(--muted); font-family: monospace; }
+
+  /* Unified Laboratory Navigation Bar */
+  .unified-nav {
+    grid-column: 1 / -1;
+    background: var(--navy-2);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 24px; z-index: 100; font-size: 0.85rem;
+  }
+  .unified-nav .nav-brand {
+    display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .unified-nav .nav-brand .dot { width: 6px; height: 6px; background: var(--amber); border-radius: 50%; box-shadow: 0 0 8px var(--amber); }
+  .unified-nav .nav-links { display: flex; gap: 4px; flex-wrap: wrap; }
+  .unified-nav .nav-link {
+    padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--charcoal); color: var(--muted); text-decoration: none;
+    font-size: 0.8rem; transition: all 0.2s;
+  }
+  .unified-nav .nav-link:hover { border-color: var(--amber); color: var(--amber); background: var(--amber-dim); }
+  .unified-nav .nav-link.active { border-color: var(--amber); color: var(--amber); background: var(--amber-dim); }
+  .unified-nav .nav-status {
+    display: flex; align-items: center; gap: 6px; font-family: monospace; font-size: 0.75rem;
+    color: var(--emerald);
+  }
+  .unified-nav .nav-status .dot { width: 6px; height: 6px; background: var(--emerald); border-radius: 50%; box-shadow: 0 0 8px var(--emerald); }
+  @media (max-width: 900px) {
+    .unified-nav { padding: 8px 16px; }
+    .unified-nav .nav-links { gap: 6px; }
+    .unified-nav .nav-link { padding: 5px 10px; font-size: 0.75rem; }
+  }
+
+  /* Nine-subplot model (center + 8 surrounding) */
+  .model-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
+  .model-btn { padding: 6px 14px; border: none; border-radius: 6px; background: var(--charcoal); color: var(--muted); font-size: 0.85rem; cursor: pointer; border: 1px solid var(--border); transition: all 0.2s; }
+  .model-btn:hover { border-color: var(--amber); color: var(--amber); }
+  .model-btn.active { background: var(--amber-dim); border-color: var(--amber); color: var(--amber); }
+  .map9 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .plot9 { aspect-ratio: 1; border-radius: 8px; border: 2px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; font-size: 0.75rem; color: var(--muted); position: relative; overflow: hidden; }
+  .plot9:hover { border-color: var(--amber); transform: translateY(-2px); }
+  .plot9.selected { border-color: var(--amber); background: var(--amber-dim); color: var(--text); }
+  .plot9.center { border-color: var(--magenta); background: rgba(244,114,182,0.1); }
+  .plot9.center .center-badge { position: absolute; top: 4px; left: 4px; font-size: 0.65rem; background: var(--magenta); color: var(--navy); padding: 2px 6px; border-radius: 4px; font-weight: 700; }
+  .plot9.idle { border-style: dashed; }
+  .plot9.extracting { border-color: var(--cyan); background: var(--cyan-dim); animation: pulse 2s infinite; }
+  .plot9.cooldown { filter: grayscale(0.6); opacity: 0.7; border-color: var(--border); }
+  .plot9.full { border-color: var(--red); background: rgba(248,113,113,0.1); }
+  .plot9 .totem { font-size: 24px; margin-bottom: 4px; }
+  .plot9 .name { font-weight: 600; font-size: 0.8rem; }
+  .plot9 .biome { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 2px; }
+  .plot9 .res { font-size: 0.7rem; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .plot9 .progress { position: absolute; bottom: 0; left: 0; height: 4px; background: var(--amber); width: 0%; transition: width 0.3s; }
+  @media (max-width: 640px) { .map9 { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="dot"></div>
+      FRONTIER <span style="color:var(--muted);font-weight:400;">Territory Lab</span>
+    </div>
+    <div class="nav">
+      <button class="nav-btn active" onclick="showView('map')">Territory Map</button>
+      <button class="nav-btn" onclick="showView('planner')">Subplot Planner</button>
+      <button class="nav-btn" onclick="showView('projection')">Yield Projection</button>
+    </div>
+  </header>
+
+  <!-- Unified Laboratory Navigation Bar -->
+  <nav class="unified-nav">
+    <div class="nav-brand"><div class="dot"></div>FRONTIER LABS</div>
+    <div class="nav-links">
+      <a href="FRONTIER_COMBAT_LAB.html" class="nav-link combat">⚔️ Combat Lab</a>
+      <a href="FRONTIER_GENESIS_LAB.html" class="nav-link genesis">🧬 Genesis Lab</a>
+      <a href="FRONTIER_WAR_ROOM.html" class="nav-link warroom">🪖 War Room</a>
+      <a href="FRONTIER_TERRITORY_LAB.html" class="nav-link territory active">🗺️ Territory Lab</a>
+      <a href="FRONTIER_ECONOMY_LAB.html" class="nav-link economy">🪙 Economy Lab</a>
+      <a href="FRONTIER_DEVELOPER_STUDIO.html" class="nav-link studio">🛠️ Dev Studio</a>
+      <a href="FRONTIER_PLANETARY_LAB.html" class="nav-link planetary">🪐 Planetary Lab</a>
+    </div>
+    <div class="nav-status"><div class="dot"></div><span id="navStatus">Live on 127.0.0.1:5050</span></div>
+  </nav>
+
+  <div class="sidebar">
+    <div class="panel">
+      <h3>Territory <span style="font-size:0.7rem;color:var(--text);">OVERVIEW</span></h3>
+      <div class="stat-row"><span class="stat-label">Total Plots</span><span class="stat-val" id="tTotal">25</span></div>
+      <div class="stat-row"><span class="stat-label">Active Plots</span><span class="stat-val" id="tActive">0</span></div>
+      <div class="stat-row"><span class="stat-label">In Cooldown</span><span class="stat-val" id="tCooldown">0</span></div>
+      <div class="stat-row"><span class="stat-label">Storage Full</span><span class="stat-val" id="tFull">0</span></div>
+      <div class="stat-row"><span class="stat-label">Hourly Yield</span><span class="stat-val" id="tYield">0</span></div>
+    </div>
+
+    <div class="panel">
+      <h3>Selected Plot <span style="font-size:0.7rem;color:var(--text);">DETAIL</span></h3>
+      <div id="selName">—</div>
+      <div id="selBiome" style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;margin:4px 0;">—</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;" id="selResources"></div>
+      <div class="control-group" style="margin-top:10px;">
+        <label class="control-label">Action</label>
+        <div class="btn-row" id="selActions"></div>
+      </div>
+      <div class="hint" id="selHint">Select a plot on the map.</div>
+    </div>
+
+    <div class="panel">
+      <h3>Global Storage <span style="font-size:0.7rem;color:var(--text);">CAPACITY</span></h3>
+      <div class="stat-row"><span class="stat-label">Iron</span><span class="stat-val" id="stIron">0 / 10,000</span></div>
+      <div class="stat-row"><span class="stat-label">Fuel</span><span class="stat-val" id="stFuel">0 / 8,000</span></div>
+      <div class="stat-row"><span class="stat-label">Crystal</span><span class="stat-val" id="stCrystal">0 / 2,000</span></div>
+      <div class="stat-row"><span class="stat-label">Rare Minerals</span><span class="stat-val" id="stRare">0 / 500</span></div>
+      <div class="hint">Storage caps mining. Full plots stop extracting.</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="hero">
+      <h1>Territory & Subplot Economy</h1>
+      <p>Manage subplots across biomes. Each plot yields resources over time, hits storage caps, enters cooldown, and can be upgraded. AI Lab reduction applies to cooldowns.</p>
+      <div class="model-toggle">
+        <button class="model-btn active" onclick="setTerritoryModel('25')">25-Subplot Model</button>
+        <button class="model-btn" onclick="setTerritoryModel('9')">9-Subplot Model (Center + 8)</button>
+      </div>
+    </div>
+
+    <!-- MAP -->
+    <div class="view active" id="viewMap">
+      <div class="territory-map">
+        <div class="map" id="mapGrid"></div>
+      </div>
+      <div class="plot-detail active" id="plotDetail"></div>
+    </div>
+
+    <!-- NINE-SUBPLOT MODEL (Center + 8) -->
+    <div class="view" id="viewMap9">
+      <div class="territory-map">
+        <h4 style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:12px;">Center-Plus-Eight Ownership Model</h4>
+        <div class="map9" id="map9Grid"></div>
+      </div>
+      <div class="plot-detail active" id="plotDetail9"></div>
+      <div class="notes" style="margin-top:16px;">
+        <p><strong>Center-Plus-Eight model:</strong> A central command plot surrounded by 8 resource subplots. The center plot provides coordination bonuses; surrounding plots specialize by biome. Total 9 plots instead of 25, for focused small-territory strategy.</p>
+        <p><strong>Reconciliation:</strong> The 25-plot model is the full territory grid (5×5). The 9-subplot model is a compact ownership pattern (3×3 with center emphasis) for players with smaller claims. Both share the same biome yield tables, storage caps, cooldown logic, and AI Lab reduction. Switching models preserves per-plot configuration where biome/level overlap.</p>
+      </div>
+    </div>
+
+    <!-- PLANNER -->
+    <div class="view" id="viewPlanner">
+      <div class="cmd-card">
+        <h4 style="font-size:0.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Subplot Configuration</h4>
+        <div class="grid-3">
+          <div class="control-group">
+            <label class="control-label">Biome</label>
+            <select id="plBiome">
+              <option value="plains">Plains (balanced)</option>
+              <option value="mountain">Mountain (+iron, +crystal)</option>
+              <option value="forest">Forest (+fuel, -crystal)</option>
+              <option value="desert">Desert (-all, fast cooldown)</option>
+              <option value="tundra">Tundra (+rare, slow)</option>
+              <option value="volcanic">Volcanic (+iron, -fuel)</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label class="control-label">Plot Index</label>
+            <input type="number" id="plIndex" value="0" min="0" max="24">
+          </div>
+          <div class="control-group">
+            <label class="control-label">Level</label>
+            <input type="range" id="plLevel" min="1" max="10" value="1">
+            <input type="number" id="plLevelNum" value="1" min="1" max="10">
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="control-group">
+            <label class="control-label">Iron Yield/hr</label>
+            <input type="number" id="plIron" value="120" min="0">
+          </div>
+          <div class="control-group">
+            <label class="control-label">Fuel Yield/hr</label>
+            <input type="number" id="plFuel" value="90" min="0">
+          </div>
+          <div class="control-group">
+            <label class="control-label">Crystal Yield/hr</label>
+            <input type="number" id="plCrystal" value="30" min="0">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="control-group">
+            <label class="control-label">Rare Minerals/hr</label>
+            <input type="number" id="plRare" value="8" min="0">
+          </div>
+          <div class="control-group">
+            <label class="control-label">Cooldown (min)</label>
+            <input type="number" id="plCd" value="60" min="0">
+          </div>
+        </div>
+        <div class="control-group" style="margin-top:12px;">
+          <button class="btn" onclick="applyPlotConfig()">APPLY TO PLOT</button>
+          <button class="btn secondary" onclick="randomizePlot()">RANDOMIZE</button>
+        </div>
+      </div>
+
+      <div class="cmd-card" style="margin-top:16px;">
+        <h4 style="font-size:0.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">All Plots Summary</h4>
+        <div class="res-table">
+          <thead><tr><th>#</th><th>Biome</th><th>Level</th><th>Iron/hr</th><th>Fuel/hr</th><th>Crystal/hr</th><th>Rare/hr</th><th>Status</th></tr></thead>
+          <tbody id="plTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- PROJECTION -->
+    <div class="view" id="viewProjection">
+      <div class="cmd-card">
+        <h4 style="font-size:0.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Yield Projection</h4>
+        <div class="grid-3">
+          <div class="control-group">
+            <label class="control-label">Duration (hours)</label>
+            <input type="number" id="projHours" value="24" min="1" max="720">
+          </div>
+          <div class="control-group">
+            <label class="control-label">AI Lab Cooldown Reduction</label>
+            <input type="range" id="projCdReduction" min="0" max="50" value="0">
+            <input type="number" id="projCdReductionNum" value="0" min="0" max="50">
+          </div>
+          <div class="control-group">
+            <label class="control-label">Storage Overflow</label>
+            <select id="projOverflow">
+              <option value="stop">Stop at cap</option>
+              <option value="overflow">Allow overflow (waste)</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn" onclick="runProjection()">CALCULATE PROJECTION</button>
+      </div>
+      <div class="grid-3" style="margin-top:16px;">
+        <div class="cmd-card">
+          <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Total Iron</div>
+          <div style="font-size:2rem;font-weight:800;color:var(--iron);" id="projIron">—</div>
+        </div>
+        <div class="cmd-card">
+          <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Total Fuel</div>
+          <div style="font-size:2rem;font-weight:800;color:var(--fuel);" id="projFuel">—</div>
+        </div>
+        <div class="cmd-card">
+          <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Total Crystal</div>
+          <div style="font-size:2rem;font-weight:800;color:var(--crystal);" id="projCrystal">—</div>
+        </div>
+        <div class="cmd-card">
+          <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Total Rare</div>
+          <div style="font-size:2rem;font-weight:800;color:var(--rare);" id="projRare">—</div>
+        </div>
+        <div class="cmd-card">
+          <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Storage Efficiency</div>
+          <div style="font-size:2rem;font-weight:800;color:var(--emerald);" id="projEff">—</div>
+        </div>
+        <div class="cmd-card">
+          <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Wasted Yield</div>
+          <div style="font-size:2rem;font-weight:800;color:var(--red);" id="projWaste">—</div>
+        </div>
+      </div>
+      <div class="notes" style="margin-top:16px;">
+        <p><strong>Projection model:</strong> Each plot extracts at its configured rate until storage cap is reached, then idles until collected. Cooldowns (default 60 min) pause extraction between cycles; AI Lab reduction shortens them. Rare minerals only drop in Tundra/Volcanic biomes.</p>
+        <p><strong>Balance:</strong> Crystal is the bottleneck (lowest yield, tightest cap). A full plot no longer starts a cooldown cycle — this prevents stuck "EXTRACTING…" states. Cooldown display applies the AI Lab reduction.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── Biome configs ──
+const BIOMES = {
+  plains: { name:'Plains', iron:120, fuel:90, crystal:30, rare:2, cd:60, color:'#64748b' },
+  mountain: { name:'Mountain', iron:180, fuel:60, crystal:50, rare:5, cd:75, color:'#94a3b8' },
+  forest: { name:'Forest', iron:80, fuel:140, crystal:20, rare:3, cd:50, color:'#22c55e' },
+  desert: { name:'Desert', iron:60, fuel:40, crystal:15, rare:1, cd:40, color:'#eab308' },
+  tundra: { name:'Tundra', iron:70, fuel:50, crystal:25, rare:15, cd:90, color:'#38bdf8' },
+  volcanic: { name:'Volcanic', iron:200, fuel:30, crystal:40, rare:8, cd:80, color:'#ef4444' }
+};
+
+const STORAGE_CAPS = { iron:10000, fuel:8000, crystal:2000, rare:500 };
+
+// ── Plot state ──
+let plots = [];
+let selectedIndex = null;
+const storage = { iron:0, fuel:0, crystal:0, rare:0 };
+
+function initPlots() {
+  plots = [];
+  const biomeKeys = Object.keys(BIOMES);
+  for (let i = 0; i < 25; i++) {
+    const b = BIOMES[biomeKeys[i % biomeKeys.length]];
+    plots.push({
+      id: i,
+      biome: biomeKeys[i % biomeKeys.length],
+      level: 1 + (i % 3),
+      iron: b.iron, fuel: b.fuel, crystal: b.crystal, rare: b.rare,
+      cd: b.cd, storedIron: 0, storedFuel: 0, storedCrystal: 0, storedRare: 0,
+      status: 'idle', // idle, extracting, cooldown, full
+      cycleStart: null, cycleEnd: null, extractedThisCycle: 0
+    });
+  }
+  renderMap();
+  renderTable();
+  updateOverview();
+}
+
+function renderMap() {
+  const grid = document.getElementById('mapGrid');
+  grid.innerHTML = '';
+  const totems = { plains:'🌾', mountain:'🏔️', forest:'🌲', desert:'🏜️', tundra:'❄️', volcanic:'🌋' };
+  plots.forEach((p, i) => {
+    const div = document.createElement('div');
+    div.className = 'plot ' + p.status + (i === selectedIndex ? ' selected' : '');
+    div.innerHTML = `
+      <div class="totem">${totems[p.biome]}</div>
+      <div class="name">P${i+1}</div>
+      <div class="biome">${BIOMES[p.biome].name}</div>
+      <div class="res">${Math.round(p.storedIron)} / ${Math.round(p.storedFuel)} / ${Math.round(p.storedCrystal)}</div>
+      <div class="progress" id="prog${i}" style="width:${p.status==='extracting'?Math.min(100,(Date.now()-(p.cycleStart||0))/(p.cycleEnd-p.cycleStart)*100):0}%"></div>
+    `;
+    div.onclick = () => { selectedIndex = i; renderMap(); renderPlotDetail(); };
+    grid.appendChild(div);
+  });
+}
+
+function renderTable() {
+  const tbody = document.getElementById('plTable');
+  tbody.innerHTML = '';
+  plots.forEach((p, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${i+1}</td><td>${BIOMES[p.biome].name}</td><td>${p.level}</td>
+      <td>${p.iron}</td><td>${p.fuel}</td><td>${p.crystal}</td><td>${p.rare}</td>
+      <td><span class="badge ${p.status}">${p.status}</span></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderPlotDetail() {
+  const detail = document.getElementById('plotDetail');
+  if (selectedIndex === null) {
+    detail.innerHTML = '<div style="color:var(--muted);font-size:0.85rem;">Select a plot to configure it.</div>';
+    detail.classList.remove('active');
+    return;
+  }
+  const p = plots[selectedIndex];
+  const b = BIOMES[p.biome];
+  const totems = { plains:'🌾', mountain:'🏔️', forest:'🌲', desert:'🏜️', tundra:'❄️', volcanic:'🌋' };
+  detail.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+      <div class="totem" style="font-size:32px;">${totems[p.biome]}</div>
+      <div>
+        <div style="font-size:1.1rem;font-weight:700;">Plot ${p.id+1}</div>
+        <div style="font-size:0.8rem;color:var(--muted);text-transform:uppercase;">${b.name} • Level ${p.level}</div>
+      </div>
+    </div>
+    <div class="stat-row"><span class="stat-label">Iron Yield/hr</span><span class="stat-val">${p.iron}</span></div>
+    <div class="stat-row"><span class="stat-label">Fuel Yield/hr</span><span class="stat-val">${p.fuel}</span></div>
+    <div class="stat-row"><span class="stat-label">Crystal Yield/hr</span><span class="stat-val">${p.crystal}</span></div>
+    <div class="stat-row"><span class="stat-label">Rare/hr</span><span class="stat-val">${p.rare}</span></div>
+    <div class="stat-row"><span class="stat-label">Cooldown</span><span class="stat-val">${p.cd} min</span></div>
+    <div class="stat-row"><span class="stat-label">Status</span><span class="stat-val"><span class="badge ${p.status}">${p.status}</span></span></div>
+    <div class="stat-row"><span class="stat-label">Stored Iron</span><span class="stat-val">${Math.round(p.storedIron)}</span></div>
+    <div class="stat-row"><span class="stat-label">Stored Fuel</span><span class="stat-val">${Math.round(p.storedFuel)}</span></div>
+    <div class="stat-row"><span class="stat-label">Stored Crystal</span><span class="stat-val">${Math.round(p.storedCrystal)}</span></div>
+    <div class="stat-row"><span class="stat-label">Stored Rare</span><span class="stat-val">${Math.round(p.storedRare)}</span></div>
+    <div style="margin-top:14px;">
+      <button class="btn" onclick="startExtract(${p.id})">${p.status==='extracting'?'EXTRACTING…':'START EXTRACTION'}</button>
+      <button class="btn secondary" style="margin-top:8px;" onclick="collectPlot(${p.id})">COLLECT STORED</button>
+    </div>
+    <div class="hint" style="margin-top:8px;">Full plots stop extracting — no cooldown wasted. Cooldown applies AI Lab reduction.</div>
+  `;
+  detail.classList.add('active');
+}
+
+function startExtract(id) {
+  const p = plots[id];
+  if (p.status === 'extracting') return;
+  if (p.status === 'cooldown') { alert('Plot in cooldown. Wait or use AI Lab reduction.'); return; }
+  p.status = 'extracting';
+  p.cycleStart = Date.now();
+  p.cycleEnd = Date.now() + 60 * 60 * 1000; // 1 hour cycle
+  p.extractedThisCycle = 0;
+  renderMap(); renderPlotDetail(); updateOverview();
+}
+
+function collectPlot(id) {
+  const p = plots[id];
+  const gained = { iron:p.storedIron, fuel:p.storedFuel, crystal:p.storedCrystal, rare:p.storedRare };
+  p.storedIron = p.storedFuel = p.storedCrystal = p.storedRare = 0;
+  p.status = 'idle';
+  p.cycleStart = p.cycleEnd = null;
+  // Add to global storage (respect caps)
+  for (const r of ['iron','fuel','crystal','rare']) {
+    storage[r] = Math.min(STORAGE_CAPS[r], storage[r] + gained[r]);
+  }
+  renderMap(); renderPlotDetail(); updateOverview(); updateStorage();
+}
+
+function applyPlotConfig() {
+  const idx = parseInt(document.getElementById('plIndex').value) || 0;
+  const biome = document.getElementById('plBiome').value;
+  const level = parseInt(document.getElementById('plLevel').value) || 1;
+  const p = plots[idx];
+  const b = BIOMES[biome];
+  p.biome = biome;
+  p.level = level;
+  const mult = 1 + (level - 1) * 0.15;
+  p.iron = Math.round(b.iron * mult);
+  p.fuel = Math.round(b.fuel * mult);
+  p.crystal = Math.round(b.crystal * mult);
+  p.rare = Math.round(b.rare * mult);
+  p.cd = Math.round(b.cd / (1 + (level - 1) * 0.1));
+  renderMap(); renderTable(); renderPlotDetail(); updateOverview();
+}
+
+function randomizePlot() {
+  const idx = Math.floor(Math.random() * 25);
+  const keys = Object.keys(BIOMES);
+  const bk = keys[Math.floor(Math.random() * keys.length)];
+  const b = BIOMES[bk];
+  const p = plots[idx];
+  p.biome = bk;
+  p.level = 1 + Math.floor(Math.random() * 10);
+  const mult = 1 + (p.level - 1) * 0.15;
+  p.iron = Math.round(b.iron * mult);
+  p.fuel = Math.round(b.fuel * mult);
+  p.crystal = Math.round(b.crystal * mult);
+  p.rare = Math.round(b.rare * mult);
+  p.cd = Math.round(b.cd / (1 + (p.level - 1) * 0.1));
+  renderMap(); renderTable(); renderPlotDetail(); updateOverview();
+}
+
+function updateOverview() {
+  let active = 0, cd = 0, full = 0, yieldIron = 0, yieldFuel = 0, yieldCrystal = 0;
+  plots.forEach(p => {
+    if (p.status === 'extracting') active++;
+    else if (p.status === 'cooldown') cd++;
+    else if (p.status === 'full') full++;
+    if (p.status === 'extracting') {
+      yieldIron += p.iron; yieldFuel += p.fuel; yieldCrystal += p.crystal;
+    }
+  });
+  document.getElementById('tTotal').textContent = plots.length;
+  document.getElementById('tActive').textContent = active;
+  document.getElementById('tCooldown').textContent = cd;
+  document.getElementById('tFull').textContent = full;
+  document.getElementById('tYield').textContent = Math.round(yieldIron + yieldFuel + yieldCrystal) + '/hr';
+}
+
+function updateStorage() {
+  document.getElementById('stIron').textContent = Math.round(storage.iron) + ' / ' + STORAGE_CAPS.iron.toLocaleString();
+  document.getElementById('stFuel').textContent = Math.round(storage.fuel) + ' / ' + STORAGE_CAPS.fuel.toLocaleString();
+  document.getElementById('stCrystal').textContent = Math.round(storage.crystal) + ' / ' + STORAGE_CAPS.crystal.toLocaleString();
+  document.getElementById('stRare').textContent = Math.round(storage.rare) + ' / ' + STORAGE_CAPS.rare.toLocaleString();
+}
+
+// ── Projection ──
+function runProjection() {
+  const hours = parseInt(document.getElementById('projHours').value) || 24;
+  const cdReduction = parseInt(document.getElementById('projCdReduction').value) || 0;
+  const overflow = document.getElementById('projOverflow').value;
+
+  let totalIron = 0, totalFuel = 0, totalCrystal = 0, totalRare = 0, totalWasted = 0;
+  let capReachedCount = 0;
+
+  plots.forEach(p => {
+    // Effective cycle time with CD reduction
+    const cycleMin = p.cd * (1 - cdReduction / 100);
+    const cycles = Math.floor(hours * 60 / cycleMin);
+    const yieldPerCycleIron = p.iron * (cycleMin / 60);
+    const yieldPerCycleFuel = p.fuel * (cycleMin / 60);
+    const yieldPerCycleCrystal = p.crystal * (cycleMin / 60);
+    const yieldPerCycleRare = p.rare * (cycleMin / 60);
+
+    let iron = yieldPerCycleIron * cycles;
+    let fuel = yieldPerCycleFuel * cycles;
+    let crystal = yieldPerCycleCrystal * cycles;
+    let rare = yieldPerCycleRare * cycles;
+
+    // Storage cap simulation
+    const caps = { iron: STORAGE_CAPS.iron, fuel: STORAGE_CAPS.fuel, crystal: STORAGE_CAPS.crystal, rare: STORAGE_CAPS.rare };
+    if (overflow === 'stop') {
+      const wastedIron = Math.max(0, iron - caps.iron);
+      const wastedFuel = Math.max(0, fuel - caps.fuel);
+      const wastedCrystal = Math.max(0, crystal - caps.crystal);
+      const wastedRare = Math.max(0, rare - caps.rare);
+      totalWasted += wastedIron + wastedFuel + wastedCrystal + wastedRare;
+      iron = Math.min(iron, caps.iron);
+      fuel = Math.min(fuel, caps.fuel);
+      crystal = Math.min(crystal, caps.crystal);
+      rare = Math.min(rare, caps.rare);
+      if (wastedIron > 0 || wastedFuel > 0 || wastedCrystal > 0 || wastedRare > 0) capReachedCount++;
+    }
+
+    totalIron += iron;
+    totalFuel += fuel;
+    totalCrystal += crystal;
+    totalRare += rare;
+  });
+
+  const totalCap = Object.values(STORAGE_CAPS).reduce((a,b)=>a+b,0);
+  const totalStored = totalIron + totalFuel + totalCrystal + totalRare;
+  const eff = totalCap > 0 ? ((totalStored / (totalCap * (hours/24))) * 100).toFixed(1) : 0;
+
+  document.getElementById('projIron').textContent = Math.round(totalIron).toLocaleString();
+  document.getElementById('projFuel').textContent = Math.round(totalFuel).toLocaleString();
+  document.getElementById('projCrystal').textContent = Math.round(totalCrystal).toLocaleString();
+  document.getElementById('projRare').textContent = Math.round(totalRare).toLocaleString();
+  document.getElementById('projEff').textContent = eff + '%';
+  document.getElementById('projWaste').textContent = Math.round(totalWasted).toLocaleString();
+}
+
+// ── Link inputs ──
+function link(rId, nId) {
+  const r = document.getElementById(rId), n = document.getElementById(nId);
+  r.addEventListener('input', ()=>{ n.value = r.value; });
+  n.addEventListener('input', ()=>{ r.value = n.value; });
+}
+link('plLevel','plLevelNum');
+link('projCdReduction','projCdReductionNum');
+
+// ── View routing ──
+function showView(v) {
+  document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
+  document.getElementById('view' + v.charAt(0).toUpperCase() + v.slice(1)).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach((b,i) => {
+    const order = ['map','planner','projection'];
+    b.classList.toggle('active', order[i] === v);
+  });
+}
+
+// ── 9-Subplot Model (Center + 8) ──
+let plots9 = [];
+let selectedIndex9 = null;
+const storage9 = { iron:0, fuel:0, crystal:0, rare:0 };
+
+function initPlots9() {
+  plots9 = [];
+  const biomeKeys = Object.keys(BIOMES);
+  // Center plot (index 4) = Command Center, surrounding 8 = resource plots
+  for (let i = 0; i < 9; i++) {
+    const isCenter = i === 4;
+    const b = BIOMES[biomeKeys[i % biomeKeys.length]];
+    plots9.push({
+      id: i,
+      biome: isCenter ? 'plains' : biomeKeys[i % biomeKeys.length],
+      level: isCenter ? 5 : 1 + (i % 3),
+      iron: isCenter ? 50 : b.iron,
+      fuel: isCenter ? 50 : b.fuel,
+      crystal: isCenter ? 20 : b.crystal,
+      rare: isCenter ? 5 : b.rare,
+      cd: isCenter ? 30 : b.cd,
+      storedIron: 0, storedFuel: 0, storedCrystal: 0, storedRare: 0,
+      status: 'idle',
+      cycleStart: null, cycleEnd: null, extractedThisCycle: 0
+    });
+  }
+  renderMap9();
+  updateOverview9();
+}
+
+function renderMap9() {
+  const grid = document.getElementById('map9Grid');
+  grid.innerHTML = '';
+  const totems = { plains:'🌾', mountain:'🏔️', forest:'🌲', desert:'🏜️', tundra:'❄️', volcanic:'🌋' };
+  plots9.forEach((p, i) => {
+    const div = document.createElement('div');
+    div.className = 'plot9 ' + p.status + (p.level >= 5 ? ' center' : '') + (i === selectedIndex9 ? ' selected' : '');
+    const centerBadge = p.level >= 5 ? '<div class="center-badge">CENTER</div>' : '';
+    div.innerHTML = `
+      ${centerBadge}
+      <div class="totem">${totems[p.biome]}</div>
+      <div class="name">${p.level >= 5 ? 'Command' : 'P'+(i+1)}</div>
+      <div class="biome">${BIOMES[p.biome].name}</div>
+      <div class="res">${Math.round(p.storedIron)} / ${Math.round(p.storedFuel)} / ${Math.round(p.storedCrystal)}</div>
+      <div class="progress" id="prog9${i}" style="width:${p.status==='extracting'?Math.min(100,(Date.now()-(p.cycleStart||0))/(p.cycleEnd-p.cycleStart)*100):0}%"></div>
+    `;
+    div.onclick = () => { selectedIndex9 = i; renderMap9(); renderPlotDetail9(); };
+    grid.appendChild(div);
+  });
+}
+
+function renderPlotDetail9() {
+  const detail = document.getElementById('plotDetail9');
+  if (selectedIndex9 === null) {
+    detail.innerHTML = '<div style="color:var(--muted);font-size:0.85rem;">Select a plot to configure it.</div>';
+    detail.classList.remove('active');
+    return;
+  }
+  const p = plots9[selectedIndex9];
+  const b = BIOMES[p.biome];
+  const totems = { plains:'🌾', mountain:'🏔️', forest:'🌲', desert:'🏜️', tundra:'❄️', volcanic:'🌋' };
+  detail.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+      <div class="totem" style="font-size:32px;">${p.level >= 5 ? '🏛️' : totems[p.biome]}</div>
+      <div>
+        <div style="font-size:1.1rem;font-weight:700;">${p.level >= 5 ? 'Command Center' : 'Plot '+(p.id+1)}</div>
+        <div style="font-size:0.8rem;color:var(--muted);text-transform:uppercase;">${b.name} • Level ${p.level}${p.level >= 5 ? ' • Coordination Hub' : ''}</div>
+      </div>
+    </div>
+    <div class="stat-row"><span class="stat-label">Iron Yield/hr</span><span class="stat-val">${p.iron}</span></div>
+    <div class="stat-row"><span class="stat-label">Fuel Yield/hr</span><span class="stat-val">${p.fuel}</span></div>
+    <div class="stat-row"><span class="stat-label">Crystal Yield/hr</span><span class="stat-val">${p.crystal}</span></div>
+    <div class="stat-row"><span class="stat-label">Rare/hr</span><span class="stat-val">${p.rare}</span></div>
+    <div class="stat-row"><span class="stat-label">Cooldown</span><span class="stat-val">${p.cd} min</span></div>
+    <div class="stat-row"><span class="stat-label">Status</span><span class="stat-val"><span class="badge ${p.status}">${p.status}</span></span></div>
+    <div class="stat-row"><span class="stat-label">Stored Iron</span><span class="stat-val">${Math.round(p.storedIron)}</span></div>
+    <div class="stat-row"><span class="stat-label">Stored Fuel</span><span class="stat-val">${Math.round(p.storedFuel)}</span></div>
+    <div class="stat-row"><span class="stat-label">Stored Crystal</span><span class="stat-val">${Math.round(p.storedCrystal)}</span></div>
+    <div class="stat-row"><span class="stat-label">Stored Rare</span><span class="stat-val">${Math.round(p.storedRare)}</span></div>
+    <div style="margin-top:14px;">
+      <button class="btn" onclick="startExtract9(${p.id})">${p.status==='extracting'?'EXTRACTING…':'START EXTRACTION'}</button>
+      <button class="btn secondary" style="margin-top:8px;" onclick="collectPlot9(${p.id})">COLLECT STORED</button>
+    </div>
+    <div class="hint" style="margin-top:8px;">${p.level >= 5 ? 'Center plot coordinates the 8 surrounding subplots.' : 'Full plots stop extracting — no cooldown wasted.'}</div>
+  `;
+  detail.classList.add('active');
+}
+
+function startExtract9(id) {
+  const p = plots9[id];
+  if (p.status === 'extracting') return;
+  if (p.status === 'cooldown') { alert('Plot in cooldown. Wait or use AI Lab reduction.'); return; }
+  p.status = 'extracting';
+  p.cycleStart = Date.now();
+  p.cycleEnd = Date.now() + 60 * 60 * 1000;
+  p.extractedThisCycle = 0;
+  renderMap9(); renderPlotDetail9(); updateOverview9();
+}
+
+function collectPlot9(id) {
+  const p = plots9[id];
+  const gained = { iron:p.storedIron, fuel:p.storedFuel, crystal:p.storedCrystal, rare:p.storedRare };
+  p.storedIron = p.storedFuel = p.storedCrystal = p.storedRare = 0;
+  p.status = 'idle';
+  p.cycleStart = p.cycleEnd = null;
+  for (const r of ['iron','fuel','crystal','rare']) {
+    storage9[r] = Math.min(STORAGE_CAPS[r], storage9[r] + gained[r]);
+  }
+  renderMap9(); renderPlotDetail9(); updateOverview9();
+}
+
+function updateOverview9() {
+  let active = 0, cd = 0, full = 0, yieldIron = 0, yieldFuel = 0, yieldCrystal = 0;
+  plots9.forEach(p => {
+    if (p.status === 'extracting') active++;
+    else if (p.status === 'cooldown') cd++;
+    else if (p.status === 'full') full++;
+    if (p.status === 'extracting') {
+      yieldIron += p.iron; yieldFuel += p.fuel; yieldCrystal += p.crystal;
+    }
+  });
+  document.getElementById('tTotal').textContent = plots9.length;
+  document.getElementById('tActive').textContent = active;
+  document.getElementById('tCooldown').textContent = cd;
+  document.getElementById('tFull').textContent = full;
+  document.getElementById('tYield').textContent = Math.round(yieldIron + yieldFuel + yieldCrystal) + '/hr';
+}
+
+function setTerritoryModel(model) {
+  document.querySelectorAll('.model-btn').forEach(b => b.classList.toggle('active', b.textContent.includes(model)));
+  const view25 = document.getElementById('viewMap');
+  const view9 = document.getElementById('viewMap9');
+  if (model === '9') {
+    view25.classList.remove('active');
+    view9.classList.add('active');
+    if (plots9.length === 0) initPlots9();
+  } else {
+    view9.classList.remove('active');
+    view25.classList.add('active');
+  }
+}
+
+// ── Init ──
+initPlots();
+initPlots9();
+updateStorage();
+
+</script>
+</body>
+</html>

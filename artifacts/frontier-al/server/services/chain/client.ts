@@ -8,6 +8,13 @@
 
 import algosdk from "algosdk";
 import type { ChainNetwork } from "./types";
+import { isGenesisPreviewSafeMode } from "./workerPolicy";
+
+function assertChainAccessEnabled(): void {
+  if (isGenesisPreviewSafeMode()) {
+    throw new Error("[chain/client] chain access disabled for local Genesis preview");
+  }
+}
 
 // ── Algorand RPC Diagnostics ─────────────────────────────────────────────────
 const _rpcTimings: Record<string, { count: number; totalTimeMs: number; maxTimeMs: number; errorCount: number }> = {};
@@ -172,6 +179,7 @@ let _algodClient:   algosdk.Algodv2  | null = null;
 let _indexerClient: algosdk.Indexer  | null = null;
 
 export function getAlgodClient(): algosdk.Algodv2 {
+  assertChainAccessEnabled();
   if (!_algodClient) {
     _algodClient = new algosdk.Algodv2(ALGOD_TOKEN, ALGOD_URL, portOf(ALGOD_URL));
   }
@@ -179,6 +187,7 @@ export function getAlgodClient(): algosdk.Algodv2 {
 }
 
 export function getIndexerClient(): algosdk.Indexer {
+  assertChainAccessEnabled();
   if (!_indexerClient) {
     _indexerClient = new algosdk.Indexer(INDEXER_TOKEN, INDEXER_URL, portOf(INDEXER_URL));
   }
@@ -210,6 +219,7 @@ export function getNetwork(): ChainNetwork {
 let _adminAccount: algosdk.Account | null = null;
 
 export function getAdminAccount(): algosdk.Account {
+  assertChainAccessEnabled();
   if (_adminAccount) return _adminAccount;
   const mnemonic = process.env.ALGORAND_ADMIN_MNEMONIC;
   if (!mnemonic) throw new Error("[chain/client] ALGORAND_ADMIN_MNEMONIC not set");
@@ -225,6 +235,7 @@ export function getAdminAccount(): algosdk.Account {
 }
 
 export function getAdminAddress(): string {
+  if (isGenesisPreviewSafeMode()) return "";
   try {
     return getAdminAccount().addr.toString();
   } catch {

@@ -4,22 +4,7 @@ import { Activity, Check, ChevronRight, CircleHelp, Dna, LockKeyhole, Sparkles }
 import { apiRequest } from "@/lib/queryClient";
 import type { Archetype, CommanderDnaProfileV1, Trait } from "@shared/commanderGenesis";
 import type { CommanderAvatar } from "@shared/schema";
-
-import sentinel384 from "@assets/commander-genesis/responsive/commander-sentinel-384.webp";
-import sentinel768 from "@assets/commander-genesis/responsive/commander-sentinel-768.webp";
-import sentinel1080 from "@assets/commander-genesis/responsive/commander-sentinel-1080.webp";
-import phantom384 from "@assets/commander-genesis/responsive/commander-phantom-384.webp";
-import phantom768 from "@assets/commander-genesis/responsive/commander-phantom-768.webp";
-import phantom1080 from "@assets/commander-genesis/responsive/commander-phantom-1080.webp";
-import reaper384 from "@assets/commander-genesis/responsive/commander-reaper-384.webp";
-import reaper768 from "@assets/commander-genesis/responsive/commander-reaper-768.webp";
-import reaper1080 from "@assets/commander-genesis/responsive/commander-reaper-1080.webp";
-import architect384 from "@assets/commander-genesis/responsive/commander-architect-384.webp";
-import architect768 from "@assets/commander-genesis/responsive/commander-architect-768.webp";
-import architect1080 from "@assets/commander-genesis/responsive/commander-architect-1080.webp";
-import diplomat384 from "@assets/commander-genesis/responsive/commander-diplomat-384.webp";
-import diplomat768 from "@assets/commander-genesis/responsive/commander-diplomat-768.webp";
-import diplomat1080 from "@assets/commander-genesis/responsive/commander-diplomat-1080.webp";
+import { CommanderPortrait, commanderGenesisQueryKey } from "./commander/CommanderIdentityMark";
 
 interface GenesisResponse {
   status: "unseeded" | "seeded";
@@ -32,29 +17,28 @@ interface DoctrineInfo {
   focus: string;
   accent: string;
   mark: string;
-  portrait: { small: string; medium: string; large: string };
 }
 
 const DOCTRINES: Record<Archetype, DoctrineInfo> = {
   sentinel: {
     name: "Sentinel", specialization: "Bastion Ward", focus: "Defense · command · resilience",
-    accent: "#64b5ff", mark: "I", portrait: { small: sentinel384, medium: sentinel768, large: sentinel1080 },
+    accent: "#64b5ff", mark: "I",
   },
   phantom: {
     name: "Phantom", specialization: "Veil Recon", focus: "Intelligence · adaptation · tactics",
-    accent: "#bd8aff", mark: "II", portrait: { small: phantom384, medium: phantom768, large: phantom1080 },
+    accent: "#bd8aff", mark: "II",
   },
   reaper: {
     name: "Reaper", specialization: "Spearpoint", focus: "Offense · tactics · resolve",
-    accent: "#ff876c", mark: "III", portrait: { small: reaper384, medium: reaper768, large: reaper1080 },
+    accent: "#ff876c", mark: "III",
   },
   architect: {
     name: "Architect", specialization: "Worldshaper", focus: "Engineering · logistics · insight",
-    accent: "#66dfc5", mark: "IV", portrait: { small: architect384, medium: architect768, large: architect1080 },
+    accent: "#66dfc5", mark: "IV",
   },
   diplomat: {
     name: "Diplomat", specialization: "Meridian Accord", focus: "Diplomacy · leadership · loyalty",
-    accent: "#e7c777", mark: "V", portrait: { small: diplomat384, medium: diplomat768, large: diplomat1080 },
+    accent: "#e7c777", mark: "V",
   },
 };
 
@@ -70,23 +54,6 @@ const TRAITS: ReadonlyArray<{ id: Trait; name: string; detail: string }> = [
   { id: "TAC", name: "Tactics", detail: "Battlefield positioning, timing, and execution." },
   { id: "RES", name: "Resilience", detail: "Recovery, composure, and sustained performance." },
 ];
-
-const QUERY_KEY = (commanderId: string) => ["commander-genesis", commanderId] as const;
-
-function Portrait({ archetype, featured = false }: { archetype: Archetype; featured?: boolean }) {
-  const doctrine = DOCTRINES[archetype];
-  return (
-    <img
-      src={featured ? doctrine.portrait.medium : doctrine.portrait.small}
-      srcSet={`${doctrine.portrait.small} 384w, ${doctrine.portrait.medium} 768w, ${doctrine.portrait.large} 1080w`}
-      sizes={featured ? "(min-width: 1024px) 31vw, (min-width: 640px) 40vw, 45vw" : "(min-width: 1024px) 15vw, (min-width: 640px) 18vw, 25vw"}
-      alt={`${doctrine.name} Commander portrait`}
-      loading={featured ? "eager" : "lazy"}
-      decoding="async"
-      className={featured ? "h-full w-full object-cover object-top" : "h-full w-full object-cover object-top"}
-    />
-  );
-}
 
 function DnaRadar({ dna, accent }: { dna: CommanderDnaProfileV1["dna"]; accent: string }) {
   const center = 90;
@@ -129,9 +96,9 @@ export function CommanderGenesisProfile({ commander }: { commander: CommanderAva
   const [selected, setSelected] = useState<Archetype>("sentinel");
   const [reviewing, setReviewing] = useState(false);
   const [openTrait, setOpenTrait] = useState<Trait | null>(null);
-  const queryKey = QUERY_KEY(commander.id);
+  const queryKey = commanderGenesisQueryKey(commander.id);
   const { data, isPending, isError } = useQuery<GenesisResponse>({
-    queryKey,
+    queryKey: commanderGenesisQueryKey(commander.id),
     queryFn: async () => (await apiRequest("GET", `/api/commanders/${commander.id}/genesis`)).json(),
     staleTime: 30_000,
     retry: false,
@@ -173,7 +140,7 @@ export function CommanderGenesisProfile({ commander }: { commander: CommanderAva
         <div className="min-w-0 space-y-4">
           <div className="grid grid-cols-[minmax(106px,.62fr)_minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(150px,.7fr)_minmax(0,1fr)] sm:gap-4">
             <div className="relative min-h-[175px] overflow-hidden rounded-xl border border-white/10 bg-slate-950 sm:min-h-[245px]" style={{ boxShadow: `inset 0 0 30px ${doctrine.accent}18` }}>
-              <Portrait archetype={activeArchetype} featured />
+              <CommanderPortrait commander={commander} archetype={activeArchetype} featured />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent px-2.5 pb-2.5 pt-10 sm:px-3.5 sm:pb-3.5">
                 <p className="text-[9px] uppercase tracking-[.18em] text-white/55">Identity retained</p>
                 <p className="mt-0.5 truncate text-sm font-semibold sm:text-base">{commander.name}</p>
@@ -216,7 +183,7 @@ export function CommanderGenesisProfile({ commander }: { commander: CommanderAva
                       className={`group relative min-w-0 overflow-hidden rounded-lg border text-left motion-safe:transition-[transform,border-color,background-color] motion-safe:hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${isSelected ? "border-white/50 bg-white/[.07]" : "border-white/10 bg-white/[.025] hover:border-white/25"}`}
                       style={isSelected ? { boxShadow: `0 0 0 1px ${item.accent}35, 0 8px 24px ${item.accent}12` } : undefined}
                     >
-                      <div className="relative aspect-[4/3] overflow-hidden bg-slate-900"><Portrait archetype={archetype} />
+                      <div className="relative aspect-[4/3] overflow-hidden bg-slate-900"><CommanderPortrait commander={commander} archetype={archetype} />
                         <span className="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[8px] tracking-widest text-white/75">{item.mark}</span>
                         {isSelected && <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-white text-slate-950"><Check className="h-3 w-3" /></span>}
                       </div>

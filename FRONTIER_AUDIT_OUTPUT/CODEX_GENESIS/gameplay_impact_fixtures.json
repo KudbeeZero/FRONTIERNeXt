@@ -1,0 +1,429 @@
+{
+  "model_version": "genesis-impact-preview/1",
+  "generator_version": 1,
+  "simulation_only": true,
+  "live_modifiers_enabled": false,
+  "baseline_index": 100,
+  "modifier_cap_bp": 800,
+  "domains": {
+    "mining_efficiency": {
+      "traits": {
+        "ENG": 2,
+        "LOG": 2,
+        "RES": 1
+      },
+      "interpretation": "relative extraction throughput"
+    },
+    "construction": {
+      "traits": {
+        "ENG": 2,
+        "LOG": 2,
+        "ADP": 1
+      },
+      "interpretation": "relative build throughput"
+    },
+    "terraforming": {
+      "traits": {
+        "ENG": 1,
+        "ADP": 2,
+        "RES": 1
+      },
+      "interpretation": "relative terraforming throughput"
+    },
+    "resource_logistics": {
+      "traits": {
+        "LOG": 2,
+        "INT": 1,
+        "ADP": 1
+      },
+      "interpretation": "relative resource handling"
+    },
+    "defense": {
+      "traits": {
+        "TAC": 2,
+        "LDR": 1,
+        "RES": 1
+      },
+      "interpretation": "relative defensive readiness"
+    },
+    "offensive_strategy": {
+      "traits": {
+        "AGG": 2,
+        "TAC": 1,
+        "INT": 1
+      },
+      "interpretation": "relative offensive readiness"
+    },
+    "intelligence": {
+      "traits": {
+        "INT": 2,
+        "TAC": 1,
+        "ADP": 1
+      },
+      "interpretation": "relative intelligence readiness"
+    },
+    "diplomacy": {
+      "traits": {
+        "DIP": 2,
+        "LDR": 1,
+        "INT": 1
+      },
+      "interpretation": "relative diplomacy readiness"
+    },
+    "faction_participation": {
+      "traits": {
+        "LOY": 2,
+        "DIP": 1,
+        "LDR": 1
+      },
+      "interpretation": "relative faction participation"
+    },
+    "subplot_management": {
+      "traits": {
+        "ENG": 1,
+        "LOG": 1,
+        "LDR": 1,
+        "ADP": 1
+      },
+      "interpretation": "relative subplot administration"
+    }
+  },
+  "control": {
+    "dna": [
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      50
+    ],
+    "domains": {
+      "mining_efficiency": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      },
+      "construction": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      },
+      "terraforming": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      },
+      "resource_logistics": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      },
+      "defense": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      },
+      "offensive_strategy": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      },
+      "intelligence": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      },
+      "diplomacy": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      },
+      "faction_participation": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      },
+      "subplot_management": {
+        "modifier_bp": 0,
+        "efficiency_index": 100
+      }
+    }
+  },
+  "archetypes": {
+    "sentinel": {
+      "dna": [
+        50,
+        62,
+        42,
+        58,
+        46,
+        50,
+        54,
+        42,
+        58,
+        38
+      ],
+      "domains": {
+        "mining_efficiency": {
+          "modifier_bp": -17,
+          "efficiency_index": 99.83
+        },
+        "construction": {
+          "modifier_bp": 23,
+          "efficiency_index": 100.23
+        },
+        "terraforming": {
+          "modifier_bp": -135,
+          "efficiency_index": 98.65
+        },
+        "resource_logistics": {
+          "modifier_bp": 29,
+          "efficiency_index": 100.29
+        },
+        "defense": {
+          "modifier_bp": 109,
+          "efficiency_index": 101.09
+        },
+        "offensive_strategy": {
+          "modifier_bp": -55,
+          "efficiency_index": 99.45
+        },
+        "intelligence": {
+          "modifier_bp": 26,
+          "efficiency_index": 100.26
+        },
+        "diplomacy": {
+          "modifier_bp": -31,
+          "efficiency_index": 99.69
+        },
+        "faction_participation": {
+          "modifier_bp": 133,
+          "efficiency_index": 101.33
+        },
+        "subplot_management": {
+          "modifier_bp": 78,
+          "efficiency_index": 100.78
+        }
+      }
+    },
+    "phantom": {
+      "dna": [
+        60,
+        45,
+        55,
+        40,
+        60,
+        45,
+        45,
+        40,
+        65,
+        45
+      ],
+      "domains": {
+        "mining_efficiency": {
+          "modifier_bp": -141,
+          "efficiency_index": 98.59
+        },
+        "construction": {
+          "modifier_bp": -59,
+          "efficiency_index": 99.41
+        },
+        "terraforming": {
+          "modifier_bp": 63,
+          "efficiency_index": 100.63
+        },
+        "resource_logistics": {
+          "modifier_bp": 63,
+          "efficiency_index": 100.63
+        },
+        "defense": {
+          "modifier_bp": 119,
+          "efficiency_index": 101.19
+        },
+        "offensive_strategy": {
+          "modifier_bp": 232,
+          "efficiency_index": 102.32
+        },
+        "intelligence": {
+          "modifier_bp": 295,
+          "efficiency_index": 102.95
+        },
+        "diplomacy": {
+          "modifier_bp": -102,
+          "efficiency_index": 98.98
+        },
+        "faction_participation": {
+          "modifier_bp": -236,
+          "efficiency_index": 97.64
+        },
+        "subplot_management": {
+          "modifier_bp": -39,
+          "efficiency_index": 99.61
+        }
+      }
+    },
+    "reaper": {
+      "dna": [
+        45,
+        50,
+        65,
+        40,
+        55,
+        45,
+        45,
+        40,
+        60,
+        55
+      ],
+      "domains": {
+        "mining_efficiency": {
+          "modifier_bp": -85,
+          "efficiency_index": 99.15
+        },
+        "construction": {
+          "modifier_bp": -85,
+          "efficiency_index": 99.15
+        },
+        "terraforming": {
+          "modifier_bp": 71,
+          "efficiency_index": 100.71
+        },
+        "resource_logistics": {
+          "modifier_bp": -71,
+          "efficiency_index": 99.29
+        },
+        "defense": {
+          "modifier_bp": 169,
+          "efficiency_index": 101.69
+        },
+        "offensive_strategy": {
+          "modifier_bp": 221,
+          "efficiency_index": 102.21
+        },
+        "intelligence": {
+          "modifier_bp": 32,
+          "efficiency_index": 100.32
+        },
+        "diplomacy": {
+          "modifier_bp": -169,
+          "efficiency_index": 98.31
+        },
+        "faction_participation": {
+          "modifier_bp": -200,
+          "efficiency_index": 98
+        },
+        "subplot_management": {
+          "modifier_bp": -35,
+          "efficiency_index": 99.65
+        }
+      }
+    },
+    "architect": {
+      "dna": [
+        60,
+        45,
+        35,
+        55,
+        50,
+        65,
+        65,
+        45,
+        45,
+        35
+      ],
+      "domains": {
+        "mining_efficiency": {
+          "modifier_bp": 227,
+          "efficiency_index": 102.27
+        },
+        "construction": {
+          "modifier_bp": 303,
+          "efficiency_index": 103.03
+        },
+        "terraforming": {
+          "modifier_bp": 0,
+          "efficiency_index": 100
+        },
+        "resource_logistics": {
+          "modifier_bp": 256,
+          "efficiency_index": 102.56
+        },
+        "defense": {
+          "modifier_bp": -201,
+          "efficiency_index": 97.99
+        },
+        "offensive_strategy": {
+          "modifier_bp": -158,
+          "efficiency_index": 98.42
+        },
+        "intelligence": {
+          "modifier_bp": 98,
+          "efficiency_index": 100.98
+        },
+        "diplomacy": {
+          "modifier_bp": -39,
+          "efficiency_index": 99.61
+        },
+        "faction_participation": {
+          "modifier_bp": 0,
+          "efficiency_index": 100
+        },
+        "subplot_management": {
+          "modifier_bp": 154,
+          "efficiency_index": 101.54
+        }
+      }
+    },
+    "diplomat": {
+      "dna": [
+        58,
+        60,
+        40,
+        60,
+        50,
+        42,
+        45,
+        65,
+        40,
+        40
+      ],
+      "domains": {
+        "mining_efficiency": {
+          "modifier_bp": -197,
+          "efficiency_index": 98.03
+        },
+        "construction": {
+          "modifier_bp": -144,
+          "efficiency_index": 98.56
+        },
+        "terraforming": {
+          "modifier_bp": -121,
+          "efficiency_index": 98.79
+        },
+        "resource_logistics": {
+          "modifier_bp": -16,
+          "efficiency_index": 99.84
+        },
+        "defense": {
+          "modifier_bp": -134,
+          "efficiency_index": 98.66
+        },
+        "offensive_strategy": {
+          "modifier_bp": -146,
+          "efficiency_index": 98.54
+        },
+        "intelligence": {
+          "modifier_bp": 42,
+          "efficiency_index": 100.42
+        },
+        "diplomacy": {
+          "modifier_bp": 311,
+          "efficiency_index": 103.11
+        },
+        "faction_participation": {
+          "modifier_bp": 295,
+          "efficiency_index": 102.95
+        },
+        "subplot_management": {
+          "modifier_bp": -23,
+          "efficiency_index": 99.77
+        }
+      }
+    }
+  }
+}

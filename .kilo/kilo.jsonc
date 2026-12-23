@@ -1,0 +1,42 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "snapshot": false,
+  "mcp": {
+    "frontier": {
+      "type": "local",
+      "command": ["node", ".kilo/mcp/server.js"],
+      "enabled": true,
+      "timeout": 10000,
+    }
+  },
+  "skills": {
+    "paths": [
+      ".kilo/skills",
+      "artifacts/frontier-al/.agents/skills"
+    ]
+  },
+  "permission": {
+    "frontier_combat_simulate": "allow",
+    "frontier_combat_montecarlo": "allow",
+    "frontier_territory_listPlots": "allow",
+    "frontier_territory_projectYield": "allow",
+    "frontier_economy_simulate": "allow",
+    "frontier_economy_healthScore": "allow",
+    "frontier_commander_profile": "allow",
+    "frontier_commander_inherit": "allow",
+    "frontier_nft_lookup": "allow",
+    "frontier_chain_localnetStatus": "allow",
+    "frontier_chain_identityReport": "allow",
+    "frontier_security_status": "allow",
+    "frontier_security_permissions": "allow",
+    "frontier_security_auditSummary": "allow",
+    "frontier_budget_remaining": "allow",
+    "frontier_budget_forecast": "allow",
+    "frontier_treasury_simulate": "allow",
+    "frontier_treasury_reconcile": "allow",
+    "frontier_economy_supply": "allow",
+    "frontier_delegation_status": "allow",
+    "frontier_transaction_preview": "allow",
+    "frontier_transaction_reconciliationStatus": "allow"
+  }
+}

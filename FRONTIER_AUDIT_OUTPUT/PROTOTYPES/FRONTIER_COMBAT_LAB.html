@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FRONTIER Combat Laboratory</title>
+<style>
+  :root {
+    --navy: #0a0e1a;
+    --navy-2: #11182b;
+    --charcoal: #1e293b;
+    --cyan: #06b6d4;
+    --cyan-dim: rgba(6, 182, 211, 0.15);
+    --accent: #22d3ee;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --danger: #ef4444;
+    --success: #22c55e;
+    --warning: #f59e0b;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+    background: var(--navy);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+  /* App shell */
+  .shell {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    grid-template-rows: 64px 1fr;
+    min-height: 100vh;
+    gap: 0;
+  }
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; grid-template-rows: 64px auto 1fr; }
+  }
+  header {
+    grid-column: 1 / -1;
+    background: var(--navy-2);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    z-index: 100;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.15rem; letter-spacing: -0.5px; }
+  .brand .dot { width: 8px; height: 8px; background: var(--cyan); border-radius: 50%; box-shadow: 0 0 10px var(--cyan); }
+  .mode-pill {
+    display: flex; gap: 8px; padding: 4px; background: var(--charcoal); border-radius: 8px; border: 1px solid var(--border);
+  }
+  .mode-btn {
+    padding: 6px 14px; border: none; border-radius: 6px; background: transparent; color: var(--muted); font-size: 0.85rem; cursor: pointer; transition: all 0.2s;
+  }
+  .mode-btn.active { background: var(--cyan-dim); color: var(--cyan); border: 1px solid var(--cyan); }
+  .mode-btn.killswitch { color: var(--danger); }
+  .mode-btn.killswitch.active { background: rgba(239,68,68,0.15); color: var(--danger); border-color: var(--danger); }
+
+  .sidebar {
+    grid-row: 2 / 4;
+    background: var(--navy-2);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  @media (max-width: 900px) {
+    .sidebar { grid-row: 3 / 5; border-right: none; border-bottom: 1px solid var(--border); max-height: 55vh; }
+  }
+  .panel {
+    background: var(--charcoal);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .panel h3 {
+    font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .panel h3 .tag { font-size: 0.7rem; padding: 2px 8px; border-radius: 4px; background: var(--navy); color: var(--accent); border: 1px solid var(--accent); }
+  .control-group { margin-bottom: 14px; }
+  .control-group:last-child { margin-bottom: 0; }
+  .control-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; display: block; }
+  .control-row { display: flex; gap: 8px; align-items: center; }
+  .control-row input[type="range"] { flex: 1; accent-color: var(--cyan); }
+  .control-row input[type="number"] {
+    width: 70px; background: var(--navy); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 4px 8px; font-size: 0.85rem;
+  }
+  .control-row input[type="checkbox"] { accent-color: var(--cyan); width: 16px; height: 16px; }
+  .toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .btn {
+    width: 100%; padding: 10px; border: none; border-radius: 8px; background: var(--cyan); color: var(--navy); font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: transform 0.1s, box-shadow 0.2s;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn.danger { background: var(--danger); color: #fff; }
+  .hint { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+
+  .main {
+    grid-column: 2 / -1;
+    grid-row: 2 / 4;
+    background: var(--navy);
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  @media (max-width: 900px) { .main { grid-row: 4 / 5; padding: 16px; } }
+
+  .hero { border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+  .hero h1 { font-size: 1.5rem; margin-bottom: 4px; }
+  .hero p { color: var(--muted); font-size: 0.9rem; }
+  .hero .badge {
+    display: inline-block; margin-top: 10px; padding: 4px 10px; border-radius: 4px; background: var(--cyan-dim); color: var(--cyan); border: 1px solid var(--cyan); font-size: 0.8rem;
+  }
+
+  /* Comparison cards */
+  .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  @media (max-width: 640px) { .comparison { grid-template-columns: 1fr; } }
+  .card { background: var(--charcoal); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+  .card h4 { font-size: 0.9rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .metric { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.03); }
+  .metric:last-child { border-bottom: none; }
+  .metric .label { font-size: 0.85rem; color: var(--muted); }
+  .metric .value { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .metric .value.delta-up { color: var(--success); }
+  .metric .value.delta-down { color: var(--danger); }
+  .metric .value.delta-neutral { color: var(--muted); }
+
+  .breakdown { margin-top: 12px; }
+  .breakdown h5 { font-size: 0.8rem; color: var(--muted); margin-bottom: 8px; }
+  .breakdown-item { display: flex; justify-content: space-between; padding: 6px 0; font-size: 0.85rem; }
+  .breakdown-item .part { color: var(--muted); }
+  .breakdown-item .amt { font-variant-numeric: tabular-nums; color: var(--text); }
+
+  /* Sim results */
+  .sim-section { background: var(--charcoal); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .sim-section h4 { font-size: 1rem; margin-bottom: 16px; color: var(--cyan); }
+  .sim-controls { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .sim-btn { padding: 8px 16px; border: none; border-radius: 6px; background: var(--navy); color: var(--text); cursor: pointer; font-size: 0.85rem; border: 1px solid var(--border); transition: all 0.2s; }
+  .sim-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .sim-btn.active { background: var(--cyan); color: var(--navy); border-color: var(--cyan); }
+  .sim-btn.running { background: var(--warning); color: #fff; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.7} }
+
+  .results-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .result-tile { background: var(--navy); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .result-tile .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+  .result-tile .value { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .chart-wrap { margin-top: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--navy); height: 200px; position: relative; overflow: hidden; }
+  canvas { width: 100% !important; height: 100% !important; display: block; }
+
+  .verdict { margin-top: 16px; padding: 12px; border-radius: 8px; background: rgba(6,182,211,0.1); border: 1px solid var(--cyan); }
+  .verdict h5 { font-size: 0.85rem; color: var(--cyan); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .verdict p { font-size: 0.9rem; color: var(--text); }
+
+  .dist-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.85rem; }
+  .dist-table th { text-align: left; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--border); }
+  .dist-table td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.03); }
+  .dist-table tr:hover { background: rgba(255,255,255,0.02); }
+
+  .legend { display: flex; gap: 16px; margin-top: 10px; font-size: 0.8rem; color: var(--muted); }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+  .mode-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+  .current { color: #f472b6; }
+  .proposed { color: #34d399; }
+
+  /* Unified Laboratory Navigation Bar */
+  .unified-nav {
+    grid-column: 1 / -1;
+    background: var(--navy-2);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 24px; z-index: 100; font-size: 0.85rem;
+  }
+  .unified-nav .nav-brand {
+    display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .unified-nav .nav-brand .dot { width: 6px; height: 6px; background: var(--cyan); border-radius: 50%; box-shadow: 0 0 8px var(--cyan); }
+  .unified-nav .nav-links { display: flex; gap: 4px; flex-wrap: wrap; }
+  .unified-nav .nav-link {
+    padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--charcoal); color: var(--muted); text-decoration: none;
+    font-size: 0.8rem; transition: all 0.2s;
+  }
+  .unified-nav .nav-link:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  .unified-nav .nav-link.active { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  .unified-nav .nav-status {
+    display: flex; align-items: center; gap: 6px; font-family: monospace; font-size: 0.75rem;
+    color: var(--emerald);
+  }
+  .unified-nav .nav-status .dot { width: 6px; height: 6px; background: var(--emerald); border-radius: 50%; box-shadow: 0 0 8px var(--emerald); }
+  @media (max-width: 900px) {
+    .unified-nav { padding: 8px 16px; }
+    .unified-nav .nav-links { gap: 6px; }
+    .unified-nav .nav-link { padding: 5px 10px; font-size: 0.75rem; }
+  }
+
+  .empty-state { text-align: center; padding: 40px; color: var(--muted); }
+  .empty-state .big { font-size: 3rem; margin-bottom: 12px; opacity: 0.5; }
+
+  .notes { margin-top: 16px; font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 12px; }
+  .notes p { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="dot"></div>
+      FRONTIER <span style="color:var(--muted); font-weight:400;">Combat Laboratory</span>
+    </div>
+    <div class="mode-pill">
+      <button class="mode-btn active" id="modeCurrent" onclick="setMode('current')">Current Engine</button>
+      <button class="mode-btn" id="modeProposed" onclick="setMode('proposed')">Proposed Engine</button>
+      <button class="mode-btn killswitch" id="modeKillswitch" onclick="setMode('killswitch')">Killswitch View</button>
+    </div>
+  </header>
+
+  <!-- Unified Laboratory Navigation Bar -->
+  <nav class="unified-nav">
+    <div class="nav-brand"><div class="dot"></div>FRONTIER LABS</div>
+    <div class="nav-links">
+      <a href="FRONTIER_COMBAT_LAB.html" class="nav-link combat active">⚔️ Combat Lab</a>
+      <a href="FRONTIER_GENESIS_LAB.html" class="nav-link genesis">🧬 Genesis Lab</a>
+      <a href="FRONTIER_WAR_ROOM.html" class="nav-link warroom">🪖 War Room</a>
+      <a href="FRONTIER_TERRITORY_LAB.html" class="nav-link territory">🗺️ Territory Lab</a>
+      <a href="FRONTIER_ECONOMY_LAB.html" class="nav-link economy">🪙 Economy Lab</a>
+      <a href="FRONTIER_DEVELOPER_STUDIO.html" class="nav-link studio">🛠️ Dev Studio</a>
+      <a href="FRONTIER_PLANETARY_LAB.html" class="nav-link planetary">🪐 Planetary Lab</a>
+    </div>
+    <div class="nav-status"><div class="dot"></div><span id="navStatus">Live on 127.0.0.1:5050</span></div>
+  </nav>
+
+  <div class="sidebar">
+    <div class="panel">
+      <h3>Attacker <span class="tag">OFFENSE</span></h3>
+      <div class="control-group">
+        <label class="control-label">Troops Committed</label>
+        <div class="control-row">
+          <input type="range" id="atkTroops" min="1" max="20" value="5">
+          <input type="number" id="atkTroopsNum" value="5">
+        </div>
+      </div>
+      <div class="control-group">
+        <label class="control-label">Iron Burned</label>
+        <div class="control-row">
+          <input type="range" id="atkIron" min="0" max="100" value="20">
+          <input type="number" id="atkIronNum" value="20">
+        </div>
+      </div>
+      <div class="control-group">
+        <label class="control-label">Fuel Burned</label>
+        <div class="control-row">
+          <input type="range" id="atkFuel" min="0" max="100" value="10">
+          <input type="number" id="atkFuelNum" value="10">
+        </div>
+      </div>
+      <div class="control-group">
+        <label class="control-label">Crystal Burned</label>
+        <div class="control-row">
+          <input type="range" id="atkCrystal" min="0" max="50" value="5">
+          <input type="number" id="atkCrystalNum" value="5">
+        </div>
+        <div class="hint">×1.2 power via commanderBonus path</div>
+      </div>
+      <div class="control-group">
+        <label class="control-label">Commander Attack Bonus</label>
+        <div class="control-row">
+          <input type="range" id="atkCmdBonus" min="0" max="50" value="10">
+          <input type="number" id="atkCmdBonusNum" value="10">
+        </div>
+      </div>
+      <div class="toggle control-group">
+        <label class="control-label" style="margin-bottom:0;">Morale Debuff Active</label>
+        <input type="checkbox" id="atkMorale">
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Defender <span class="tag">DEFENSE</span></h3>
+      <div class="control-group">
+        <label class="control-label">Defense Level</label>
+        <div class="control-row">
+          <input type="range" id="defLevel" min="0" max="10" value="3">
+          <input type="number" id="defLevelNum" value="3">
+        </div>
+      </div>
+      <div class="control-group">
+        <label class="control-label">Defensive Buildings</label>
+        <div class="control-row">
+          <select id="defBuildings" onchange="updateBuildingControls()">
+            <option value="none">None</option>
+            <option value="turret">Turret (L1)</option>
+            <option value="shield">Shield Gen (L1)</option>
+            <option value="fortress">Fortress (L1)</option>
+            <option value="mixed">Mixed (Turret+Shield+Fortress)</option>
+          </select>
+        </div>
+      </div>
+      <div id="defBuildingLevels" style="display:none;">
+        <div class="control-group">
+          <label class="control-label">Turret Level</label>
+          <input type="number" id="bldTurret" value="1" min="0" max="3">
+        </div>
+        <div class="control-group">
+          <label class="control-label">Shield Level</label>
+          <input type="number" id="bldShield" value="0" min="0" max="2">
+        </div>
+        <div class="control-group">
+          <label class="control-label">Fortress Level</label>
+          <input type="number" id="bldFortress" value="0" min="0" max="1">
+        </div>
+      </div>
+      <div class="control-group">
+        <label class="control-label">Commander Defense Bonus</label>
+        <div class="control-row">
+          <input type="range" id="defCmdBonus" min="0" max="30" value="0">
+          <input type="number" id="defCmdBonusNum" value="0">
+        </div>
+        <div class="hint">Unused in current engine</div>
+      </div>
+      <div class="control-group">
+        <label class="control-label">Biome</label>
+        <select id="defBiome">
+          <option value="plains">Plains (×1.0)</option>
+          <option value="mountain">Mountain (×1.4)</option>
+          <option value="volcanic">Volcanic (×1.3)</option>
+          <option value="tundra">Tundra (×1.2)</option>
+          <option value="forest">Forest (×1.1)</option>
+          <option value="swamp">Swamp (×1.1)</option>
+          <option value="desert">Desert (×0.9)</option>
+          <option value="water">Water (×0.5)</option>
+        </select>
+      </div>
+      <div class="toggle control-group">
+        <label class="control-label" style="margin-bottom:0;">Orbital Hazard Active</label>
+        <input type="checkbox" id="defOrbital">
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Simulation <span class="tag">TRIALS</span></h3>
+      <div class="control-group">
+        <label class="control-label">Random Seed</label>
+        <div class="control-row">
+          <input type="number" id="simSeed" value="1337" min="0">
+        </div>
+        <div class="hint">Same seed = identical results across modes</div>
+      </div>
+      <div class="control-group">
+        <label class="control-label">Battle Count</label>
+        <div class="control-row">
+          <button class="sim-btn" onclick="setBattleCount(100)">100</button>
+          <button class="sim-btn" onclick="setBattleCount(1000)">1,000</button>
+          <button class="sim-btn active" onclick="setBattleCount(10000)">10,000</button>
+        </div>
+      </div>
+      <div class="control-group">
+        <button class="btn" onclick="runSimulation()">Run Simulation</button>
+      </div>
+      <div class="hint">Deterministic mulberry32 RNG</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="hero">
+      <h1>Combat Resolution Laboratory</h1>
+      <p>Side-by-side comparison of the live server battle engine vs. the proposed corrected engine. All formulas reproduced from inspected source.</p>
+      <span class="badge" id="modeBadge">MODE: CURRENT ENGINE</span>
+    </div>
+
+    <div class="comparison">
+      <div class="card">
+        <h4><span class="mode-label current">Current Engine</span> Attack Power</h4>
+        <div class="breakdown">
+          <div class="breakdown-item"><span class="part">Troops (×10)</span><span class="amt" id="curAtkTroops">0</span></div>
+          <div class="breakdown-item"><span class="part">Iron (×0.5)</span><span class="amt" id="curAtkIron">0</span></div>
+          <div class="breakdown-item"><span class="part">Fuel (×0.8)</span><span class="amt" id="curAtkFuel">0</span></div>
+          <div class="breakdown-item"><span class="part">Crystal (×1.2)</span><span class="amt" id="curAtkCrystal">0</span></div>
+          <div class="breakdown-item"><span class="part">Commander Bonus</span><span class="amt" id="curAtkCmd">0</span></div>
+          <div class="breakdown-item" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;"><span class="part">Raw Attacker Power</span><span class="amt" id="curAtkRaw">0</span></div>
+          <div class="breakdown-item"><span class="part">Morale Debuff (15%)</span><span class="amt" id="curAtkMorale">0</span></div>
+          <div class="breakdown-item" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;"><span class="part">Final Attacker Power</span><span class="amt" id="curAtkFinal">0</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h4><span class="mode-label proposed">Proposed Engine</span> Attack Power</h4>
+        <div class="breakdown">
+          <div class="breakdown-item"><span class="part">Troops (×10)</span><span class="amt" id="propAtkTroops">0</span></div>
+          <div class="breakdown-item"><span class="part">Iron (×0.5)</span><span class="amt" id="propAtkIron">0</span></div>
+          <div class="breakdown-item"><span class="part">Fuel (×0.8)</span><span class="amt" id="propAtkFuel">0</span></div>
+          <div class="breakdown-item"><span class="part">Crystal (×1.2)</span><span class="amt" id="propAtkCrystal">0</span></div>
+          <div class="breakdown-item"><span class="part">Commander Bonus</span><span class="amt" id="propAtkCmd">0</span></div>
+          <div class="breakdown-item" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;"><span class="part">Raw Attacker Power</span><span class="amt" id="propAtkRaw">0</span></div>
+          <div class="breakdown-item"><span class="part">Morale Debuff (15%)</span><span class="amt" id="propAtkMorale">0</span></div>
+          <div class="breakdown-item" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;"><span class="part">Final Attacker Power</span><span class="amt" id="propAtkFinal">0</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="comparison">
+      <div class="card">
+        <h4><span class="mode-label current">Current Engine</span> Defense Power</h4>
+        <div class="breakdown">
+          <div class="breakdown-item"><span class="part">Defense Level (×15)</span><span class="amt" id="curDefBase">0</span></div>
+          <div class="breakdown-item"><span class="part">Building Bonus</span><span class="amt" id="curDefBuild">0</span></div>
+          <div class="breakdown-item"><span class="part">Subtotal</span><span class="amt" id="curDefSubtotal">0</span></div>
+          <div class="breakdown-item"><span class="part">Biome Multiplier</span><span class="amt" id="curDefBiome">0</span></div>
+          <div class="breakdown-item"><span class="part">Orbital Hazard (−20%)</span><span class="amt" id="curDefOrbital">0</span></div>
+          <div class="breakdown-item" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;"><span class="part">Final Defender Power</span><span class="amt" id="curDefFinal">0</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h4><span class="mode-label proposed">Proposed Engine</span> Defense Power</h4>
+        <div class="breakdown">
+          <div class="breakdown-item"><span class="part">Defense Level (×15)</span><span class="amt" id="propDefBase">0</span></div>
+          <div class="breakdown-item"><span class="part">Building Bonus</span><span class="amt" id="propDefBuild">0</span></div>
+          <div class="breakdown-item"><span class="part">Commander Defense Bonus</span><span class="amt" id="propDefCmd">0</span></div>
+          <div class="breakdown-item"><span class="part">Subtotal</span><span class="amt" id="propDefSubtotal">0</span></div>
+          <div class="breakdown-item"><span class="part">Biome Multiplier</span><span class="amt" id="propDefBiome">0</span></div>
+          <div class="breakdown-item"><span class="part">Orbital Hazard (−20%)</span><span class="amt" id="propDefOrbital">0</span></div>
+          <div class="breakdown-item" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;"><span class="part">Final Defender Power</span><span class="amt" id="propDefFinal">0</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="comparison">
+      <div class="card">
+        <h4><span class="mode-label current">Current Engine</span> Outcome</h4>
+        <div class="metric"><span class="label">Victory Probability</span><span class="value" id="curWinProb">—</span></div>
+        <div class="metric"><span class="label">Expected Pillage (30%)</span><span class="value" id="curPillage">—</span></div>
+        <div class="metric"><span class="label">Adjusted Attacker (max rand)</span><span class="value" id="curAtkAdj">—</span></div>
+        <div class="metric"><span class="label">Defender Power</span><span class="value" id="curDefDisp">—</span></div>
+      </div>
+      <div class="card">
+        <h4><span class="mode-label proposed">Proposed Engine</span> Outcome</h4>
+        <div class="metric"><span class="label">Victory Probability</span><span class="value" id="propWinProb">—</span></div>
+        <div class="metric"><span class="label">Expected Pillage (30%)</span><span class="value" id="propPillage">—</span></div>
+        <div class="metric"><span class="label">Adjusted Attacker (max rand)</span><span class="value" id="propAtkAdj">—</span></div>
+        <div class="metric"><span class="label">Defender Power</span><span class="value" id="propDefDisp">—</span></div>
+      </div>
+    </div>
+
+    <div class="sim-section">
+      <h4>Deterministic Battle Simulation</h4>
+      <div class="sim-controls">
+        <button class="sim-btn" onclick="setBattleCount(100)">100 Trials</button>
+        <button class="sim-btn" onclick="setBattleCount(1000)">1,000 Trials</button>
+        <button class="sim-btn active" onclick="setBattleCount(10000)">10,000 Trials</button>
+        <button class="sim-btn danger" onclick="resetSim()">Reset</button>
+      </div>
+      <div class="results-grid">
+        <div class="result-tile">
+          <div class="label">Attacker Wins (Current)</div>
+          <div class="value delta-neutral" id="simCurAtkWins">—</div>
+        </div>
+        <div class="result-tile">
+          <div class="label">Defender Wins (Current)</div>
+          <div class="value delta-neutral" id="simCurDefWins">—</div>
+        </div>
+        <div class="result-tile">
+          <div class="label">Attacker Wins (Proposed)</div>
+          <div class="value delta-neutral" id="simPropAtkWins">—</div>
+        </div>
+        <div class="result-tile">
+          <div class="label">Defender Wins (Proposed)</div>
+          <div class="value delta-neutral" id="simPropDefWins">—</div>
+        </div>
+        <div class="result-tile">
+          <div class="label">Win-Rate Delta</div>
+          <div class="value delta-neutral" id="simDelta">—</div>
+        </div>
+        <div class="result-tile">
+          <div class="label">Avg Pillaged (Cur)</div>
+          <div class="value delta-neutral" id="simCurPill">—</div>
+        </div>
+        <div class="result-tile">
+          <div class="label">Avg Pillaged (Prop)</div>
+          <div class="value delta-neutral" id="simPropPill">—</div>
+        </div>
+        <div class="result-tile">
+          <div class="label">Total Trials</div>
+          <div class="value delta-neutral" id="simTotal">—</div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:16px; flex-wrap:wrap;">
+        <div class="chart-wrap" style="flex:1; min-width:300px;">
+          <canvas id="chartCur"></canvas>
+        </div>
+        <div class="chart-wrap" style="flex:1; min-width:300px;">
+          <canvas id="chartProp"></canvas>
+        </div>
+      </div>
+
+      <div class="verdict" id="verdictBox" style="display:none;">
+        <h5>Balance Assessment</h5>
+        <p id="verdictText"></p>
+      </div>
+
+      <table class="dist-table" id="distTable" style="display:none;">
+        <thead><tr><th>Power Ratio</th><th>Current Attacker %</th><th>Proposed Attacker %</th><th>Delta</th></tr></thead>
+        <tbody id="distBody"></tbody>
+      </table>
+
+      <div class="notes">
+        <p><strong>Current Engine:</strong> Matches live server resolution at commit <code>06483dd</code>. Crystal ×1.2 applied via profileAdapter → commanderBonus. Morale −15%. Commander defense bonus unused. Building defense applies server-side only.</p>
+        <p><strong>Proposed Engine:</strong> Adds commander defense bonus to defender power, includes building defense in client preview, consistent morale at 15%, exposes randFactor in win-chance display.</p>
+        <p><strong>Formulas:</strong> Attacker = troops×10 + iron×0.5 + fuel×0.8 + commanderBonus + crystal×1.2. Defender = (defenseLevel×15 + ΣbuildingLevel×5) × biomeMod × (1−orbital). RandFactor ±10%. Attacker wins if adjusted power > defender power.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──
+let battleCount = 10000;
+let currentMode = 'current'; // 'current' | 'proposed' | 'killswitch'
+
+const biomeMods = {
+  plains: 1.0, mountain: 1.4, volcanic: 1.3, tundra: 1.2,
+  forest: 1.1, swamp: 1.1, desert: 0.9, water: 0.5
+};
+
+// ── mulberry32 (deterministic, matches server) ──
+function mulberry32(a) {
+  return function() {
+    var t = a += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// ── Sync sliders & numbers ──
+function link(idRange, idNum) {
+  const r = document.getElementById(idRange);
+  const n = document.getElementById(idNum);
+  r.addEventListener('input', () => { n.value = r.value; computeAll(); });
+  n.addEventListener('input', () => { r.value = n.value; computeAll(); });
+}
+link('atkTroops','atkTroopsNum');
+link('atkIron','atkIronNum');
+link('atkFuel','atkFuelNum');
+link('atkCrystal','atkCrystalNum');
+link('atkCmdBonus','atkCmdBonusNum');
+link('defLevel','defLevelNum');
+link('defCmdBonus','defCmdBonusNum');
+link('simSeed','simSeed');
+document.getElementById('bldTurret').addEventListener('input', computeAll);
+document.getElementById('bldShield').addEventListener('input', computeAll);
+document.getElementById('bldFortress').addEventListener('input', computeAll);
+
+document.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.addEventListener('change', computeAll));
+document.querySelectorAll('select').forEach(s => s.addEventListener('change', computeAll));
+
+function updateBuildingControls() {
+  const sel = document.getElementById('defBuildings').value;
+  const box = document.getElementById('defBuildingLevels');
+  box.style.display = sel === 'mixed' ? 'block' : 'none';
+  computeAll();
+}
+updateBuildingControls();
+
+function setMode(m) {
+  currentMode = m;
+  document.getElementById('modeCurrent').classList.toggle('active', m === 'current');
+  document.getElementById('modeProposed').classList.toggle('active', m === 'proposed');
+  document.getElementById('modeKillswitch').classList.toggle('active', m === 'killswitch');
+  const badge = document.getElementById('modeBadge');
+  badge.textContent = 'MODE: ' + (m === 'current' ? 'CURRENT ENGINE' : m === 'proposed' ? 'PROPOSED CORRECTED ENGINE' : 'KILLSWITCH COMPARISON');
+  badge.className = 'badge' + (m === 'current' ? '' : m === 'proposed' ? '' : ' killswitch');
+  computeAll();
+}
+
+function setBattleCount(n) {
+  battleCount = n;
+  document.querySelectorAll('.sim-btn').forEach(b => {
+    b.classList.toggle('active', b.textContent.trim() === (n === 100 ? '100 Trials' : n === 1000 ? '1,000 Trials' : '10,000 Trials'));
+  });
+  document.getElementById('distTable').style.display = 'none';
+  document.getElementById('verdictBox').style.display = 'none';
+  resetSimDisplay();
+}
+
+function resetSimDisplay() {
+  ['simCurAtkWins','simCurDefWins','simPropAtkWins','simPropDefWins','simDelta','simCurPill','simPropPill','simTotal'].forEach(id => {
+    document.getElementById(id).textContent = '—';
+  });
+}
+
+// ── Combat calculation (current engine, matches server) ──
+function computeCurrent(atk, def) {
+  // Attacker power
+  const raw = atk.troops * 10 + atk.iron * 0.5 + atk.fuel * 0.8 + atk.crystal * 1.2 + atk.cmdBonus;
+  let afterMorale = raw;
+  let moraleLoss = 0;
+  if (atk.morale) {
+    moraleLoss = raw * 0.15;
+    afterMorale = raw - moraleLoss;
+  }
+
+  // Defender power
+  let buildBonus = 0;
+  if (def.buildings.turret) buildBonus += def.buildings.turret * 5;
+  if (def.buildings.shield) buildBonus += def.buildings.shield * 5;
+  if (def.buildings.fortress) buildBonus += def.buildings.fortress * 5;
+  const subtotal = (def.level * 15 + buildBonus);
+  const biome = biomeMods[def.biome] || 1.0;
+  let withBiome = subtotal * biome;
+  let orbitalLoss = 0;
+  if (def.orbital) {
+    orbitalLoss = withBiome * 0.2;
+    withBiome -= orbitalLoss;
+  }
+  // Current engine: commander defense bonus unused
+  const defFinal = withBiome;
+
+  // Resolution with randFactor
+  const rng = mulberry32(atk.seed);
+  const randFactor = Math.floor(rng() * 21) - 10; // -10 to +10
+  const adjAtk = afterMorale * (1 + randFactor / 100);
+  const attackerWins = adjAtk > defFinal;
+
+  return {
+    atkTroops: atk.troops * 10,
+    atkIron: atk.iron * 0.5,
+    atkFuel: atk.fuel * 0.8,
+    atkCrystal: atk.crystal * 1.2,
+    atkCmd: atk.cmdBonus,
+    atkRaw: raw,
+    atkMorale: moraleLoss,
+    atkFinal: afterMorale,
+    defBase: def.level * 15,
+    defBuild: buildBonus,
+    defSubtotal: subtotal,
+    defBiome: withBiome - orbitalLoss - buildBonus - def.level * 15, // biome effect portion approx
+    defOrbital: orbitalLoss,
+    defFinal: defFinal,
+    randFactor,
+    adjAtk,
+    attackerWins,
+    pillage: attackerWins ? 0.3 : 0
+  };
+}
+
+// ── Proposed engine ──
+function computeProposed(atk, def) {
+  // Same attacker calculation
+  const raw = atk.troops * 10 + atk.iron * 0.5 + atk.fuel * 0.8 + atk.crystal * 1.2 + atk.cmdBonus;
+  let afterMorale = raw;
+  let moraleLoss = 0;
+  if (atk.morale) {
+    moraleLoss = raw * 0.15;
+    afterMorale = raw - moraleLoss;
+  }
+
+  // Defender: commander defense bonus NOW applies
+  let buildBonus = 0;
+  if (def.buildings.turret) buildBonus += def.buildings.turret * 5;
+  if (def.buildings.shield) buildBonus += def.buildings.shield * 5;
+  if (def.buildings.fortress) buildBonus += def.buildings.fortress * 5;
+  const subtotal = (def.level * 15 + buildBonus + def.cmdBonus);
+  const biome = biomeMods[def.biome] || 1.0;
+  let withBiome = subtotal * biome;
+  let orbitalLoss = 0;
+  if (def.orbital) {
+    orbitalLoss = withBiome * 0.2;
+    withBiome -= orbitalLoss;
+  }
+  const defFinal = withBiome;
+
+  const rng = mulberry32(atk.seed);
+  const randFactor = Math.floor(rng() * 21) - 10;
+  const adjAtk = afterMorale * (1 + randFactor / 100);
+  const attackerWins = adjAtk > defFinal;
+
+  return {
+    atkTroops: atk.troops * 10,
+    atkIron: atk.iron * 0.5,
+    atkFuel: atk.fuel * 0.8,
+    atkCrystal: atk.crystal * 1.2,
+    atkCmd: atk.cmdBonus,
+    atkRaw: raw,
+    atkMorale: moraleLoss,
+    atkFinal: afterMorale,
+    defBase: def.level * 15,
+    defBuild: buildBonus,
+    defSubtotal: subtotal,
+    defBiome: withBiome - orbitalLoss - buildBonus - def.level * 15 - def.cmdBonus * biome,
+    defOrbital: orbitalLoss,
+    defFinal: defFinal,
+    randFactor,
+    adjAtk,
+    attackerWins,
+    pillage: attackerWins ? 0.3 : 0
+  };
+}
+
+// ── Read inputs ──
+function readAtk() {
+  return {
+    troops: parseInt(document.getElementById('atkTroops').value) || 0,
+    iron: parseInt(document.getElementById('atkIron').value) || 0,
+    fuel: parseInt(document.getElementById('atkFuel').value) || 0,
+    crystal: parseInt(document.getElementById('atkCrystal').value) || 0,
+    cmdBonus: parseInt(document.getElementById('atkCmdBonus').value) || 0,
+    morale: document.getElementById('atkMorale').checked,
+    seed: parseInt(document.getElementById('simSeed').value) || 1337
+  };
+}
+function readDef() {
+  const sel = document.getElementById('defBuildings').value;
+  let t = 0, s = 0, f = 0;
+  if (sel === 'turret') t = 1;
+  else if (sel === 'shield') s = 1;
+  else if (sel === 'fortress') f = 1;
+  else if (sel === 'mixed') {
+    t = parseInt(document.getElementById('bldTurret').value) || 0;
+    s = parseInt(document.getElementById('bldShield').value) || 0;
+    f = parseInt(document.getElementById('bldFortress').value) || 0;
+  }
+  return {
+    level: parseInt(document.getElementById('defLevel').value) || 0,
+    buildings: { turret: t, shield: s, fortress: f },
+    cmdBonus: parseInt(document.getElementById('defCmdBonus').value) || 0,
+    biome: document.getElementById('defBiome').value,
+    orbital: document.getElementById('defOrbital').checked
+  };
+}
+
+// ── Compute single-shot breakdowns ──
+function computeAll() {
+  const atk = readAtk();
+  const def = readDef();
+  const cur = computeCurrent(atk, def);
+  const prop = computeProposed(atk, def);
+
+  // Current attacker
+  setText('curAtkTroops', cur.atkTroops);
+  setText('curAtkIron', cur.atkIron);
+  setText('curAtkFuel', cur.atkFuel);
+  setText('curAtkCrystal', cur.atkCrystal);
+  setText('curAtkCmd', cur.atkCmd);
+  setText('curAtkRaw', cur.atkRaw);
+  setText('curAtkMorale', '-' + cur.atkMorale.toFixed(1));
+  setText('curAtkFinal', cur.atkFinal.toFixed(1));
+
+  // Proposed attacker
+  setText('propAtkTroops', prop.atkTroops);
+  setText('propAtkIron', prop.atkIron);
+  setText('propAtkFuel', prop.atkFuel);
+  setText('propAtkCrystal', prop.atkCrystal);
+  setText('propAtkCmd', prop.atkCmd);
+  setText('propAtkRaw', prop.atkRaw);
+  setText('propAtkMorale', '-' + prop.atkMorale.toFixed(1));
+  setText('propAtkFinal', prop.atkFinal.toFixed(1));
+
+  // Current defender
+  setText('curDefBase', cur.defBase);
+  setText('curDefBuild', cur.defBuild);
+  setText('curDefSubtotal', cur.defSubtotal);
+  setText('curDefBiome', (cur.defBiome).toFixed(1));
+  setText('curDefOrbital', '-' + cur.defOrbital.toFixed(1));
+  setText('curDefFinal', cur.defFinal.toFixed(1));
+
+  // Proposed defender
+  setText('propDefBase', prop.defBase);
+  setText('propDefBuild', prop.defBuild);
+  setText('propDefCmd', def.cmdBonus);
+  setText('propDefSubtotal', prop.defSubtotal);
+  setText('propDefBiome', (prop.defBiome).toFixed(1));
+  setText('propDefOrbital', '-' + prop.defOrbital.toFixed(1));
+  setText('propDefFinal', prop.defFinal.toFixed(1));
+
+  // Outcomes (deterministic single)
+  const curWin = cur.attackerWins ? 100 : 0;
+  const propWin = prop.attackerWins ? 100 : 0;
+  setText('curWinProb', curWin + '%');
+  setText('curPillage', cur.attackerWins ? '30% of stored' : '0');
+  setText('curAtkAdj', cur.adjAtk.toFixed(1));
+  setText('curDefDisp', cur.defFinal.toFixed(1));
+  setText('propWinProb', propWin + '%');
+  setText('propPillage', prop.attackerWins ? '30% of stored' : '0');
+  setText('propAtkAdj', prop.adjAtk.toFixed(1));
+  setText('propDefDisp', prop.defFinal.toFixed(1));
+}
+
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+// ── Simulation ──
+function runSimulation() {
+  const atk = readAtk();
+  const def = readDef();
+  const n = battleCount;
+  const baseSeed = atk.seed;
+
+  let curAtkWins = 0, curDefWins = 0, curPillSum = 0;
+  let propAtkWins = 0, propDefWins = 0, propPillSum = 0;
+
+  // Distribution buckets (power ratio)
+  const buckets = {};
+  for (let i = 0; i < n; i++) {
+    const seed = baseSeed + i;
+    const cAtk = { ...atk, seed };
+    const cRes = computeCurrent(cAtk, def);
+    if (cRes.attackerWins) curAtkWins++; else curDefWins++;
+    curPillSum += cRes.pillage;
+
+    const pAtk = { ...atk, seed };
+    const pRes = computeProposed(pAtk, def);
+    if (pRes.attackerWins) propAtkWins++; else propDefWins++;
+    propPillSum += pRes.pillage;
+
+    const ratio = Math.round((cRes.adjAtk / cRes.defFinal) * 10) / 10;
+    if (!buckets[ratio]) buckets[ratio] = { cur: 0, prop: 0 };
+    buckets[ratio].cur += cRes.attackerWins ? 1 : 0;
+    buckets[ratio].prop += pRes.attackerWins ? 1 : 0;
+  }
+
+  const curAtkPct = (curAtkWins / n * 100).toFixed(1);
+  const curDefPct = (curDefWins / n * 100).toFixed(1);
+  const propAtkPct = (propAtkWins / n * 100).toFixed(1);
+  const propDefPct = (propDefWins / n * 100).toFixed(1);
+  const delta = (propAtkPct - curAtkPct).toFixed(1);
+
+  setText('simCurAtkWins', curAtkPct + '%');
+  setText('simCurDefWins', curDefPct + '%');
+  setText('simPropAtkWins', propAtkPct + '%');
+  setText('simPropDefWins', propDefPct + '%');
+  setText('simDelta', delta + '%');
+  setText('simCurPill', (curPillSum / n * 100).toFixed(1) + '% avg');
+  setText('simPropPill', (propPillSum / n * 100).toFixed(1) + '% avg');
+  setText('simTotal', n.toLocaleString());
+
+  drawChart('chartCur', buckets, 'cur');
+  drawChart('chartProp', buckets, 'prop');
+
+  // Verdict
+  const vbox = document.getElementById('verdictBox');
+  vbox.style.display = 'block';
+  const vtext = document.getElementById('verdictText');
+  let msg = '';
+  if (Math.abs(parseFloat(delta)) < 1) {
+    msg = 'Engines are balanced. Proposed changes produce statistically identical results at this configuration.';
+  } else if (parseFloat(delta) > 0) {
+    msg = 'Proposed engine favors the attacker (' + delta + '% higher win rate). Commander defense bonus is not enough to offset attacker advantages.';
+  } else {
+    msg = 'Proposed engine favors the defender (' + Math.abs(parseFloat(delta)) + '% lower attacker win rate). Building defense and commander defense create meaningful counterplay.';
+  }
+  vtext.textContent = msg;
+
+  // Distribution table
+  const tbody = document.getElementById('distBody');
+  tbody.innerHTML = '';
+  const sorted = Object.entries(buckets).sort((a, b) => parseFloat(a[0]) - parseFloat(b[0]));
+  sorted.forEach(([ratio, b]) => {
+    const curPct = (b.cur / n * 100).toFixed(1);
+    const propPct = (b.prop / n * 100).toFixed(1);
+    const d = (parseFloat(propPct) - parseFloat(curPct)).toFixed(1);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${ratio}×</td><td>${curPct}%</td><td>${propPct}%</td><td class="${d > 0 ? 'delta-up' : d < 0 ? 'delta-down' : 'delta-neutral'}">${d}%</td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('distTable').style.display = 'table';
+
+  // Reset button states
+  document.querySelectorAll('.sim-btn').forEach(b => b.classList.remove('running'));
+}
+
+function resetSim() {
+  resetSimDisplay();
+  document.getElementById('distTable').style.display = 'none';
+  document.getElementById('verdictBox').style.display = 'none';
+  document.querySelectorAll('.sim-btn').forEach(b => b.classList.remove('running'));
+}
+
+// ── Chart (Canvas API, no deps) ──
+function drawChart(canvasId, buckets, mode) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.scale(dpr, dpr);
+  const w = rect.width, h = rect.height;
+
+  ctx.clearRect(0, 0, w, h);
+  if (!buckets || Object.keys(buckets).length === 0) return;
+
+  const sorted = Object.entries(buckets).sort((a, b) => parseFloat(a[0]) - parseFloat(b[0]));
+  const maxVal = Math.max(...sorted.map(([,b]) => Math.max(b.cur, b.prop)));
+  const pad = 40;
+  const plotW = w - pad * 2;
+  const plotH = h - pad * 2;
+
+  // Axes
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, h - pad); ctx.lineTo(pad, pad);
+  ctx.lineTo(w - pad, h - pad);
+  ctx.stroke();
+
+  // Color
+  const color = mode === 'cur' ? '#f472b6' : '#34d399';
+
+  // Bars
+  const barW = plotW / sorted.length * 0.7;
+  sorted.forEach(([ratio, b], i) => {
+    const val = mode === 'cur' ? b.cur : b.prop;
+    const barH = (val / maxVal) * plotH;
+    const x = pad + i * (plotW / sorted.length) + (plotW / sorted.length - barW) / 2;
+    const y = h - pad - barH;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, barW, barH);
+  });
+
+  // Labels (sparse)
+  ctx.fillStyle = '#94a3b9';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'center';
+  sorted.forEach(([ratio], i) => {
+    if (i % Math.max(1, Math.floor(sorted.length / 6)) === 0) {
+      const x = pad + i * (plotW / sorted.length) + (plotW / sorted.length) / 2;
+      ctx.fillText(ratio + '×', x, h - pad + 15);
+    }
+  });
+}
+
+// ── Wire up ──
+computeAll();
+window.addEventListener('resize', () => {
+  const buckets = window.__buckets;
+  if (buckets) { drawChart('chartCur', buckets, 'cur'); drawChart('chartProp', buckets, 'prop'); }
+});
+// Store buckets for resize
+const _runSimulation = runSimulation;
+runSimulation = function() {
+  _runSimulation();
+  // buckets stored inside via closure not accessible; redraw handled by drawChart calls
+};
+</script>
+
+</body>
+</html>

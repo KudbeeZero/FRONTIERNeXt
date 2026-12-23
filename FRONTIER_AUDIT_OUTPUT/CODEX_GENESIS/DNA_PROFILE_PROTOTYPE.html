@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commander Genesis — isolated visual prototype</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background:#101419; color:#e4e8eb; --muted:#98a3ad; --line:#2b353d; --panel:#171e24; --accent:#90ad9d; --accent2:#c6aa78; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 50% -30%, #29343b 0, #101419 62%); }
+    main { max-width:1120px; margin:auto; padding:32px 22px 56px; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; border-bottom:1px solid var(--line); padding-bottom:22px; }
+    h1 { font-size:clamp(1.8rem,4vw,2.8rem); letter-spacing:.025em; font-weight:560; margin:4px 0 8px; }
+    h2 { font-size:1.08rem; font-weight:600; margin:0 0 15px; }
+    p { color:var(--muted); line-height:1.55; margin:.3rem 0; }
+    .eyebrow { color:var(--accent); text-transform:uppercase; letter-spacing:.15em; font-size:.7rem; }
+    .notice { border:1px solid #6c5836; background:#251f16; color:#dfc797; padding:10px 14px; font-size:.78rem; line-height:1.4; max-width:270px; }
+    .layout { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(310px,.8fr); gap:18px; margin-top:20px; }
+    .panel { background:linear-gradient(150deg,rgba(28,37,44,.96),rgba(20,26,32,.98)); border:1px solid var(--line); padding:19px; }
+    .profile-head { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:5px; }
+    label { font-size:.78rem; color:#b8c1c8; }
+    select,input { accent-color:var(--accent); }
+    select { background:#10161b; color:#e4e8eb; border:1px solid #48545d; padding:9px 28px 9px 10px; font:inherit; border-radius:2px; }
+    .total { min-width:92px; text-align:right; font-variant-numeric:tabular-nums; }
+    .total strong { font-size:1.4rem; color:var(--accent); }
+    .total small { display:block; color:var(--muted); font-size:.7rem; margin-top:3px; }
+    .chart-wrap { display:grid; grid-template-columns:minmax(220px, .92fr) minmax(180px, 1.08fr); gap:8px; align-items:center; }
+    svg { width:100%; max-height:335px; overflow:visible; }
+    .ring { fill:none; stroke:#33414a; stroke-width:1; }
+    .spoke { stroke:#34414a; stroke-width:1; }
+    .shape { fill:rgba(144,173,157,.16); stroke:#9fbea9; stroke-width:2; }
+    .dot { fill:#d1b583; }
+    .axis-label { fill:#aab5bc; font-size:10px; }
+    .bars { display:grid; gap:7px; }
+    .bar-row { display:grid; grid-template-columns:38px 1fr 25px; align-items:center; gap:7px; font-size:.71rem; font-variant-numeric:tabular-nums; }
+    .bar-track { height:6px; background:#0d1216; border:1px solid #303a42; }
+    .bar-fill { height:100%; background:linear-gradient(90deg,#627e70,#a8c0a6); }
+    .bar-row output { text-align:right; color:#d7dedb; }
+    .subline { border-top:1px solid var(--line); margin-top:15px; padding-top:12px; display:flex; justify-content:space-between; gap:12px; font-size:.78rem; }
+    .subline strong { color:#e8ecee; font-weight:560; }
+    .small { font-size:.72rem; }
+    .stack { display:grid; gap:18px; align-content:start; }
+    .control { margin:16px 0; }
+    .control label { display:flex; justify-content:space-between; gap:10px; margin-bottom:9px; }
+    input[type=range] { width:100%; }
+    output.value { color:#d4ba89; font-variant-numeric:tabular-nums; }
+    .curve { width:100%; height:78px; display:block; margin-top:10px; }
+    .curve path { fill:none; stroke:#a7c2ab; stroke-width:2; }
+    .curve line { stroke:#34414a; }
+    .curve circle { fill:#ddc18f; }
+    .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:13px; }
+    .step { padding:9px 8px; border:1px solid var(--line); color:var(--muted); font-size:.7rem; }
+    .step.active { border-color:#809b8b; color:#e3e9e5; background:#1d2925; }
+    .step b { display:block; color:#c9d7ce; font-size:.75rem; margin-bottom:3px; }
+    .legacy { border-left:2px solid var(--accent2); padding:2px 0 2px 12px; }
+    .legacy strong { color:#e2c896; }
+    footer { color:#77848c; font-size:.68rem; border-top:1px solid var(--line); margin-top:20px; padding-top:13px; }
+    @media (max-width:860px) { main { padding:18px 13px 38px; } header { display:block; } .notice { margin-top:14px; max-width:none; } .layout { grid-template-columns:1fr; } .chart-wrap { grid-template-columns:minmax(180px,.85fr) minmax(155px,1.15fr); } }
+    @media (max-width:420px) { .panel { padding:14px; } .chart-wrap { grid-template-columns:1fr; } svg { max-height:270px; } .bars { grid-template-columns:1fr 1fr; column-gap:13px; } .profile-head { align-items:flex-start; flex-wrap:wrap; } .profile-head > div { min-width:0; flex:1 1 220px; } #archetype { width:100%; max-width:100%; } .total { flex:0 0 92px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><div class="eyebrow">Command systems / Genesis study</div><h1>Commander DNA</h1><p>Balanced traits, deterministic variation, and restrained progression.</p></div>
+    <div class="notice"><strong>INDEPENDENT PROTOTYPE</strong><br>Not connected to FRONTIER, player data, persistence, or gameplay modifiers.</div>
+  </header>
+  <div class="layout">
+    <section class="panel" aria-labelledby="profileTitle">
+      <div class="profile-head"><div><h2 id="profileTitle">Archetype profile</h2><label for="archetype">Example allocation</label> <select id="archetype" aria-label="Choose archetype"></select></div><div class="total"><strong id="total">500</strong><small>of 500 DNA points</small></div></div>
+      <div class="chart-wrap">
+        <svg id="radar" viewBox="0 0 330 300" role="img" aria-label="Ten trait radar chart"></svg>
+        <div id="bars" class="bars" aria-label="Trait scores"></div>
+      </div>
+      <div class="subline"><span>Allocation balance</span><strong id="balance">Net bias 0</strong></div>
+      <p class="small" id="profileNote">Archetype changes redistribute points; they do not change the 500-point budget.</p>
+    </section>
+    <div class="stack">
+      <section class="panel" aria-labelledby="modifierTitle">
+        <h2 id="modifierTitle">Diminishing returns · design only</h2>
+        <p class="small">Bounded single-trait curve. This value is illustrative and inactive.</p>
+        <div class="control"><label for="score"><span>Trait score</span><output class="value" id="scoreValue">70</output></label><input id="score" type="range" min="10" max="90" step="1" value="70"><div class="subline"><span>DNA contribution</span><strong id="modifierValue">+4.80% · +480 bp</strong></div></div>
+        <svg class="curve" viewBox="0 0 360 78" role="img" aria-label="Diminishing returns curve"><line x1="8" y1="39" x2="352" y2="39"/><path id="curvePath"/><circle id="curveDot" r="4"/></svg>
+        <p class="small">Cap: −8% to +8%. Neutral at 50. Multiple weighted traits combine into one bounded delta.</p>
+      </section>
+      <section class="panel" aria-labelledby="evolutionTitle">
+        <h2 id="evolutionTitle">Hypothetical reallocation</h2>
+        <p class="small">Illustrative scenario: points move from Aggression to Engineering. Original DNA stays fixed.</p>
+        <div class="control"><label for="months"><span>Progression steps</span><output class="value" id="monthValue">3 / 5</output></label><input id="months" type="range" min="0" max="5" step="1" value="3"></div>
+        <div class="steps" id="steps"></div>
+        <div class="subline"><span>Per-trait movement cap</span><strong>≤2 per month · ≤5 per prestige</strong></div>
+      </section>
+      <section class="panel legacy" aria-labelledby="legacyTitle">
+        <h2 id="legacyTitle">Legacy compatibility</h2>
+        <p><strong>Guardian → Sentinel</strong> is a DNA naming alias. A legacy Commander tier remains a separate battle-tier field and never implies an archetype.</p>
+        <p class="small">Legacy / DNA not seeded: show existing Commander identity and an unseeded state. Do not infer a profile.</p>
+      </section>
+    </div>
+  </div>
+  <footer>Offline static prototype · fictional example data · no network calls · no gameplay effect</footer>
+</main>
+<script>
+  const traits = ["INT","LDR","AGG","LOY","ADP","ENG","LOG","DIP","TAC","RES"];
+  const profiles = {
+    sentinel:[50,62,42,58,46,50,54,42,58,38],
+    phantom:[60,45,55,40,60,45,45,40,65,45],
+    reaper:[45,50,65,40,55,45,45,40,60,55],
+    architect:[60,45,35,55,50,65,65,45,45,35],
+    diplomat:[58,60,40,60,50,42,45,65,40,40]
+  };
+  const names = {sentinel:"Sentinel",phantom:"Phantom",reaper:"Reaper",architect:"Architect",diplomat:"Diplomat"};
+  const select = document.querySelector("#archetype");
+  for (const id of Object.keys(profiles)) { const option=document.createElement("option"); option.value=id; option.textContent=names[id]; select.append(option); }
+  const alias = document.createElement("option"); alias.value="guardian"; alias.textContent="Guardian (legacy alias → Sentinel)"; select.append(alias);
+  const point = (i, radius) => { const angle=(-Math.PI/2)+i*(Math.PI*2/10); return [165+Math.cos(angle)*radius,145+Math.sin(angle)*radius]; };
+  function drawRadar(values) {
+    const radar=document.querySelector("#radar"); radar.replaceChildren();
+    for (const r of [36,72,108]) { const pts=traits.map((_,i)=>point(i,r)).map(p=>p.join(",")).join(" "); const poly=document.createElementNS("http://www.w3.org/2000/svg","polygon"); poly.setAttribute("points",pts); poly.setAttribute("class","ring"); radar.append(poly); }
+    const profilePoints=[];
+    traits.forEach((trait,i)=>{ const [x,y]=point(i,108); const line=document.createElementNS("http://www.w3.org/2000/svg","line"); line.setAttribute("x1","165");line.setAttribute("y1","145");line.setAttribute("x2",x);line.setAttribute("y2",y);line.setAttribute("class","spoke");radar.append(line);const [px,py]=point(i,108*values[i]/90);profilePoints.push(`${px},${py}`);const text=document.createElementNS("http://www.w3.org/2000/svg","text");text.setAttribute("x",165+Math.cos((-Math.PI/2)+i*Math.PI/5)*135);text.setAttribute("y",151+Math.sin((-Math.PI/2)+i*Math.PI/5)*135);text.setAttribute("text-anchor","middle");text.setAttribute("class","axis-label");text.textContent=trait;radar.append(text); });
+    const shape=document.createElementNS("http://www.w3.org/2000/svg","polygon");shape.setAttribute("points",profilePoints.join(" "));shape.setAttribute("class","shape");radar.append(shape);
+    profilePoints.forEach(pair=>{const [cx,cy]=pair.split(",");const dot=document.createElementNS("http://www.w3.org/2000/svg","circle");dot.setAttribute("cx",cx);dot.setAttribute("cy",cy);dot.setAttribute("r","2.5");dot.setAttribute("class","dot");radar.append(dot);});
+  }
+  function renderProfile() {
+    const canonical=select.value==="guardian"?"sentinel":select.value;
+    const values=profiles[canonical]; drawRadar(values);
+    document.querySelector("#total").textContent=values.reduce((a,b)=>a+b,0);
+    document.querySelector("#balance").textContent=`Net bias ${values.reduce((a,b)=>a+b-50,0)}`;
+    document.querySelector("#bars").innerHTML=values.map((v,i)=>`<div class="bar-row"><span>${traits[i]}</span><div class="bar-track"><div class="bar-fill" style="width:${v/90*100}%"></div></div><output>${v}</output></div>`).join("");
+    document.querySelector("#profileNote").textContent=canonical==="sentinel"?"Sentinel includes Guardian as a legacy display alias. No sixth profile is created.":"Archetype changes redistribute points; they do not change the 500-point budget.";
+  }
+  function curveValue(score) { const d=Math.abs(score-50); if (!d) return 0; const magnitude=Math.floor((2400*d+(d+80)/2)/(d+80)); return score>50?magnitude:-magnitude; }
+  function renderCurve() {
+    const score=Number(document.querySelector("#score").value), bp=curveValue(score);
+    document.querySelector("#scoreValue").value=score;
+    document.querySelector("#modifierValue").textContent=`${bp>0?"+":""}${(bp/100).toFixed(2)}% · ${bp>0?"+":""}${bp} bp`;
+    const samples=Array.from({length:81},(_,i)=>curveValue(i+10));
+    document.querySelector("#curvePath").setAttribute("d",samples.map((value,i)=>`${i?"L":"M"} ${8+i*344/80} ${39-value*30/800}`).join(" "));
+    const dot=document.querySelector("#curveDot");dot.setAttribute("cx",8+(score-10)*344/80);dot.setAttribute("cy",39-bp*30/800);
+  }
+  function renderEvolution() {
+    const step=Number(document.querySelector("#months").value);document.querySelector("#monthValue").value=`${step} / 5`;
+    document.querySelector("#steps").innerHTML=[1,3,5].map(n=>`<div class="step ${step===n?"active":""}"><b>Step ${n}</b>AGG ${35-n} · ENG ${65+n}</div>`).join("");
+  }
+  select.addEventListener("change",renderProfile);document.querySelector("#score").addEventListener("input",renderCurve);document.querySelector("#months").addEventListener("input",renderEvolution);
+  renderProfile();renderCurve();renderEvolution();
+</script>
+</body>
+</html>

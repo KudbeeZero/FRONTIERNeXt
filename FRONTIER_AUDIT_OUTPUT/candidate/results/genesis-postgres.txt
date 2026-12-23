@@ -1,0 +1,20 @@
+Created disposable database frontier_genesis_verify_af9329515e
+Dropped disposable database frontier_genesis_verify_af9329515e (remaining: 0)
+PASS migration 0019 applies
+PASS migration 0019 is re-runnable (IF NOT EXISTS)
+PASS 20 concurrent creates → exactly one row, exactly one reported as created — rows=1, created=1
+PASS retry with another doctrine creates nothing and keeps the first DNA
+PASS a rival cannot create a second profile for the same Commander
+PASS rejects the alias 'guardian' (must be canonicalised to sentinel first)
+PASS rejects an unknown doctrine
+PASS rejects a seed that is not 32 bytes (16-byte seed)
+PASS rejects a hex-encoded seed
+PASS rejects DNA with 9 traits
+PASS rejects a malformed DNA hash
+PASS rejects a profile for a player that does not exist
+PASS accepts a valid 32-byte base64 seed
+PASS seed persisted as 32 bytes
+PASS the app's read fields carry no seed
+PASS profile survives a new connection unchanged
+PASS deleting the player removes their profiles (ON DELETE CASCADE)
+GENESIS_PG_PASS

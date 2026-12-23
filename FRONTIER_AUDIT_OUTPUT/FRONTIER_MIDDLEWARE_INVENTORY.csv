@@ -1,0 +1,47 @@
+stage,component,file:line,type,scope,config,backend,notes
+1,express.json,server/index.ts:73-81,body_parser,global,limit=1mb,captures rawBody,Blocks oversized-body DoS
+2,express.urlencoded,server/index.ts:83,body_parser,global,limit=1mb,,Form body parsing
+3,createSecurityHeaders,server/index.ts:86,security_headers,global,isDev=process.env.NODE_ENV!=="production",none,CSP, COOP same-origin-allow-popups, etc.
+4,CORS handler,server/index.ts:91-116,cors,global,CLIENT_ORIGIN comma-separated list,none,Allows configured origins, credentials, x-admin-key header, OPTIONS 204
+5,apiReadLimiter,server/index.ts:129,rate_limit,/api,default 1000/min per IP,Redis or memory,Backstop against bulk scraping of off-chain game data
+6,actionsLimiter,server/index.ts:130,rate_limit,/api/actions,60/min per IP,none,Per-IP fixed window over game action routes
+7,enumerationLimiter,security.ts:116,rate_limit,enumerable reads,90/min per IP,RedisStore "rl:enum:",ID/address-enumerable reads (parcel, player, address)
+8,authLimiter,security.ts:133,rate_limit,/api/auth/*,20/min per IP,RedisStore "rl:auth:",Nonce/verify spam and signature guessing
+9,strictLimiter,security.ts:182,rate_limit,/api/trade/*,/api/markets/*,/api/weapons/*,/api/sub-parcels/*,/api/factions/*,60/min per IP,none,Write-heavy surface per-surface ceiling
+10,adviceLimiter,security.ts:189,rate_limit,terraform advice,30/min per IP,none,LLM advisor path cost bound
+11,waitlistLimiter,security.ts:201,rate_limit,waitlist signup,12/min per IP,none,Waitlist signup on faction-select gate
+12,request/response logging,server/index.ts:143-169,middleware,/api,none,none,Logs method/path/status/duration, non-prod body echo
+13,route registration,server/index.ts:228,router,/api/*,routes.ts (~4586 lines),none,All app.* HTTP handlers
+14,error handler,server/index.ts:280-291,error_handler,global,status||500,none,JSON error response
+15,static client serve or Vite,server/index.ts:294-299,static,global,NODE_ENV=production or SERVE_BUILT_CLIENT,none,Serves built client or Vite dev middleware
+
+background_worker,component,file:line,cadence,writes,notes,,
+background_worker,action nonce pruner,routes.ts (pruneActionNonces),ACTION_NONCE_PRUNE_INTERVAL_MS,actionNonces (prune),Best-effort, unref'd,,
+background_worker,purchase intent reaper,chainEventStore.ts (timeoutStalePurchaseIntents),PURCHASE_INTENT_REAP_INTERVAL_MS,purchase_intents (timeout),Off-chain telemetry only,,
+background_worker,economics snapshot sampler,services/economicsSnapshotSampler.ts,5 min tick / hourly sample,economicsSnapshots,Never throws, no-ops without chain config or DB table,,
+background_worker,season manager,engine/season/manager.ts (initSeasonManager),60s,DB + WS,Auto-expiry + countdown broadcasts,,
+background_worker,ASCEND transfer retry worker,services/chain/transferQueue.ts (startAscendTransferWorker),30s,on-chain ASCEND transfers,SEV2 fix,,
+background_worker,plot NFT mint retry worker,services/chain/mintRetryQueue.ts (startPlotMintRetryWorker),loop,plotMintRetryQueue + plotMintOperations + opsAlerts,M1-5,,
+background_worker,AI faction turn,storage/ai-engine.ts (routes.ts:~3062),20s,DB + events,Double-gated on AI_ENABLED,,
+background_worker,battle auto-resolver,routes.ts:~2996,5s,DB + WS,,,
+background_worker,battle countdown tick,routes.ts:~3093,1s,WS only,,,
+background_worker,orbital event check,routes.ts:~3074,5 min,DB,,,
+background_worker,prediction-market resolver,routes.ts:~3230,60s,DB,No human in loop,,
+background_worker,nonce/intent reapers + WS health + pool stats,index.ts / wsServer.ts / db.ts,various,prune/logs/WS,,,
+
+security_predicate,component,file:line,type,notes,,
+security_predicate,requireAdminKey,security.ts:56,gate,Fail-closed in prod, header-only in prod, constant-time compare,,
+security_predicate,isAdminRequest,security.ts:87,soft_check,Never writes 403/503, additive admin fields,,
+security_predicate,isRealWallet,security.ts:223,predicate,Placeholder vs real wallet distinction, no Algorand validity check,,
+security_predicate,isRealVerifiedWallet,security.ts:231,predicate,isRealWallet + algosdk.isValidAddress,,
+security_predicate,evaluateNftDeliveryClaim,security.ts:254,decision,Exact owner-address match for NFT delivery, pure function,,
+security_predicate,createPaymentReplayGuard,security.ts:314,guard,txid replay protection via redeemed_payments PK, claim→mutate→release-on-failure,,
+
+feature_flag,component,file:line,scope,notes,,
+feature_flag,AI_ENABLED,server,double-checked at 11+ sites,Master AI switch,,
+feature_flag,FREE_PURCHASES,shared/economy-config.ts,testnet-only,Force-off on mainnet via ECONOMY_MODE,,
+feature_flag,DEV_LOGIN_ENABLED,server,fail-closed,,,
+feature_flag,ADMIN_KEY,server,admin gate,,,
+feature_flag,VITE_DEV_MODE,client,removed from fly.toml,Was zero-click hijack bug,,
+feature_flag,VITE_DEV_AUTOLOGIN,client,removed from fly.toml,disconnect() now ends dev session,,
+feature_flag,VITE_TEST_GLOBE,client,must read false pre-deploy,,,

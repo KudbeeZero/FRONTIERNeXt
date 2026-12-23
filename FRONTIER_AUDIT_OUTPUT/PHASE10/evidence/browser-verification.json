@@ -1,0 +1,258 @@
+{
+  "result": "pass",
+  "labUrl": "file:///C:/Users/domin/Downloads/testLM/FRONTIERNeXt/FRONTIER_AUDIT_OUTPUT/PROTOTYPES/FRONTIER_ECONOMY_LAB.html",
+  "desktopMetrics": {
+    "width": 1440,
+    "documentWidth": 1440,
+    "commanderRows": 5,
+    "visibleTab": "viewIntegrity"
+  },
+  "mobileMetrics": {
+    "width": 390,
+    "documentWidth": 390,
+    "height": 844,
+    "commanderRows": 5,
+    "boxes": [
+      {
+        "selector": ".shell",
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "cssGrid": "390px",
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      {
+        "selector": "header",
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "cssGrid": "none",
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      {
+        "selector": ".unified-nav",
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "cssGrid": "none",
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      {
+        "selector": ".sidebar",
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "cssGrid": "none",
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      {
+        "selector": ".main",
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "cssGrid": "none",
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      {
+        "selector": "#viewIntegrity",
+        "left": 16,
+        "right": 374,
+        "width": 358,
+        "cssGrid": "none",
+        "scrollWidth": 358,
+        "clientWidth": 358
+      },
+      {
+        "selector": ".phase10-card",
+        "left": 16,
+        "right": 374,
+        "width": 358,
+        "cssGrid": "none",
+        "scrollWidth": 356,
+        "clientWidth": 356
+      },
+      {
+        "selector": ".phase10-table-wrap",
+        "left": 30,
+        "right": 360,
+        "width": 330,
+        "cssGrid": "none",
+        "scrollWidth": 650,
+        "clientWidth": 328
+      }
+    ],
+    "overflowElements": [
+      {
+        "tag": "TABLE",
+        "id": "",
+        "className": "phase10-table",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "THEAD",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TR",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TH",
+        "id": "",
+        "className": "",
+        "left": 558,
+        "right": 681,
+        "width": 123
+      },
+      {
+        "tag": "TBODY",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TR",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TD",
+        "id": "",
+        "className": "",
+        "left": 558,
+        "right": 681,
+        "width": 123
+      },
+      {
+        "tag": "TR",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TD",
+        "id": "",
+        "className": "",
+        "left": 558,
+        "right": 681,
+        "width": 123
+      },
+      {
+        "tag": "TR",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TD",
+        "id": "",
+        "className": "",
+        "left": 558,
+        "right": 681,
+        "width": 123
+      },
+      {
+        "tag": "TR",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TD",
+        "id": "",
+        "className": "",
+        "left": 558,
+        "right": 681,
+        "width": 123
+      },
+      {
+        "tag": "TR",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TD",
+        "id": "",
+        "className": "",
+        "left": 558,
+        "right": 681,
+        "width": 123
+      },
+      {
+        "tag": "TR",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TD",
+        "id": "",
+        "className": "",
+        "left": 558,
+        "right": 681,
+        "width": 123
+      },
+      {
+        "tag": "TABLE",
+        "id": "",
+        "className": "phase10-table",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "THEAD",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      },
+      {
+        "tag": "TR",
+        "id": "",
+        "className": "",
+        "left": 31,
+        "right": 681,
+        "width": 650
+      }
+    ]
+  },
+  "pageErrors": [],
+  "screenshots": [
+    "economy-lab-desktop.png",
+    "economy-lab-mobile-390x844.png"
+  ],
+  "video": "not captured; local ffmpeg binary unavailable"
+}

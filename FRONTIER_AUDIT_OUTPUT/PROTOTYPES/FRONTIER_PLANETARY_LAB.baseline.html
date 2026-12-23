@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FRONTIER Planetary Laboratory — Cinematic Planetary Experience</title>
+<style>
+  :root {
+    --navy: #050a14;
+    --navy-2: #0b1220;
+    --charcoal: #162135;
+    --cyan: #22d3ee;
+    --cyan-dim: rgba(34, 211, 238, 0.1);
+    --magenta: #f472b6;
+    --magenta-dim: rgba(244, 114, 182, 0.1);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.1);
+    --emerald: #34d399;
+    --emerald-dim: rgba(52, 211, 153, 0.1);
+    --rose: #fb7185;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #334155;
+    --glow: 0 0 16px rgba(34, 211, 238, 0.35);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+    background: var(--navy); color: var(--text); line-height: 1.6; min-height: 100vh;
+    overflow: hidden;
+  }
+  /* ---------- Shell ---------- */
+  .shell { display: grid; grid-template-columns: 320px 1fr; grid-template-rows: 56px 1fr; min-height: 100vh; gap: 0; }
+  @media (max-width: 900px) { .shell { grid-template-columns: 1fr; grid-template-rows: 56px auto 1fr; } }
+  @media (max-width: 520px) { .shell { grid-template-rows: 48px auto 1fr; } }
+
+  header { grid-column: 1 / -1; background: var(--navy-2); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 22px; z-index: 120; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.1rem; letter-spacing: -0.5px; }
+  .brand .dot { width: 7px; height: 7px; background: var(--magenta); border-radius: 50%; box-shadow: 0 0 12px var(--magenta); }
+  .runbar { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; color: var(--muted); font-family: monospace; }
+
+  .sidebar { grid-row: 2 / 4; background: var(--navy-2); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 110; }
+  @media (max-width: 900px) { .sidebar { grid-row: 3 / 5; border-right: none; border-bottom: 1px solid var(--border); max-height: 52vh; order: 2; } }
+  .panel { background: var(--charcoal); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .panel h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .panel h3 .icon { font-size: 0.9rem; }
+
+  .ctrl-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button.ctrl {
+    flex: 1 1 48%; min-width: 44px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: transparent; color: var(--text); font-size: 0.8rem; cursor: pointer; transition: all 0.15s; text-align: left;
+  }
+  button.ctrl:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  button.ctrl.active { background: var(--magenta-dim); border-color: var(--magenta); color: var(--magenta); }
+  button.ctrl.primary { background: var(--magenta); color: var(--navy); font-weight: 700; border-color: var(--magenta); }
+  button.ctrl.primary:hover { box-shadow: var(--glow); }
+
+  .select-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  button.sel { padding: 8px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--charcoal);
+    color: var(--text); font-size: 0.75rem; cursor: pointer; transition: all 0.15s; }
+  button.sel.active { border-color: var(--amber); color: var(--amber); background: var(--amber-dim); }
+  button.sel:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  .range { width: 100%; margin: 6px 0; }
+  input.range { width: 100%; accent-color: var(--cyan); }
+
+  .stat { display: flex; justify-content: space-between; font-size: 0.78rem; margin: 3px 0; }
+  .stat .val { font-family: monospace; font-weight: 700; color: var(--cyan); }
+  .stat .val.warn { color: var(--amber); }
+  .stat .val.bad { color: var(--rose); }
+
+  .hint { font-size: 0.7rem; color: var(--muted); font-style: italic; margin-top: 4px; border-top: 1px solid var(--border); padding-top: 6px; }
+
+  /* ---------- Main canvas ---------- */
+  .main { grid-column: 2 / -1; grid-row: 2 / 4; background: var(--navy); position: relative; overflow: hidden; z-index: 10; }
+  @media (max-width: 900px) { .main { grid-row: 4 / 5; grid-column: 1 / -1; height: 48vh; } }
+  #glcanvas { width: 100%; height: 100%; display: block; background: #02040a; }
+
+  /* ---------- Unified nav ---------- */
+  .unified-nav {
+    grid-column: 1 / -1; background: var(--navy-2); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 7px 22px; z-index: 115; font-size: 0.82rem;
+  }
+  .unified-nav .nav-brand { display: flex; align-items: center; gap: 7px; font-weight: 800; letter-spacing: -0.5px; color: var(--text); }
+  .unified-nav .nav-brand .dot { width: 6px; height: 6px; background: var(--magenta); border-radius: 50%; box-shadow: 0 0 8px var(--magenta); }
+  .unified-nav .nav-links { display: flex; gap: 5px; flex-wrap: wrap; }
+  .unified-nav .nav-link {
+    padding: 5px 11px; border-radius: 6px; border: 1px solid var(--border); background: var(--charcoal);
+    color: var(--muted); text-decoration: none; font-size: 0.78rem; transition: all 0.18s;
+  }
+  .unified-nav .nav-link:hover { border-color: var(--magenta); color: var(--magenta); background: var(--magenta-dim); }
+  .unified-nav .nav-link.active { border-color: var(--magenta); color: var(--magenta); background: var(--magenta-dim); }
+  .unified-nav .nav-status { display: flex; align-items: center; gap: 5px; font-family: monospace; font-size: 0.74rem; color: var(--emerald); }
+  .unified-nav .nav-status .dot { width: 5px; height: 5px; background: var(--emerald); border-radius: 50%; box-shadow: 0 0 7px var(--emerald); }
+  @media (max-width: 900px) { .unified-nav { padding: 7px 14px; } .unified-nav .nav-link { padding: 4px 9px; font-size: 0.72rem; } }
+
+  /* ---------- Overlay HUD ---------- */
+  .hud-layer { position: absolute; inset: 0; pointer-events: none; z-index: 60; }
+  .hud { position: absolute; pointer-events: auto; }
+  .hud-top-left { top: 14px; left: 14px; }
+  .hud-top-right { top: 14px; right: 14px; }
+  .hud-bottom-left { bottom: 14px; left: 14px; }
+  .hud-bottom-right { bottom: 14px; right: 14px; }
+
+  .hud-card { background: rgba(10, 17, 30, 0.75); backdrop-filter: blur(8px); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; min-width: 150px; pointer-events: auto; }
+  .hud-card .t { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+  .hud-card .v { font-family: 'Courier New', monospace; font-size: 0.9rem; font-weight: 800; color: var(--text); }
+  .hud-card .v.ok { color: var(--emerald); }
+  .hud-card .v.warn { color: var(--amber); }
+
+  /* ---------- Cinematic overlay ---------- */
+  .cinematic { position: absolute; inset: 0; z-index: 200; display: flex; flex-direction: column; pointer-events: none; }
+  .letterbox { position: absolute; left: 0; right: 0; height: 18%; background: #000; z-index: 1; pointer-events: none; }
+  .letterbox.top { top: 0; }
+  .letterbox.bottom { bottom: 0; }
+  .cinematic-title { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center;
+    z-index: 2; pointer-events: auto; color: var(--text); text-transform: uppercase; letter-spacing: 0.15em; }
+  .cinematic-title .main { font-size: 2.2rem; font-weight: 900; text-shadow: 0 0 24px rgba(244,114,182,0.6); margin-bottom: 6px; }
+  .cinematic-title .sub { font-size: 0.85rem; color: var(--muted); letter-spacing: 0.08em; }
+
+  .cinema-controls { position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 10px; align-items: center; z-index: 5; pointer-events: auto; background: rgba(8,14,26,0.8);
+    padding: 8px 14px; border-radius: 30px; border: 1px solid var(--border); backdrop-filter: blur(6px); }
+  .cinema-controls button { padding: 7px 16px; border: 1px solid var(--border); border-radius: 20px;
+    background: transparent; color: var(--text); font-size: 0.8rem; cursor: pointer; transition: all 0.15s; }
+  .cinema-controls button:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  .cinema-controls button.primary { background: var(--magenta); color: var(--navy); border-color: var(--magenta); font-weight: 700; }
+
+  /* ---------- Notification ---------- */
+  .notification { position: absolute; top: 120px; left: 50%; transform: translateX(-50%);
+    background: rgba(8,14,26,0.9); border: 1px solid var(--amber); border-radius: 8px; padding: 12px 20px;
+    color: var(--amber); font-weight: 700; z-index: 201; pointer-events: none; text-align: center;
+    box-shadow: var(--glow); animation: notifIn 0.5s ease; }
+  @keyframes notifIn { from { opacity: 0; transform: translateX(-50%) translateY(-20px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+
+  /* ---------- Commander panel ---------- */
+  .commander { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    width: min(620px, 92vw); background: rgba(8,14,26,0.85); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 16px; z-index: 150; pointer-events: auto; backdrop-filter: blur(8px); display: none; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .commander.visible { display: flex; }
+  .commander .label { font-size: 0.7rem; text-transform: uppercase; color: var(--muted); margin-right: 8px; flex-shrink: 0; }
+  .commander button.cmd {
+    padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--charcoal);
+    color: var(--text); font-size: 0.78rem; cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .commander button.cmd:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+  .commander button.cmd.active { background: var(--magenta-dim); border-color: var(--magenta); color: var(--magenta); }
+
+  /* ---------- Timeline ---------- */
+  .timeline { position: absolute; bottom: 86px; left: 50%; transform: translateX(-50%);
+    width: min(700px, 90vw); height: 40px; z-index: 140; pointer-events: auto; }
+  .timeline-track { width: 100%; height: 6px; background: var(--border); border-radius: 3px; position: relative; }
+  .timeline-fill { height: 100%; background: linear-gradient(90deg, var(--amber), var(--cyan)); border-radius: 3px; width: 33%; }
+  .timeline-thumb { width: 16px; height: 16px; background: var(--magenta); border-radius: 50%; position: absolute; left: 33%; top: -5px;
+    border: 2px solid var(--navy); box-shadow: var(--glow); cursor: pointer; }
+  .timeline-labels { display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--muted); margin-top: 6px; }
+  .timeline-labels span.sim { color: var(--amber); font-weight: 700; }
+
+  /* ---------- Battle preview ---------- */
+  .battle-hud { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    text-align: center; z-index: 210; pointer-events: auto; display: none; }
+  .battle-hud.visible { display: block; }
+  .battle-panel { background: rgba(8,14,26,0.9); border: 1px solid var(--rose); border-radius: 10px;
+    padding: 20px; min-width: 320px; backdrop-filter: blur(8px); box-shadow: 0 0 40px rgba(251,113,133,0.25); }
+  .battle-panel .t { text-transform: uppercase; letter-spacing: 0.15em; font-size: 0.7rem; color: var(--rose); font-weight: 800; margin-bottom: 10px; }
+  .battle-panel h2 { font-size: 1.3rem; margin-bottom: 6px; color: var(--text); }
+  .battle-panel p { color: var(--muted); font-size: 0.85rem; margin-bottom: 14px; line-height: 1.5; }
+  .battle-chip { display: inline-block; padding: 4px 10px; border: 1px solid var(--border); border-radius: 12px;
+    font-size: 0.75rem; color: var(--muted); margin: 2px 4px; }
+
+  /* ---------- Quality / perf ---------- */
+  .quality-badge { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(8,14,26,0.8); border: 1px solid var(--border); border-radius: 20px; padding: 4px 12px;
+    font-size: 0.7rem; color: var(--muted); z-index: 70; pointer-events: none; }
+
+  .hidden { display: none !important; }
+
+  /* mobile adjustments */
+  @media (max-width: 520px) {
+    .cinematic-title .main { font-size: 1.4rem; }
+    .cinema-controls { bottom: 22px; gap: 6px; }
+    .cinema-controls button { padding: 6px 10px; font-size: 0.72rem; }
+    .commander { width: 94vw; padding: 8px 10px; gap: 6px; }
+    .commander button.cmd { padding: 5px 9px; font-size: 0.72rem; }
+    .sidebar { padding: 10px; gap: 8px; }
+    .panel { padding: 10px; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="dot"></div>
+      FRONTIER <span style="color:var(--muted);font-weight:400;">Planetary Laboratory</span>
+    </div>
+    <div class="runbar" id="runbar">WEBGL • OFFLINE • 127.0.0.1:5050</div>
+  </header>
+
+  <!-- Unified Laboratory Navigation Bar -->
+  <nav class="unified-nav">
+    <div class="nav-brand"><div class="dot"></div>FRONTIER LABS</div>
+    <div class="nav-links">
+      <a href="FRONTIER_COMBAT_LAB.html" class="nav-link combat">⚔️ Combat Lab</a>
+      <a href="FRONTIER_GENESIS_LAB.html" class="nav-link genesis">🧬 Genesis Lab</a>
+      <a href="FRONTIER_WAR_ROOM.html" class="nav-link warroom">🪖 War Room</a>
+      <a href="FRONTIER_TERRITORY_LAB.html" class="nav-link territory">🗺️ Territory Lab</a>
+      <a href="FRONTIER_ECONOMY_LAB.html" class="nav-link economy">🪙 Economy Lab</a>
+      <a href="FRONTIER_DEVELOPER_STUDIO.html" class="nav-link studio">🛠️ Dev Studio</a>
+      <a href="FRONTIER_PLANETARY_LAB.html" class="nav-link planetary active">🪐 Planetary Lab</a>
+    </div>
+    <div class="nav-status"><div class="dot"></div><span id="navStatus">Live on 127.0.0.1:5050</span></div>
+  </nav>
+
+  <!-- ================= SIDEBAR CONTROLS ================= -->
+  <div class="sidebar">
+    <div class="panel">
+      <h3><span class="icon">🎬</span>Camera Director</h3>
+      <div class="ctrl-row">
+        <button class="ctrl" data-mode="deepspace">Deep Space</button>
+        <button class="ctrl active" data-mode="orbit">Orbit</button>
+      </div>
+      <div class="ctrl-row">
+        <button class="ctrl" data-mode="continental">Continental</button>
+        <button class="ctrl" data-mode="territory">Territory</button>
+      </div>
+      <div class="ctrl-row">
+        <button class="ctrl" data-mode="subplot">Subplot</button>
+        <button class="ctrl" data-mode="settlement">Settlement</button>
+      </div>
+      <div class="hint">Tap the planet to cycle views.</div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="icon">⏳</span>Time Perspective</h3>
+      <div class="select-grid">
+        <button class="sel active" data-persp="present">Present</button>
+        <button class="sel" data-persp="historical">Historical</button>
+        <button class="sel" data-persp="future">Future (sim)</button>
+        <button class="sel" data-persp="present">Present</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="icon">🔍</span>Intelligence Layer</h3>
+      <div class="select-grid">
+        <button class="sel active" data-intel="economic">Economic</button>
+        <button class="sel" data-intel="political">Political</button>
+        <button class="sel" data-intel="military">Military</button>
+        <button class="sel" data-intel="environmental">Environmental</button>
+        <button class="sel" data-intel="resource">Resource</button>
+        <button class="sel" data-intel="weather">Weather</button>
+        <button class="sel" data-intel="population">Population</button>
+        <button class="sel" data-intel="infrastructure">Infrastructure</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="icon">⚙️</span>Performance</h3>
+      <div class="range">
+        <label style="font-size:0.7rem;color:var(--muted);">Quality</label>
+        <select id="qualitySelect" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--charcoal);color:var(--text);font-size:0.75rem;">
+          <option value="low">Low</option>
+          <option value="med">Medium</option>
+          <option value="high" selected>High</option>
+          <option value="ultra">Ultra</option>
+        </select>
+      </div>
+      <div class="ctrl-row">
+        <label style="flex:1;font-size:0.7rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
+          <input type="checkbox" id="autoRotate" checked style="accent-color:var(--cyan);"> Auto-rotate
+        </label>
+      </div>
+      <div class="range">
+        <label style="font-size:0.7rem;color:var(--muted);">Rotation speed</label>
+        <input type="range" id="rotationSpeed" min="0" max="2" step="0.1" value="0.12" class="range">
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="icon">🗺️</span>Territory Descent</h3>
+      <div class="ctrl-row">
+        <button class="ctrl primary" id="selectTerritory">Select Territory</button>
+      </div>
+      <div class="ctrl-row">
+        <button class="ctrl" id="enterSubplot">Enter Subplot</button>
+        <button class="ctrl" id="exitSubplot">Exit Subplot</button>
+      </div>
+      <div class="hint">Center + 8 subplots. HQ at center.</div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="icon">🪐</span>Cinematic Battle</h3>
+      <div class="ctrl-row">
+        <button class="ctrl primary" id="startBattle">Start Preview</button>
+        <button class="ctrl" id="skipBattle">Skip</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="icon">👤</span>Tactical Commander</h3>
+      <button class="cmd" data-cmd="strongest">⭐ Strongest Settlement</button>
+      <button class="cmd" data-cmd="weakest">🛡️ Weakest Defenses</button>
+      <button class="cmd" data-cmd="storms">🌪️ Incoming Storms</button>
+      <button class="cmd" data-cmd="minerals">⛏️ Mineral Territory</button>
+      <button class="cmd" data-cmd="future">🔮 Future Development</button>
+      <button class="cmd" data-cmd="politics">🏛️ Political Balance</button>
+    </div>
+
+    <div class="panel">
+      <h3><span class="icon">🎥</span>Cinematic Demo</h3>
+      <div class="ctrl-row">
+        <button class="ctrl primary" id="startCinematic">Start Demo</button>
+        <button class="ctrl" id="pauseCinematic">Pause</button>
+        <button class="ctrl" id="skipCinematic">Skip</button>
+      </div>
+    </div>
+
+    <div class="stat">
+      <span>FPS</span><span class="val ok" id="fps">60</span>
+    </div>
+    <div class="stat">
+      <span>Frame time</span><span class="val" id="frametime">16.7</span>
+    </div>
+    <div class="stat">
+      <span>Draw calls</span><span class="val" id="drawcalls">—</span>
+    </div>
+  </div>
+
+  <!-- ================= MAIN 3D VIEWPORT ================= -->
+  <div class="main">
+    <canvas id="glcanvas"></canvas>
+
+    <div class="hud-layer">
+      <div class="hud hud-top-left">
+        <div class="hud-card">
+          <div class="t">Frame Rate</div>
+          <div class="v ok" id="hudFps">60</div>
+          <div class="t" style="margin-top:4px;">Frame Time</div>
+          <div class="v" id="hudFrametime">16.7</div>
+        </div>
+      </div>
+      <div class="hud hud-top-right">
+        <div class="hud-card">
+          <div class="t">Render Cost</div>
+          <div class="v" id="hudRender">— ms</div>
+          <div class="t" style="margin-top:4px;">Draw Calls</div>
+          <div class="v" id="hudDraw">—</div>
+        </div>
+      </div>
+      <div class="hud hud-bottom-left">
+        <div class="hud-card">
+          <div class="t">Perspective</div>
+          <div class="v" id="hudPersp">Orbit</div>
+          <div class="t" style="margin-top:4px;">Quality</div>
+          <div class="v ok" id="hudQuality">High</div>
+        </div>
+      </div>
+      <div class="hud hud-bottom-right">
+        <div class="hud-card">
+          <div class="t">Rotation</div>
+          <div class="v" id="hudRot">0.0°</div>
+          <div class="t" style="margin-top:4px;">LOD</div>
+          <div class="v" id="hudLod">1</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="quality-badge" id="qualityBadge">Quality: High</div>
+
+    <!-- Cinematic overlay -->
+    <div class="cinematic hidden" id="cinematic">
+      <div class="letterbox top"></div>
+      <div class="letterbox bottom"></div>
+      <div class="cinematic-title">
+        <div class="main" id="cinemaTitle">FRONTIER PRIME</div>
+        <div class="sub" id="cinemaSub">Living Planet — Orbital Insertion</div>
+      </div>
+      <div class="cinema-controls">
+        <button id="cinemaPause">⏸ Pause</button>
+        <button id="cinemaSkip">⏭ Skip</button>
+      </div>
+    </div>
+
+    <!-- Notification -->
+    <div class="notification hidden" id="notification">INCOMING ATTACK DETECTED</div>
+
+    <!-- Timeline -->
+    <div class="timeline" id="timeline">
+      <div class="timeline-track"><div class="timeline-fill" id="timelineFill"></div><div class="timeline-thumb" id="timelineThumb"></div></div>
+      <div class="timeline-labels">
+        <span>HISTORICAL</span>
+        <span id="timeLabel">PRESENT</span>
+        <span class="sim">PROJECTED FUTURE (SIMULATION)</span>
+      </div>
+    </div>
+
+    <!-- Battle HUD -->
+    <div class="battle-hud" id="battleHud">
+      <div class="battle-panel">
+        <div class="t">CINEMATIC BATTLE PREVIEW</div>
+        <h2 id="battleTitle">Orbital Assault</h2>
+        <p id="battleText">Hostile fleet detected in low orbit. Defensive response required.</p>
+        <div id="battleChips"></div>
+        <div style="margin-top:14px;">
+          <button class="ctrl primary" onclick="window.app.battleSkip()">Skip Sequence</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Commander panel -->
+    <div class="commander" id="commander">
+      <div class="label">TACTICAL COMMANDER</div>
+      <button class="cmd" data-cmd="strongest">⭐ Strongest Settlement</button>
+      <button class="cmd" data-cmd="weakest">🛡️ Weakest Defenses</button>
+      <button class="cmd" data-cmd="storms">🌪️ Incoming Storms</button>
+      <button class="cmd" data-cmd="minerals">⛏️ Mineral Territory</button>
+      <button class="cmd" data-cmd="future">🔮 Future Development</button>
+      <button class="cmd" data-cmd="politics">🏛️ Political Balance</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   FRONTIER PLANETARY LAB
+   Self-contained WebGL 1.0 planetary experience.
+   Zero external dependencies. Deterministic simulation.
+   ============================================================ */
+
+/* ---------------- Minimal 3D math ---------------- */
+const Mat4 = {
+  create() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); },
+  perspective(out, fovy, aspect, near, far){
+    const f = 1.0 / Math.tan(fovy/2), nf = 1/(near-far);
+    out[0]=f/aspect; out[1]=0; out[2]=0; out[3]=0;
+    out[4]=0; out[5]=f; out[6]=0; out[7]=0;
+    out[8]=0; out[9]=0; out[10]=(far+near)*nf; out[11]=-1;
+    out[12]=0; out[13]=0; out[14]=(2*far*near)*nf; out[15]=0;
+    return out;
+  },
+  lookAt(out, eye, center, up){
+    const z=[]; const x=[]; const y=[];
+    z[0]=eye[0]-center[0]; z[1]=eye[1]-center[1]; z[2]=eye[2]-center[2];
+    let len=Math.hypot(z[0],z[1],z[2]); if(len===0){z[2]=1;}else{len=1/len; z[0]*=len;z[1]*=len;z[2]*=len;}
+    x[0]=up[1]*z[2]-up[2]*z[1]; x[1]=up[2]*z[0]-up[0]*z[2]; x[2]=up[0]*z[1]-up[1]*z[0];
+    len=Math.hypot(x[0],x[1],x[2]); if(len===0){x[0]=1;x[1]=0;x[2]=0;}else{len=1/len;x[0]*=len;x[1]*=len;x[2]*=len;}
+    y[0]=z[1]*x[2]-z[2]*x[1]; y[1]=z[2]*x[0]-z[0]*x[2]; y[2]=z[0]*x[1]-z[1]*x[0];
+    out[0]=x[0]; out[1]=y[0]; out[2]=z[0]; out[3]=0;
+    out[4]=x[1]; out[5]=y[1]; out[6]=z[1]; out[7]=0;
+    out[8]=x[2]; out[9]=y[2]; out[10]=z[2]; out[11]=0;
+    out[12]=-(x[0]*eye[0]+x[1]*eye[1]+x[2]*eye[2]);
+    out[13]=-(y[0]*eye[0]+y[1]*eye[1]+y[2]*eye[2]);
+    out[14]=-(z[0]*eye[0]+z[1]*eye[1]+z[2]*eye[2]);
+    out[15]=1;
+    return out;
+  },
+  translate(out, a, v){
+    out[0]=a[0];out[1]=a[1];out[2]=a[2];out[3]=a[3];
+    out[4]=a[4];out[5]=a[5];out[6]=a[6];out[7]=a[7];
+    out[8]=a[8];out[9]=a[9];out[10]=a[10];out[11]=a[11];
+    out[12]=a[0]*v[0]+a[4]*v[1]+a[8]*v[2]+a[12];
+    out[13]=a[1]*v[0]+a[5]*v[1]+a[9]*v[2]+a[13];
+    out[14]=a[2]*v[0]+a[6]*v[1]+a[10]*v[2]+a[14];
+    out[15]=a[3]*v[0]+a[7]*v[1]+a[11]*v[2]+a[15];
+    return out;
+  },
+  rotateY(out, a, rad){
+    const s=Math.sin(rad), c=Math.cos(rad);
+    out[0]= a[0]*c+a[2]*s; out[1]=a[1]; out[2]=a[2]*c-a[0]*s; out[3]=a[3];
+    out[4]= a[4]*c+a[6]*s; out[5]=a[5]; out[6]=a[6]*c-a[4]*s; out[7]=a[7];
+    out[8]= a[8]*c+a[10]*s;out[9]=a[9]; out[10]=a[10]*c-a[8]*s;out[11]=a[11];
+    out[12]=a[12];out[13]=a[13];out[14]=a[14];out[15]=a[15];
+    return out;
+  },
+  rotateX(out, a, rad){
+    const s=Math.sin(rad), c=Math.cos(rad);
+    out[0]=a[0];out[1]=a[1]*c+a[2]*s;out[2]=a[2]*c-a[1]*s;out[3]=a[3];
+    out[4]=a[4];out[5]=a[5]*c+a[6]*s;out[6]=a[6]*c-a[5]*s;out[7]=a[7];
+    out[8]=a[8];out[9]=a[9]*c+a[10]*s;out[10]=a[10]*c-a[9]*s;out[11]=a[11];
+    out[12]=a[12];out[13]=a[13]*c+a[14]*s;out[14]=a[14]*c-a[13]*s;out[15]=a[15];
+    return out;
+  }
+};
+
+/* ---------------- Deterministic PRNG (mulberry32) ---------------- */
+function mulberry32(seed){
+  return function(){
+    let t = (seed += 0x6D2B79F5) | 0;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------------- Configuration ---------------- */
+const CFG = {
+  planetRadius: 1.0,
+  atmosphereHeight: 0.18,
+  cloudHeight: 0.05,
+  rotationSpeed: 0.12,
+  qualities: {
+    low:   { segments: 64, cloudSegments: 48, clouds: true, atmosphere: true },
+    med:   { segments: 112, cloudSegments: 80, clouds: true, atmosphere: true },
+    high:  { segments: 160, cloudSegments: 120, clouds: true, atmosphere: true },
+    ultra: { segments: 224, cloudSegments: 160, clouds: true, atmosphere: true }
+  }
+};
+
+/* ---------------- App state ---------------- */
+const state = {
+  width: 0, height: 0,
+  gl: null,
+  time: 0, dt: 0, lastTime: 0,
+  frameCount: 0, fpsTime: 0, fps: 0,
+  renderCost: 0, drawCalls: 0,
+  quality: 'high',
+  rotation: 0,
+  autoRotate: true,
+  cameraMode: 'orbit',
+  cameraTarget: { x:0,y:0,z:0 },
+  cameraPos: { x:0,y:0,z:3.2 },
+  cinematic: false, cinemaTime: 0, cinemaPaused: false,
+  perspective: 'present',
+  intelligence: 'economic',
+  territory: null,
+  subplotView: false,
+  battleActive: false, battleTime: 0, _battleCur: null,
+  simulation: null
+};
+
+/* ---------------- World simulation (deterministic) ---------------- */
+function createWorld(seed){
+  const rand = mulberry32(seed);
+  const factions = [
+    { name: 'Aegis Dominion', color: [0.2, 0.5, 1.0] },
+    { name: 'Iron Covenant', color: [1.0, 0.35, 0.2] },
+    { name: 'Verdant Concord', color: [0.3, 1.0, 0.5] },
+    { name: 'Obsidian Syndicate', color: [0.9, 0.3, 0.9] }
+  ];
+  const biomeColor = {
+    Ocean: [0.12,0.35,0.55], Plains: [0.45,0.7,0.3], Mountain: [0.55,0.52,0.48],
+    Forest: [0.18,0.5,0.22], Desert: [0.85,0.75,0.35], Tundra: [0.8,0.85,0.9], Volcanic: [0.4,0.2,0.15]
+  };
+  const settlements = [];
+  for(let i=0;i<24;i++){
+    const lat = (rand()-0.5)*Math.PI;
+    const lon = rand()*Math.PI*2;
+    const f = factions[Math.floor(rand()*factions.length)];
+    settlements.push({ id:i, lat, lon, faction: f.name, factionColor: f.color,
+      level: 1+Math.floor(rand()*5), wealth: rand(), power: rand(), pop: rand(), infra: rand() });
+  }
+  const storms = [];
+  for(let i=0;i<4;i++){
+    storms.push({ id:i, lat:(rand()-0.5)*Math.PI, lon:rand()*Math.PI*2,
+      speed: 0.5+rand(), size: 0.15+rand()*0.25, intensity: 0.4+rand()*0.6 });
+  }
+  const satellites = [];
+  for(let i=0;i<6;i++){
+    satellites.push({ id:i, orbitRadius: 1.35+rand()*0.5, orbitSpeed: 0.08+rand()*0.12,
+      phase: rand()*Math.PI*2, type: rand()<0.5?'comm':'military',
+      faction: factions[Math.floor(rand()*factions.length)].name });
+  }
+  const political=[], economic=[], military=[];
+  let pt=0,et=0,mt=0;
+  for(let i=0;i<4;i++){ political[i]=rand(); pt+=political[i]; }
+  for(let i=0;i<4;i++){ economic[i]=rand(); et+=economic[i]; }
+  for(let i=0;i<4;i++){ military[i]=rand(); mt+=military[i]; }
+  for(let i=0;i<4;i++){ political[i]/=pt; economic[i]/=et; military[i]/=mt; }
+  const resources = { iron: 0.25+rand()*0.2, fuel: 0.15+rand()*0.2, crystal: 0.08+rand()*0.15,
+    rare: 0.05+rand()*0.1, ascend: 0.02+rand()*0.03 };
+  return { factions, settlements, storms, satellites, biomeColor, political, economic, military, resources };
+}
+state.simulation = createWorld(0xC0DE1337);
+
+/* ---------------- Shader sources ---------------- */
+const VS_PLANET = `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec3 aColor;
+attribute float aHeight;
+attribute vec2 aUv;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform vec3 uSunDir;
+uniform float uTime;
+uniform float uRotation;
+varying vec3 vNormal;
+varying vec3 vWorldPos;
+varying vec3 vColor;
+varying float vHeight;
+varying vec2 vUv;
+void main(){
+  vec3 pos = aPosition;
+  float disp = aHeight * 0.06;
+  pos = pos * (1.0 + disp);
+  vec4 world = uModel * vec4(pos, 1.0);
+  gl_Position = uProj * uView * world;
+  vNormal = mat3(uModel) * aNormal;
+  vWorldPos = world.xyz;
+  vColor = aColor;
+  vHeight = aHeight;
+  vUv = aUv;
+}
+`;
+const FS_PLANET = `
+precision mediump float;
+varying vec3 vNormal;
+varying vec3 vWorldPos;
+varying vec3 vColor;
+varying float vHeight;
+varying vec2 vUv;
+uniform vec3 uSunDir;
+uniform vec3 uEyePos;
+uniform float uTime;
+uniform float uRotation;
+uniform float uAtmosphere;
+uniform int uShowSettlements;
+uniform int uPerspective;
+uniform int uIntelligence;
+uniform sampler2D uNoise;
+void main(){
+  vec3 N = normalize(vNormal);
+  vec3 L = normalize(uSunDir);
+  float diff = max(dot(N,L), 0.0);
+  float amb = 0.15;
+  vec3 base = vColor;
+  float h = vHeight;
+  vec3 intelTint = vec3(0);
+  float intelMask = 0.0;
+  if(uIntelligence==0){ intelTint = vec3(0.9,0.8,0.4); intelMask = smoothstep(0.55,0.9,h); }
+  else if(uIntelligence==1){ intelTint = vec3(0.6,0.4,1.0); intelMask = smoothstep(0.4,0.8,h)*0.5; }
+  else if(uIntelligence==2){ intelTint = vec3(1.0,0.3,0.3); intelMask = smoothstep(0.6,1.0,h)*0.4; }
+  else if(uIntelligence==3){ intelTint = vec3(0.2,1.0,0.4); intelMask = smoothstep(0.3,0.7,h); }
+  else if(uIntelligence==4){ intelTint = vec3(1.0,0.85,0.2); intelMask = smoothstep(0.5,1.0,h)*0.5; }
+  else if(uIntelligence==5){ intelTint = vec3(0.6,0.9,1.0); intelMask = smoothstep(0.4,0.9,h)*0.4; }
+  else if(uIntelligence==6){ intelTint = vec3(1.0,0.4,0.9); intelMask = smoothstep(0.5,1.0,h)*0.4; }
+  else if(uIntelligence==7){ intelTint = vec3(0.2,0.9,1.0); intelMask = smoothstep(0.45,0.9,h)*0.5; }
+  vec3 timeTint = vec3(1);
+  if(uPerspective==0){ timeTint = vec3(0.8,0.65,0.5); amb=0.1; }
+  else if(uPerspective==2){ timeTint = vec3(0.7,0.5,1.1); amb=0.12; }
+  vec3 lit = base * (diff*1.0 + amb) * timeTint;
+  lit += intelTint * intelMask;
+  float oceanFactor = smoothstep(0.45, 0.55, h);
+  lit = mix(lit, lit * vec3(0.25,0.45,0.65), oceanFactor*0.6);
+  vec3 V = normalize(uEyePos - vWorldPos);
+  float fresnel = 1.0 - max(dot(N, V), 0.0);
+  float glow = pow(fresnel, 3.0) * 0.9;
+  vec3 atmosphere = vec3(0.35, 0.6, 1.0) * glow * uAtmosphere;
+  float light = 0.0;
+  if(uShowSettlements==1){
+    float sl = 0.0;
+    for(float i=0.0; i<24.0; i++){
+      float angle = i * 0.261799 + uRotation*0.1;
+      float sx = sin(angle)*0.9;
+      float sy = cos(angle)*0.3;
+      float sz = cos(angle*1.3)*0.9;
+      vec3 sdir = normalize(vec3(sx,sy,sz));
+      float dd = dot(normalize(vWorldPos), sdir);
+      sl += smoothstep(0.96,1.0,dd) * (0.4 + 0.4*sin(uTime*0.5 + i));
+    }
+    light = sl;
+  }
+  float nightSide = 1.0 - diff;
+  vec3 cityLights = vec3(1.0,0.9,0.7) * light * nightSide * 1.2;
+  float storm = 0.0;
+  for(float i=0.0; i<4.0; i++){
+    float a = i * 1.5708 + uTime * 0.3;
+    float cx = sin(a)*0.8;
+    float cz = cos(a)*0.8;
+    float cy = 0.3*sin(uTime*0.2+i);
+    vec3 sdir = normalize(vec3(cx,cy,cz));
+    float dd = dot(normalize(vWorldPos), sdir);
+    storm += smoothstep(0.94,1.0,dd) * 0.35;
+  }
+  vec3 stormCol = vec3(0.4,0.5,0.7) * storm;
+  vec3 color = lit + atmosphere + cityLights + stormCol;
+  float grid = step(0.985, fract(vUv.x*40.0)) * step(0.985, fract(vUv.y*40.0)) * 0.1;
+  color += vec3(grid);
+  color = pow(color, vec3(0.95));
+  gl_FragColor = vec4(color, 1.0);
+}
+`;
+const VS_CLOUD = `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec2 aUv;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform float uTime;
+uniform float uRotation;
+varying vec3 vNormal;
+varying vec3 vWorldPos;
+varying vec2 vUv;
+void main(){
+  vec3 pos = aPosition;
+  pos.y += sin(pos.x*3.0 + uTime*1.5) * 0.008;
+  pos.y += cos(pos.z*3.0 + uTime*1.2) * 0.006;
+  vec4 world = uModel * vec4(pos, 1.0);
+  gl_Position = uProj * uView * world;
+  vNormal = mat3(uModel) * aNormal;
+  vWorldPos = world.xyz;
+  vUv = aUv;
+}
+`;
+const FS_CLOUD = `
+precision mediump float;
+varying vec3 vNormal;
+varying vec3 vWorldPos;
+varying vec2 vUv;
+uniform sampler2D uNoise;
+uniform float uTime;
+void main(){
+  vec3 N = normalize(vNormal);
+  float diff = max(dot(N, normalize(vec3(1,-0.5,0.3))), 0.0);
+  vec2 uv = vUv + vec2(uTime*0.05, uTime*0.03);
+  float n1 = texture2D(uNoise, uv).r;
+  float n2 = texture2D(uNoise, uv*2.1 + vec2(uTime*0.02)).r;
+  float cloud = max(n1*0.7 + n2*0.3 - 0.45, 0.0);
+  cloud = pow(cloud, 2.5);
+  float lighting = diff*0.6 + 0.25;
+  vec3 col = vec3(0.9,0.95,1.0) * lighting * cloud;
+  float alpha = cloud * 0.85;
+  float rim = pow(1.0 - max(dot(N, normalize(-vWorldPos)),0.0), 3.0) * 0.4;
+  col += vec3(1.0) * rim * cloud;
+  gl_FragColor = vec4(col, alpha);
+}
+`;
+const VS_SATELLITE = `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec3 aColor;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+varying vec3 vNormal;
+varying vec3 vColor;
+void main(){
+  vec4 world = uModel * vec4(aPosition, 1.0);
+  gl_Position = uProj * uView * world;
+  vNormal = mat3(uModel) * aNormal;
+  vColor = aColor;
+}
+`;
+const FS_SATELLITE = `
+precision mediump float;
+varying vec3 vNormal;
+varying vec3 vColor;
+void main(){
+  vec3 N = normalize(vNormal);
+  float diff = max(dot(N, normalize(vec3(1,-0.5,0.3))), 0.0);
+  vec3 lit = vColor * (diff*0.8 + 0.2);
+  float rim = pow(1.0 - max(dot(N, normalize(-vec3(0,1,0))),0.0), 3.0) * 0.3;
+  gl_FragColor = vec4(lit + vec3(rim), 1.0);
+}
+`;
+const VS_SUBPLOT = `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec3 aColor;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform float uTime;
+varying vec3 vNormal;
+varying vec3 vColor;
+void main(){
+  vec4 world = uModel * vec4(aPosition, 1.0);
+  gl_Position = uProj * uView * world;
+  vNormal = mat3(uModel) * aNormal;
+  vColor = aColor;
+}
+`;
+const FS_SUBPLOT = `
+precision mediump float;
+varying vec3 vNormal;
+varying vec3 vColor;
+void main(){
+  vec3 N = normalize(vNormal);
+  float diff = max(dot(N, normalize(vec3(1,-0.5,0.3))), 0.0);
+  vec3 lit = vColor * (diff*0.9 + 0.15);
+  float grid = step(0.97, fract(gl_FragCoord.x/4.0)) * step(0.97, fract(gl_FragCoord.y/4.0)) * 0.15;
+  gl_FragColor = vec4(lit + vec3(grid), 1.0);
+}
+`;
+const VS_ATMOS = `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+varying vec3 vNormal;
+varying vec3 vWorldPos;
+void main(){
+  vec4 world = uModel * vec4(aPosition, 1.0);
+  gl_Position = uProj * uView * world;
+  vNormal = aNormal;
+  vWorldPos = world.xyz;
+}
+`;
+const FS_ATMOS = `
+precision mediump float;
+varying vec3 vNormal;
+varying vec3 vWorldPos;
+uniform vec3 uEyePos;
+void main(){
+  vec3 N = normalize(vNormal);
+  vec3 V = normalize(uEyePos - vWorldPos);
+  float fresnel = pow(1.0 - max(dot(N,V),0.0), 4.0);
+  vec3 color = vec3(0.25, 0.55, 1.0) * fresnel * 0.6;
+  gl_FragColor = vec4(color, fresnel * 0.5);
+}
+`;
+
+/* ---------------- Geometry builders ---------------- */
+function sphereGeometry(segments, radius){
+  const positions=[], normals=[], colors=[], heights=[], uvs=[], indices=[];
+  for(let lat=0; lat<=segments; lat++){
+    const theta = lat * Math.PI / segments;
+    const sinT = Math.sin(theta), cosT = Math.cos(theta);
+    for(let lon=0; lon<=segments; lon++){
+      const phi = lon * 2 * Math.PI / segments;
+      const sinP = Math.sin(phi), cosP = Math.cos(phi);
+      const x = sinT * cosP, y = cosT, z = sinT * sinP;
+      positions.push(x*radius, y*radius, z*radius);
+      normals.push(x, y, z);
+      uvs.push(lon/segments, lat/segments);
+      const h = 0.4 + 0.3*Math.sin(x*5+y*3)*Math.cos(z*4) + 0.2*Math.sin(x*13)*Math.cos(y*11)*Math.sin(z*7);
+      heights.push(h);
+      let biome = 'Plains';
+      if(h<0.42) biome='Ocean';
+      else if(h>0.78) biome='Mountain';
+      else if(Math.abs(y)<0.25 && h<0.55) biome='Desert';
+      else if(Math.abs(y)>0.8) biome='Tundra';
+      else if(h>0.6 && Math.abs(y)<0.6) biome='Forest';
+      const c = state.simulation.biomeColor[biome] || [0.5,0.6,0.5];
+      colors.push(c[0],c[1],c[2]);
+    }
+  }
+  for(let lat=0; lat<segments; lat++){
+    for(let lon=0; lon<segments; lon++){
+      const a = lat*(segments+1)+lon;
+      const b = lat*(segments+1)+lon+1;
+      const c = (lat+1)*(segments+1)+lon;
+      const d = (lat+1)*(segments+1)+lon+1;
+      indices.push(a,b,c, b,d,c);
+    }
+  }
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals),
+           colors: new Float32Array(colors), heights: new Float32Array(heights),
+           uvs: new Float32Array(uvs), indices: new Uint16Array(indices) };
+}
+function cloudGeometry(segments, radius){
+  const positions=[], normals=[], uvs=[], indices=[];
+  for(let lat=0; lat<=segments; lat++){
+    const theta = lat * Math.PI / segments;
+    const sinT = Math.sin(theta), cosT = Math.cos(theta);
+    for(let lon=0; lon<=segments; lon++){
+      const phi = lon * 2 * Math.PI / segments;
+      const sinP = Math.sin(phi), cosP = Math.cos(phi);
+      const x = sinT * cosP, y = cosT, z = sinT * sinP;
+      positions.push(x*radius, y*radius, z*radius);
+      normals.push(x,y,z);
+      uvs.push(lon/segments, lat/segments);
+    }
+  }
+  for(let lat=0; lat<segments; lat++){
+    for(let lon=0; lon<segments; lon++){
+      const a = lat*(segments+1)+lon;
+      const b = lat*(segments+1)+lon+1;
+      const c = (lat+1)*(segments+1)+lon;
+      const d = (lat+1)*(segments+1)+lon+1;
+      indices.push(a,b,c, b,d,c);
+    }
+  }
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals),
+           uvs: new Float32Array(uvs), indices: new Uint16Array(indices) };
+}
+function boxGeometry(w,h,d){
+  const positions=[], normals=[], colors=[], indices=[];
+  const verts=[[-w,-h,-d],[-w,-h,d],[-w,h,d],[-w,h,-d],
+               [w,-h,-d],[w,-h,d],[w,h,d],[w,h,-d]];
+  const cols=[[0.8,0.85,1],[0.7,0.8,1],[0.6,0.75,1],[0.5,0.7,1],
+              [0.9,0.9,1],[0.85,0.85,1],[0.8,0.8,1],[0.75,0.75,1]];
+  const faces=[[0,1,2,3],[4,5,6,7],[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0]];
+  const nmls=[[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,-1],[0,0,1]];
+  let vi=0;
+  faces.forEach((f,fi)=>{
+    const n=nmls[fi];
+    f.forEach(v=>{ positions.push(...verts[v]); normals.push(...n); colors.push(...cols[v]); });
+    const base=vi; indices.push(base,base+1,base+2, base+2,base+3,base); vi+=4;
+  });
+  return { positions:new Float32Array(positions), normals:new Float32Array(normals),
+           colors:new Float32Array(colors), indices:new Uint16Array(indices) };
+}
+
+/* ---------------- Texture generation ---------------- */
+function makeNoiseTexture(size){
+  const canvas = document.createElement('canvas');
+  canvas.width=size; canvas.height=size;
+  const ctx=canvas.getContext('2d');
+  const img=ctx.createImageData(size,size);
+  const rand = mulberry32(0x12345);
+  for(let i=0;i<size*size;i++){
+    const v = Math.floor(rand()*255);
+    img.data[i*4]=v; img.data[i*4+1]=v; img.data[i*4+2]=v; img.data[i*4+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  return canvas;
+}
+
+/* ---------------- WebGL helpers ---------------- */
+function createShader(gl, type, source){
+  const s=gl.createShader(type);
+  gl.shaderSource(s, source);
+  gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
+    console.error(gl.getShaderInfoLog(s)); gl.deleteShader(s); return null;
+  }
+  return s;
+}
+function createProgram(gl, vsSource, fsSource){
+  const vs=createShader(gl, gl.VERTEX_SHADER, vsSource);
+  const fs=createShader(gl, gl.FRAGMENT_SHADER, fsSource);
+  const p=gl.createProgram();
+  gl.attachShader(p, vs); gl.attachShader(p, fs);
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)){
+    console.error(gl.getProgramInfoLog(p)); return null;
+  }
+  return p;
+}
+function createBuffer(gl, target, data, usage){
+  const b=gl.createBuffer();
+  gl.bindBuffer(target, b);
+  gl.bufferData(target, data, usage || gl.STATIC_DRAW);
+  return b;
+}
+function setAttrib(gl, prog, loc, buf, itemSize, type=gl.FLOAT, normalized=false, stride=0, offset=0){
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, itemSize, type, normalized, stride, offset);
+}
+
+/* ---------------- App class ---------------- */
+class App {
+  constructor(){
+    this.canvas = document.getElementById('glcanvas');
+    this.gl = this.canvas.getContext('webgl') || this.canvas.getContext('experimental-webgl');
+    if(!this.gl){ alert('WebGL not supported'); return; }
+    this.initGL();
+    this.initBuffers();
+    this.initTextures();
+    this.initSystems();
+    this.bindUI();
+    this.resize();
+    this.lastTime = performance.now();
+    requestAnimationFrame((t)=>this.loop(t));
+  }
+  initGL(){
+    const gl=this.gl;
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(0.01, 0.02, 0.04, 1);
+    this.progPlanet = createProgram(gl, VS_PLANET, FS_PLANET);
+    this.progCloud  = createProgram(gl, VS_CLOUD,  FS_CLOUD);
+    this.progSat    = createProgram(gl, VS_SATELLITE, FS_SATELLITE);
+    this.progSub    = createProgram(gl, VS_SUBPLOT, FS_SUBPLOT);
+    this.progAtmos  = createProgram(gl, VS_ATMOS, FS_ATMOS);
+    this._curProg = null;
+  }
+  useProgram(p){ if(this._curProg!==p){ this.gl.useProgram(p); this._curProg=p; } }
+  initBuffers(){
+    const gl=this.gl;
+    const q = CFG.qualities[this.quality];
+    const planet = sphereGeometry(q.segments, CFG.planetRadius);
+    const cloud = cloudGeometry(q.cloudSegments, CFG.planetRadius+CFG.cloudHeight);
+    const atmos = sphereGeometry(Math.max(32, q.segments/2), CFG.planetRadius+CFG.atmosphereHeight);
+    const subplot = boxGeometry(0.28, 0.04, 0.28);
+    this.bufPlanet = {
+      pos: createBuffer(gl, gl.ARRAY_BUFFER, planet.positions),
+      nrm: createBuffer(gl, gl.ARRAY_BUFFER, planet.normals),
+      col: createBuffer(gl, gl.ARRAY_BUFFER, planet.colors),
+      hgt: createBuffer(gl, gl.ARRAY_BUFFER, planet.heights),
+      uv:  createBuffer(gl, gl.ARRAY_BUFFER, planet.uvs),
+      idx: createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, planet.indices),
+      count: planet.indices.length
+    };
+    this.bufCloud = {
+      pos: createBuffer(gl, gl.ARRAY_BUFFER, cloud.positions),
+      nrm: createBuffer(gl, gl.ARRAY_BUFFER, cloud.normals),
+      uv:  createBuffer(gl, gl.ARRAY_BUFFER, cloud.uvs),
+      idx: createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, cloud.indices),
+      count: cloud.indices.length
+    };
+    this.bufAtmos = {
+      pos: createBuffer(gl, gl.ARRAY_BUFFER, atmos.positions),
+      nrm: createBuffer(gl, gl.ARRAY_BUFFER, atmos.normals),
+      idx: createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, atmos.indices),
+      count: atmos.indices.length
+    };
+    this.bufSubplot = {
+      pos: createBuffer(gl, gl.ARRAY_BUFFER, subplot.positions),
+      nrm: createBuffer(gl, gl.ARRAY_BUFFER, subplot.normals),
+      col: createBuffer(gl, gl.ARRAY_BUFFER, subplot.colors),
+      idx: createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, subplot.indices),
+      count: subplot.indices.length
+    };
+  }
+  initTextures(){
+    const gl=this.gl;
+    const noiseCanvas = makeNoiseTexture(256);
+    this.texNoise = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.texNoise);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, noiseCanvas);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  }
+  initSystems(){
+    this.cinemaPath = [
+      { name:'deepspace', pos:{x:0,y:1.5,z:7}, tgt:{x:0,y:0,z:0}, dur:5 },
+      { name:'orbit', pos:{x:0,y:1,z:3.2}, tgt:{x:0,y:0,z:0}, dur:5 },
+      { name:'continental', pos:{x:1.5,y:0.8,z:2}, tgt:{x:0,y:0,z:0}, dur:5 },
+      { name:'territory', pos:{x:0.6,y:0.4,z:1.6}, tgt:{x:0,y:0,z:0}, dur:5 }
+    ];
+    this.cinemaIdx = 0;
+    this.cinemaPhaseTime = 0;
+    this._battleSeq = [
+      { t:0,  title:'TACTICAL ALERT', sub:'Hostile orbital signature detected', panel:false },
+      { t:3,  title:'ORBITAL FLEET APPROACHING', sub:'3 capital ships entering low orbit', panel:true,
+        chips:['Fleet: Orion-class ×3','ETA: 90 seconds','Defense: Standby'] },
+      { t:7,  title:'DEFENSIVE RESPONSE', sub:'Commander authorizes shield activation', panel:true,
+        chips:['Shield grid: ON','Point defense: Active','Evasion: Pattern Delta'] },
+      { t:11, title:'SHIELD ACTIVATED', sub:'Planetary defense field at 94% integrity', panel:true,
+        chips:['Shield: 94%','Incoming: Repelled','Casualties: Minimal'] },
+      { t:15, title:'AFTER-ACTION REPORT', sub:'Threat neutralized — planet secure', panel:true,
+        chips:['Result: Victory','Fleet: Withdrawn','Integrity: 88%'] },
+      { t:19, title:'STAND DOWN', sub:'Returning to nominal observation', panel:false }
+    ];
+  }
+  resize(){
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if(this.canvas.width !== w*dpr || this.canvas.height !== h*dpr){
+      this.canvas.width = w*dpr;
+      this.canvas.height = h*dpr;
+      this.gl.viewport(0,0,w*dpr,h*dpr);
+      state.width = w; state.height = h;
+    }
+  }
+  setCameraMode(mode){
+    state.cameraMode = mode;
+    const r = state.rotation * Math.PI/180;
+    const sinR = Math.sin(r), cosR = Math.cos(r);
+    const center = { x: Math.sin(r)*0.4, y: 0, z: -Math.cos(r)*0.4 };
+    if(mode==='deepspace'){ state.cameraPos = { x: 0, y: 1.5, z: 7 }; state.cameraTarget = { x:0,y:0,z:0 }; }
+    else if(mode==='orbit'){ state.cameraPos = { x: sinR*2.6, y: 1.1, z: -cosR*2.6 }; state.cameraTarget = center; }
+    else if(mode==='continental'){ state.cameraPos = { x: sinR*1.5, y: 0.9, z: -cosR*1.5 }; state.cameraTarget = center; }
+    else if(mode==='territory'){ state.cameraPos = { x: sinR*0.85, y: 0.55, z: -cosR*0.85 }; state.cameraTarget = center; }
+    else if(mode==='subplot'){ state.cameraPos = { x: sinR*0.45, y: 0.35, z: -cosR*0.45 }; state.cameraTarget = center; }
+    else if(mode==='settlement'){ state.cameraPos = { x: sinR*0.28, y: 0.22, z: -cosR*0.28 }; state.cameraTarget = center; }
+    this.updateUI();
+  }
+  updateUI(){
+    document.querySelectorAll('.ctrl[data-mode]').forEach(el=>{
+      el.classList.toggle('active', el.getAttribute('data-mode')===state.cameraMode);
+    });
+    document.querySelectorAll('.sel[data-persp]').forEach(el=>{
+      el.classList.toggle('active', el.getAttribute('data-persp')===state.perspective);
+    });
+    document.querySelectorAll('.sel[data-intel]').forEach(el=>{
+      el.classList.toggle('active', el.getAttribute('data-intel')===state.intelligence);
+    });
+    const labels = { deepspace:'Deep Space', orbit:'Planetary Orbit', continental:'Continental View',
+      territory:'Territory View', subplot:'Subplot View', settlement:'Settlement Inspection' };
+    document.getElementById('hudPersp').textContent = labels[state.cameraMode] || state.cameraMode;
+    document.getElementById('hudQuality').textContent = state.quality.charAt(0).toUpperCase()+state.quality.slice(1);
+    document.getElementById('hudRot').textContent = state.rotation.toFixed(0) + '°';
+    document.getElementById('qualityBadge').textContent = 'Quality: ' + state.quality.charAt(0).toUpperCase()+state.quality.slice(1);
+    document.getElementById('hudLod').textContent = CFG.qualities[state.quality].segments;
+  }
+  setPerspective(p){
+    state.perspective = p;
+    document.getElementById('timeLabel').textContent =
+      p==='present'?'PRESENT':(p==='historical'?'HISTORICAL':'PROJECTED FUTURE (SIMULATION)');
+    this.updateUI();
+  }
+  setIntelligence(i){ state.intelligence = i; this.updateUI(); }
+  setQuality(q){
+    this.quality = q;
+    document.getElementById('qualitySelect').value = q;
+    this.updateUI();
+  }
+  selectTerritory(factionIdx, lat, lon){
+    state.territory = { faction: state.simulation.factions[factionIdx].name, factionIdx, lat, lon };
+    state.subplotView = false;
+    this.setCameraMode('territory');
+    this.showNotifier(`Territory selected: ${state.territory.faction}`);
+  }
+  enterSubplot(){ state.subplotView = true; this.setCameraMode('subplot'); }
+  exitSubplot(){ state.subplotView = false; this.setCameraMode('territory'); }
+  commanderExec(cmd){
+    const sim = state.simulation;
+    let msg='';
+    if(cmd==='strongest'){
+      const best = sim.settlements.reduce((a,b)=>a.wealth>b.wealth?a:b);
+      this.goToSettlement(best);
+      msg = `Strongest settlement: ${best.faction} (wealth ${Math.round(best.wealth*100)}%)`;
+    } else if(cmd==='weakest'){
+      const weak = sim.settlements.reduce((a,b)=>a.power<b.power?a:b);
+      this.goToSettlement(weak);
+      msg = `Weakest defenses: ${weak.faction}`;
+    } else if(cmd==='storms'){
+      const s = sim.storms[0];
+      msg = `Incoming storm at ${Math.round((s.lat/Math.PI*180)).toFixed(0)}°,${Math.round((s.lon/Math.PI*180)).toFixed(0)}° — intensity ${Math.round(s.intensity*100)}%`;
+    } else if(cmd==='minerals'){
+      msg = `Mineral-rich territory — iron ${Math.round(sim.resources.iron*100)}%, crystal ${Math.round(sim.resources.crystal*100)}%`;
+    } else if(cmd==='future'){
+      state.perspective='future';
+      document.getElementById('timeLabel').textContent='PROJECTED FUTURE (SIMULATION)';
+      this.updateUI();
+      msg = 'Projecting future development (simulation)';
+    } else if(cmd==='politics'){
+      const top = sim.factions[sim.political.indexOf(Math.max(...sim.political))];
+      msg = `Political balance: ${top.name} leads`;
+    }
+    this.showNotifier(msg);
+    document.getElementById('commander').classList.add('visible');
+    clearTimeout(this._cmdT);
+    this._cmdT = setTimeout(()=>document.getElementById('commander').classList.remove('visible'), 4000);
+  }
+  goToSettlement(s){
+    const lat=s.lat, lon=s.lon;
+    const x = Math.cos(lat)*Math.sin(lon);
+    const y = Math.sin(lat);
+    const z = Math.cos(lat)*Math.cos(lon);
+    state.cameraTarget = { x:x*0.5, y:y*0.5, z:z*0.5 };
+    state.cameraPos = { x:x*1.45, y:y*1.45+0.3, z:z*1.45 };
+    this.setCameraMode('settlement');
+    state.rotation = (lon/Math.PI*180 + 180 + 360) % 360;
+  }
+  showNotifier(msg){
+    const el=document.getElementById('notification');
+    el.textContent=msg; el.classList.remove('hidden');
+    clearTimeout(this._notifT);
+    this._notifT=setTimeout(()=>el.classList.add('hidden'), 3500);
+  }
+  battleStart(){
+    if(state.battleActive) return;
+    state.battleActive=true; state.battleTime=0; this._battleCur=null;
+    document.getElementById('battleHud').classList.add('visible');
+    this.showNotifier('Battle preview engaged.');
+  }
+  battleSkip(){
+    state.battleActive=false;
+    document.getElementById('battleHud').classList.remove('visible');
+    this.showNotifier('Battle preview skipped.');
+  }
+  updateBattle(dt){
+    if(!state.battleActive) return;
+    state.battleTime += dt;
+    const t = state.battleTime;
+    let cur = this._battleSeq[0];
+    for(const s of this._battleSeq){ if(t>=s.t) cur=s; }
+    if(cur !== this._battleCur){
+      this._battleCur = cur;
+      document.getElementById('battleTitle').textContent = cur.title;
+      document.getElementById('battleText').textContent = cur.sub;
+      const chipsEl = document.getElementById('battleChips');
+      chipsEl.innerHTML = '';
+      if(cur.panel && cur.chips){
+        cur.chips.forEach(c=>{ const d=document.createElement('span');
+          d.className='battle-chip'; d.textContent=c; chipsEl.appendChild(d); });
+      }
+      document.getElementById('battleHud').classList.toggle('visible', cur.panel);
+    }
+    if(t >= 20){ this.battleSkip(); }
+  }
+  startCinematic(){
+    this.cinematic=true; this.cinemaTime=0; this.cinemaIdx=0; this.cinemaPhaseTime=0;
+    this.cinemaPaused=false;
+    document.getElementById('cinematic').classList.remove('hidden');
+    document.getElementById('cinemaPause').textContent='⏸ Pause';
+    this.setCameraMode(this.cinemaPath[0].name);
+  }
+  toggleCinemaPause(){
+    this.cinemaPaused = !this.cinemaPaused;
+    document.getElementById('cinemaPause').textContent = this.cinemaPaused?'▶ Resume':'⏸ Pause';
+  }
+  skipCinematic(){
+    this.cinematic=false;
+    document.getElementById('cinematic').classList.add('hidden');
+    this.setCameraMode('orbit');
+  }
+  updateCinematic(dt){
+    if(!this.cinematic || this.cinemaPaused) return;
+    this.cinemaTime += dt;
+    this.cinemaPhaseTime += dt;
+    const entry = this.cinemaPath[this.cinemaIdx];
+    if(this.cinemaTime<2){ document.getElementById('cinemaTitle').textContent='FRONTIER PRIME';
+      document.getElementById('cinemaSub').textContent='Living Planet — Orbital Insertion'; }
+    else if(this.cinemaTime<6){ document.getElementById('cinemaTitle').textContent='CINEMATIC CAMERA DIRECTOR';
+      document.getElementById('cinemaSub').textContent='Six perspectives • Smooth transitions'; }
+    else if(this.cinemaTime<10){ document.getElementById('cinemaTitle').textContent='LIVING PLANET CONCEPT';
+      document.getElementById('cinemaSub').textContent='Time • Intelligence • Territory'; }
+    else { document.getElementById('cinemaTitle').textContent='PLANETARY LAB';
+      document.getElementById('cinemaSub').textContent='Interactive cinematic experience'; }
+    if(this.cinemaPhaseTime >= entry.dur){
+      this.cinemaIdx = (this.cinemaIdx+1) % this.cinemaPath.length;
+      this.cinemaPhaseTime = 0;
+      this.setCameraMode(this.cinemaPath[this.cinemaIdx].name);
+    }
+    state.rotation += 0.15 * dt * 10;
+  }
+  bindUI(){
+    document.querySelectorAll('button.ctrl[data-mode]').forEach(el=>{
+      el.addEventListener('click', ()=>this.setCameraMode(el.getAttribute('data-mode')));
+    });
+    document.querySelectorAll('button.sel[data-persp]').forEach(el=>{
+      el.addEventListener('click', ()=>this.setPerspective(el.getAttribute('data-persp')));
+    });
+    document.querySelectorAll('button.sel[data-intel]').forEach(el=>{
+      el.addEventListener('click', ()=>this.setIntelligence(el.getAttribute('data-intel')));
+    });
+    document.getElementById('qualitySelect').addEventListener('change', (e)=>this.setQuality(e.target.value));
+    document.getElementById('autoRotate').addEventListener('change', (e)=>state.autoRotate = e.target.checked);
+    document.getElementById('rotationSpeed').addEventListener('input', (e)=>state.rotationSpeed = parseFloat(e.target.value));
+    document.getElementById('cinemaPause').addEventListener('click', ()=>this.toggleCinemaPause());
+    document.getElementById('cinemaSkip').addEventListener('click', ()=>this.skipCinematic());
+    document.getElementById('startCinematic').addEventListener('click', ()=>this.startCinematic());
+    document.getElementById('pauseCinematic').addEventListener('click', ()=>this.toggleCinemaPause());
+    document.getElementById('skipCinematic').addEventListener('click', ()=>this.skipCinematic());
+    document.querySelectorAll('button.cmd[data-cmd]').forEach(el=>{
+      el.addEventListener('click', ()=>this.commanderExec(el.getAttribute('data-cmd')));
+    });
+    document.getElementById('selectTerritory').addEventListener('click', ()=>this.selectTerritory(0, 0.3, 0.7));
+    document.getElementById('enterSubplot').addEventListener('click', ()=>this.enterSubplot());
+    document.getElementById('exitSubplot').addEventListener('click', ()=>this.exitSubplot());
+    document.getElementById('startBattle').addEventListener('click', ()=>this.battleStart());
+    document.getElementById('skipBattle').addEventListener('click', ()=>this.battleSkip());
+    window.addEventListener('resize', ()=>{ /* handled in loop via resize() */ });
+    this.canvas.addEventListener('click', (e)=>{
+      if(e.target===this.canvas){
+        const order=['orbit','continental','territory','subplot','settlement','deepspace'];
+        const cur = order.indexOf(state.cameraMode);
+        this.setCameraMode(order[(cur+1)%order.length]);
+      }
+    });
+    let lastTouch=null;
+    this.canvas.addEventListener('touchstart', (e)=>lastTouch={x:e.touches[0].clientX,y:e.touches[0].clientY}, {passive:true});
+    this.canvas.addEventListener('touchmove', (e)=>{
+      if(!lastTouch) return;
+      const dx=e.touches[0].clientX-lastTouch.x;
+      state.rotation += dx * 0.5;
+      lastTouch={x:e.touches[0].clientX,y:e.touches[0].clientY};
+      e.preventDefault();
+    }, {passive:false});
+  }
+  drawPlanet(view, proj, sunDir, eyePos){
+    const gl=this.gl;
+    const prog=this.progPlanet;
+    this.useProgram(prog);
+    const locs={
+      uSunDir:gl.getUniformLocation(prog,'uSunDir'), uEyePos:gl.getUniformLocation(prog,'uEyePos'),
+      uTime:gl.getUniformLocation(prog,'uTime'), uRotation:gl.getUniformLocation(prog,'uRotation'),
+      uAtmosphere:gl.getUniformLocation(prog,'uAtmosphere'), uShowSettlements:gl.getUniformLocation(prog,'uShowSettlements'),
+      uPerspective:gl.getUniformLocation(prog,'uPerspective'), uIntelligence:gl.getUniformLocation(prog,'uIntelligence'),
+      uNoise:gl.getUniformLocation(prog,'uNoise')
+    };
+    gl.uniform3fv(locs.uSunDir, sunDir);
+    gl.uniform3fv(locs.uEyePos, eyePos);
+    gl.uniform1f(locs.uTime, state.time);
+    gl.uniform1f(locs.uRotation, state.rotation * Math.PI/180);
+    gl.uniform1f(locs.uAtmosphere, CFG.qualities[this.quality].atmosphere?1:0);
+    gl.uniform1i(locs.uShowSettlements, 1);
+    const perspMap = { historical:0, present:1, future:2 };
+    gl.uniform1i(locs.uPerspective, perspMap[state.perspective]||1);
+    const intelMap = { economic:0,political:1,military:2,environmental:3,resource:4,weather:5,population:6,infrastructure:7 };
+    gl.uniform1i(locs.uIntelligence, intelMap[state.intelligence]||0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texNoise);
+    gl.uniform1i(locs.uNoise, 0);
+    const b=this.bufPlanet;
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aPosition'), b.pos, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aNormal'), b.nrm, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aColor'), b.col, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aHeight'), b.hgt, 1);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aUv'), b.uv, 2);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.idx);
+    const model = Mat4.create();
+    Mat4.rotateY(model, model, state.rotation * Math.PI/180);
+    Mat4.rotateX(model, model, 0.25);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uModel'), false, model);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uView'), false, view);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uProj'), false, proj);
+    gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0);
+    state.drawCalls++;
+  }
+  drawClouds(view, proj){
+    const gl=this.gl;
+    if(!CFG.qualities[this.quality].clouds) return;
+    const prog=this.progCloud;
+    this.useProgram(prog);
+    const locs={
+      uTime:gl.getUniformLocation(prog,'uTime'), uRotation:gl.getUniformLocation(prog,'uRotation'), uNoise:gl.getUniformLocation(prog,'uNoise')
+    };
+    gl.uniform1f(locs.uTime, state.time);
+    gl.uniform1f(locs.uRotation, state.rotation * Math.PI/180);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texNoise);
+    gl.uniform1i(locs.uNoise, 0);
+    const b=this.bufCloud;
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aPosition'), b.pos, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aNormal'), b.nrm, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aUv'), b.uv, 2);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.idx);
+    const model = Mat4.create();
+    Mat4.rotateY(model, model, state.rotation * Math.PI/180);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uModel'), false, model);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uView'), false, view);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uProj'), false, proj);
+    gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0);
+    state.drawCalls++;
+  }
+  drawAtmosphere(view, proj, eyePos){
+    const gl=this.gl;
+    if(!CFG.qualities[this.quality].atmosphere) return;
+    const prog=this.progAtmos;
+    this.useProgram(prog);
+    const locs={
+      uEyePos:gl.getUniformLocation(prog,'uEyePos'), uTime:gl.getUniformLocation(prog,'uTime')
+    };
+    gl.uniform3fv(locs.uEyePos, eyePos);
+    gl.uniform1f(locs.uTime, state.time);
+    const b=this.bufAtmos;
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aPosition'), b.pos, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aNormal'), b.nrm, 3);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.idx);
+    const model = Mat4.create();
+    Mat4.rotateY(model, model, state.rotation * Math.PI/180);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uModel'), false, model);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uView'), false, view);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uProj'), false, proj);
+    gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0);
+    state.drawCalls++;
+  }
+  drawSatellites(view, proj){
+    const gl=this.gl;
+    const prog=this.progSat;
+    this.useProgram(prog);
+    const sim = state.simulation;
+    const b=this.bufSubplot;
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aPosition'), b.pos, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aNormal'), b.nrm, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aColor'), b.col, 3);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.idx);
+    const r = state.rotation * Math.PI/180;
+    sim.satellites.forEach((s,i)=>{
+      const phase = s.phase + state.time * s.orbitSpeed;
+      const x = Math.cos(phase)*s.orbitRadius;
+      const y = Math.sin(phase*0.7)*0.4 + Math.sin(phase)*0.2;
+      const z = Math.sin(phase)*s.orbitRadius;
+      const rx = x*Math.cos(r) - z*Math.sin(r);
+      const rz = x*Math.sin(r) + z*Math.cos(r);
+      const model = Mat4.create();
+      Mat4.translate(model, model, [rx, y, rz]);
+      Mat4.rotateY(model, model, state.time * 0.5 + i);
+      const scale = 0.05;
+      model[0]*=scale; model[1]*=scale; model[2]*=scale; model[3]*=scale;
+      model[4]*=scale; model[5]*=scale; model[6]*=scale; model[7]*=scale;
+      model[8]*=scale; model[9]*=scale; model[10]*=scale; model[11]*=scale;
+      model[12]=rx; model[13]=y; model[14]=rz;
+      gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uModel'), false, model);
+      gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uView'), false, view);
+      gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uProj'), false, proj);
+      gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0);
+      state.drawCalls++;
+    });
+  }
+  drawSubplots(view, proj, sunDir){
+    const gl=this.gl;
+    if(!state.subplotView && state.cameraMode!=='territory') return;
+    const prog=this.progSub;
+    this.useProgram(prog);
+    const locs={
+      uSunDir:gl.getUniformLocation(prog,'uSunDir'), uTime:gl.getUniformLocation(prog,'uTime')
+    };
+    gl.uniform3fv(locs.uSunDir, sunDir);
+    gl.uniform1f(locs.uTime, state.time);
+    const b=this.bufSubplot;
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aPosition'), b.pos, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aNormal'), b.nrm, 3);
+    setAttrib(gl, prog, gl.getAttribLocation(prog,'aColor'), b.col, 3);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.idx);
+    const r = state.rotation * Math.PI/180;
+    const cosR=Math.cos(r), sinR=Math.sin(r);
+    const centerX = Math.sin(r)*0.45, centerZ = -Math.cos(r)*0.45;
+    const spacing = 0.42;
+    let count=0;
+    for(let row=0; row<3; row++){
+      for(let col=0; col<3; col++){
+        const dx = (col-1)*spacing;
+        const dz = (row-1)*spacing;
+        const wx = centerX + dx*cosR - dz*sinR;
+        const wz = centerZ + dx*sinR + dz*cosR;
+        const wy = 0.06 + (row===1&&col===1?0.18:0);
+        const model = Mat4.create();
+        Mat4.translate(model, model, [wx, wy, wz]);
+        Mat4.rotateY(model, model, state.time*0.3 + count);
+        gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uModel'), false, model);
+        gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uView'), false, view);
+        gl.uniformMatrix4fv(gl.getUniformLocation(prog,'uProj'), false, proj);
+        gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0);
+        state.drawCalls++;
+        count++;
+      }
+    }
+  }
+  drawUIOverlays(){
+    const now = performance.now();
+    this.frameCount++;
+    if(now - this.fpsTime >= 1000){
+      state.fps = this.frameCount;
+      this.frameCount = 0;
+      this.fpsTime = now;
+      document.getElementById('fps').textContent = state.fps;
+      document.getElementById('frametime').textContent = (1000/state.fps).toFixed(1);
+      document.getElementById('drawcalls').textContent = state.drawCalls;
+      document.getElementById('hudFps').textContent = state.fps;
+      document.getElementById('hudFrametime').textContent = (1000/state.fps).toFixed(1);
+      document.getElementById('hudDraw').textContent = state.drawCalls;
+    }
+  }
+  loop(t){
+    this.dt = (t - this.lastTime) / 1000;
+    this.lastTime = t;
+    state.time += this.dt;
+    const start = performance.now();
+    if(state.autoRotate && !state.battleActive && !this.cinematic){
+      state.rotation += state.rotationSpeed * this.dt * 10;
+    }
+    state.rotation = state.rotation % 360;
+    this.resize();
+    const gl=this.gl;
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const aspect = state.width/state.height || 1;
+    const proj = Mat4.create();
+    Mat4.perspective(proj, Math.PI/4, aspect, 0.1, 50);
+    const eye = [state.cameraPos.x, state.cameraPos.y, state.cameraPos.z];
+    const tgt = [state.cameraTarget.x, state.cameraTarget.y, state.cameraTarget.z];
+    const view = Mat4.create();
+    Mat4.lookAt(view, eye, tgt, [0,1,0]);
+    const sunTime = state.time * 0.3;
+    const sunDir = [Math.sin(sunTime)*0.6, 0.7, Math.cos(sunTime)*0.6];
+    this.drawAtmosphere(view, proj, eye);
+    this.drawPlanet(view, proj, sunDir, eye);
+    this.drawClouds(view, proj);
+    this.drawSatellites(view, proj);
+    this.drawSubplots(view, proj, sunDir);
+    this.updateCinematic(this.dt);
+    this.updateBattle(this.dt);
+    this.drawUIOverlays();
+    state.drawCalls = 0;
+    state.renderCost = performance.now() - start;
+    document.getElementById('hudRender').textContent = state.renderCost.toFixed(1) + ' ms';
+    requestAnimationFrame((tt)=>this.loop(tt));
+  }
+}
+
+/* ---------------- Start ---------------- */
+document.addEventListener('DOMContentLoaded', ()=>{
+  window.app = new App();
+});
+</script>
+
+</body>
+</html>

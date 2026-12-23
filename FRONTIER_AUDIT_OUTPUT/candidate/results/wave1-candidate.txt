@@ -1,0 +1,27 @@
+﻿✔ parity: candidate CURRENT_RULES defender power equals the real server resolver (3.6715ms)
+✔ parity: exact win probability matches the real server over 4,000 seeds (±2.5 points) (26.0891ms)
+✔ battle forecast: defender power shown equals the server's (2.5391ms)
+✔ battle forecast: win chance within 5 points of the server for weak, equal and overwhelming forces (71.9418ms)
+✔ sabotage: upgrades survive expiry (multipliers 1.0 to 3.0) (3.0087ms)
+✔ sabotage: repeated sabotage cannot permanently compound (0.9307ms)
+✔ sabotage: reapplication refreshes (one ×0.5 while active, never ×0.25) (0.6836ms)
+✔ EMP: defence levels 1-10 return exactly to their base after expiry (0.708ms)
+✔ EMP: repeated and overlapping EMP leave the base unchanged after expiry (0.4832ms)
+✔ Data Centre: level 3 contributes exactly the advertised +15% (1.2414ms)
+✔ siege splash: hits the nearest enemy plots even when they are not in the first 500 rows (8.4207ms)
+✔ timers survive a restart: facts round-trip through JSON give identical results (1.5143ms)
+✔ expired effects do not reduce production (0.475ms)
+✔ preview equals actual: the breakdown total is the amount mined (0.4133ms)
+✔ caps: five yield upgrades maximum, investment ≤ ×2.5, combined ≤ ×4 (0.8481ms)
+✔ existing investment above the cap is preserved, not destroyed (0.8673ms)
+✔ turrets, shields and fortresses contribute exactly once (0.6412ms)
+✔ legacy repair: an active sabotage is restored to the base and kept as a timer (0.7835ms)
+✔ legacy repair: a multiplier damaged by the old restore is flagged for evidence, not guessed (0.5078ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1135.4991

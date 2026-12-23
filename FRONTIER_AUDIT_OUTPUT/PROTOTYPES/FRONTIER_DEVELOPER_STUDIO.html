@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FRONTIER Developer Studio — Unified Dashboard</title>
+<style>
+  :root {
+    --navy: #050a14;
+    --navy-2: #0f172a;
+    --charcoal: #1e293b;
+    --cyan: #22d3ee;
+    --cyan-dim: rgba(34, 211, 238, 0.1);
+    --magenta: #f472b6;
+    --magenta-dim: rgba(244, 114, 182, 0.1);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.1);
+    --emerald: #34d399;
+    --emerald-dim: rgba(52, 211, 153, 0.1);
+    --ascend: #a78bfa;
+    --ascend-dim: rgba(167, 139, 250, 0.1);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif; background: var(--navy); color: var(--text); line-height: 1.6; min-height: 100vh; }
+  .shell { display: grid; grid-template-columns: 260px 1fr; grid-template-rows: 56px 1fr; min-height: 100vh; gap: 0; }
+  @media (max-width: 900px) { .shell { grid-template-columns: 1fr; grid-template-rows: 56px auto 1fr; } }
+  header { grid-column: 1 / -1; background: var(--navy-2); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 100; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.5px; }
+  .brand .dot { width: 7px; height: 7px; background: var(--magenta); border-radius: 50%; box-shadow: 0 0 12px var(--magenta); }
+  .status { font-size: 0.75rem; color: var(--muted); font-family: monospace; }
+
+  .sidebar { grid-row: 2 / 4; background: var(--navy-2); border-right: 1px solid var(--border); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  @media (max-width: 900px) { .sidebar { grid-row: 3 / 5; border-right: none; border-bottom: 1px solid var(--border); max-height: 55vh; } }
+  .nav-list { display: flex; flex-direction: column; gap: 4px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid transparent; background: transparent; color: var(--text);
+    font-size: 0.85rem; cursor: pointer; transition: all 0.2s; text-align: left;
+  }
+  .nav-item:hover { background: var(--charcoal); border-color: var(--border); }
+  .nav-item.active { background: var(--magenta-dim); border-color: var(--magenta); color: var(--magenta); }
+  .nav-item .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .nav-item.active .dot { background: var(--magenta); box-shadow: 0 0 8px var(--magenta); }
+  .nav-item .label { flex: 1; }
+  .nav-item .desc { font-size: 0.7rem; color: var(--muted); display: block; margin-top: 2px; }
+
+  .quick-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .quick-actions h4 { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 8px; }
+  .quick-btn {
+    width: 100%; padding: 8px 10px; border: none; border-radius: 6px; background: var(--charcoal);
+    color: var(--text); font-size: 0.8rem; cursor: pointer; text-align: left; transition: all 0.2s;
+    border: 1px solid var(--border); margin-bottom: 6px;
+  }
+  .quick-btn:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+
+  .main { grid-column: 2 / -1; grid-row: 2 / 4; background: var(--navy); overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+  @media (max-width: 900px) { .main { grid-row: 4 / 5; padding: 16px; } }
+
+  .hero { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .hero h1 { font-size: 1.35rem; margin-bottom: 4px; }
+  .hero p { color: var(--muted); font-size: 0.88rem; }
+
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .studio-card {
+    background: var(--charcoal); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+    display: flex; flex-direction: column; gap: 12px; transition: transform 0.2s, border-color 0.2s;
+  }
+  .studio-card:hover { border-color: var(--magenta); transform: translateY(-2px); }
+  .studio-card .card-header { display: flex; align-items: center; gap: 10px; }
+  .studio-card .card-icon { width: 40px; height: 40px; border-radius: 8px; background: var(--navy); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .studio-card .card-info h3 { font-size: 0.95rem; font-weight: 700; margin-bottom: 2px; }
+  .studio-card .card-info p { font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
+  .studio-card .card-footer { margin-top: auto; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.03); }
+  .btn-open {
+    width: 100%; padding: 10px; border: none; border-radius: 8px; background: var(--magenta);
+    color: var(--navy); font-weight: 700; font-size: 0.85rem; cursor: pointer; transition: transform 0.1s;
+  }
+  .btn-open:active { transform: scale(0.98); }
+  .btn-open.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+
+  .mcp-section { background: var(--charcoal); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+  .mcp-section h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 10px; }
+  .mcp-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  .mcp-table th { text-align: left; color: var(--muted); font-size: 0.7rem; text-transform: uppercase; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+  .mcp-table td { padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,0.03); }
+  .mcp-table tr:hover { background: rgba(255,255,255,0.02); }
+  .mcp-table .type-tools { color: var(--cyan); font-weight: 600; }
+  .mcp-table .type-resource { color: var(--ascend); font-weight: 600; }
+  .mcp-table .type-prompt { color: var(--amber); font-weight: 600; }
+
+  .notes { margin-top: 16px; font-size: 0.78rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 12px; }
+  .notes p { margin-bottom: 5px; }
+
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 600;
+  }
+  .badge.local { background: var(--emerald-dim); color: var(--emerald); border: 1px solid var(--emerald); }
+  .badge.proto { background: var(--amber-dim); color: var(--amber); border: 1px solid var(--amber); }
+  .badge.offline { background: var(--border); color: var(--muted); }
+
+  .tt { font-size: 0.72rem; color: var(--muted); font-family: monospace; }
+
+  .divider { height: 1px; background: var(--border); margin: 16px 0; }
+
+  /* Unified Laboratory Navigation Bar */
+  .unified-nav {
+    grid-column: 1 / -1;
+    background: var(--navy-2);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 24px; z-index: 100; font-size: 0.85rem;
+  }
+  .unified-nav .nav-brand {
+    display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .unified-nav .nav-brand .dot { width: 6px; height: 6px; background: var(--magenta); border-radius: 50%; box-shadow: 0 0 8px var(--magenta); }
+  .unified-nav .nav-links { display: flex; gap: 4px; flex-wrap: wrap; }
+  .unified-nav .nav-link {
+    padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--charcoal); color: var(--muted); text-decoration: none;
+    font-size: 0.8rem; transition: all 0.2s;
+  }
+  .unified-nav .nav-link:hover { border-color: var(--magenta); color: var(--magenta); background: var(--magenta-dim); }
+  .unified-nav .nav-link.active { border-color: var(--magenta); color: var(--magenta); background: var(--magenta-dim); }
+  .unified-nav .nav-status {
+    display: flex; align-items: center; gap: 6px; font-family: monospace; font-size: 0.75rem;
+    color: var(--emerald);
+  }
+  .unified-nav .nav-status .dot { width: 6px; height: 6px; background: var(--emerald); border-radius: 50%; box-shadow: 0 0 8px var(--emerald); }
+  @media (max-width: 900px) {
+    .unified-nav { padding: 8px 16px; }
+    .unified-nav .nav-links { gap: 6px; }
+    .unified-nav .nav-link { padding: 5px 10px; font-size: 0.75rem; }
+  }
+
+  /* Simulation status grid */
+  .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .status-tile { background: var(--charcoal); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .status-tile .label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
+  .status-tile .val { font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); }
+  .status-tile .val.ok { color: var(--emerald); }
+  .status-tile .val.warn { color: var(--amber); }
+  .status-tile .sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; font-family: monospace; }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="dot"></div>
+      FRONTIER <span style="color:var(--muted);font-weight:400;">Developer Studio</span>
+    </div>
+    <div class="status" id="status">OFFLINE • LOCAL PROTOTYPES</div>
+  </header>
+
+  <!-- Unified Laboratory Navigation Bar -->
+  <nav class="unified-nav">
+    <div class="nav-brand"><div class="dot"></div>FRONTIER LABS</div>
+    <div class="nav-links">
+      <a href="FRONTIER_COMBAT_LAB.html" class="nav-link combat">⚔️ Combat Lab</a>
+      <a href="FRONTIER_GENESIS_LAB.html" class="nav-link genesis">🧬 Genesis Lab</a>
+      <a href="FRONTIER_WAR_ROOM.html" class="nav-link warroom">🪖 War Room</a>
+      <a href="FRONTIER_TERRITORY_LAB.html" class="nav-link territory">🗺️ Territory Lab</a>
+      <a href="FRONTIER_ECONOMY_LAB.html" class="nav-link economy">🪙 Economy Lab</a>
+      <a href="FRONTIER_DEVELOPER_STUDIO.html" class="nav-link studio active">🛠️ Dev Studio</a>
+      <a href="FRONTIER_PLANETARY_LAB.html" class="nav-link planetary">🪐 Planetary Lab</a>
+    </div>
+    <div class="nav-status"><div class="dot"></div><span id="navStatus">Live on 127.0.0.1:5050</span></div>
+  </nav>
+
+  <div class="sidebar">
+    <div class="nav-list">
+      <div class="nav-item active" onclick="showView('overview')">
+        <div class="dot"></div>
+        <div><div class="label">Overview</div><div class="desc">All prototypes &amp; status</div></div>
+      </div>
+      <div class="nav-item" onclick="showView('combat')">
+        <div class="dot"></div>
+        <div><div class="label">Combat Lab</div><div class="desc">Battle simulator &amp; Monte Carlo</div></div>
+      </div>
+      <div class="nav-item" onclick="showView('genesis')">
+        <div class="dot"></div>
+        <div><div class="label">Genesis Lab</div><div class="desc">Commander DNA &amp; inheritance</div></div>
+      </div>
+      <div class="nav-item" onclick="showView('warroom')">
+        <div class="dot"></div>
+        <div><div class="label">War Room</div><div class="desc">9-phase battle theater</div></div>
+      </div>
+      <div class="nav-item" onclick="showView('territory')">
+        <div class="dot"></div>
+        <div><div class="label">Territory Lab</div><div class="desc">Subplot economy planner</div></div>
+      </div>
+      <div class="nav-item" onclick="showView('economy')">
+        <div class="dot"></div>
+        <div><div class="label">Economy Lab</div><div class="desc">ASCEND token simulation</div></div>
+      </div>
+      <div class="nav-item" onclick="showView('mcp')">
+        <div class="dot"></div>
+        <div><div class="label">MCP Architecture</div><div class="desc">Server design &amp; tool catalog</div></div>
+      </div>
+      <div class="nav-item" onclick="showView('planetary')">
+        <div class="dot"></div>
+        <div><div class="label">Planetary Lab</div><div class="desc">Cinematic 3D planetary experience</div></div>
+      </div>
+    </div>
+
+    <div class="quick-actions">
+      <h4>Open Prototype</h4>
+      <button class="quick-btn" onclick="openFile('FRONTIER_COMBAT_LAB.html')">Combat Lab</button>
+      <button class="quick-btn" onclick="openFile('FRONTIER_GENESIS_LAB.html')">Genesis Lab</button>
+      <button class="quick-btn" onclick="openFile('FRONTIER_WAR_ROOM.html')">War Room</button>
+      <button class="quick-btn" onclick="openFile('FRONTIER_TERRITORY_LAB.html')">Territory Lab</button>
+      <button class="quick-btn" onclick="openFile('FRONTIER_ECONOMY_LAB.html')">Economy Lab</button>
+      <button class="quick-btn" onclick="openFile('FRONTIER_PLANETARY_LAB.html')">Planetary Lab</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="hero">
+      <h1>Developer Studio</h1>
+      <p>Unified dashboard for FRONTIER next-gen gameplay prototypes. All tools run offline in the browser — no app runtime, no on-chain calls, no real funds.</p>
+    </div>
+
+    <!-- Simulation Status -->
+    <div class="status-grid">
+      <div class="status-tile">
+        <div class="label">Server</div>
+        <div class="val ok">127.0.0.1:5050</div>
+        <div class="sub">Loopback only • HTTP</div>
+      </div>
+      <div class="status-tile">
+        <div class="label">Prototypes</div>
+        <div class="val ok">7 / 7</div>
+        <div class="sub">All verified</div>
+      </div>
+      <div class="status-tile">
+        <div class="label">Combat Lab</div>
+        <div class="val ok">Live</div>
+        <div class="sub">Crystal ×1.2 • Morale 15%</div>
+      </div>
+      <div class="status-tile">
+        <div class="label">Territory Lab</div>
+        <div class="val ok">Live</div>
+        <div class="sub">25 + 9-subplot models</div>
+      </div>
+      <div class="status-tile">
+        <div class="label">Economy Lab</div>
+        <div class="val ok">Live</div>
+        <div class="sub">ASCEND simulation</div>
+      </div>
+      <div class="status-tile">
+        <div class="label">Frontier App</div>
+        <div class="val warn">Port 5000</div>
+        <div class="sub">Separate process</div>
+      </div>
+    </div>
+
+    <!-- OVERVIEW -->
+    <div class="view active" id="viewOverview">
+      <div class="card-grid">
+        <div class="studio-card">
+          <div class="card-header">
+            <div class="card-icon">⚔️</div>
+            <div class="card-info">
+              <h3>Combat Lab</h3>
+              <p>Deterministic battle simulator with current vs proposed engine modes, power breakdowns, victory probability, and canvas charts.</p>
+            </div>
+          </div>
+          <div class="card-footer">
+            <button class="btn-open" onclick="openFile('FRONTIER_COMBAT_LAB.html')">Open Combat Lab</button>
+          </div>
+        </div>
+        <div class="studio-card">
+          <div class="card-header">
+            <div class="card-icon">🧬</div>
+            <div class="card-info">
+              <h3>Genesis Lab</h3>
+              <p>Commander DNA laboratory with bloodlines, genetic attributes, inheritance simulation, and evolution tree.</p>
+            </div>
+          </div>
+          <div class="card-footer">
+            <button class="btn-open" onclick="openFile('FRONTIER_GENESIS_LAB.html')">Open Genesis Lab</button>
+          </div>
+        </div>
+        <div class="studio-card">
+          <div class="card-header">
+            <div class="card-icon">🗺️</div>
+            <div class="card-info">
+              <h3>Territory Lab</h3>
+              <p>Subplot economy planner with biome-based yields, storage caps, cooldowns, and yield projection.</p>
+            </div>
+          </div>
+          <div class="card-footer">
+            <button class="btn-open" onclick="openFile('FRONTIER_TERRITORY_LAB.html')">Open Territory Lab</button>
+          </div>
+        </div>
+        <div class="studio-card">
+          <div class="card-header">
+            <div class="card-icon">🪖</div>
+            <div class="card-info">
+              <h3>War Room</h3>
+              <p>Nine-phase battle theater with morale decay, pillage calculation, and Monte Carlo victory simulation.</p>
+            </div>
+          </div>
+          <div class="card-footer">
+            <button class="btn-open" onclick="openFile('FRONTIER_WAR_ROOM.html')">Open War Room</button>
+          </div>
+        </div>
+        <div class="studio-card">
+          <div class="card-header">
+            <div class="card-icon">🪙</div>
+            <div class="card-info">
+              <h3>Economy Lab</h3>
+              <p>Offline ASCEND token economy simulation — faucets, sinks, treasury health, Gini coefficient.</p>
+            </div>
+          </div>
+          <div class="card-footer">
+            <button class="btn-open" onclick="openFile('FRONTIER_ECONOMY_LAB.html')">Open Economy Lab</button>
+          </div>
+        </div>
+        <div class="studio-card">
+          <div class="card-header">
+            <div class="card-icon">🪐</div>
+            <div class="card-info">
+              <h3>Planetary Lab</h3>
+              <p>Cinematic 3D planetary experience: atmospheric glow, day/night, cloud layers, biomes, settlements, storms, orbital satellites, territory descent, commander integration, and cinematic battle preview.</p>
+            </div>
+          </div>
+          <div class="card-footer">
+            <button class="btn-open" onclick="openFile('FRONTIER_PLANETARY_LAB.html')">Open Planetary Lab</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="mcp-section">
+        <h3>MCP Server — Tool Catalog</h3>
+        <table class="mcp-table">
+          <thead><tr><th style="width:22%">Tool</th><th style="width:18%">Type</th><th>Description</th><th style="width:16%">Domain</th></tr></thead>
+          <tbody>
+            <tr><td>combat.simulate</td><td class="type-tools">tools</td><td>Deterministic battle between two forces</td><td>Combat</td></tr>
+            <tr><td>combat.montecarlo</td><td class="type-tools">tools</td><td>Victory probability over N trials</td><td>Combat</td></tr>
+            <tr><td>territory.listPlots</td><td class="type-tools">tools</td><td>List subplots with status &amp; yields</td><td>Territory</td></tr>
+            <tr><td>territory.projectYield</td><td class="type-tools">tools</td><td>Project resource yield over N hours</td><td>Territory</td></tr>
+            <tr><td>economy.simulate</td><td class="type-tools">tools</td><td>ASCEND token economy simulation</td><td>Economy</td></tr>
+            <tr><td>economy.healthScore</td><td class="type-tools">tools</td><td>Treasury health score (0-100)</td><td>Economy</td></tr>
+            <tr><td>commander.profile</td><td class="type-tools">tools</td><td>Commander genome, stats, level</td><td>Commander</td></tr>
+            <tr><td>commander.inherit</td><td class="type-tools">tools</td><td>Simulate inheritance between Commanders</td><td>Commander</td></tr>
+            <tr><td>nft.lookup</td><td class="type-tools">tools</td><td>NFT mint &amp; delivery state</td><td>NFT</td></tr>
+            <tr><td>chain.localnetStatus</td><td class="type-tools">tools</td><td>LocalNet node / ASA / queue status</td><td>Chain</td></tr>
+            <tr><td>frontier://combat/tuning</td><td class="type-resource">resource</td><td>Combat tuning constants</td><td>Combat</td></tr>
+            <tr><td>frontier://territory/plots</td><td class="type-resource">resource</td><td>Subplot states</td><td>Territory</td></tr>
+            <tr><td>frontier://economy/params</td><td class="type-resource">resource</td><td>Economy parameters</td><td>Economy</td></tr>
+            <tr><td>frontier://prompts/battle-analysis</td><td class="type-prompt">prompt</td><td>Analyze battle results</td><td>Combat</td></tr>
+            <tr><td>planet.render</td><td class="type-tools">tools</td><td>Render cinematic planetary frame</td><td>Planetary</td></tr>
+            <tr><td>planet.perspective</td><td class="type-tools">tools</td><td>Switch time/intelligence view</td><td>Planetary</td></tr>
+            <tr><td>planet.territory</td><td class="type-tools">tools</td><td>Descent into subplot territory</td><td>Planetary</td></tr>
+            <tr><td>planet.battle</td><td class="type-tools">tools</td><td>Simulate cinematic battle preview</td><td>Planetary</td></tr>
+            <tr><td>commander.tactical</td><td class="type-tools">tools</td><td>Tactical commander command execution</td><td>Commander</td></tr>
+            <tr><td>frontier://planet/atmosphere</td><td class="type-resource">resource</td><td>Atmosphere &amp; lighting state</td><td>Planetary</td></tr>
+            <tr><td>frontier://planet/territory</td><td class="type-resource">resource</td><td>Subplot territory data</td><td>Planetary</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- PROTOTYPE PLACEHOLDER VIEWS (inline summaries linking to files) -->
+    <div class="view" id="viewCombat">
+      <div class="studio-card">
+        <div class="card-header">
+          <div class="card-icon">⚔️</div>
+          <div class="card-info">
+            <h3>Combat Lab</h3>
+            <p>Standalone interactive combat simulator. Current vs proposed engine modes, deterministic mulberry32 simulation (100/1000/10000 trials), power breakdowns, victory probability, canvas charts.</p>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="btn-open" onclick="openFile('FRONTIER_COMBAT_LAB.html')">Open in New Tab</button>
+          <button class="btn-open secondary" onclick="showView('overview')">Back</button>
+        </div>
+      </div>
+      <div class="notes">
+        <p><strong>File:</strong> <span class="tt">FRONTIER_AUDIT_OUTPUT/PROTOTYPES/FRONTIER_COMBAT_LAB.html</span></p>
+        <p><strong>Mode:</strong> Offline, browser-only. No app dependency.</p>
+      </div>
+    </div>
+
+    <div class="view" id="viewGenesis">
+      <div class="studio-card">
+        <div class="card-header">
+          <div class="card-icon">🧬</div>
+          <div class="card-info">
+            <h3>Genesis Lab</h3>
+            <p>Commander DNA laboratory with 12 bloodlines, diploid genome (dominant/recessive alleles), rare mutations, inheritance simulation, evolution tree (levels 1-100, prestige).</p>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="btn-open" onclick="openFile('FRONTIER_GENESIS_LAB.html')">Open in New Tab</button>
+          <button class="btn-open secondary" onclick="showView('overview')">Back</button>
+        </div>
+      </div>
+      <div class="notes">
+        <p><strong>File:</strong> <span class="tt">FRONTIER_AUDIT_OUTPUT/PROTOTYPES/FRONTIER_GENESIS_LAB.html</span></p>
+        <p><strong>Mode:</strong> Offline, browser-only. No app dependency.</p>
+      </div>
+    </div>
+
+    <div class="view" id="viewWarroom">
+      <div class="studio-card">
+        <div class="card-header">
+          <div class="card-icon">🪖</div>
+          <div class="card-info">
+            <h3>War Room</h3>
+            <p>Nine-phase battle theater (Recon → Aftermath), morale decay, pillage calculation, commander abilities, Monte Carlo victory simulator with round distribution histogram.</p>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="btn-open" onclick="openFile('FRONTIER_WAR_ROOM.html')">Open in New Tab</button>
+          <button class="btn-open secondary" onclick="showView('overview')">Back</button>
+        </div>
+      </div>
+      <div class="notes">
+        <p><strong>File:</strong> <span class="tt">FRONTIER_AUDIT_OUTPUT/PROTOTYPES/FRONTIER_WAR_ROOM.html</span></p>
+        <p><strong>Mode:</strong> Offline, browser-only. No app dependency.</p>
+      </div>
+    </div>
+
+    <div class="view" id="viewTerritory">
+      <div class="studio-card">
+        <div class="card-header">
+          <div class="card-icon">🗺️</div>
+          <div class="card-info">
+            <h3>Territory Lab</h3>
+            <p>25-subplot territory map with biome-based yields (Plains, Mountain, Forest, Desert, Tundra, Volcanic), storage caps, cooldowns, AI Lab reduction, and yield projection.</p>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="btn-open" onclick="openFile('FRONTIER_TERRITORY_LAB.html')">Open in New Tab</button>
+          <button class="btn-open secondary" onclick="showView('overview')">Back</button>
+        </div>
+      </div>
+      <div class="notes">
+        <p><strong>File:</strong> <span class="tt">FRONTIER_AUDIT_OUTPUT/PROTOTYPES/FRONTIER_TERRITORY_LAB.html</span></p>
+        <p><strong>Mode:</strong> Offline, browser-only. No app dependency.</p>
+      </div>
+    </div>
+
+    <div class="view" id="viewEconomy">
+      <div class="studio-card">
+        <div class="card-header">
+          <div class="card-icon">🪙</div>
+          <div class="card-info">
+            <h3>Economy Lab</h3>
+            <p>Offline ASCEND token economy simulation — 100-100k players over 30-365 days, faucets/sinks, treasury health, Gini coefficient, supply &amp; flow charts.</p>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="btn-open" onclick="openFile('FRONTIER_ECONOMY_LAB.html')">Open in New Tab</button>
+          <button class="btn-open secondary" onclick="showView('overview')">Back</button>
+        </div>
+      </div>
+      <div class="notes">
+        <p><strong>File:</strong> <span class="tt">FRONTIER_AUDIT_OUTPUT/PROTOTYPES/FRONTIER_ECONOMY_LAB.html</span></p>
+        <p><strong>Mode:</strong> Offline, browser-only. No app dependency. No real money.</p>
+      </div>
+    </div>
+
+    <div class="view" id="viewMcp">
+      <div class="mcp-section">
+        <h3>MCP Server Architecture</h3>
+        <p>Read-only MCP server exposing FRONTIER game systems to AI agents. stdio (local), SSE, and Streamable HTTP transports. All tools read-only; LocalNet only for chain interaction.</p>
+        <div class="divider"></div>
+        <p><strong>Design document:</strong> <span class="tt">FRONTIER_AUDIT_OUTPUT/MCP_ARCHITECTURE.md</span></p>
+        <p><strong>Transports:</strong> stdio • SSE • Streamable HTTP</p>
+        <p><strong>Security:</strong> No secrets in tools, read-only adapters, rate limiting, Zod input validation, LocalNet-only chain access.</p>
+      </div>
+      <div class="notes">
+        <p><strong>Status:</strong> Design document only. No server implementation in this prototype.</p>
+        <p><strong>Integration:</strong> Developer Studio can switch from embedded simulation to remote MCP tool calls when a server is available.</p>
+      </div>
+    </div>
+
+    <div class="view" id="viewPlanetary">
+      <div class="studio-card">
+        <div class="card-header">
+          <div class="card-icon">🪐</div>
+          <div class="card-info">
+            <h3>Planetary Lab</h3>
+            <p>Cinematic 3D planetary experience with atmospheric glow, day/night transitions, moving cloud layers, oceans and mountains, biome-specific terrain, illuminated settlements, dynamic storms, orbital satellites, visible faction territories, and smooth planetary rotation.</p>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="btn-open" onclick="openFile('FRONTIER_PLANETARY_LAB.html')">Open in New Tab</button>
+          <button class="btn-open secondary" onclick="showView('overview')">Back</button>
+        </div>
+      </div>
+      <div class="notes">
+        <p><strong>File:</strong> <span class="tt">FRONTIER_AUDIT_OUTPUT/PROTOTYPES/FRONTIER_PLANETARY_LAB.html</span></p>
+        <p><strong>Mode:</strong> Offline, browser-only WebGL. No app dependency. Standalone 3D engine.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+function showView(v) {
+  document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
+  document.getElementById('view' + v.charAt(0).toUpperCase() + v.slice(1)).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach((el, i) => {
+    const order = ['overview','combat','genesis','warroom','territory','economy','mcp','planetary'];
+    el.classList.toggle('active', order[i] === v);
+  });
+}
+
+function openFile(name) {
+  const url = 'PROTOTYPES/' + name;
+  window.open(url, '_blank');
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,40 @@
+{
+  "result": "pass",
+  "profiles": 5,
+  "viewports": [
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 1000,
+      "screenshot": "C:\\Users\\domin\\Downloads\\testLM\\FRONTIERNeXt\\FRONTIER_AUDIT_OUTPUT\\CODEX_GENESIS\\screenshots-v2\\genesis-v2-disclosure-desktop-1440x1000.png",
+      "disclosure": "Fictional sample profile · not player data",
+      "simulation": "Simulation only · modifiers dormant"
+    },
+    {
+      "name": "tablet",
+      "width": 768,
+      "height": 1024,
+      "screenshot": "C:\\Users\\domin\\Downloads\\testLM\\FRONTIERNeXt\\FRONTIER_AUDIT_OUTPUT\\CODEX_GENESIS\\screenshots-v2\\genesis-v2-disclosure-tablet-768x1024.png",
+      "disclosure": "Fictional sample profile · not player data",
+      "simulation": "Simulation only · modifiers dormant"
+    },
+    {
+      "name": "mobile",
+      "width": 390,
+      "height": 844,
+      "screenshot": "C:\\Users\\domin\\Downloads\\testLM\\FRONTIERNeXt\\FRONTIER_AUDIT_OUTPUT\\CODEX_GENESIS\\screenshots-v2\\genesis-v2-disclosure-mobile-390x844.png",
+      "disclosure": "Fictional sample profile · not player data",
+      "simulation": "Simulation only · modifiers dormant"
+    },
+    {
+      "name": "compact-mobile",
+      "width": 360,
+      "height": 800,
+      "screenshot": "C:\\Users\\domin\\Downloads\\testLM\\FRONTIERNeXt\\FRONTIER_AUDIT_OUTPUT\\CODEX_GENESIS\\screenshots-v2\\genesis-v2-disclosure-compact-mobile-360x800.png",
+      "disclosure": "Fictional sample profile · not player data",
+      "simulation": "Simulation only · modifiers dormant"
+    }
+  ],
+  "pageErrors": [],
+  "externalRequests": []
+}

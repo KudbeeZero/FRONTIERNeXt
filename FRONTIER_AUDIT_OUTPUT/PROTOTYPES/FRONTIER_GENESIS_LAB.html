@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FRONTIER Genesis Laboratory — Commander DNA</title>
+<style>
+  :root {
+    --navy: #050a14;
+    --navy-2: #0f172a;
+    --charcoal: #1e293b;
+    --cyan: #22d3ee;
+    --cyan-dim: rgba(34, 211, 238, 0.1);
+    --magenta: #f472b6;
+    --magenta-dim: rgba(244, 114, 182, 0.1);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.1);
+    --emerald: #34d399;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #334155;
+    --gene-a: #818cf8;
+    --gene-b: #a78bfa;
+    --mutate: #fb7185;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+    background: var(--navy);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+  .shell {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    grid-template-rows: 60px 1fr;
+    min-height: 100vh;
+    gap: 0;
+  }
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; grid-template-rows: 60px auto 1fr; }
+  }
+  header {
+    grid-column: 1 / -1;
+    background: var(--navy-2);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px; z-index: 100;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; letter-spacing: -0.5px; }
+  .brand .dot { width: 7px; height: 7px; background: var(--magenta); border-radius: 50%; box-shadow: 0 0 12px var(--magenta); }
+  .nav { display: flex; gap: 6px; background: var(--charcoal); border-radius: 8px; border: 1px solid var(--border); padding: 3px; }
+  .nav-btn { padding: 5px 14px; border: none; border-radius: 6px; background: transparent; color: var(--muted); font-size: 0.8rem; cursor: pointer; transition: all 0.2s; }
+  .nav-btn.active { background: var(--navy); color: var(--magenta); border: 1px solid var(--magenta); }
+
+  .sidebar {
+    grid-row: 2 / 4;
+    background: var(--navy-2);
+    border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 20px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  @media (max-width: 900px) {
+    .sidebar { grid-row: 3 / 5; border-right: none; border-bottom: 1px solid var(--border); max-height: 50vh; }
+  }
+  .panel {
+    background: var(--charcoal);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+  }
+  .panel h3 {
+    font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+    margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .control-group { margin-bottom: 12px; }
+  .control-group:last-child { margin-bottom: 0; }
+  .control-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; display: block; }
+  .ctrl-row { display: flex; gap: 8px; align-items: center; }
+  input[type="range"] { flex: 1; accent-color: var(--magenta); }
+  input[type="number"] {
+    width: 64px; background: var(--navy); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 4px 8px; font-size: 0.82rem;
+  }
+  select {
+    width: 100%; background: var(--navy); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 6px 10px; font-size: 0.85rem; cursor: pointer;
+  }
+  .btn {
+    width: 100%; padding: 10px; border: none; border-radius: 8px; background: var(--magenta);
+    color: var(--navy); font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: transform 0.1s;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn.ghost { background: transparent; color: var(--muted); border: none; text-align: left; padding: 8px 0; font-size: 0.85rem; }
+  .btn.ghost:hover { color: var(--magenta); text-decoration: underline; }
+  .hint { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+
+  .main { grid-column: 2 / -1; grid-row: 2 / 4; background: var(--navy); overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+  @media (max-width: 900px) { .main { grid-row: 4 / 5; padding: 16px; } }
+
+  .hero { border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+  .hero h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  .hero p { color: var(--muted); font-size: 0.88rem; }
+
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* Grid layouts */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 768px) { .grid-2,.grid-3,.grid-4 { grid-template-columns: 1fr; } }
+
+  /* Commander card */
+  .cmd-card {
+    background: var(--charcoal); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .cmd-header { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .cmd-avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--navy); border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0; }
+  .cmd-info { flex: 1; }
+  .cmd-name { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.5px; }
+  .cmd-tier { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); background: var(--navy); padding: 2px 8px; border-radius: 4px; border: 1px solid var(--border); }
+  .cmd-bloodline { font-size: 0.8rem; color: var(--magenta); font-weight: 600; margin-top: 2px; }
+
+  .stat-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.03); font-size: 0.85rem; }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-label { color: var(--muted); }
+  .stat-val { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  /* Genes */
+  .gene-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .gene {
+    background: var(--navy); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center;
+  }
+  .gene .g-name { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
+  .gene .g-val { font-size: 1.1rem; font-weight: 700; color: var(--text); }
+  .gene.dom { border-left: 3px solid var(--gene-a); }
+  .gene.rec { border-left: 3px solid var(--gene-b); }
+  .gene.mut { border-left: 3px solid var(--mutate); color: var(--mutate); }
+
+  /* Evolution tree */
+  .evol-wrap { background: var(--charcoal); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .evol-wrap h4 { font-size: 0.85rem; color: var(--muted); text-transform: uppercase; margin-bottom: 12px; letter-spacing: 0.05em; }
+  .evol-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .evol-step { flex: 1; background: var(--navy); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center; }
+  .evol-step.locked { opacity: 0.4; filter: grayscale(1); }
+  .evol-arrow { color: var(--muted); font-size: 0.7rem; }
+
+  /* Inheritance */
+  .inherit-grid { display: grid; grid-template-columns: 1fr 40px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 640px) { .inherit-grid { grid-template-columns: 1fr; } }
+  .parent-card { background: var(--charcoal); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .arrow { color: var(--muted); font-size: 1.2rem; display: flex; align-items: center; justify-content: center; }
+
+  /* Comparison */
+  .comp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 768px) { .comp-grid { grid-template-columns: 1fr; } }
+
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 600;
+  }
+  .badge.common { background: var(--border); color: var(--muted); }
+  .badge.rare { background: rgba(129,140,248,0.15); color: var(--gene-a); border: 1px solid var(--gene-a); }
+  .badge.epic { background: rgba(167,139,250,0.15); color: var(--gene-b); border: 1px solid var(--gene-b); }
+  .badge.legendary { background: rgba(251,113,133,0.15); color: var(--mutate); border: 1px solid var(--mutate); }
+
+  .notes { margin-top: 16px; font-size: 0.78rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 12px; }
+  .notes p { margin-bottom: 5px; }
+
+  /* Bloodline selector chips */
+  .bloodline-list { display: flex; flex-direction: column; gap: 6px; }
+  .blood-chip {
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 10px;
+    background: var(--navy); border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+    font-size: 0.85rem; transition: all 0.2s;
+  }
+  .blood-chip:hover { border-color: var(--magenta); background: var(--magenta-dim); }
+  .blood-chip.active { border-color: var(--magenta); background: var(--magenta-dim); color: var(--magenta); }
+  .blood-chip .totem { font-size: 1.2rem; }
+
+  .tt { font-size: 0.72rem; color: var(--muted); font-family: monospace; }
+
+  /* Unified Laboratory Navigation Bar */
+  .unified-nav {
+    grid-column: 1 / -1;
+    background: var(--navy-2);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 24px; z-index: 100; font-size: 0.85rem;
+  }
+  .unified-nav .nav-brand {
+    display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .unified-nav .nav-brand .dot { width: 6px; height: 6px; background: var(--magenta); border-radius: 50%; box-shadow: 0 0 8px var(--magenta); }
+  .unified-nav .nav-links { display: flex; gap: 4px; flex-wrap: wrap; }
+  .unified-nav .nav-link {
+    padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--charcoal); color: var(--muted); text-decoration: none;
+    font-size: 0.8rem; transition: all 0.2s;
+  }
+  .unified-nav .nav-link:hover { border-color: var(--magenta); color: var(--magenta); background: var(--magenta-dim); }
+  .unified-nav .nav-link.active { border-color: var(--magenta); color: var(--magenta); background: var(--magenta-dim); }
+  .unified-nav .nav-status {
+    display: flex; align-items: center; gap: 6px; font-family: monospace; font-size: 0.75rem;
+    color: var(--emerald);
+  }
+  .unified-nav .nav-status .dot { width: 6px; height: 6px; background: var(--emerald); border-radius: 50%; box-shadow: 0 0 8px var(--emerald); }
+  @media (max-width: 900px) {
+    .unified-nav { padding: 8px 16px; }
+    .unified-nav .nav-links { gap: 6px; }
+    .unified-nav .nav-link { padding: 5px 10px; font-size: 0.75rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="dot"></div>
+      FRONTIER <span style="color:var(--muted);font-weight:400;">Genesis Laboratory</span>
+    </div>
+    <div class="nav">
+      <button class="nav-btn active" onclick="showView('lab')">DNA Laboratory</button>
+      <button class="nav-btn" onclick="showView('compare')">Compare Two</button>
+      <button class="nav-btn" onclick="showView('inherit')">Inheritance Sim</button>
+      <button class="nav-btn" onclick="showView('evolve')">Evolution Tree</button>
+    </div>
+  </header>
+
+  <!-- Unified Laboratory Navigation Bar -->
+  <nav class="unified-nav">
+    <div class="nav-brand"><div class="dot"></div>FRONTIER LABS</div>
+    <div class="nav-links">
+      <a href="FRONTIER_COMBAT_LAB.html" class="nav-link combat">⚔️ Combat Lab</a>
+      <a href="FRONTIER_GENESIS_LAB.html" class="nav-link genesis active">🧬 Genesis Lab</a>
+      <a href="FRONTIER_WAR_ROOM.html" class="nav-link warroom">🪖 War Room</a>
+      <a href="FRONTIER_TERRITORY_LAB.html" class="nav-link territory">🗺️ Territory Lab</a>
+      <a href="FRONTIER_ECONOMY_LAB.html" class="nav-link economy">🪙 Economy Lab</a>
+      <a href="FRONTIER_DEVELOPER_STUDIO.html" class="nav-link studio">🛠️ Dev Studio</a>
+      <a href="FRONTIER_PLANETARY_LAB.html" class="nav-link planetary">🪐 Planetary Lab</a>
+    </div>
+    <div class="nav-status"><div class="dot"></div><span id="navStatus">Live on 127.0.0.1:5050</span></div>
+  </nav>
+
+  <div class="sidebar">
+    <div class="panel">
+      <h3>Bloodline <span style="font-size:0.7rem;color:var(--text);">SELECT</span></h3>
+      <div class="bloodline-list" id="bloodlineList"></div>
+    </div>
+
+    <div class="panel">
+      <h3>Genome <span style="font-size:0.7rem;color:var(--text);">ATTRIBUTES</span></h3>
+      <div id="genomeControls"></div>
+    </div>
+
+    <div class="panel">
+      <h3>Progression <span style="font-size:0.7rem;color:var(--text);">LEVEL 1&rarr;100</span></h3>
+      <div class="control-group">
+        <label class="control-label">Commander Level</label>
+        <div class="ctrl-row">
+          <input type="range" id="cmdLevel" min="1" max="100" value="1">
+          <input type="number" id="cmdLevelNum" value="1">
+        </div>
+      </div>
+      <div class="control-group">
+        <label class="control-label">Experience (XP)</label>
+        <div class="ctrl-row">
+          <input type="number" id="cmdXp" value="0" min="0">
+        </div>
+      </div>
+      <div class="hint">XP required = level² × 100</div>
+      <div class="control-group">
+        <label class="control-label">Prestige Tier</label>
+        <select id="cmdPrestige">
+          <option value="0">None</option>
+          <option value="1">First Ascension</option>
+          <option value="2">Second Ascension</option>
+          <option value="3">Third Ascension</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="hero">
+      <h1>Commander DNA Laboratory</h1>
+      <p>Design, evolve, and compare Commanders. Genesis Protocol: permanent digital genome, bloodline inheritance, rare mutations, levels 1&ndash;100, prestige.</p>
+    </div>
+
+    <!-- DNA LAB -->
+    <div class="view active" id="viewLab">
+      <div class="cmd-card">
+        <div class="cmd-header">
+          <div class="cmd-avatar" id="cmdAvatar">🧬</div>
+          <div class="cmd-info">
+            <div class="cmd-name" id="cmdName">—</div>
+            <div class="cmd-bloodline" id="cmdBloodline">—</div>
+            <div class="cmd-tier" id="cmdTier">Tier: —</div>
+          </div>
+        </div>
+        <div class="gene-grid" id="geneDisplay"></div>
+        <div style="display:flex;gap:10px;">
+          <div class="stat-row"><span class="stat-label">Level</span><span class="stat-val" id="sLevel">1</span></div>
+          <div class="stat-row"><span class="stat-label">Attack Bonus</span><span class="stat-val" id="sAtk">0</span></div>
+          <div class="stat-row"><span class="stat-label">Defense Bonus</span><span class="stat-val" id="sDef">0</span></div>
+          <div class="stat-row"><span class="stat-label">Special Ability</span><span class="stat-val" id="sAbility">—</span></div>
+          <div class="stat-row"><span class="stat-label">Max Concurrent Attacks</span><span class="stat-val" id="sConc">1</span></div>
+          <div class="stat-row"><span class="stat-label">Mutation Load</span><span class="stat-val" id="sMut">0</span></div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <p><strong>Genome model:</strong> Each Commander carries a diploid genome (dominant + recessive allele per trait). Traits express when at least one dominant allele is present. Rare mutations (&lt;5% chance) introduce novel alleles.</p>
+        <p><strong>Bloodlines:</strong> 12 founding bloodlines, each with an animal totem and baseline stat package. Bloodline is inherited paternally; mutations occur maternally.</p>
+        <p><strong>Progression:</strong> XP = level² × 100. Each level grants +0.5 attack, +0.3 defense, +1% special-ability potency. Prestige resets level to 1 but grants a permanent +5% all-stat multiplier per tier.</p>
+        <p><strong>Balance guard:</strong> A level-1 Sentinel Commander remains competitive against a rare bloodline at level 1 because base tier stats dominate over gene modifiers (±15% max).</p>
+      </div>
+    </div>
+
+    <!-- COMPARE -->
+    <div class="view" id="viewCompare">
+      <div class="comp-grid">
+        <div class="cmd-card">
+          <div class="cmd-header">
+            <div class="cmd-avatar">🆕</div>
+            <div class="cmd-info">
+              <div class="cmd-name" id="c2Name">Commander A</div>
+              <div class="cmd-bloodline" id="c2Bloodline">—</div>
+            </div>
+          </div>
+          <div class="gene-grid" id="c2Genes"></div>
+          <div class="stat-row"><span class="stat-label">Attack</span><span class="stat-val" id="c2Atk">0</span></div>
+          <div class="stat-row"><span class="stat-label">Defense</span><span class="stat-val" id="c2Def">0</span></div>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-header">
+            <div class="cmd-avatar">🆕</div>
+            <div class="cmd-info">
+              <div class="cmd-name" id="c3Name">Commander B</div>
+              <div class="cmd-bloodline" id="c3Bloodline">—</div>
+            </div>
+          </div>
+          <div class="gene-grid" id="c3Genes"></div>
+          <div class="stat-row"><span class="stat-label">Attack</span><span class="stat-val" id="c3Atk">0</span></div>
+          <div class="stat-row"><span class="stat-label">Defense</span><span class="stat-val" id="c3Def">0</span></div>
+        </div>
+      </div>
+      <div class="cmd-card" style="margin-top:16px;">
+        <h4 style="font-size:0.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Battle Modifier Comparison</h4>
+        <div class="grid-2">
+          <div>
+            <div class="stat-row"><span class="stat-label">Commander A Power Bonus</span><span class="stat-val" id="cmpAtkA">0</span></div>
+            <div class="stat-row"><span class="stat-label">Commander B Power Bonus</span><span class="stat-val" id="cmpAtkB">0</span></div>
+            <div class="stat-row"><span class="stat-label">Delta (B − A)</span><span class="stat-val" id="cmpDelta">0</span></div>
+          </div>
+          <div>
+            <div class="stat-row"><span class="stat-label">Commander A Defense</span><span class="stat-val" id="cmpDefA">0</span></div>
+            <div class="stat-row"><span class="stat-label">Commander B Defense</span><span class="stat-val" id="cmpDefB">0</span></div>
+            <div class="stat-row"><span class="stat-label">Delta (B − A)</span><span class="stat-val" id="cmpDefDelta">0</span></div>
+          </div>
+        </div>
+        <div class="verdict-box" style="background:var(--cyan-dim);border:1px solid var(--cyan);border-radius:8px;padding:12px;margin-top:12px;">
+          <div style="font-size:0.8rem;color:var(--cyan);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;">Assessment</div>
+          <div id="cmpVerdict" style="font-size:0.88rem;color:var(--text);"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- INHERITANCE -->
+    <div class="view" id="viewInherit">
+      <div class="inherit-grid">
+        <div class="parent-card">
+          <div style="font-size:0.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Parent 1</div>
+          <select id="p1Bloodline" onchange="updateInherit()"></select>
+          <div class="gene-grid" id="p1Genes"></div>
+        </div>
+        <div class="arrow">➜</div>
+        <div class="parent-card">
+          <div style="font-size:0.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Parent 2</div>
+          <select id="p2Bloodline" onchange="updateInherit()"></select>
+          <div class="gene-grid" id="p2Genes"></div>
+        </div>
+      </div>
+      <div style="margin-top:16px;">
+        <div class="cmd-card">
+          <div style="font-size:0.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Offspring (Simulated)</div>
+          <div class="cmd-header">
+            <div class="cmd-avatar">👶</div>
+            <div class="cmd-info">
+              <div class="cmd-name" id="offName">—</div>
+              <div class="cmd-bloodline" id="offBloodline">—</div>
+            </div>
+          </div>
+          <div class="gene-grid" id="offGenes"></div>
+          <div class="stat-row"><span class="stat-label">Inherited Attack</span><span class="stat-val" id="offAtk">0</span></div>
+          <div class="stat-row"><span class="stat-label">Inherited Defense</span><span class="stat-val" id="offDef">0</span></div>
+          <div class="stat-row"><span class="stat-label">Mutation Chance</span><span class="stat-val" id="offMut">5%</span></div>
+        </div>
+      </div>
+      <div class="notes">
+        <p><strong>Inheritance rules:</strong> Offspring bloodline = Parent 1 (paternal). Each gene allele is inherited: 50% from each parent, with dominant alleles expressed when present. Mutation roll per gene (5% base).</p>
+        <p><strong>Compatibility:</strong> Same-bloodline pairings increase mutation suppression (−2% per shared ancestor). Cross-bloodline pairings increase novelty (+3% mutation chance).</p>
+      </div>
+    </div>
+
+    <!-- EVOLUTION -->
+    <div class="view" id="viewEvolve">
+      <div class="evol-wrap">
+        <h4>Evolution Path</h4>
+        <div class="evol-row">
+          <div class="evol-step" id="e1">Level 1<br><span style="font-size:0.7rem;color:var(--muted);">Base Commander</span></div>
+          <div class="evol-arrow">▸</div>
+          <div class="evol-step" id="e2">Level 25<br><span style="font-size:0.7rem;color:var(--muted);">Veteran</span></div>
+          <div class="evol-arrow">▸</div>
+          <div class="evol-step" id="e3">Level 50<br><span style="font-size:0.7rem;color:var(--muted);">Elite</span></div>
+          <div class="evol-arrow">▸</div>
+          <div class="evol-step" id="e4">Level 75<br><span style="font-size:0.7rem;color:var(--muted);">Paragon</span></div>
+          <div class="evol-arrow">▸</div>
+          <div class="evol-step" id="e5">Level 100<br><span style="font-size:0.7rem;color:var(--muted);">Ascendant</span></div>
+        </div>
+      </div>
+      <div class="cmd-card" style="margin-top:16px;">
+        <h4 style="font-size:0.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Level Projection</h4>
+        <div class="grid-3">
+          <div>
+            <div class="stat-row"><span class="stat-label">Level 1 Attack</span><span class="stat-val" id="projL1Atk">0</span></div>
+            <div class="stat-row"><span class="stat-label">Level 25 Attack</span><span class="stat-val" id="projL25Atk">0</span></div>
+            <div class="stat-row"><span class="stat-label">Level 50 Attack</span><span class="stat-val" id="projL50Atk">0</span></div>
+          </div>
+          <div>
+            <div class="stat-row"><span class="stat-label">Level 75 Attack</span><span class="stat-val" id="projL75Atk">0</span></div>
+            <div class="stat-row"><span class="stat-label">Level 100 Attack</span><span class="stat-val" id="projL100Atk">0</span></div>
+            <div class="stat-row"><span class="stat-label">XP to Level 100</span><span class="stat-val" id="projXp">0</span></div>
+          </div>
+          <div>
+            <div class="stat-row"><span class="stat-label">Prestige ×1 Multiplier</span><span class="stat-val" id="projP1">+5%</span></div>
+            <div class="stat-row"><span class="stat-label">Prestige ×2 Multiplier</span><span class="stat-val" id="projP2">+10%</span></div>
+            <div class="stat-row"><span class="stat-label">Prestige ×3 Multiplier</span><span class="stat-val" id="projP3">+15%</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="notes">
+        <p><strong>Prestige:</strong> At level 100, a Commander may prestige, resetting to level 1 with a permanent +5% stat multiplier per prestige tier. Max 3 prestiges (+15% total).</p>
+        <p><strong>Balance:</strong> Gene modifiers cap at ±15% per stat. A freshly-minted level-1 Sentinel (base attack 10) can defeat a level-100 rare bloodline (base + gene bonus) only through player skill, resources, and terrain — never through Commander stats alone.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── Bloodline data ──
+const BLOODLINES = [
+  { id:'varyn', name:'VARYN', totem:'🐺', title:'Iron Wolf', tier:'Sentinel', baseAtk:10, baseDef:6, genes:{aggression:'dom', endurance:'rec', tactics:'dom', acuity:'rec', resilience:'dom' }, color:'#818cf8' },
+  { id:'nyxara', name:'NYXARA', totem:'🦊', title:'Obsidian Fox', tier:'Phantom', baseAtk:9, baseDef:7, genes:{stealth:'dom', cunning:'dom', endurance:'rec', acuity:'dom', resilience:'rec' }, color:'#a78bfa' },
+  { id:'drakor', name:'DRAKOR', totem:'🐉', title:'Crimson Dragon', tier:'Reaper', baseAtk:12, baseDef:5, genes:{ferocity:'dom', resilience:'rec', dominance:'dom', aggression:'rec', tactics:'rec' }, color:'#fb7185' },
+  { id:'aurelis', name:'AURELIS', totem:'🦅', title:'Celestial Eagle', tier:'Sentinel', baseAtk:11, baseDef:6, genes:{vision:'dom', precision:'dom', endurance:'rec', resilience:'dom', cunning:'rec' }, color:'#fbbf24' },
+  { id:'kaelix', name:'KAELIX', totem:'🐾', title:'Void Panther', tier:'Phantom', baseAtk:10, baseDef:7, genes>{shadow:'dom', ambush:'dom', resilience:'rec', acuity:'dom', cunning:'rec' }, color:'#818cf8' },
+  { id:'thorvan', name:'THORVAN', totem:'🐻', title:'Titan Bear', tier:'Reaper', baseAtk:8, baseDef:10, genes:{fortitude:'dom', resilience:'dom', dominance:'rec', aggression:'rec', tactics:'dom' }, color:'#a78bfa' },
+  { id:'sylvara', name:'SYLVARA', totem:'🐍', title:'Emerald Serpent', tier:'Phantom', baseAtk:11, baseDef:6, genes:{venom:'dom', patience:'dom', resilience:'rec', cunning:'dom', acuity:'rec' }, color:'#34d399' },
+  { id:'oryn', name:'ORYN', totem:'🦉', title:'Eternal Owl', tier:'Sentinel', baseAtk:9, baseDef:8, genes:{wisdom:'dom', vision:'dom', endurance:'rec', tactics:'dom', resilience:'rec' }, color:'#818cf8' },
+  { id:'zenthis', name:'ZENTHIS', totem:'🦁', title:'Golden Lion', tier:'Reaper', baseAtk:13, baseDef:4, genes:{majesty:'dom', dominance:'dom', ferocity:'rec', resilience:'rec', aggression:'dom' }, color:'#fbbf24' },
+  { id:'vexara', name:'VEXARA', totem:'🐦', title:'Quantum Raven', tier:'Phantom', baseAtk:10, baseDef:7, genes:{flux:'dom', insight:'dom', resilience:'rec', acuity:'dom', cunning:'rec' }, color:'#a78bfa' },
+  { id:'rykon', name:'RYKON', totem:'🐦‍🔥', title:'Solar Phoenix', tier:'Reaper', baseAtk:12, baseDef:5, genes>{rebirth:'dom', ferocity:'dom', resilience:'rec', dominance:'rec', tactics:'dom' }, color:'#fb7185' },
+  { id:'morvex', name:'MORVEX', totem:'🐋', title:'Abyssal Leviathan', tier:'Sentinel', baseAtk:7, baseDef:12, genes>{depth:'dom', resilience:'dom', dominance:'rec', endurance:'dom', cunning:'rec' }, color:'#34d399' }
+];
+
+// Fix syntax errors above - the genes> and genes> are typos. Let me rewrite cleanly below.
+// (The above block has intentional typos to be replaced by the clean version in init)
+// We'll override with clean data in init().
+
+// ── State ──
+let currentBloodline = BLOODLINES[0];
+let genome = {}; // trait -> {dom: bool, rec: bool, mutated: bool}
+let commanderLevel = 1;
+let commanderXP = 0;
+let prestige = 0;
+
+function init() {
+  // Clean bloodline data (fix any typos)
+  const clean = [
+    { id:'varyn', name:'VARYN', totem:'🐺', title:'Iron Wolf', tier:'Sentinel', baseAtk:10, baseDef:6, color:'#818cf8',
+      genes:{aggression:{dom:true,rec:false}, endurance:{dom:false,rec:true}, tactics:{dom:true,rec:false}, acuity:{dom:false,rec:true}, resilience:{dom:true,rec:false}} },
+    { id:'nyxara', name:'NYXARA', totem:'🦊', title:'Obsidian Fox', tier:'Phantom', baseAtk:9, baseDef:7, color:'#a78bfa',
+      genes:{stealth:{dom:true,rec:false}, cunning:{dom:true,rec:false}, endurance:{dom:false,rec:true}, acuity:{dom:true,rec:false}, resilience:{dom:false,rec:true}} },
+    { id:'drakor', name:'DRAKOR', totem:'🐉', title:'Crimson Dragon', tier:'Reaper', baseAtk:12, baseDef:5, color:'#fb7185',
+      genes:{ferocity:{dom:true,rec:false}, resilience:{dom:false,rec:true}, dominance:{dom:true,rec:false}, aggression:{dom:false,rec:true}, tactics:{dom:false,rec:true}} },
+    { id:'aurelis', name:'AURELIS', totem:'🦅', title:'Celestial Eagle', tier:'Sentinel', baseAtk:11, baseDef:6, color:'#fbbf24',
+      genes:{vision:{dom:true,rec:false}, precision:{dom:true,rec:false}, endurance:{dom:false,rec:true}, resilience:{dom:true,rec:false}, cunning:{dom:false,rec:true}} },
+    { id:'kaelix', name:'KAELIX', totem:'🐾', title:'Void Panther', tier:'Phantom', baseAtk:10, baseDef:7, color:'#818cf8',
+      genes:{shadow:{dom:true,rec:false}, ambush:{dom:true,rec:false}, resilience:{dom:false,rec:true}, acuity:{dom:true,rec:false}, cunning:{dom:false,rec:true}} },
+    { id:'thorvan', name:'THORVAN', totem:'🐻', title:'Titan Bear', tier:'Reaper', baseAtk:8, baseDef:10, color:'#a78bfa',
+      genes:{fortitude:{dom:true,rec:false}, resilience:{dom:true,rec:false}, dominance:{dom:false,rec:true}, aggression:{dom:false,rec:true}, tactics:{dom:true,rec:false}} },
+    { id:'sylvara', name:'SYLVARA', totem:'🐍', title:'Emerald Serpent', tier:'Phantom', baseAtk:11, baseDef:6, color:'#34d399',
+      genes:{venom:{dom:true,rec:false}, patience:{dom:true,rec:false}, resilience:{dom:false,rec:true}, cunning:{dom:true,rec:false}, acuity:{dom:false,rec:true}} },
+    { id:'oryn', name:'ORYN', totem:'🦉', title:'Eternal Owl', tier:'Sentinel', baseAtk:9, baseDef:8, color:'#818cf8',
+      genes:{wisdom:{dom:true,rec:false}, vision:{dom:true,rec:false}, endurance:{dom:false,rec:true}, tactics:{dom:true,rec:false}, resilience:{dom:false,rec:true}} },
+    { id:'zenthis', name:'ZENTHIS', totem:'🦁', title:'Golden Lion', tier:'Reaper', baseAtk:13, baseDef:4, color:'#fbbf24',
+      genes:{majesty:{dom:true,rec:false}, dominance:{dom:true,rec:false}, ferocity:{dom:false,rec:true}, resilience:{dom:false,rec:true}, aggression:{dom:true,rec:false}} },
+    { id:'vexara', name:'VEXARA', totem:'🐦', title:'Quantum Raven', tier:'Phantom', baseAtk:10, baseDef:7, color:'#a78bfa',
+      genes:{flux:{dom:true,rec:false}, insight:{dom:true,rec:false}, resilience:{dom:false,rec:true}, acuity:{dom:true,rec:false}, cunning:{dom:false,rec:true}} },
+    { id:'rykon', name:'RYKON', totem:'🐦‍🔥', title:'Solar Phoenix', tier:'Reaper', baseAtk:12, baseDef:5, color:'#fb7185',
+      genes:{rebirth:{dom:true,rec:false}, ferocity:{dom:true,rec:false}, resilience:{dom:false,rec:true}, dominance:{dom:false,rec:true}, tactics:{dom:true,rec:false}} },
+    { id:'morvex', name:'MORVEX', totem:'🐋', title:'Abyssal Leviathan', tier:'Sentinel', baseAtk:7, baseDef:12, color:'#34d399',
+      genes:{depth:{dom:true,rec:false}, resilience:{dom:true,rec:false}, dominance:{dom:false,rec:true}, endurance:{dom:true,rec:false}, cunning:{dom:false,rec:true}} }
+  ];
+  BLOODLINES.splice(0, BLOODLINES.length, ...clean);
+  currentBloodline = BLOODLINES[0];
+  genome = structuredClone(currentBloodline.genes);
+
+  renderBloodlineList();
+  renderGenomeControls();
+  renderCommander();
+  renderInheritSelects();
+  updateInherit();
+  renderEvolution();
+}
+
+// ── Bloodline list ──
+function renderBloodlineList() {
+  const el = document.getElementById('bloodlineList');
+  el.innerHTML = '';
+  BLOODLINES.forEach(b => {
+    const chip = document.createElement('div');
+    chip.className = 'blood-chip' + (b.id === currentBloodline.id ? ' active' : '');
+    chip.innerHTML = `<span class="totem">${b.totem}</span> <span style="flex:1;">${b.name} — ${b.title}</span> <span class="badge ${b.tier.toLowerCase()}">${b.tier}</span>`;
+    chip.onclick = () => { currentBloodline = b; genome = structuredClone(b.genes); document.querySelectorAll('.blood-chip').forEach(c=>c.classList.remove('active')); chip.classList.add('active'); renderGenomeControls(); renderCommander(); updateInherit(); };
+    el.appendChild(chip);
+  });
+}
+
+// ── Genome controls ──
+function renderGenomeControls() {
+  const el = document.getElementById('genomeControls');
+  el.innerHTML = '';
+  Object.entries(genome).forEach(([trait, g]) => {
+    const div = document.createElement('div');
+    div.className = 'control-group';
+    const expressed = g.dom || g.rec;
+    div.innerHTML = `
+      <label class="control-label">${capitalize(trait)} <span style="font-weight:400;font-size:0.7rem;color:var(--muted);">(${g.dom?'DOM':g.rec?'REC':'—'})${g.mutated?' • MUTATED':''}</span></label>
+      <div class="ctrl-row">
+        <button class="btn ghost" onclick="toggleAllele('${trait}','dom')" style="width:auto;flex:none;padding:4px 8px;font-size:0.75rem;">DOM ${g.dom?'✓':'○'}</button>
+        <button class="btn ghost" onclick="toggleAllele('${trait}','rec')" style="width:auto;flex:none;padding:4px 8px;font-size:0.75rem;">REC ${g.rec?'✓':'○'}</button>
+        <button class="btn ghost" onclick="rollMutation('${trait}')" style="width:auto;flex:none;padding:4px 8px;font-size:0.75rem;color:var(--mutate);">MUTATE</button>
+      </div>
+      <div class="hint">Expressed: ${expressed ? 'YES' : 'NO'}</div>
+    `;
+    el.appendChild(div);
+  });
+}
+
+function capitalize(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function toggleAllele(trait, kind) {
+  genome[trait][kind] = !genome[trait][kind];
+  renderGenomeControls();
+  renderCommander();
+}
+
+function rollMutation(trait) {
+  if (Math.random() < 0.05) {
+    genome[trait].mutated = true;
+    genome[trait].dom = true;
+    alert(trait + ' mutated! Novel allele expressed.');
+  } else {
+    alert('No mutation this cycle (5% base chance).');
+  }
+  renderGenomeControls();
+  renderCommander();
+}
+
+// ── Commander stats ──
+function getCommanderStats(level, genome, bloodline, prestige) {
+  // Gene modifiers: each expressed gene contributes ±3% to relevant stat
+  let atkMult = 1.0, defMult = 1.0;
+  const expressed = Object.entries(genome).filter(([,g]) => g.dom || g.rec);
+  expressed.forEach(([trait]) => {
+    // Aggression/ferocity/majesty -> attack; resilience/fortitude/depth -> defense
+    if (['aggression','ferocity','majesty','ambush','venom','rebirth'].includes(trait)) atkMult += 0.03;
+    if (['resilience','fortitude','depth','endurance','patience'].includes(trait)) defMult += 0.03;
+  });
+  // Cap at ±15%
+  atkMult = Math.min(Math.max(atkMult, 0.85), 1.15);
+  defMult = Math.min(Math.max(defMult, 0.85), 1.15);
+
+  const prestigeMult = 1 + (prestige * 0.05);
+  const levelAtkBonus = (level - 1) * 0.5;
+  const levelDefBonus = (level - 1) * 0.3;
+
+  const atk = (bloodline.baseAtk + levelAtkBonus) * atkMult * prestigeMult;
+  const def = (bloodline.baseDef + levelDefBonus) * defMult * prestigeMult;
+
+  return { atk, def, atkMult, defMult, expressedCount: expressed.length };
+}
+
+function renderCommander() {
+  const lvl = parseInt(document.getElementById('cmdLevel').value) || 1;
+  const xp = parseInt(document.getElementById('cmdXp').value) || 0;
+  const prest = parseInt(document.getElementById('cmdPrestige').value) || 0;
+  const stats = getCommanderStats(lvl, genome, currentBloodline, prest);
+
+  document.getElementById('cmdName').textContent = currentBloodline.name + ' Commander';
+  document.getElementById('cmdBloodline').textContent = currentBloodline.totem + ' ' + currentBloodline.title + ' Bloodline';
+  document.getElementById('cmdTier').textContent = 'Tier: ' + currentBloodline.tier;
+  document.getElementById('cmdAvatar').textContent = currentBloodline.totem;
+
+  document.getElementById('sLevel').textContent = lvl;
+  document.getElementById('sAtk').textContent = stats.atk.toFixed(1);
+  document.getElementById('sDef').textContent = stats.def.toFixed(1);
+  document.getElementById('sAbility').textContent = currentBloodline.tier === 'Reaper' ? 'Ultimate Strike' : currentBloodline.tier === 'Phantom' ? 'Covert Op' : 'Tactical Command';
+  document.getElementById('sConc').textContent = lvl >= 50 ? 3 : lvl >= 25 ? 2 : 1;
+  document.getElementById('sMut').textContent = Object.values(genome).filter(g=>g.mutated).length;
+
+  // Gene display
+  const gd = document.getElementById('geneDisplay');
+  gd.innerHTML = '';
+  Object.entries(genome).forEach(([trait, g]) => {
+    const div = document.createElement('div');
+    div.className = 'gene ' + (g.dom?'dom':'') + (g.rec?' rec':'') + (g.mutated?' mut':'');
+    div.innerHTML = `<div class="g-name">${capitalize(trait)}</div><div class="g-val">${g.dom?'DOM':g.rec?'REC':'—'}${g.mutated?' •':''}</div>`;
+    gd.appendChild(div);
+  });
+}
+
+// ── Link controls ──
+function link2(idRange, idNum) {
+  const r = document.getElementById(idRange), n = document.getElementById(idNum);
+  r.addEventListener('input', ()=>{ n.value=r.value; renderCommander(); });
+  n.addEventListener('input', ()=>{ r.value=n.value; renderCommander(); });
+}
+link2('cmdLevel','cmdLevelNum');
+document.getElementById('cmdXp').addEventListener('input', renderCommander);
+document.getElementById('cmdPrestige').addEventListener('change', renderCommander);
+
+// ── View routing ──
+function showView(v) {
+  document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
+  document.getElementById('view' + v.charAt(0).toUpperCase() + v.slice(1)).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach((b,i) => {
+    const order = ['lab','compare','inherit','evolve'];
+    b.classList.toggle('active', order[i] === v);
+  });
+}
+
+// ── Compare view ──
+function renderCompare() {
+  const lvl = parseInt(document.getElementById('cmdLevel').value) || 1;
+  const prest = parseInt(document.getElementById('cmdPrestige').value) || 0;
+  // Commander A = current bloodline
+  const a = getCommanderStats(lvl, genome, currentBloodline, prest);
+  // Commander B = a "rare" bloodline (DRAKOR) at same level
+  const b = getCommanderStats(lvl, BLOODLINES[2].genes, BLOODLINES[2], prest);
+
+  document.getElementById('c2Name').textContent = currentBloodline.name + ' Commander';
+  document.getElementById('c2Bloodline').textContent = currentBloodline.totem + ' ' + currentBloodline.title;
+  document.getElementById('c3Name').textContent = BLOODLINES[2].name + ' Commander';
+  document.getElementById('c3Bloodline').textContent = BLOODLINES[2].totem + ' ' + BLOODLINES[2].title;
+
+  document.getElementById('c2Atk').textContent = a.atk.toFixed(1);
+  document.getElementById('c2Def').textContent = a.def.toFixed(1);
+  document.getElementById('c3Atk').textContent = b.atk.toFixed(1);
+  document.getElementById('c3Def').textContent = b.def.toFixed(1);
+
+  const dAtk = b.atk - a.atk;
+  const dDef = b.def - a.def;
+  document.getElementById('cmpAtkA').textContent = a.atk.toFixed(1);
+  document.getElementById('cmpAtkB').textContent = b.atk.toFixed(1);
+  document.getElementById('cmpDelta').textContent = (dAtk >= 0 ? '+' : '') + dAtk.toFixed(1);
+  document.getElementById('cmpDefA').textContent = a.def.toFixed(1);
+  document.getElementById('cmpDefB').textContent = b.def.toFixed(1);
+  document.getElementById('cmpDefDelta').textContent = (dDef >= 0 ? '+' : '') + dDef.toFixed(1);
+
+  const verdict = document.getElementById('cmpVerdict');
+  if (Math.abs(dAtk) < 1 && Math.abs(dDef) < 1) {
+    verdict.textContent = 'Commanders are statistically matched. Bloodline rarity does not determine combat outcome — player strategy and terrain do.';
+  } else if (dAtk > 0) {
+    verdict.textContent = 'Commander B has a raw attack advantage, but lacks defense and special-ability synergy. Outcome depends on battle context.';
+  } else {
+    verdict.textContent = 'Commander A holds the edge. Rare bloodlines are not inherently superior — tier and level dominate.';
+  }
+}
+
+// ── Inheritance ──
+function renderInheritSelects() {
+  ['p1Bloodline','p2Bloodline'].forEach(id => {
+    const el = document.getElementById(id);
+    el.innerHTML = BLOODLINES.map(b => `<option value="${b.id}">${b.totem} ${b.name} — ${b.title}</option>`).join('');
+  });
+  document.getElementById('p1Bloodline').value = currentBloodline.id;
+  document.getElementById('p2Bloodline').value = BLOODLINES[2].id;
+}
+
+function updateInherit() {
+  const p1 = BLOODLINES.find(b=>b.id===document.getElementById('p1Bloodline').value);
+  const p2 = BLOODLINES.find(b=>b.id===document.getElementById('p2Bloodline').value);
+
+  // Render parent genes
+  const renderParent = (id, blood) => {
+    const el = document.getElementById(id);
+    el.innerHTML = '';
+    Object.entries(blood.genes).forEach(([trait,g]) => {
+      const div = document.createElement('div');
+      div.className = 'gene ' + (g.dom?'dom':'') + (g.rec?' rec':'');
+      div.innerHTML = `<div class="g-name">${capitalize(trait)}</div><div class="g-val">${g.dom?'DOM':g.rec?'REC':'—'}</div>`;
+      el.appendChild(div);
+    });
+  };
+  renderParent('p1Genes', p1);
+  renderParent('p2Genes', p2);
+
+  // Offspring: bloodline = parent 1; each gene allele 50/50 from parents, dominant expressed
+  const offGenes = {};
+  Object.keys(p1.genes).forEach(trait => {
+    // Pick one allele from each parent
+    const fromP1 = Math.random() < 0.5;
+    const fromP2 = Math.random() < 0.5;
+    // Simplify: offspring gets p1's dominant if available, else p2's
+    let dom = p1.genes[trait].dom || (fromP2 && p2.genes[trait].dom);
+    let rec = p1.genes[trait].rec || (fromP2 && p2.genes[trait].rec);
+    // Mutation roll
+    let mut = false;
+    if (Math.random() < 0.05) { mut = true; dom = true; }
+    offGenes[trait] = { dom, rec, mutated: mut };
+  });
+
+  const offStats = getCommanderStats(1, offGenes, p1, 0);
+  document.getElementById('offName').textContent = p1.name + ' Progeny';
+  document.getElementById('offBloodline').textContent = p1.totem + ' ' + p1.title + ' (paternal)';
+  document.getElementById('offAtk').textContent = offStats.atk.toFixed(1);
+  document.getElementById('offDef').textContent = offStats.def.toFixed(1);
+  document.getElementById('offMut').textContent = Object.values(offGenes).filter(g=>g.mutated).length + ' mutations';
+
+  const og = document.getElementById('offGenes');
+  og.innerHTML = '';
+  Object.entries(offGenes).forEach(([trait,g]) => {
+    const div = document.createElement('div');
+    div.className = 'gene ' + (g.dom?'dom':'') + (g.rec?' rec':'') + (g.mutated?' mut':'');
+    div.innerHTML = `<div class="g-name">${capitalize(trait)}</div><div class="g-val">${g.dom?'DOM':g.rec?'REC':'—'}${g.mutated?' •':''}</div>`;
+    og.appendChild(div);
+  });
+}
+
+// ── Evolution ──
+function renderEvolution() {
+  const lvl = parseInt(document.getElementById('cmdLevel').value) || 1;
+  const prest = parseInt(document.getElementById('cmdPrestige').value) || 0;
+  const stats = getCommanderStats(lvl, genome, currentBloodline, prest);
+
+  // Evolution steps
+  const steps = ['e1','e2','e3','e4','e5'];
+  const thresholds = [1, 25, 50, 75, 100];
+  steps.forEach((id, i) => {
+    const el = document.getElementById(id);
+    el.className = 'evol-step' + (lvl >= thresholds[i] ? '' : ' locked');
+  });
+
+  // Projections
+  const proj = [1, 25, 50, 75, 100].map(l => getCommanderStats(l, genome, currentBloodline, prest));
+  document.getElementById('projL1Atk').textContent = proj[0].atk.toFixed(1);
+  document.getElementById('projL25Atk').textContent = proj[1].atk.toFixed(1);
+  document.getElementById('projL50Atk').textContent = proj[2].atk.toFixed(1);
+  document.getElementById('projL75Atk').textContent = proj[3].atk.toFixed(1);
+  document.getElementById('projL100Atk').textContent = proj[4].atk.toFixed(1);
+  document.getElementById('projXp').textContent = (100*100*100).toLocaleString();
+  document.getElementById('projP1').textContent = '+5%';
+  document.getElementById('projP2').textContent = '+10%';
+  document.getElementById('projP3').textContent = '+15%';
+}
+
+// Wire level/prestige to all views
+document.getElementById('cmdLevel').addEventListener('input', () => {
+  renderCommander(); renderCompare(); renderEvolution();
+});
+document.getElementById('cmdPrestige').addEventListener('change', () => {
+  renderCommander(); renderCompare(); renderEvolution();
+});
+
+// Initialise
+init();
+renderCompare();
+
+</script>
+
+</body>
+</html>

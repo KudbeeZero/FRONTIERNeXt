@@ -1,0 +1,64 @@
+﻿
+## A. Iron per mine, mountain plot richness 72 (rules: proposed)
+- Unupgraded: 28
+- +1 yield upgrade: 34
+- 5 yield upgrades (max): 57
+- 5 upgrades + Data Centre L3: 61
+- … + satellite: 77
+- … + sabotaged: 38
+
+Breakdown shown to the player for the last line:
+Base iron: 20 iron
+  ×2 mountain +100% → 40
+  ×0.72 Richness 72 → 28.8
+  ×2.15 Investment ×2.15 → 61.92
+  ×1.25 Satellite (52 min left) → 77.4
+  ×0.5 Sabotaged (18 min left) → 38.7
+  → Rounded down → 38
+  = 38 iron
+
+## B. Mine cooldown and storage
+- AI Lab L0: cooldown 300 s
+- AI Lab L1: cooldown 270 s
+- AI Lab L3: cooldown 210 s
+- Storage Depot L0: capacity 800
+- Storage Depot L1: capacity 1000
+- Storage Depot L3: capacity 1400
+
+## C. Defence power, mountain plot (rules: current vs proposed)
+- Base defence 2: current 42.0 → proposed 42.0
+- + Turret L2: current 182.0 → proposed 168.0
+- + Shield L1: current 294.0 → proposed 273.0
+- + Fortress: current 469.0 → proposed 441.0
+- … while EMP'd: current 427.0 → proposed 399.0
+
+## D. Win chance shown vs real (100 attack power vs defence)
+- defence 60: today's forecast 63% | real 100%
+- defence 90: today's forecast 53% | real 95%
+- defence 95: today's forecast 51% | real 71%
+- defence 100: today's forecast 50% | real 48%
+- defence 105: today's forecast 49% | real 24%
+- defence 110: today's forecast 48% | real 5%
+- defence 150: today's forecast 40% | real 0%
+
+## E. Dormant subplot mechanics — PREVIEW ONLY (not current, not approved)
+- Resource subplot, KRONOS player: 40
+- Resource subplot, SPECTRE player (+15%): 46
+- … unpowered (no energy subplot, ×0.75): 34
+- … Iron Operations L2 (+20% iron): 55
+- … orbital burst active (+50%): 83
+Base iron: 20 iron
+  ×2 mountain +100% → 40
+  ×0.72 Richness 72 → 28.8
+  ×1.4 Investment ×1.40 → 40.32
+  ×1.15 SPECTRE resource bonus → 46.37
+  ×1.2 Extraction Complex iron L2 → 55.64
+  ×1.5 Orbital resource burst (9 min left) → 83.46
+  → Rounded down → 83
+  = 83 iron
+
+## F. Territory buildings — REAL shared/territory.ts (main c1dae3d), per minute
+- {"headquarters":1,"mine":1}: power 10/8 (eff 1.00) → iron 11.52, crystal 0.36; next mine level costs {"iron":125,"fuel":50,"research":15} and 90 s
+- {"headquarters":2,"mine":2}: power 20/16 (eff 1.00) → iron 23.04, crystal 0.72; next mine level costs {"iron":250,"fuel":100,"crystal":10,"research":40} and 240 s
+- {"headquarters":2,"mine":2,"power_plant":1}: power 45/16 (eff 1.00) → iron 23.04, crystal 0.72, fuel 1.60; next mine level costs {"iron":250,"fuel":100,"crystal":10,"research":40} and 240 s
+- {"headquarters":3,"mine":3,"power_plant":1,"farm":1}: power 55/29 (eff 1.00) → iron 34.56, crystal 1.08, fuel 1.60, food 3.00; next mine level costs {"iron":250,"fuel":100,"crystal":10,"research":40} and 240 s

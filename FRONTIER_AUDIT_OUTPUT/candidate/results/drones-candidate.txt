@@ -1,0 +1,13 @@
+﻿✔ no target → no charge (2.8833ms)
+✔ a drone returns with a report after 15 minutes (0.5702ms)
+✔ the report shows the target's real stores, not invented numbers (0.6882ms)
+✔ returned drones do not block new launches (6th drone after the first 5 returned) (1.1608ms)
+✔ a refused launch never charges (0.9109ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 594.7164

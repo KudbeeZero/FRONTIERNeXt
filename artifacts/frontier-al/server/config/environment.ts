@@ -77,6 +77,7 @@ export function environmentErrors(env: Env = process.env): string[] {
 
 export function devToolsEnabled(env: Env = process.env): boolean {
   return (
+    env.FRONTIER_GENESIS_PREVIEW_SAFE_MODE !== "true" &&
     appEnv(env) === "local" &&
     env.NODE_ENV !== "production" &&
     env.ALGORAND_NETWORK === "localnet" &&

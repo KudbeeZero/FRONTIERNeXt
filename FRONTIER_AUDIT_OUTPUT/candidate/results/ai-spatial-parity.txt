@@ -1,0 +1,9 @@
+﻿SPECTRE  range 0.11: 796 owned, 0 hits — original 1407 ms, grid 493.4 ms, identical order
+SPECTRE  range 0.154: 796 owned, 0 hits — original 1299 ms, grid 590.2 ms, identical order
+KRONOS   range 0.11: 1 owned, 0 hits — original 3 ms, grid 2.1 ms, identical order
+KRONOS   range 0.154: 1 owned, 0 hits — original 9 ms, grid 3.0 ms, identical order
+VANGUARD range 0.11: 1 owned, 0 hits — original 5 ms, grid 2.8 ms, identical order
+VANGUARD range 0.154: 1 owned, 0 hits — original 12 ms, grid 0.6 ms, identical order
+NEXUS-7  range 0.11: 773 owned, 1 hits — original 3268 ms, grid 401.0 ms, identical order
+NEXUS-7  range 0.154: 773 owned, 10 hits — original 2369 ms, grid 654.9 ms, identical order
+grid build 24.6 ms for 21000 plots; 1228 parity checks passed (factions × ranges + 305 points × 4 ranges incl. poles and the date line)

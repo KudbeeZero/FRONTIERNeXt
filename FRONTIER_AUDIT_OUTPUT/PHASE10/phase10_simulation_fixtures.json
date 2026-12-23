@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "simulation_only": true,
+  "starting_conditions": {
+    "horizon_days": 90,
+    "production_units_per_day": 100,
+    "construction_baseline_days": 30,
+    "defense_index": 100,
+    "expansion_index": 100,
+    "trade_return_per_100": 100
+  },
+  "commanders": [
+    {
+      "archetype": "sentinel",
+      "label": "Sentinel",
+      "modifiers": {
+        "production": -157,
+        "construction": 57,
+        "defense": 266,
+        "expansion": 100,
+        "trade": -109
+      },
+      "productionUnits": 8858.7,
+      "constructionDays": 29.83,
+      "defenseIndex": 102.66,
+      "expansionIndex": 101,
+      "tradeReturnPer100": 98.91
+    },
+    {
+      "archetype": "phantom",
+      "label": "Phantom",
+      "modifiers": {
+        "production": -141,
+        "construction": -141,
+        "defense": 119,
+        "expansion": 63,
+        "trade": 0
+      },
+      "productionUnits": 8873.1,
+      "constructionDays": 30.43,
+      "defenseIndex": 101.19,
+      "expansionIndex": 100.63,
+      "tradeReturnPer100": 100
+    },
+    {
+      "archetype": "reaper",
+      "label": "Reaper",
+      "modifiers": {
+        "production": 0,
+        "construction": -141,
+        "defense": 134,
+        "expansion": 71,
+        "trade": -204
+      },
+      "productionUnits": 9000,
+      "constructionDays": 30.43,
+      "defenseIndex": 101.34,
+      "expansionIndex": 100.71,
+      "tradeReturnPer100": 97.96
+    },
+    {
+      "archetype": "architect",
+      "label": "Architect",
+      "modifiers": {
+        "production": 0,
+        "construction": 379,
+        "defense": -141,
+        "expansion": -71,
+        "trade": 63
+      },
+      "productionUnits": 9000,
+      "constructionDays": 28.9,
+      "defenseIndex": 98.59,
+      "expansionIndex": 99.29,
+      "tradeReturnPer100": 100.63
+    },
+    {
+      "archetype": "diplomat",
+      "label": "Diplomat",
+      "modifiers": {
+        "production": -243,
+        "construction": -180,
+        "defense": 0,
+        "expansion": 134,
+        "trade": 299
+      },
+      "productionUnits": 8781.3,
+      "constructionDays": 30.55,
+      "defenseIndex": 100,
+      "expansionIndex": 101.34,
+      "tradeReturnPer100": 102.99
+    }
+  ]
+}

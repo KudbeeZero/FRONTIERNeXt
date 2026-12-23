@@ -1,0 +1,22 @@
+package,purpose,version,license,risk_level,notes,audit_status
+express,HTTP server framework,~5,MIT,low,Core server,static_source_inspected
+@tanstack/react-query,Client-side state management,-,MIT,low,Game state cache, TanStack Query,static_source_inspected
+three,3D rendering engine,-,MIT,low,Globe rendering,static_source_inspected
+@react-three/fiber,React Three.js renderer,-,MIT,low,R3F for globe,static_source_inspected
+algosdk,Algorand blockchain client,-,MIT,medium,Chain integration (algod/indexer, signing),static_source_inspected
+zod,Schema validation,-,MIT,low,Shared schemas + game types,static_source_inspected
+drizzle-orm,PostgreSQL ORM,-,MIT,low,DB layer,static_source_inspected
+ws,WebSocket library,-,MIT,low,Real-time server,static_source_inspected
+dotenv,Environment variable loading,-,BSD,low,Config loading,static_source_inspected
+orval,OpenAPI client generator,v8.5.3,MIT,low,Generates client SDK from openapi.yaml (only /healthz covered),static_source_inspected
+react,UI framework,~19,MIT,low,Client UI,static_source_inspected
+vite,Build tool / dev server,-,MIT,low,Client build,static_source_inspected
+express-rate-limit,Rate limiting middleware,-,MIT,low,Per-IP rate limiters,static_source_inspected
+@tanstack/react-query devtools,Query devtools,-,MIT,low,Dev only,static_source_inspected
+esbuild,Build bundler,-,MIT,low,Server bundling,static_source_inspected
+tsc / TypeScript,Type checker / compiler,~5.9.3,MIT,low,Type safety,static_source_inspected
+vitest,Test runner,-,MIT,low,Server + client tests,static_source_inspected
+pnpm,Package manager,10.33.0,MIT,low,Monorepo management,static_source_inspected
+
+license_summary,mit_count,bsd_count,other_count,high_risk_count,notes
+,14,1,0,1,algosdk flagged medium due to blockchain/custody surface,not_a_legal_opinion

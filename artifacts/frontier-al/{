@@ -1,0 +1,2 @@
+
+C:\Users\domin\Downloads\testLM\FRONTIERNeXt\artifacts\frontier-al>  "C:\Program Files\nodejs\\node.exe"  "C:\Program Files\nodejs\\node_modules\corepack\dist\corepack.js" pnpm exec tsx -e import('./script/local/database.ts').then(async ({migrate}) = const applied = await migrate(process.env.DATABASE_URL); console.log('MIGRATION_APPLIED_COUNT=' + applied.length); })

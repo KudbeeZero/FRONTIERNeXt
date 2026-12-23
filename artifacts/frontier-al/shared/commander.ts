@@ -3,6 +3,16 @@
  * may offer to do, and the contract any reasoning engine has to meet.
  */
 import type { BuildingType, TerritoryOverview, Terrain } from "./territory";
+import type { CommanderTier } from "./schema";
+import type { Archetype } from "./commanderGenesis";
+
+export interface EquippedCommanderIdentity {
+  id: string;
+  name: string;
+  tier: CommanderTier;
+  archetype: Archetype | null;
+  specialization: string | null;
+}
 
 export interface CommanderPersona {
   faction: string | null;
@@ -17,6 +27,8 @@ export interface CommanderPersona {
   allClear: string;
   /** Said when something is. */
   alarm: string;
+  /** The player's equipped legacy Commander and optional private Genesis doctrine. */
+  equippedCommander?: EquippedCommanderIdentity | null;
 }
 
 const PERSONAS: Record<string, Omit<CommanderPersona, "faction" | "portrait">> = {

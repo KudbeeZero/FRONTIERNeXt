@@ -1,0 +1,40 @@
+﻿
+### plains, starting richness 72
+CURRENT  (uncapped upgrades)
+  day  1: upgrades  215, multiplier x  44.00, mined iron    40342 fuel    24152 crystal    7956, per mine 630
+  day  7: upgrades 1943, multiplier x 389.60, mined iron   804881 fuel   482182 crystal  159501, per mine 798 (storage-capped)
+  day 30: upgrades 8567, multiplier x1714.40, mined iron  3745937 fuel  2244166 crystal  742413, per mine 798 (storage-capped)
+PROPOSED (5 upgrades, x2.5 investment, x4 combined)
+  day  1: upgrades    5, multiplier x   2.00, mined iron     4579 fuel     2587 crystal     854, per mine 28
+  day  7: upgrades    5, multiplier x   2.00, mined iron    32227 fuel    18139 crystal    6038, per mine 28
+  day 30: upgrades    5, multiplier x   2.00, mined iron   138211 fuel    77755 crystal   25910, per mine 28
+
+### mountain, starting richness 72
+CURRENT  (uncapped upgrades)
+  day  1: upgrades   29, multiplier x   6.80, mined iron    13578 fuel     1494 crystal     559, per mine 126
+  day  7: upgrades 1675, multiplier x 336.00, mined iron  1102058 fuel   131072 crystal   54304, per mine 798 (storage-capped)
+  day 30: upgrades 8299, multiplier x1660.80, mined iron  5626250 fuel   673890 crystal  279520, per mine 799 (storage-capped)
+PROPOSED (5 upgrades, x2.5 investment, x4 combined)
+  day  1: upgrades    5, multiplier x   2.00, mined iron     8341 fuel      804 crystal     274, per mine 36
+  day  7: upgrades    5, multiplier x   2.00, mined iron    63637 fuel     5988 crystal    2002, per mine 36
+  day 30: upgrades    5, multiplier x   2.00, mined iron   275605 fuel    25860 crystal    8626, per mine 36
+
+### desert, starting richness 72
+CURRENT  (uncapped upgrades)
+  day  1: upgrades  142, multiplier x  29.40, mined iron    12922 fuel    32517 crystal    1149, per mine 504
+  day  7: upgrades 1870, multiplier x 375.00, mined iron   393003 fuel   982994 crystal   38513, per mine 799 (storage-capped)
+  day 30: upgrades 8494, multiplier x1699.80, mined iron  1863531 fuel  4659314 crystal  184241, per mine 799 (storage-capped)
+PROPOSED (5 upgrades, x2.5 investment, x4 combined)
+  day  1: upgrades    5, multiplier x   2.00, mined iron     2520 fuel     6706 crystal       0, per mine 33
+  day  7: upgrades    5, multiplier x   2.00, mined iron    18072 fuel    48178 crystal       0, per mine 33
+  day 30: upgrades    5, multiplier x   2.00, mined iron    77688 fuel   207154 crystal       0, per mine 33
+
+### plains, sabotaged 4 times a day for 30 days
+CURRENT  (stat mutation, lossy restore)
+  day  1: upgrades   94, multiplier x   7.00, mined iron     7982 fuel     4733 crystal    1484, per mine 100
+  day  7: upgrades  718, multiplier x   6.60, mined iron    60600 fuel    35906 crystal   11319, per mine 91
+  day 30: upgrades 3110, multiplier x   6.60, mined iron   262540 fuel   155506 crystal   49062, per mine 91
+PROPOSED (timed effect)
+  day  1: upgrades    5, multiplier x   2.00, mined iron     4354 fuel     2450 crystal     798, per mine 28
+  day  7: upgrades    5, multiplier x   2.00, mined iron    30850 fuel    17282 crystal    5694, per mine 28
+  day 30: upgrades    5, multiplier x   2.00, mined iron   132418 fuel    74138 crystal   24462, per mine 28

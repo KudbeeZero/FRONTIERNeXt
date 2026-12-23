@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FRONTIER AI Civilization Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0e17; color: #e2e8f0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 16px; }
+  h1 { color: #38bdf8; margin-bottom: 8px; font-size: 24px; }
+  h2 { color: #94a3b8; font-size: 16px; margin-bottom: 8px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .panel { background: #111827; border: 1px solid #1e293b; border-radius: 8px; padding: 16px; }
+  .controls { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+  .controls button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+  .controls button:hover { background: #334155; }
+  .controls button.active { background: #3b82f6; border-color: #3b82f6; }
+  .controls input { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 6px 10px; border-radius: 4px; }
+  canvas { background: #0f172a; border-radius: 4px; display: block; }
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat-card { background: #1e293b; padding: 10px; border-radius: 4px; text-align: center; }
+  .stat-card .label { font-size: 10px; color: #94a3b8; text-transform: uppercase; }
+  .stat-card .value { font-size: 20px; font-weight: bold; margin-top: 4px; }
+  .faction-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .faction-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .faction-name { font-weight: bold; width: 80px; }
+  .faction-bar { height: 14px; border-radius: 3px; transition: width 0.2s; }
+  .log { height: 200px; overflow-y: auto; font-size: 12px; font-family: monospace; }
+  .log-entry { padding: 2px 0; border-bottom: 1px solid #1e293b; }
+  .turn-info { font-size: 14px; color: #94a3b8; margin-bottom: 8px; }
+  #territoryCanvas { width: 100%; height: 300px; }
+  #historyCanvas { width: 100%; height: 200px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>FRONTIER AI Civilization Lab</h1>
+  <p style="color:#94a3b8;margin-bottom:16px">Interactive simulation of the proposed AI civilization engine. Synthetic state only.</p>
+
+  <div class="controls">
+    <button id="btnPlay">Play</button>
+    <button id="btnPause">Pause</button>
+    <button id="btnStep">Single Turn</button>
+    <button id="btnReset">Reset</button>
+    <span style="margin-left:8px">Speed:</span>
+    <button id="btn1x" class="active">1x</button>
+    <button id="btn10x">10x</button>
+    <button id="btn100x">100x</button>
+    <span style="margin-left:8px">Turns:</span>
+    <input id="turnsInput" type="number" value="1000" style="width:80px">
+    <button id="btnRunBatch">Run Batch</button>
+    <span style="margin-left:8px">Engine:</span>
+    <button id="btnOld" style="background:#7f1d1d">Old AI</button>
+    <button id="btnNew" class="active" style="background:#1d4ed8">New AI</button>
+  </div>
+
+  <div class="turn-info" id="turnInfo">Turn: 0 | Time: 0h | Status: Ready</div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Territory Distribution</h2>
+      <canvas id="territoryCanvas"></canvas>
+    </div>
+    <div class="panel">
+      <h2>Territory History (last 200 turns)</h2>
+      <canvas id="historyCanvas"></canvas>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:16px">
+    <h2>Faction Standings</h2>
+    <div class="stat-grid" id="factionStats"></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Commanders</h2>
+      <div id="commanders" style="font-size:12px"></div>
+    </div>
+    <div class="panel">
+      <h2>Event Log</h2>
+      <div class="log" id="eventLog"></div>
+    </div>
+  </div>
+</div>
+
+<script src="simulation.js"></script>
+<script>
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Dashboard controller
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+const FACTIONS = ["NEXUS-7", "KRONOS", "VANGUARD", "SPECTRE"];
+const COLORS = { "NEXUS-7": "#3b82f6", "KRONOS": "#f59e0b", "VANGUARD": "#ef4444", "SPECTRE": "#8b5cf6" };
+
+let sim = null;
+let running = false;
+let speed = 1;
+let useNewAI = true;
+let animFrame = null;
+
+function createSim() {
+  sim = new (window.AI_SIM.Simulation)(42);
+  updateUI();
+}
+
+function updateUI() {
+  if (!sim) return;
+  const summary = sim.getSummary();
+  const turnInfo = document.getElementById("turnInfo");
+  const hours = Math.floor(sim.timeMs / 3600000);
+  turnInfo.textContent = `Turn: ${sim.turn} | Time: ${hours}h | Status: ${running ? "Running" : "Paused"}`;
+
+  // Faction stats
+  const statsDiv = document.getElementById("factionStats");
+  statsDiv.innerHTML = FACTIONS.map(f => {
+    const s = summary[f];
+    return `<div class="stat-card" style="border-top:3px solid ${COLORS[f]}">
+      <div class="label">${f}</div>
+      <div class="value" style="color:${COLORS[f]}">${s.territories}</div>
+      <div style="font-size:11px;color:#94a3b8">troops:${s.troops} res:${s.resources} morale:${s.morale}</div>
+      <div style="font-size:10px;color:#64748b">W:${s.wins} L:${s.losses} battles:${s.totalBattles}</div>
+    </div>`;
+  }).join("");
+
+  // Commanders
+  const cmdDiv = document.getElementById("commanders");
+  cmdDiv.innerHTML = FACTIONS.map(f => {
+    const cmds = sim.factions[f].commanders;
+    return `<div style="margin-bottom:8px"><span style="color:${COLORS[f]};font-weight:bold">${f}</span>: ${cmds.map(c => `${c.rank} (Lv${c.level}, XP${c.xp})`).join(", ") || "none"}</div>`;
+  }).join("");
+
+  // Territory canvas
+  drawTerritoryCanvas();
+  drawHistoryCanvas();
+}
+
+function drawTerritoryCanvas() {
+  const canvas = document.getElementById("territoryCanvas");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width = canvas.clientWidth * 2;
+  const h = canvas.height = 300 * 2;
+  ctx.scale(2, 2);
+  ctx.clearRect(0, 0, w/2, h/2);
+
+  // Draw territory bars
+  const total = sim ? Object.values(sim.factions).reduce((s, f) => s + f.territoryCount, 0) : 0;
+  let y = 20;
+  for (const f of FACTIONS) {
+    const count = sim ? sim.factions[f].territoryCount : 0;
+    const pct = total > 0 ? (count / total * 100) : 0;
+    const barW = (count / 100) * 3; // scale
+    ctx.fillStyle = COLORS[f];
+    ctx.fillRect(10, y, Math.max(barW, 2), 30);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "12px monospace";
+    ctx.fillText(`${f}: ${count} (${pct.toFixed(1)}%)`, 10 + Math.max(barW, 2) + 5, y + 20);
+    y += 45;
+  }
+
+  // Draw borders representation
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < FACTIONS.length; i++) {
+    const y2 = 20 + i * 45 + 35;
+    ctx.beginPath();
+    ctx.moveTo(10, y2);
+    ctx.lineTo(w/2 - 10, y2);
+    ctx.stroke();
+  }
+}
+
+function drawHistoryCanvas() {
+  const canvas = document.getElementById("historyCanvas");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width = canvas.clientWidth * 2;
+  const h = canvas.height = 200 * 2;
+  ctx.scale(2, 2);
+  const W = w/2, H = h/2;
+  ctx.clearRect(0, 0, W, H);
+
+  if (!sim) return;
+  const history = sim.exportHistory();
+  if (history.length < 2) return;
+
+  const maxTurns = Math.min(history.length, 200);
+  const startIdx = Math.max(0, history.length - maxTurns);
+  const slice = history.slice(startIdx);
+
+  const maxTerr = Math.max(...slice.map(h => Math.max(...FACTIONS.map(f => h[f]))), 1);
+
+  for (const f of FACTIONS) {
+    ctx.strokeStyle = COLORS[f];
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    slice.forEach((h, i) => {
+      const x = 10 + (i / (slice.length - 1)) * (W - 20);
+      const y = H - 10 - (h[f] / maxTerr) * (H - 20);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  // Legend
+  let lx = 10;
+  for (const f of FACTIONS) {
+    ctx.fillStyle = COLORS[f];
+    ctx.fillRect(lx, 5, 12, 12);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "10px sans-serif";
+    ctx.fillText(f, lx + 16, 15);
+    lx += 90;
+  }
+}
+
+function logEvent(msg) {
+  const log = document.getElementById("eventLog");
+  const entry = document.createElement("div");
+  entry.className = "log-entry";
+  entry.textContent = `[T${sim ? sim.turn : 0}] ${msg}`;
+  log.insertBefore(entry, log.firstChild);
+  if (log.children.length > 100) log.removeChild(log.lastChild);
+}
+
+// Simulation loop
+let lastTime = 0;
+function loop(ts) {
+  if (running && sim) {
+    const delta = ts - lastTime;
+    if (delta > 100 / speed) {
+      sim.runTurn();
+      updateUI();
+      lastTime = ts;
+    }
+  }
+  animFrame = requestAnimationFrame(loop);
+}
+
+// Controls
+document.getElementById("btnPlay").onclick = () => {
+  running = true;
+  lastTime = performance.now();
+  updateUI();
+};
+document.getElementById("btnPause").onclick = () => { running = false; updateUI(); };
+document.getElementById("btnStep").onclick = () => {
+  if (sim) { sim.runTurn(); updateUI(); }
+};
+document.getElementById("btnReset").onclick = () => {
+  running = false;
+  createSim();
+  document.getElementById("eventLog").innerHTML = "";
+};
+document.getElementById("btn1x").onclick = () => { speed = 1; setActiveSpeed("btn1x"); };
+document.getElementById("btn10x").onclick = () => { speed = 10; setActiveSpeed("btn10x"); };
+document.getElementById("btn100x").onclick = () => { speed = 100; setActiveSpeed("btn100x"); };
+function setActiveSpeed(id) {
+  ["btn1x","btn10x","btn100x"].forEach(b => document.getElementById(b).classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+document.getElementById("btnRunBatch").onclick = () => {
+  const turns = parseInt(document.getElementById("turnsInput").value) || 100;
+  running = false;
+  if (!sim) createSim();
+  const startTurn = sim.turn;
+  sim.run(turns);
+  updateUI();
+  logEvent(`Batch completed: ${turns} turns (${startTurn} → ${sim.turn})`);
+};
+document.getElementById("btnOld").onclick = () => {
+  useNewAI = false;
+  document.getElementById("btnOld").classList.add("active");
+  document.getElementById("btnNew").classList.remove("active");
+  createSim();
+  logEvent("Switched to OLD AI engine");
+};
+document.getElementById("btnNew").onclick = () => {
+  useNewAI = true;
+  document.getElementById("btnNew").classList.add("active");
+  document.getElementById("btnOld").classList.remove("active");
+  createSim();
+  logEvent("Switched to NEW AI engine");
+};
+
+// Init
+createSim();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

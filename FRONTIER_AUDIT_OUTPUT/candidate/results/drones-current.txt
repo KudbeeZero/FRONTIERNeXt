@@ -1,0 +1,109 @@
+﻿✖ no target → no charge (5.1699ms)
+✖ a drone returns with a report after 15 minutes (1.2746ms)
+✖ the report shows the target's real stores, not invented numbers (3.3457ms)
+✖ returned drones do not block new launches (6th drone after the first 5 returned) (0.6675ms)
+✔ a refused launch never charges (6.31ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 1
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 590.7873
+
+✖ failing tests:
+
+test at drones.regression.test.mts:1:1558
+✖ no target → no charge (5.1699ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  20 !== 0
+  
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\drones.regression.test.mts:44:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.start (node:internal/test_runner/test:1242:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 20,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at drones.regression.test.mts:1:1645
+✖ a drone returns with a report after 15 minutes (1.2746ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'scouting'
+  - 'returned'
+  
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\drones.regression.test.mts:48:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'scouting',
+    expected: 'returned',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at drones.regression.test.mts:1:1791
+✖ the report shows the target's real stores, not invented numbers (3.3457ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   crystal: 2,
+  +   fuel: 8,
+  +   iron: 12
+  -   crystal: 9,
+  -   fuel: 40,
+  -   iron: 120
+    }
+  
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\drones.regression.test.mts:52:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { iron: 12, fuel: 8, crystal: 2 },
+    expected: { iron: 120, fuel: 40, crystal: 9 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at drones.regression.test.mts:1:1969
+✖ returned drones do not block new launches (6th drone after the first 5 returned) (0.6675ms)
+  AssertionError [ERR_ASSERTION]: Maximum 5 drones allowed
+  + actual - expected
+  
+  + 'Maximum 5 drones allowed'
+  - undefined
+  
+      at TestContext.<anonymous> (C:\Users\domin\Downloads\testLM\FRONTIERNeXt\FRONTIER_AUDIT_OUTPUT\candidate\drones.regression.test.mts:57:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'Maximum 5 drones allowed',
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
