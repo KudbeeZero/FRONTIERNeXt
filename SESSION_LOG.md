@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #328
-- **PR Title:** feat(base): empire production overview with Collect all
-- **Merge SHA:** 1de7f98ccd9ba4e074dd27d3356ea03a3be96787
-- **Date/Time (UTC):** 2026-12-23T22:56:41Z
-- **Files Changed:** artifacts/frontier-al/client/src/components/game/territory/ProductionOverview.test.tsx,artifacts/frontier-al/client/src/components/game/territory/ProductionOverview.tsx,artifacts/frontier-al/client/src/components/game/territory/TerritoryPanel.tsx,artifacts/frontier-al/client/src/lib/collectSummary.test.ts,artifacts/frontier-al/client/src/lib/collectSummary.ts,artifacts/frontier-al/shared/production.spec.ts,artifacts/frontier-al/shared/production.ts
+- **PR Number:** #329
+- **PR Title:** chore(ci): local-first verification — verify:quick/full/release; CI on demand; full DB suite runs locally
+- **Merge SHA:** ef56eeace375d0ec0a5a1273878bc83379958b63
+- **Date/Time (UTC):** 2026-12-23T23:48:17Z
+- **Files Changed:** .claude/skills/frontier-director/SKILL.md,.claude/skills/ship/SKILL.md,.github/workflows/ci.yml,.github/workflows/memory-session-check.yml,.gitignore,CLAUDE.md,artifacts/frontier-al/package.json,artifacts/frontier-al/script/local/database.ts,artifacts/frontier-al/script/local/test-db.ts,artifacts/frontier-al/server/storage/ai-spatial.spec.ts,artifacts/frontier-al/server/storage/snapshot.db.spec.ts,artifacts/frontier-al/server/territory/rewards.db.spec.ts,docs/PR_RULES.md,package.json,scripts/verify.mjs
