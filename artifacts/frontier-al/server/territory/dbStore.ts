@@ -1,13 +1,16 @@
-import { and, eq, gte, isNotNull, isNull, inArray, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, gte, isNotNull, isNull, inArray, sql } from "drizzle-orm";
 import type { drizzle } from "drizzle-orm/node-postgres";
 import {
   parcels as parcelsTable,
   players as playersTable,
+  lootBoxInventory,
   territoryBases,
   territoryPlayers,
+  territoryRewards,
 } from "../db-schema";
 import { STARTER_FOOD, emptyStock, newBase, type BaseState, type Stock } from "@shared/territory";
-import type { BiomeType } from "@shared/schema";
+import { LOOT_BOX_INVENTORY_CAP, RARE_MINERAL_VAULT_CAP, type BiomeType, type LootBoxTier, type RareMineralType } from "@shared/schema";
 import {
   STARTER_HAS_LAND,
   STARTER_TAKEN,
@@ -19,6 +22,7 @@ import {
   type MutateContext,
   type Mutation,
   type PlotRow,
+  type RewardRecord,
   type Snapshot,
   type TerritoryPlayer,
   type TerritoryStore,
@@ -52,6 +56,7 @@ function toBase(r: typeof territoryBases.$inferSelect): BaseRow {
       construction: (r.construction as BaseState["construction"]) ?? null,
       stock: { ...emptyStock(), ...(r.stock as Partial<Stock>) },
       accruedAt: r.accruedAt,
+      rewardProgress: r.rewardProgress ?? 0,
     },
   };
 }
@@ -86,6 +91,7 @@ export class DbTerritoryStore implements TerritoryStore {
       construction: state.construction,
       stock: state.stock,
       accruedAt: state.accruedAt,
+      rewardProgress: state.rewardProgress ?? 0,
     };
     await tx
       .insert(territoryBases)
@@ -125,7 +131,22 @@ export class DbTerritoryStore implements TerritoryStore {
       if (plotRow.ownerId !== playerId) throw new TerritoryError("You don't own this territory", 403);
       const [baseRow] = await tx.select().from(territoryBases).where(eq(territoryBases.parcelId, parcelId)).for("update");
 
+      const [{ unopened }] = await tx
+        .select({ unopened: sql<number>`count(*)::int` })
+        .from(lootBoxInventory)
+        .where(and(eq(lootBoxInventory.playerId, playerId), isNull(lootBoxInventory.openedAt)));
+      const room = (have: number) => Math.max(0, RARE_MINERAL_VAULT_CAP - have);
+
       const out = fn({
+        rewardRoom: {
+          lootBoxSlots: Math.max(0, LOOT_BOX_INVENTORY_CAP - unopened),
+          vaultRoom: {
+            xenorite: room(player.xenoriteVault),
+            void_shard: room(player.voidShardVault),
+            plasma_core: room(player.plasmaCoreVault),
+            dark_matter: room(player.darkMatterVault),
+          },
+        },
         inventory: {
           ...emptyStock(),
           iron: player.iron,
@@ -159,9 +180,50 @@ export class DbTerritoryStore implements TerritoryStore {
           })
           .where(eq(territoryPlayers.playerId, playerId));
       }
+      const rw = out.rewards;
+      if (rw) {
+        const m = rw.minerals as Partial<Record<RareMineralType, number>>;
+        if (m.xenorite || m.void_shard || m.plasma_core || m.dark_matter) {
+          await tx
+            .update(playersTable)
+            .set({
+              ...(m.xenorite ? { xenoriteVault: sql`LEAST(${playersTable.xenoriteVault} + ${m.xenorite}, ${RARE_MINERAL_VAULT_CAP})` } : {}),
+              ...(m.void_shard ? { voidShardVault: sql`LEAST(${playersTable.voidShardVault} + ${m.void_shard}, ${RARE_MINERAL_VAULT_CAP})` } : {}),
+              ...(m.plasma_core ? { plasmaCoreVault: sql`LEAST(${playersTable.plasmaCoreVault} + ${m.plasma_core}, ${RARE_MINERAL_VAULT_CAP})` } : {}),
+              ...(m.dark_matter ? { darkMatterVault: sql`LEAST(${playersTable.darkMatterVault} + ${m.dark_matter}, ${RARE_MINERAL_VAULT_CAP})` } : {}),
+            })
+            .where(eq(playersTable.id, playerId));
+        }
+        for (let i = 0; i < rw.lootBoxes; i++) {
+          await tx.insert(lootBoxInventory).values({ id: randomUUID(), playerId, tier: rw.lootBoxTier as LootBoxTier, awardedAt: rw.collectedAt, openedAt: null });
+        }
+        await tx.insert(territoryRewards).values({
+          id: randomUUID(), playerId, parcelId, collectedAt: rw.collectedAt, rolls: rw.rolls,
+          minerals: rw.minerals, lootBoxes: rw.lootBoxes, lootBoxTier: rw.lootBoxTier, moved: rw.moved,
+        });
+      }
       if (out.base) await this.saveBase(tx, parcelId, playerId, out.base);
       return out.result;
     });
+  }
+
+  async rewardHistory(playerId: string, limit = 20): Promise<RewardRecord[]> {
+    const rows = await this.db
+      .select()
+      .from(territoryRewards)
+      .where(eq(territoryRewards.playerId, playerId))
+      .orderBy(desc(territoryRewards.collectedAt))
+      .limit(limit);
+    return rows.map((r) => ({
+      playerId: r.playerId,
+      parcelId: r.parcelId,
+      collectedAt: r.collectedAt,
+      rolls: r.rolls,
+      minerals: r.minerals as RewardRecord["minerals"],
+      lootBoxes: r.lootBoxes,
+      lootBoxTier: r.lootBoxTier as LootBoxTier,
+      moved: { ...emptyStock(), ...(r.moved as Partial<Stock>) },
+    }));
   }
 
   async claimStarter(playerId: string, parcelId: string | null, now: number): Promise<PlotRow> {

@@ -20,6 +20,7 @@ import {
   type TerritoryView,
 } from "@shared/territory";
 import { errorText, useTerritory, useTerritoryActions } from "@/hooks/useTerritory";
+import { collectSummary } from "@/lib/collectSummary";
 import { territoryUi, type BaseSection } from "@/lib/territoryUi";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useToast } from "@/hooks/use-toast";
@@ -263,10 +264,7 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
               className="w-full font-display uppercase tracking-widest"
               onClick={() =>
                 collect.mutate(territory.parcelId, {
-                  onSuccess: ({ moved }) => {
-                    const got = Object.entries(moved).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`);
-                    toast({ title: got.length ? "Collected" : "Nothing to collect yet", description: got.join(", ") || undefined });
-                  },
+                  onSuccess: ({ moved, rewards }) => toast(collectSummary(moved, rewards)),
                   onError,
                 })
               }

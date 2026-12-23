@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { Factory, TerminalSquare, Wrench } from "lucide-react";
 import type { CommanderAction } from "@shared/commander";
 import { errorText, useTerritory, useTerritoryActions } from "@/hooks/useTerritory";
+import { collectSummary } from "@/lib/collectSummary";
 import { territoryUi, useTerritoryUi } from "@/lib/territoryUi";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -68,9 +69,8 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
           toast({ title: "Construction started", description: action.label });
           break;
         case "collect": {
-          const { moved } = await collect.mutateAsync(action.parcelId);
-          const got = Object.entries(moved).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`);
-          toast({ title: got.length ? "Collected" : "Nothing to collect yet", description: got.join(", ") || undefined });
+          const { moved, rewards } = await collect.mutateAsync(action.parcelId);
+          toast(collectSummary(moved, rewards));
           break;
         }
         case "open_base":
