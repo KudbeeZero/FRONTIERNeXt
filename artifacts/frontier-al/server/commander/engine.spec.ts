@@ -4,7 +4,7 @@ import {
   type TerritoryOverview, type TerritoryView, type Stock, type Buildings,
 } from "@shared/territory";
 import type { CommanderContext } from "@shared/commander";
-import { briefing, parseCommand, respond, threatStatus } from "./engine";
+import { briefing, parseCommand, respond, starterClaimedReply, threatStatus } from "./engine";
 
 const NOW = 5_000_000;
 const rich: Stock = { iron: 900, fuel: 900, crystal: 900, food: 900, research: 900 };
@@ -162,5 +162,17 @@ describe("history, explanations and focus", () => {
     const quiet = (faction: string) => text(respond(ctx([view(1)], { faction }), "threats").lines);
     expect(quiet("KRONOS")).toContain("Perimeter holds");
     expect(quiet("SPECTRE")).toContain("Nothing moves");
+  });
+});
+
+describe("starter claim confirmation", () => {
+  it("replaces the free-plot offer with next steps for the claimed plot", () => {
+    const r = starterClaimedReply({ parcelId: "p42", plotId: 42 });
+    expect(r.lines.join(" ")).toMatch(/#42/);
+    expect(r.actions.some((a) => a.kind === "claim_starter")).toBe(false);
+    expect(r.actions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "open_base", parcelId: "p42" }),
+      expect.objectContaining({ kind: "focus", parcelId: "p42" }),
+    ]));
   });
 });

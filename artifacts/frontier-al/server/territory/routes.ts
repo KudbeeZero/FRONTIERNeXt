@@ -12,7 +12,7 @@ import { DbTerritoryStore } from "./dbStore";
 import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
 import { build, collect, getMapBases, getOverview } from "./service";
-import { briefing, respond, threatStatus } from "../commander/engine";
+import { briefing, respond, starterClaimedReply, threatStatus } from "../commander/engine";
 import { storage } from "../storage";
 import { answerCommanderQuestion, questionFromText } from "../intelligence/commanderAnswers";
 import { DEFAULT_SINCE_MS } from "../intelligence/commanderBriefing";
@@ -86,7 +86,11 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
 
   app.post("/api/actions/territory/starter", as(starterSchema, body, async ({ playerId, parcelId }) => {
     if (!starterEnabled()) throw new TerritoryError("Free starter territories are not available here", 403);
-    const plot = await store.claimStarter(playerId, parcelId ?? null, Date.now());
+    const now = Date.now();
+    const plot = await store.claimStarter(playerId, parcelId ?? null, now);
+    const confirm = starterClaimedReply({ parcelId: plot.id, plotId: plot.plotId });
+    await addMessage(playerId, { ts: now, role: "commander", lines: confirm.lines, actions: confirm.actions })
+      .catch((e) => console.error("[territory/starter] confirmation not recorded:", e));
     return { parcelId: plot.id, plotId: plot.plotId };
   }, true));
 
