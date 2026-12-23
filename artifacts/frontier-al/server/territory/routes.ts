@@ -8,7 +8,6 @@ import { z } from "zod";
 import { db } from "../db";
 import { BUILDING_TYPES } from "@shared/territory";
 import { FOCUSES, personaFor, type CommanderSession } from "@shared/commander";
-import { ARCHETYPE_SPECIALIZATIONS } from "@shared/commanderGenesis";
 import { DbTerritoryStore } from "./dbStore";
 import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
@@ -20,6 +19,7 @@ import { DEFAULT_SINCE_MS } from "../intelligence/commanderBriefing";
 import { shouldAnswerFirst, terminalReply } from "../intelligence/commanderReply";
 import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../commander/session";
 import { applyDoctrineVoice } from "../commander/genesisVoice";
+import { resolveEquippedCommanderIdentity } from "../commander/equippedIdentity";
 import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchases, submitPurchase } from "../purchase/service";
 
 /** A returning player gets a fresh briefing after this long away. */
@@ -103,22 +103,7 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   const contextFor = async (playerId: string, parcelId: string | null | undefined, lastSeenAt: number | null, now: number) =>
     gatherContext(store, playerId, { selectedParcelId: parcelId, lastSeenAt, now, starterEnabled: starterEnabled() });
 
-  const equippedCommanderFor = async (player: { id: string; commander: import("@shared/schema").CommanderAvatar | null }) => {
-    const commander = player.commander;
-    if (!commander) return { identity: null, archetype: null };
-    const profile = await storage.getCommanderGenesis(player.id, commander.id);
-    const archetype = profile?.archetype ?? null;
-    return {
-      identity: {
-        id: commander.id,
-        name: commander.name,
-        tier: commander.tier,
-        archetype,
-        specialization: archetype ? ARCHETYPE_SPECIALIZATIONS[archetype] : null,
-      },
-      archetype,
-    };
-  };
+  const equippedCommanderFor = (playerId: string) => resolveEquippedCommanderIdentity(playerId, storage);
 
   app.get("/api/commander/:playerId", as(
     z.object({ playerId: z.string(), parcelId: z.string().optional() }),
@@ -126,7 +111,7 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
     async ({ playerId, parcelId }): Promise<CommanderSession> => {
       const now = Date.now();
       const { player } = await store.snapshot(playerId);
-      const equipped = await equippedCommanderFor(player);
+      const equipped = await equippedCommanderFor(playerId);
       const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
       // Mark the visit first so a second request cannot write a second briefing.
       await store.touch(playerId, now);
@@ -146,7 +131,7 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   app.post("/api/actions/commander/ask", as(askSchema, body, async ({ playerId, text, parcelId }) => {
     const now = Date.now();
     const { player } = await store.snapshot(playerId);
-    const equipped = await equippedCommanderFor(player);
+    const equipped = await equippedCommanderFor(playerId);
     const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
     // The six intelligence questions are answered from the shared service; everything else goes to the rules engine.
     const question = questionFromText(text);
