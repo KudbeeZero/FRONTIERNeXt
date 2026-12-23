@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #323
-- **PR Title:** fix(ascend): one pending-ASCEND figure; rate labels and claim toast match what the server pays
-- **Merge SHA:** eaa2335e66716582cd80c5dbb11e1ca52a378589
-- **Date/Time (UTC):** 2026-12-23T20:13:40Z
-- **Files Changed:** artifacts/frontier-al/client/src/components/game/CommandCenterPanel.tsx,artifacts/frontier-al/client/src/components/game/GameLayout.tsx,artifacts/frontier-al/client/src/components/game/InventoryPanel.tsx,artifacts/frontier-al/client/src/components/game/LandSheet.tsx,artifacts/frontier-al/client/src/components/game/globe/GlobeHUD.tsx,artifacts/frontier-al/client/src/lib/ascendPending.test.ts,artifacts/frontier-al/client/src/lib/ascendPending.ts,artifacts/frontier-al/server/storage/ascend-pending.spec.ts,artifacts/frontier-al/server/storage/mem.ts
+- **PR Number:** #324
+- **PR Title:** feat(panels): one shared panel system - detachable windows, Escape stack, mobile resource strip
+- **Merge SHA:** 8d1905f11f3725f64a59e35053a296b3dc53513a
+- **Date/Time (UTC):** 2026-12-23T20:26:13Z
+- **Files Changed:** artifacts/frontier-al/client/src/components/game/FloatingPanel.tsx,artifacts/frontier-al/client/src/components/game/GameLayout.tsx,artifacts/frontier-al/client/src/components/game/PlanetGlobe.tsx,artifacts/frontier-al/client/src/components/game/territory/TerritoryHud.tsx,artifacts/frontier-al/client/src/lib/floatingPanels.test.ts,artifacts/frontier-al/client/src/lib/floatingPanels.ts,artifacts/frontier-al/client/src/lib/panelStack.test.ts,artifacts/frontier-al/client/src/lib/panelStack.ts
