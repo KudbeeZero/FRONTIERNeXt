@@ -1490,6 +1490,7 @@ export function GameLayout() {
             openBattlefrontSignal={attackIntent}
             selectedParcel={selectedParcel}
             ownedParcels={gameState?.parcels.filter(p => p.ownerId === player?.id) ?? []}
+            allParcels={gameState?.parcels ?? []}
               battles={gameState?.battles ?? []}
               onSelectTarget={setSelectedParcelId}
               onOpenMap={() => setActiveTab("map")}
@@ -1873,6 +1874,7 @@ export function GameLayout() {
               openBattlefrontSignal={attackIntent}
               selectedParcel={selectedParcel}
               ownedParcels={gameState.parcels.filter(p => p.ownerId === player?.id)}
+              allParcels={gameState.parcels}
               battles={gameState?.battles ?? []}
               onSelectTarget={setSelectedParcelId}
               onOpenMap={() => setActiveTab("map")}

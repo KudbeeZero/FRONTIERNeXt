@@ -401,7 +401,7 @@ export function CommanderPanel({
         />
       </div>
 
-      <ScrollArea className="flex-1">
+      <ScrollArea className="flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="p-3 space-y-4">
 
           {/* ── Pending NFT Claims (terminal console — type or click to claim) ── */}
