@@ -32,16 +32,31 @@ export function degreesBetween(a: { lat: number; lng: number }, b: { lat: number
   return Math.acos(Math.max(-1, Math.min(1, cos))) / rad;
 }
 
+/**
+ * The part of the world the Commander reads: ids, names, plot positions, owners and battles. The shared in-memory
+ * world state (StateFeed) satisfies it, so a question needs no database read of all 21,000 parcels.
+ * Read-only: callers must never return anything from it to a client (it is not viewer-scoped).
+ */
+export interface CommanderWorld {
+  parcels: ReadonlyArray<{ id: string; plotId: number; lat: number; lng: number; ownerId: string | null }>;
+  players: ReadonlyArray<{ id: string; name: string }>;
+  battles: ReadonlyArray<import("@shared/schema").Battle>;
+}
+
 export async function gatherContext(
   store: TerritoryStore,
   playerId: string,
-  options: { selectedParcelId?: string | null; lastSeenAt: number | null; now: number; starterEnabled: boolean },
+  options: {
+    selectedParcelId?: string | null; lastSeenAt: number | null; now: number; starterEnabled: boolean;
+    /** Source of the world. Default: a fresh database read (slow); the routes pass the shared cached world. */
+    loadWorld?: () => Promise<CommanderWorld>;
+  },
 ): Promise<CommanderContext> {
   const { now, lastSeenAt, starterEnabled } = options;
   const [player, overview, world, fought] = await Promise.all([
     storage.getPlayer(playerId),
     getOverview(store, playerId, now, starterEnabled),
-    storage.getSlimGameState(),
+    (options.loadWorld ?? (() => storage.getSlimGameState()))(),
     storage.getPlayerBattles(playerId),
   ]);
   if (!player) throw new Error("Player not found");
