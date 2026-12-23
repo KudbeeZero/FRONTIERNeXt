@@ -8,7 +8,7 @@ const CARD: React.CSSProperties = {
 
 const LOOP_STEPS = [
   { icon: "🌍", label: "Claim Parcel",    desc: "Purchase a land parcel on the 3D globe using ASCEND tokens. Every parcel has a unique biome — desert, forest, tundra, ocean, volcanic." },
-  { icon: "⛏️", label: "Mine Resources",  desc: "Parcels generate iron, fuel, and crystal passively over time. Build mining improvements to amplify yield per hour." },
+  { icon: "⛏️", label: "Mine Resources",  desc: "Build a Mine at your base and it produces iron and crystal around the clock, with a Power Plant for fuel. Collect from Base Management; rare minerals and loot boxes drop from what you collect." },
   { icon: "🏗️", label: "Build Improvements", desc: "Construct command centres, refineries, shield arrays, and blockchain nodes on your 3×3 sub-parcel grid." },
   { icon: "⚔️", label: "Attack & Defend", desc: "Deploy your commander and their AI companion to raid enemy parcels. Win to pillage resources and seize territory." },
   { icon: "🏪", label: "Trade",           desc: "Exchange resources and sub-parcels through the on-chain Trade Station. Set your price, list your asset, watch the market." },

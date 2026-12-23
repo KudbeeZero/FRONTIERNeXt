@@ -18,8 +18,8 @@ describe("CommandCenterPanel on an unclaimed plot", () => {
     const html = renderToStaticMarkup(
       createElement(CommandCenterPanel, {
         player, parcels: [parcel], selectedParcel: parcel, claimLabel: "Buy for 0.1 LocalNet ALGO",
-        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onMine: noop, onUpgrade: noop, onAttack: noop,
-        isMining: false, isUpgrading: false, isCollecting: false,
+        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onOpenBase: noop, onUpgrade: noop, onAttack: noop,
+        isUpgrading: false, isCollecting: false,
       }),
     );
     expect(html).toContain("Buy for 0.1 LocalNet ALGO");
@@ -27,8 +27,8 @@ describe("CommandCenterPanel on an unclaimed plot", () => {
   });
 });
 
-describe("CommandCenterPanel mine cooldown", () => {
-  it("uses the AI Lab cooldown reduction when enabling mining", () => {
+describe("CommandCenterPanel mining", () => {
+  it("does not offer plot mining: owned plots point to the base instead", () => {
     const now = Date.now();
     const ownedParcel = {
       ...parcel,
@@ -41,13 +41,16 @@ describe("CommandCenterPanel mine cooldown", () => {
       createElement(CommandCenterPanel, {
         player: ownedPlayer, parcels: [ownedParcel], selectedParcel: ownedParcel,
         claimLabel: "Buy for 0.1 LocalNet ALGO",
-        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onMine: noop, onUpgrade: noop, onAttack: noop,
-        isMining: false, isUpgrading: false, isCollecting: false,
+        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onOpenBase: noop, onUpgrade: noop, onAttack: noop,
+        isUpgrading: false, isCollecting: false,
       }),
     );
 
-    expect(html).toContain("Mine For Resources");
-    expect(html).not.toContain("Mine Cooldown Active");
+    expect(html).toContain("Open base to produce and collect");
+    expect(html).toContain('data-testid="button-open-base-1"'.replace("-1", "-" + ownedParcel.plotId));
+    for (const gone of ["Mine For Resources", "Mine Resources", "Mine Cooldown", "button-mine-cc", "Total Resources Extracted"]) {
+      expect(html).not.toContain(gone);
+    }
   });
 });
 
@@ -60,8 +63,8 @@ describe("CommandCenterPanel upgrade summary", () => {
     const html = renderToStaticMarkup(
       createElement(CommandCenterPanel, {
         player: rich, parcels: [owned], selectedParcel: owned, claimLabel: "",
-        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onMine: noop, onAttack: noop,
-        onManageUpgrades: noop, isMining: false, isCollecting: false,
+        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onOpenBase: noop, onAttack: noop,
+        onManageUpgrades: noop, isCollecting: false,
       }),
     );
     expect(html).toContain('data-testid="cc-upgrade-summary"');

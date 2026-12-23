@@ -23,6 +23,7 @@ import { settleDueImpacts } from "./weapons/settlement";
 import { factionImagePath, weaponImagePath } from "./nftImages";
 import { mintWeaponNft, attemptWeaponDelivery } from "./services/chain/weapon";
 import { ascendMetadataHandler } from "./routes/ascendMetadata";
+import { mineRetiredHandler } from "./routes/miningRetired";
 import {
   buildWeaponProfileActionSchema,
   unlockWeaponActionSchema,
@@ -1957,38 +1958,8 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/actions/mine", async (req, res) => {
-    try {
-      const verifiedId = await assertPlayerOwnership(req, res);
-      if (!verifiedId) return;
-      const action = mineActionSchema.parse(req.body);
-      const result = await storage.mineResources(action);
-      res.json({ success: true, yield: result });
-      markDirty();
-      try {
-        const minedParcel = await storage.getParcel(action.parcelId);
-        if (minedParcel) {
-          appendWorldEvent({
-            type: "resource_pulse",
-            timestamp: Date.now(),
-            lat: minedParcel.lat,
-            lng: minedParcel.lng,
-            plotId: minedParcel.plotId,
-            playerId: action.playerId,
-            severity: "low",
-            metadata: {
-              iron: result.iron,
-              fuel: result.fuel,
-              crystal: result.crystal,
-              biome: minedParcel.biome,
-            }
-          });
-        }
-      } catch { /* non-critical */ }
-    } catch (error) {
-      sendActionError(res, error, "Mining failed");
-    }
-  });
+  // Retired for humans (see routes/miningRetired.ts): the base is the one place to mine.
+  app.post("/api/actions/mine", mineRetiredHandler);
 
   app.post("/api/actions/upgrade", async (req, res) => {
     try {

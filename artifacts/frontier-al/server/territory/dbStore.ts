@@ -167,6 +167,15 @@ export class DbTerritoryStore implements TerritoryStore {
             iron: sql`${playersTable.iron} + ${d.iron ?? 0}`,
             fuel: sql`${playersTable.fuel} + ${d.fuel ?? 0}`,
             crystal: sql`${playersTable.crystal} + ${d.crystal ?? 0}`,
+            // Lifetime "mined" totals (and the Mine Resources mission) count what a base collection moved.
+            // Builds spend resources (negative delta) and never set `collected`.
+            ...(out.collected
+              ? {
+                  totalIronMined: sql`${playersTable.totalIronMined} + ROUND(${d.iron ?? 0}::numeric)`,
+                  totalFuelMined: sql`${playersTable.totalFuelMined} + ROUND(${d.fuel ?? 0}::numeric)`,
+                  totalCrystalMined: sql`${playersTable.totalCrystalMined} + ${d.crystal ?? 0}`,
+                }
+              : {}),
           })
           .where(eq(playersTable.id, playerId));
       }

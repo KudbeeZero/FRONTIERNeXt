@@ -44,7 +44,7 @@ import { TEST_GLOBE } from "@/lib/testMode";
 import { useBlockchainActions } from "@/hooks/useBlockchainActions";
 import { useGameSocket, useLiveWorldEvents } from "@/hooks/useGameSocket";
 import { useQuery, useQueries } from "@tanstack/react-query";
-import { useGameState, useCurrentPlayer, useMine, useUpgrade, useAttack, useBuild, usePurchase, useCollectAll, useClaimAscend, useMintAvatar, useSwitchCommander, useSpecialAttack, useDeployDrone, useDeploySatellite, useOpenLootBox } from "@/hooks/useGameState";
+import { useGameState, useCurrentPlayer, useUpgrade, useAttack, useBuild, usePurchase, useCollectAll, useClaimAscend, useMintAvatar, useSwitchCommander, useSpecialAttack, useDeployDrone, useDeploySatellite, useOpenLootBox } from "@/hooks/useGameState";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest, resolveApiUrl } from "@/lib/queryClient";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -63,7 +63,6 @@ import { SelectedPlotPanel } from "./SelectedPlotPanel";
 import { TerritoryHud } from "./territory/TerritoryHud";
 import { buyPlotAtomically } from "@/lib/atomicPurchase";
 import { purchaseButtonLabel } from "@/lib/purchaseMode";
-import { runTrackedMiningRequest } from "@/lib/mining";
 import { errorText, refreshTerritory } from "@/hooks/useTerritory";
 import { sendPaymentTransaction, batchOptInToASAs } from "@/lib/algorand";
 import algosdk from "algosdk";
@@ -269,8 +268,6 @@ export function GameLayout() {
   // visit until a valid gamertag is actually saved.
   const [gamerTagDismissed, setGamerTagDismissed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [miningParcelIds, setMiningParcelIds] = useState<Set<string>>(new Set());
-  const miningRequestsRef = useRef(new Set<string>());
   const [livePulses, setLivePulses] = useState<LivePulse[]>([]);
   const [flyRequestId, setFlyRequestId] = useState(0);
   const [mapTransitioning, setMapTransitioning] = useState(false);
@@ -328,7 +325,6 @@ export function GameLayout() {
     setReplayVisibleTypes(vt);
   }, []);
 
-  const mineMutation = useMine();
   const openLootBoxMutation = useOpenLootBox();
   const [openingLootBoxId, setOpeningLootBoxId] = useState<string | null>(null);
   const upgradeMutation = useUpgrade();
@@ -395,47 +391,13 @@ export function GameLayout() {
   const selectedParcel = gameState?.parcels.find((p) => p.id === selectedParcelId) || null;
   const activeBattleCount = gameState?.battles.filter(b => b.status === "pending").length || 0;
 
-  const runMineForParcel = async (parcel: LandParcel | null) => {
-    if (!isConnected) {
-      toast({ title: "Authorization Required", description: "Connect your wallet to perform game actions.", variant: "destructive" });
-      return;
-    }
-    if (!player || !parcel) return;
-
-    try {
-      const result = await runTrackedMiningRequest(
-        parcel.id,
-        miningRequestsRef.current,
-        setMiningParcelIds,
-        () => mineMutation.mutateAsync({ playerId: player.id, parcelId: parcel.id }),
-      );
-      if (!result.started) return;
-
-      const yields = result.value?.yield as { iron: number; fuel: number; crystal: number } | undefined;
-      queueMineAction(parcel.plotId, yields);
-      const desc = yields
-        ? `+${yields.iron} Iron, +${yields.fuel} Fuel, +${yields.crystal} Crystal`
-        : "Resources extracted successfully.";
-      toast({ title: "Mining Complete", description: desc });
-      const pulse: LivePulse = {
-        id: `pulse-${Date.now()}-${Math.random()}`,
-        lat: parcel.lat,
-        lng: parcel.lng,
-        startMs: Date.now(),
-      };
-      setLivePulses(prev => [...prev, pulse]);
-    } catch (error) {
-      toast({ title: "Mining Failed", description: (error as Error).message, variant: "destructive" });
-    }
+  // Mining lives in Base Management (owner decision 2026-12-23): every "mine" entry point opens the base.
+  const handleOpenBase = () => {
+    if (selectedParcel) territoryUi.openBase(selectedParcel.id);
   };
 
-  const handleMine = async () => {
-    await runMineForParcel(selectedParcel);
-  };
-
-  const handleMineParcel = async (parcelId: string) => {
-    const parcel = gameState?.parcels.find(p => p.id === parcelId);
-    await runMineForParcel(parcel ?? null);
+  const handleOpenBaseFor = (parcelId: string) => {
+    territoryUi.openBase(parcelId);
   };
 
   const MINERAL_LABELS: Record<string, string> = {
@@ -1290,8 +1252,6 @@ export function GameLayout() {
     );
   }
 
-  const isMiningParcel = (parcelId: string) => miningParcelIds.has(parcelId);
-
   const commandCenterProps = {
     player,
     parcels: gameState?.parcels ?? [],
@@ -1300,9 +1260,8 @@ export function GameLayout() {
       setSelectedParcelId(id);
     },
     onCollectAll: handleCollectAll,
-    onMine: handleMine,
-    onMineParcel: handleMineParcel,
-    isMiningParcel,
+    onOpenBase: handleOpenBase,
+    onOpenBaseFor: handleOpenBaseFor,
     onUpgrade: handleUpgrade,
     // One upgrade location: the plot sheet (mobile shows it on the map tab).
     onManageUpgrades: () => {
@@ -1314,7 +1273,6 @@ export function GameLayout() {
     onAttack: () => handleRequestAttack(),
     onClaim: handlePurchase,
     claimLabel: purchaseButtonLabel(selectedParcel?.purchasePriceAlgo ?? null, purchaseMode),
-    isMining: mineMutation.isPending,
     isUpgrading: upgradeMutation.isPending,
     isCollecting: collectMutation.isPending,
   };
@@ -1502,8 +1460,7 @@ export function GameLayout() {
             parcels={gameState.parcels}
             onCollectAll={handleCollectAll}
             onSelectParcel={handleParcelSelectFromInventory}
-            onMineParcel={handleMineParcel}
-            isMiningParcel={isMiningParcel}
+            onOpenBase={handleOpenBaseFor}
             isCollecting={collectMutation.isPending}
             onOpenLootBox={handleOpenLootBox}
             openingLootBoxId={openingLootBoxId}
@@ -1548,7 +1505,7 @@ export function GameLayout() {
               selectedParcelId={selectedParcelId}
               onParcelSelect={handleParcelSelect}
               onAttack={() => handleRequestAttack()}
-              onMine={handleMine}
+              onOpenBase={handleOpenBase}
               // The plot card's "Develop" button: open plot management (it did nothing before).
               onBuild={() => { territoryUi.closeBase(); setShowFullLandSheet(true); }}
               onPurchase={handlePurchase}
@@ -1824,8 +1781,7 @@ export function GameLayout() {
               parcels={gameState.parcels}
               onCollectAll={handleCollectAll}
               onSelectParcel={handleParcelSelectFromInventory}
-              onMineParcel={handleMineParcel}
-              isMiningParcel={isMiningParcel}
+              onOpenBase={handleOpenBaseFor}
               isCollecting={collectMutation.isPending}
               onOpenLootBox={handleOpenLootBox}
               openingLootBoxId={openingLootBoxId}
@@ -1959,7 +1915,7 @@ export function GameLayout() {
         />
       )}
 
-      {/* ── Full LandSheet — plot management (mine/upgrade/build/attack) ─────
+      {/* ── Full LandSheet — plot management (base/upgrade/build/attack) ─────
           Was desktop-only ("!isMobile" gate) — the layout itself is already
           responsive (fixed bottom-0 left-0 right-0 on mobile, same pattern
           as MobilePlotSheet), it was just never enabled on mobile. Owner:
@@ -1975,7 +1931,7 @@ export function GameLayout() {
         <LandSheet
           parcel={selectedParcel}
           player={player}
-          onMine={handleMine}
+          onOpenBase={handleOpenBase}
           onUpgrade={handleUpgrade}
           onAttack={() => handleRequestAttack()}
           onBuild={handleBuild}
@@ -1991,7 +1947,6 @@ export function GameLayout() {
             // "back to globe" action.
           }}
           onNavigateToPlot={selectedParcel ? () => flyToParcelOnMap(selectedParcel.id) : undefined}
-          isMining={mineMutation.isPending}
           isUpgrading={upgradeMutation.isPending}
           isBuilding={buildMutation.isPending}
           isPurchasing={purchaseMutation.isPending || isSigningBusy || isBuyingAtomically}

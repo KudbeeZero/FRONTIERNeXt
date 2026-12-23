@@ -251,7 +251,7 @@ interface PlanetGlobeProps {
   selectedParcelId: string | null;
   onParcelSelect: (parcelId: string) => void;
   onAttack?: () => void;
-  onMine?: () => void;
+  onOpenBase?: () => void;
   onBuild?: () => void;
   onPurchase?: () => void;
   purchaseMode: PurchaseMode;
@@ -287,7 +287,7 @@ export default function PlanetGlobe({
   selectedParcelId,
   onParcelSelect,
   onAttack,
-  onMine,
+  onOpenBase,
   onBuild,
   onPurchase,
   purchaseMode,
@@ -479,7 +479,7 @@ export default function PlanetGlobe({
           currentPlayerId={currentPlayerId}
           playerMap={playerMap}
           onAttack={onAttack}
-          onMine={onMine}
+          onOpenBase={onOpenBase}
           onBuild={onBuild}
           onPurchase={onPurchase}
           purchaseMode={purchaseMode}
