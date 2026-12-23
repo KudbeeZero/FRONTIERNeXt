@@ -4,6 +4,7 @@ import { TopBar } from "./TopBar";
 import PlanetGlobe from "./PlanetGlobe";
 import { readPanels, savePanels, type Side } from "@/lib/sidePanels";
 import { territoryUi } from "@/lib/territoryUi";
+import { claimedAscendAmount, pendingAscendTotal } from "@/lib/ascendPending";
 import type { LivePulse } from "@/components/game/PlanetGlobe";
 import { BattleWatchModal } from "./BattleWatchModal";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -677,11 +678,7 @@ export function GameLayout() {
 
   // Total unclaimed ASCEND accumulated across the player's owned land — drives the
   // always-visible TopBar "Claim ASCEND" button.
-  const totalClaimableAscend = Math.floor(
-    (gameState?.parcels ?? [])
-      .filter((p) => p.ownerId === player?.id)
-      .reduce((sum, p) => sum + (p.ascendAccumulated ?? 0), 0),
-  );
+  const totalClaimableAscend = Math.floor(pendingAscendTotal(gameState?.parcels ?? [], player?.id));
 
   // Claim accumulated ASCEND from owned land (server-authoritative, idempotent).
   const handleClaimAscend = () => {
@@ -692,7 +689,7 @@ export function GameLayout() {
     if (!player) return;
     claimAscendMutation.mutate(player.id, {
       onSuccess: (data: any) => {
-        const amt = typeof data?.claimed === "number" ? data.claimed : totalClaimableAscend;
+        const amt = claimedAscendAmount(data, totalClaimableAscend);
         toast({ title: "ASCEND Claimed", description: `+${Math.floor(amt)} ASCEND added to your balance.` });
       },
       onError: (error) => toast({ title: "Claim Failed", description: (error as Error).message, variant: "destructive" }),
