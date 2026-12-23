@@ -196,7 +196,9 @@ export function BattlePlanner({
   );
   const forecastQuery = useQuery<BattleForecast>({
     queryKey: ["/api/battle/forecast", forecastBody],
-    enabled: !!forecastBody,
+    // Only the Review and Launch steps show the forecast; earlier steps would
+    // send one request per slider tick for nothing.
+    enabled: !!forecastBody && (step === "review" || step === "launch"),
     staleTime: 5_000,
     queryFn: async ({ signal }) => {
       const res = await apiRequest("POST", "/api/battle/forecast", forecastBody, { signal });

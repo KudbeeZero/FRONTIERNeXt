@@ -64,6 +64,7 @@ const BLOCKER_LABEL: Record<string, string> = {
   insufficient_crystal: "not enough crystal",
   invalid_plan: "invalid plan",
   invalid_commitment: "troops not paid for",
+  attack_limit: "attack limit reached",
   unowned: "unowned — buy it instead",
   own_sub_parcel: "your own sub-parcel",
 };
