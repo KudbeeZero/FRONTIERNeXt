@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Check, ChevronRight, CircleHelp, Dna, LockKeyhole, Sparkles } from "lucide-react";
 import { apiRequest, resolveApiUrl } from "@/lib/queryClient";
 import type { CommanderRecord } from "@/lib/battle/combatRecordFormat";
-import type { Archetype, CommanderDnaProfileV1, Trait } from "@shared/commanderGenesis";
+import type { Archetype, CommanderDnaProfileV1, Trait } from "@shared/commanderGenesisCatalog";
 import type { CommanderAvatar } from "@shared/schema";
 import { CommanderPortrait, commanderGenesisQueryKey } from "./commander/CommanderIdentityMark";
 

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Archetype } from "@shared/commanderGenesis";
-import { ARCHETYPE_SPECIALIZATIONS } from "@shared/commanderGenesis";
+import type { Archetype } from "@shared/commanderGenesisCatalog";
+import { ARCHETYPE_SPECIALIZATIONS } from "@shared/commanderGenesisCatalog";
 import type { CommanderAvatar } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
