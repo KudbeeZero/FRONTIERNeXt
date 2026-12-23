@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { purchaseButtonLabel, type PurchaseMode } from "@/lib/purchaseMode";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest, resolveApiUrl } from "@/lib/queryClient";
@@ -14,6 +14,7 @@ import { CooldownTimer } from "./land/CooldownTimer";
 import { GameTerminal } from "./GameTerminal";
 import type { TerminalCommand } from "@/lib/terminalCommands";
 import type { LandParcel, Player, ImprovementType, SpecialAttackType, DefenseImprovementType, FacilityType, BiomeType } from "@shared/schema";
+import { checkPlotUpgrade } from "@shared/upgradeRules";
 import { biomeColors, biomeBonuses, UPGRADE_COSTS, DEFENSE_IMPROVEMENT_INFO, FACILITY_INFO, IMPROVEMENT_INFO, SPECIAL_ATTACK_INFO, BASE_YIELD, TERRAFORM_COSTS, TERRAFORM_BIOME_MAP } from "@shared/schema";
 import { effectiveMineCooldownMs, mineCooldownRemainingMs } from "@/lib/mining";
 import { ZClass } from "@/lib/uiLayers";
@@ -39,6 +40,8 @@ interface LandSheetProps {
   onDeliverNft?: () => void;
   isDeliveringNft?: boolean;
   onNavigateToPlot?: () => void;
+  /** Opened from a "Manage upgrades" shortcut: start expanded and scroll to the upgrade panel. */
+  focusUpgrades?: boolean;
 }
 
 export function LandSheet({
@@ -62,8 +65,15 @@ export function LandSheet({
   onDeliverNft,
   isDeliveringNft,
   onNavigateToPlot,
+  focusUpgrades,
 }: LandSheetProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(!!focusUpgrades);
+  useEffect(() => {
+    if (!focusUpgrades) return;
+    setExpanded(true);
+    const id = requestAnimationFrame(() => document.getElementById("plot-upgrades")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    return () => cancelAnimationFrame(id);
+  }, [focusUpgrades, parcel?.id]);
   const [showTerraformPanel, setShowTerraformPanel] = useState(false);
   const [pendingBiome, setPendingBiome] = useState<string | null>(null);
   const [lastTerraformResult, setLastTerraformResult] = useState<{ fromBiome: string; toBiome: string; level: number } | null>(null);
@@ -725,30 +735,36 @@ export function LandSheet({
                 </div>
               )}
 
-              <h4 className="text-xs font-display uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
+              <h4 id="plot-upgrades" className="text-xs font-display uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5 scroll-mt-2">
                 <Hammer className="w-3.5 h-3.5" /> Plot Upgrades (Iron/Fuel)
               </h4>
               <div className="grid grid-cols-2 gap-2">
                 {Object.entries(UPGRADE_COSTS).map(([type, cost]) => {
-                  const canAfford = player && player.iron >= cost.iron && player.fuel >= cost.fuel;
-                  const needIron = !canAfford && player ? Math.max(0, cost.iron - player.iron) : 0;
-                  const needFuel = !canAfford && player ? Math.max(0, cost.fuel - player.fuel) : 0;
+                  // Same rule the server enforces: invalid → at max → insufficient (nothing is charged when refused).
+                  const check = parcel ? checkPlotUpgrade(parcel, type, player ?? undefined) : null;
+                  const atMax = check && !check.ok && check.code === "at_max";
+                  const short = check && !check.ok && check.code === "insufficient" ? check.shortfall : null;
                   return (
                     <Button
                       key={type}
                       variant="secondary"
                       size="sm"
                       onClick={() => onUpgrade(type)}
-                      disabled={isUpgrading || !canAfford}
+                      disabled={isUpgrading || !check?.ok}
                       className="flex-col items-start h-auto py-2 px-2.5 text-left"
                       data-testid={`button-upgrade-${type}`}
                     >
                       <span className="text-[10px] font-display uppercase tracking-wide capitalize">{type}</span>
                       <span className="text-[9px] text-primary/70 font-mono">{cost.effect}</span>
-                      <span className="text-[9px] text-muted-foreground font-mono mt-0.5">{cost.iron}I {cost.fuel}F</span>
-                      {!canAfford && player && (
+                      {check && (
+                        <span className="text-[9px] font-mono" data-testid={`upgrade-ladder-${type}`}>
+                          {check.ok ? `${check.current} → ${check.next} / ${check.max}` : `${check.current ?? "—"} / ${check.max ?? "—"}`}
+                        </span>
+                      )}
+                      <span className="text-[9px] text-muted-foreground font-mono mt-0.5">{atMax ? "Max level" : `${cost.iron}I ${cost.fuel}F`}</span>
+                      {short && (
                         <span className="text-[8px] text-destructive font-mono">
-                          Need {needIron > 0 ? `+${needIron} iron` : ""}{needIron > 0 && needFuel > 0 ? ", " : ""}{needFuel > 0 ? `+${needFuel} fuel` : ""}
+                          Need {short.iron > 0 ? `+${short.iron} iron` : ""}{short.iron > 0 && short.fuel > 0 ? ", " : ""}{short.fuel > 0 ? `+${short.fuel} fuel` : ""}
                         </span>
                       )}
                     </Button>

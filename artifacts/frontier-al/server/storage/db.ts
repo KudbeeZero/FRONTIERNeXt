@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { checkPlotUpgrade, applyPlotUpgrade } from "@shared/upgradeRules";
 import { saveBattleReplay, type BattleReplayRecord, getParcelAnimations } from "../services/redis";
 import type {
   LandParcel,
@@ -1278,17 +1279,13 @@ export class DbStorage implements IStorage {
       const player = rowToPlayer(playerRow, []);
       if (parcel.ownerId !== player.id) throw new Error("You don't own this territory");
 
-      const cost = UPGRADE_COSTS[action.upgradeType];
-      if (!cost) throw new Error("Invalid upgrade type");
-      if (player.iron < cost.iron || player.fuel < cost.fuel) throw new Error("Insufficient resources");
+      // Shared rule (same as MemStorage): refuse without charging when invalid, at the cap, or unaffordable.
+      // The balance is read under the player row lock taken above.
+      const check = checkPlotUpgrade(parcel, action.upgradeType, player);
+      if (!check.ok) throw new Error(check.reason);
+      const cost = check.cost;
 
-      const updates: Partial<typeof parcelRow> = {};
-      switch (action.upgradeType) {
-        case "defense": updates.defenseLevel       = Math.min(10, parcel.defenseLevel + 1); break;
-        case "yield":   updates.yieldMultiplier   = parcel.yieldMultiplier + 0.2; break;
-        case "mine":    updates.richness           = Math.min(100, parcel.richness + 10); break;
-        case "bunker":  updates.influenceRepairRate = (parcel.influenceRepairRate ?? 24) + 5; break;
-      }
+      const updates = applyPlotUpgrade(parcel, check.type) as Partial<typeof parcelRow>;
 
       const now = Date.now();
       await Promise.all([
