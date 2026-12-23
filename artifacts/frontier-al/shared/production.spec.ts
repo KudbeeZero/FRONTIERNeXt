@@ -43,6 +43,22 @@ describe("summarizeProduction", () => {
     expect(cause(view({ buildings: {}, rates: { iron: 0, crystal: 0, fuel: 0 } }))).toBe("no_hq");
   });
 
+  it("a base with no Mine is told to build one, even if it is also underpowered", () => {
+    const v = view({ buildings: { headquarters: 1, power_plant: 1 }, rates: { iron: 0, crystal: 0, fuel: 2 }, power: { supply: 4, demand: 8, efficiency: 0.5 } });
+    expect(summarizeProduction([v]).bases[0].status).toBe("no_mine");
+  });
+
+  it("one full store while others fill is 'partly_full', naming the resource", () => {
+    const b = summarizeProduction([view({ stock: { iron: 300 } })]).bases[0];
+    expect(b.status).toBe("partly_full");
+    expect(b.statusText).toMatch(/^Iron storage is full/);
+    expect(b.minutesToFull).toBe(0);
+  });
+
+  it("no next-roll estimate once the rare bank is at its cap", () => {
+    expect(summarizeProduction([view({ reward: 6 })]).bases[0].minutesToNextRoll).toBeNull();
+  });
+
   it("underpowered outranks producing, and full storage outranks underpowered", () => {
     const v = view({ stock: { iron: 300, crystal: 300, fuel: 300 }, power: { supply: 4, demand: 8, efficiency: 0.5 } });
     expect(summarizeProduction([v]).bases[0].status).toBe("storage_full");

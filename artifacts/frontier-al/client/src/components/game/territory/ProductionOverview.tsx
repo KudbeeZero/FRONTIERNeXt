@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 const SHORT: Record<TerritoryResource, string> = { iron: "Fe", fuel: "Fu", crystal: "Cr", food: "Fd", research: "Rs" };
 const STATUS_STYLE: Record<ProductionStatus, string> = {
   producing: "text-emerald-400",
+  partly_full: "text-amber-400",
   storage_full: "text-amber-400",
   underpowered: "text-amber-400",
   no_mine: "text-muted-foreground",
@@ -26,6 +27,7 @@ const STATUS_STYLE: Record<ProductionStatus, string> = {
 };
 const STATUS_LABEL: Record<ProductionStatus, string> = {
   producing: "Producing",
+  partly_full: "Partly full",
   storage_full: "Storage full",
   underpowered: "Underpowered",
   no_mine: "No Mine",
@@ -34,11 +36,11 @@ const STATUS_LABEL: Record<ProductionStatus, string> = {
 
 export function formatMinutes(m: number | null): string {
   if (m === null) return "—";
-  if (m <= 0) return "full";
+  if (m <= 0) return "now";
   if (m < 1) return "<1m";
-  if (m < 60) return `${Math.round(m)}m`;
-  const h = Math.floor(m / 60);
-  return `${h}h ${Math.round(m - h * 60)}m`;
+  const t = Math.round(m); // round first: 59.6 is "1h 0m", never "60m" or "1h 60m"
+  if (t < 60) return `${t}m`;
+  return `${Math.floor(t / 60)}h ${t % 60}m`;
 }
 
 const perHour = (n: number) => (n >= 10 ? Math.round(n).toLocaleString() : n.toFixed(1));
@@ -53,16 +55,25 @@ export function ProductionOverview({ playerId, territories, activeParcelId }: { 
   const collectAll = async () => {
     setBusy(true);
     const done: { moved: Record<string, number>; rewards?: { minerals?: Record<string, number>; lootBoxes?: number } }[] = [];
-    try {
-      // One authoritative collection per base, in sequence (each is atomic on the server).
-      for (const b of summary.bases.filter((x) => x.collectable)) done.push(await collect.mutateAsync(b.parcelId));
-      const merged = mergeCollections(done);
-      toast(collectSummary(merged.moved, merged.rewards));
-    } catch (error) {
-      toast({ title: "Not everything was collected", description: errorText(error), variant: "destructive" });
-    } finally {
-      setBusy(false);
+    const failed: { plotId: number; error: unknown }[] = [];
+    // One authoritative collection per base, in sequence (each is atomic on the server). A base
+    // that fails does not stop the others, and what was collected is always reported.
+    for (const b of summary.bases.filter((x) => x.collectable)) {
+      try {
+        done.push(await collect.mutateAsync(b.parcelId));
+      } catch (error) {
+        failed.push({ plotId: b.plotId, error });
+      }
     }
+    const merged = mergeCollections(done);
+    const text = collectSummary(merged.moved, merged.rewards);
+    if (failed.length === 0) {
+      toast(text);
+    } else {
+      const why = `Could not collect from ${failed.map((f) => `#${f.plotId}`).join(", ")}: ${errorText(failed[0].error)}`;
+      toast({ title: done.length ? "Collected, with problems" : "Not collected", description: [text.description, why].filter(Boolean).join(" · "), variant: "destructive" });
+    }
+    setBusy(false);
   };
 
   return (
@@ -99,7 +110,7 @@ export function ProductionOverview({ playerId, territories, activeParcelId }: { 
 }
 
 function BaseRow({ base: b, active }: { base: BaseProduction; active: boolean }) {
-  const attention = b.status === "storage_full" || b.status === "underpowered";
+  const attention = b.status === "storage_full" || b.status === "partly_full" || b.status === "underpowered";
   return (
     <li>
       <button
@@ -115,14 +126,14 @@ function BaseRow({ base: b, active }: { base: BaseProduction; active: boolean })
             {attention && <AlertTriangle className="h-3 w-3" aria-hidden />}
             {STATUS_LABEL[b.status]}
           </span>
-          <span className="ml-auto text-muted-foreground">Mine L{b.mineLevel} · full in {formatMinutes(b.minutesToFull)}</span>
+          <span className="ml-auto text-muted-foreground">Mine L{b.mineLevel} · {b.minutesToFull === null ? "idle" : b.minutesToFull === 0 ? "a store is full" : `a store fills in ${formatMinutes(b.minutesToFull)}`}</span>
         </span>
         <span className="mt-0.5 block text-[10px] text-muted-foreground">{b.statusText}</span>
         {b.mineLevel > 0 && (
           <span className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-purple-300" data-testid={`production-rare-${b.plotId}`}>
             <Gem className="h-3 w-3" aria-hidden />
             Rare drops {b.rareRolls.toFixed(1)}/{b.rareRollsCap} rolls banked
-            {b.minutesToNextRoll !== null ? ` · next roll in ~${formatMinutes(b.minutesToNextRoll)} of mining` : " · not mining now"}
+            {b.rareRolls >= b.rareRollsCap - 1e-9 ? " · bank full: collect to roll them" : b.minutesToNextRoll !== null ? ` · next roll in ~${formatMinutes(b.minutesToNextRoll)} of mining` : " · not mining now"}
           </span>
         )}
       </button>

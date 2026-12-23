@@ -24,6 +24,7 @@ describe("ProductionOverview", () => {
     expect(html).toContain("420 waiting");
     expect(html).toContain("Producing");
     expect(html).toContain("Storage full");
+    expect(html).toContain("a store is full");
     expect(html).toContain("Rare drops 1.5/6 rolls banked");
     expect(html).toContain("Collect all (2 bases)");
   });
@@ -43,9 +44,21 @@ describe("ProductionOverview", () => {
 
   it("formats time to full", () => {
     expect(formatMinutes(null)).toBe("—");
-    expect(formatMinutes(0)).toBe("full");
+    expect(formatMinutes(0)).toBe("now");
     expect(formatMinutes(0.4)).toBe("<1m");
     expect(formatMinutes(42)).toBe("42m");
     expect(formatMinutes(135)).toBe("2h 15m");
+    expect(formatMinutes(59.6)).toBe("1h 0m");
+    expect(formatMinutes(119.6)).toBe("2h 0m");
+  });
+});
+
+describe("ProductionOverview partial and capped states", () => {
+  it("flags a base whose iron store is full while crystal still fills, and a full rare bank", () => {
+    const html = render([base("a", 4, { stock: { iron: 300 }, reward: 6 })]);
+    expect(html).toContain("Partly full");
+    expect(html).toContain("Iron storage is full");
+    expect(html).toContain("bank full: collect to roll them");
+    expect(html).not.toContain("full in full");
   });
 });

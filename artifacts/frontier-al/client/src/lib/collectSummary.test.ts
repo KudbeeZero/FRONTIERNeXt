@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { collectSummary } from "./collectSummary";
+import { collectSummary, mergeCollections } from "./collectSummary";
 
 describe("collectSummary", () => {
   it("lists resources and nothing else when there are no rare drops", () => {
@@ -14,7 +14,6 @@ describe("collectSummary", () => {
   });
 });
 
-import { mergeCollections } from "./collectSummary";
 describe("mergeCollections", () => {
   it("adds resources, minerals and loot boxes across bases", () => {
     const m = mergeCollections([
@@ -28,5 +27,11 @@ describe("mergeCollections", () => {
   });
   it("is empty for no collections", () => {
     expect(mergeCollections([])).toEqual({ moved: {}, rewards: { minerals: {}, lootBoxes: 0 } });
+  });
+});
+
+describe("collectSummary title", () => {
+  it("says Collected when only a rare drop arrived", () => {
+    expect(collectSummary({ iron: 0 }, { minerals: {}, lootBoxes: 1 }).title).toBe("Collected");
   });
 });

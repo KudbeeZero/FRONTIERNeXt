@@ -10,7 +10,7 @@
 import { REWARD_PROGRESS_CAP, REWARD_ROLL_MINUTES } from "./baseRewards";
 import { TERRITORY_RESOURCES, type Stock, type TerritoryView } from "./territory";
 
-export type ProductionStatus = "producing" | "storage_full" | "underpowered" | "no_mine" | "no_hq";
+export type ProductionStatus = "producing" | "partly_full" | "storage_full" | "underpowered" | "no_mine" | "no_hq";
 
 export interface BaseProduction {
   parcelId: string;
@@ -21,7 +21,7 @@ export interface BaseProduction {
   perHour: Stock;
   stock: Stock;
   capacity: number;
-  /** Minutes until the first producing store is full (0 if already full); null when nothing is produced. */
+  /** Minutes until the FIRST producing store is full (0 when one already is); null when nothing is produced. */
   minutesToFull: number | null;
   mineLevel: number;
   powerEfficiency: number;
@@ -29,7 +29,10 @@ export interface BaseProduction {
   /** Rare-drop progress in rolls (whole plus fraction), and the cap. */
   rareRolls: number;
   rareRollsCap: number;
-  /** Minutes of productive Mine time until the next roll; null when the Mine is not productive now. */
+  /**
+   * Minutes of productive Mine time until the next roll. Rolls accrue in real time while the Mine
+   * has room (any power level above zero). Null when not productive now or the bank is at its cap.
+   */
   minutesToNextRoll: number | null;
   collectable: boolean;
 }
@@ -49,10 +52,12 @@ function statusOf(v: TerritoryView, producing: TerritoryResource[], mineLevel: n
   if (producing.length > 0 && producing.every((r) => v.base.stock[r] >= v.capacity)) {
     return ["storage_full", "Storage is full, so production has stopped. Collect, or add a Warehouse or Headquarters level."];
   }
+  if (mineLevel === 0) return ["no_mine", "No Mine here: no iron or crystal, and no rare drops. Build a Mine."];
   if (v.power.demand > 0 && v.power.efficiency < 1) {
     return ["underpowered", `Underpowered (${Math.round(v.power.efficiency * 100)}%). Build a Power Plant or upgrade it.`];
   }
-  if (mineLevel === 0) return ["no_mine", "No Mine here: no iron or crystal, and no rare drops. Build a Mine."];
+  const full = producing.filter((r) => v.base.stock[r] >= v.capacity);
+  if (full.length > 0) return ["partly_full", `${full.map((r) => r[0].toUpperCase() + r.slice(1)).join(" and ")} storage is full and has stopped. Collect to keep it producing.`];
   return ["producing", "Producing."];
 }
 
@@ -92,7 +97,7 @@ export function summarizeProduction(territories: TerritoryView[]): ProductionSum
       building: v.base.construction != null,
       rareRolls,
       rareRollsCap: REWARD_PROGRESS_CAP,
-      minutesToNextRoll: mineLevel > 0 && ironOrCrystalRoom ? (1 - Math.max(0, frac)) * REWARD_ROLL_MINUTES : null,
+      minutesToNextRoll: mineLevel > 0 && ironOrCrystalRoom && rareRolls < REWARD_PROGRESS_CAP - 1e-9 ? (1 - Math.max(0, frac)) * REWARD_ROLL_MINUTES : null,
       collectable: TERRITORY_RESOURCES.some((r) => v.base.stock[r] >= 1),
     };
   });

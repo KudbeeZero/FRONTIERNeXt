@@ -14,7 +14,7 @@ export function collectSummary(moved: Record<string, number>, rewards?: CollectR
   const boxes = rewards?.lootBoxes ?? 0;
   if (boxes > 0) rare.push(`${boxes} loot box${boxes === 1 ? "" : "es"}`);
   const lines = [got.join(", "), rare.length ? `Rare find: ${rare.join(", ")}` : ""].filter(Boolean);
-  return { title: got.length ? "Collected" : "Nothing to collect yet", description: lines.join(" · ") || undefined };
+  return { title: got.length || rare.length ? "Collected" : "Nothing to collect yet", description: lines.join(" · ") || undefined };
 }
 
 /** Adds several collections together (Collect all), for one summary toast. */
