@@ -16,3 +16,19 @@ export function collectSummary(moved: Record<string, number>, rewards?: CollectR
   const lines = [got.join(", "), rare.length ? `Rare find: ${rare.join(", ")}` : ""].filter(Boolean);
   return { title: got.length ? "Collected" : "Nothing to collect yet", description: lines.join(" · ") || undefined };
 }
+
+/** Adds several collections together (Collect all), for one summary toast. */
+export function mergeCollections(
+  parts: { moved: Record<string, number>; rewards?: CollectRewards }[],
+): { moved: Record<string, number>; rewards: CollectRewards } {
+  const moved: Record<string, number> = {};
+  const minerals: Record<string, number> = {};
+  let lootBoxes = 0;
+  for (const p of parts) {
+    for (const [r, n] of Object.entries(p.moved)) moved[r] = (moved[r] ?? 0) + n;
+    for (const [m, n] of Object.entries(p.rewards?.minerals ?? {})) minerals[m] = (minerals[m] ?? 0) + n;
+    lootBoxes += p.rewards?.lootBoxes ?? 0;
+  }
+  for (const r of Object.keys(moved)) moved[r] = Math.round(moved[r]);
+  return { moved, rewards: { minerals, lootBoxes } };
+}

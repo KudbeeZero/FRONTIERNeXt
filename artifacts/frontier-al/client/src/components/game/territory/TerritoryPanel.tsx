@@ -21,6 +21,7 @@ import {
 } from "@shared/territory";
 import { errorText, useTerritory, useTerritoryActions } from "@/hooks/useTerritory";
 import { collectSummary } from "@/lib/collectSummary";
+import { ProductionOverview } from "./ProductionOverview";
 import { territoryUi, type BaseSection } from "@/lib/territoryUi";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useToast } from "@/hooks/use-toast";
@@ -166,6 +167,10 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
       <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
         {query.isLoading && <p className="font-mono text-xs text-muted-foreground">Loading territory…</p>}
         {query.isError && <p className="font-mono text-xs text-destructive">{errorText(query.error)}</p>}
+
+        {overview && overview.territories.length > 0 && (
+          <ProductionOverview playerId={playerId} territories={overview.territories} activeParcelId={territory?.parcelId ?? null} />
+        )}
 
         {overview && overview.territories.length > 1 && (
           <div className="flex flex-wrap gap-1.5">
