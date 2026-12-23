@@ -38,7 +38,9 @@ describe("PlotGrid", () => {
       const want = plots.filter((p) => sphereDistance(lat, lng, p.lat, p.lng) <= range).map((p) => p.id);
       expect(grid.near(lat, lng, range).map((p) => p.id), `${lat},${lng} r=${range}`).toEqual(want);
     }
-  });
+    // About 2 s on an idle machine (it compares against a full scan of 21,000 plots, 300+ times); the 5 s
+    // default made `verify:full` fail whenever other work shared the CPU. The limit allows for that.
+  }, 30_000);
 
   it("enemyPlotsInRange() equals the original engine loop, duplicates and order included", () => {
     // the original ai-engine.ts implementation, verbatim apart from types

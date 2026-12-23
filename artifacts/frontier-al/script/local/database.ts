@@ -18,7 +18,9 @@ export interface LocalPostgres {
   stop(): Promise<void>;
 }
 
-export async function startPostgres(options: { dataDir: string; port: number; password: string }): Promise<LocalPostgres> {
+export async function startPostgres(options: { dataDir: string; port: number; password: string; database?: string }): Promise<LocalPostgres> {
+  const database = options.database ?? "frontier";
+  if (!/^[a-z][a-z0-9_]{0,62}$/.test(database)) throw new Error(`invalid database name: ${database}`);
   const server = new EmbeddedPostgres({
     databaseDir: options.dataDir,
     user: "postgres",
@@ -36,11 +38,11 @@ export async function startPostgres(options: { dataDir: string; port: number; pa
   const base = `postgresql://postgres:${options.password}@127.0.0.1:${options.port}`;
   const admin = new pg.Client({ connectionString: `${base}/postgres` });
   await admin.connect();
-  const found = await admin.query("SELECT 1 FROM pg_database WHERE datname = 'frontier'");
-  if (!found.rowCount) await admin.query("CREATE DATABASE frontier");
+  const found = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [database]);
+  if (!found.rowCount) await admin.query(`CREATE DATABASE ${database}`);
   await admin.end();
 
-  return { url: `${base}/frontier?sslmode=disable`, stop: () => server.stop() };
+  return { url: `${base}/${database}?sslmode=disable`, stop: () => server.stop() };
 }
 
 /** Postgres codes meaning "the baseline already created this". */

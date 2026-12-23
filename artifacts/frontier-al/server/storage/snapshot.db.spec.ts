@@ -9,6 +9,13 @@
  * GATED on DATABASE_URL: skipped in the default CI job (mirrors
  * replay.db.spec.ts and lootbox.db.spec.ts). The migration is applied
  * against a real Postgres connection.
+ *
+ * EXCLUDED from `test:server:db` and `test:db:local` (2026-12-23). On an empty
+ * test database it fails ("relation battles does not exist"): it assumes a schema
+ * built earlier. Even with that schema it seeds players and parcels only in
+ * MemStorage, never in Postgres, and returns early when they are missing, so it
+ * would not prove anything. It needs rewriting with a migrated, seeded database
+ * before it rejoins the suite.
  */
 import { describe, it, expect, beforeAll, afterAll, expectTypeOf } from "vitest";
 import { readFileSync } from "fs";

@@ -22,9 +22,10 @@ is gated behind `USE_INDEPENDENT_AUDITOR=1` (see step 12).
 
 ## Invariants (never relax)
 - **At most two open PRs.** If two PRs into `main` are already open (drafts count; see docs/PR_RULES.md), do not open a third without owner approval: push the finished unit's branch without opening a PR (so nothing is left only in the container), name the branch in the dated session note on that branch, and stop there: skip opening, gating and merging (steps 7 to 9) until a slot frees.
-- **Nothing lands on `main` unreviewed.** Merge only after required CI passes on the
-  final head and a completed self-audit (or the mandatory second pass
-  for funds/ASA/auth).
+- **Nothing lands on `main` unreviewed.** Merge only after `pnpm verify:full` reports PASS
+  for the exact final head with a clean tree and a completed self-audit (or the mandatory
+  second pass for funds/ASA/auth, which also need a green manual CI run). SKIPPED or stale
+  is never PASS.
 - **Never over-claim.** A result is "validated" only if a test backs it; say
   "untested" otherwise. "CI is green" and "the fix works" are separate claims —
   verify both and pin the exact head-commit SHA.
@@ -107,20 +108,23 @@ gh pr create --base main --head <branch> --title "<type>: <scope>" --body "<body
 ```
 The PR body **must** include a **`## Audit checklist`** section that mirrors the
 audit file (claim → `file:line` evidence → test backing). Honest: list what is
-test-backed and what is not. At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval. CI is non-blocking: keep working while it runs; it must pass on the final head before a merge.
+test-backed and what is not. At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval. GitHub CI is manual-only (owner, 2026-12-23): do not wait on it; the local gate below decides.
 
-### 8. Confirm green (with fallback)
+### 8. Confirm the gate
 ```bash
-gh pr checks <PR>
+corepack pnpm verify:full        # on the exact head commit, clean tree
+corepack pnpm verify:status      # must say VALID for that commit
 ```
-- **Non-blocking, but required for merge.** If `gh`/GitHub MCP is unavailable or errors, **do not
-  retry-poll** and **do not merge**: leave the PR open, note *"CI unverified"* in the PR description
-  (not in a commit, which would change the head), keep everything pushed, and continue other isolated work. Merge only once the head's checks
-  can be read and are green. Local green alone never allows a merge.
-- Pin the exact head-commit SHA when you claim green.
+- Paste the stamp summary (commit, result, steps, test counts) into the PR.
+- `INCOMPLETE` (a step skipped, e.g. the database suite could not start) or `FAIL` blocks
+  the merge. Fix it, or run the manual workflow for that head
+  (`gh workflow run ci.yml --ref <branch>`) and merge only on its green result.
+- Financial/auth/infra/migration PRs: verify:full PASS **and** a green manual CI run on the
+  head, plus `/mainnet-gate` and `algo-auditor` where applicable.
+- Pin the exact head-commit SHA when you claim a pass.
 
 ### 9. Merge + sync
-On green CI for the final head, with reviews complete and browser verification done for UI changes. If CI cannot be read, leave the PR open with "CI unverified" noted in the PR description, keep everything pushed, and continue other isolated work:
+On a passing gate for the final head (step 8), with reviews complete and browser verification done for UI changes. If the gate cannot be completed, leave the PR open with "unverified" noted in the PR description, keep everything pushed, and continue other isolated work:
 ```bash
 gh pr merge <PR> --squash --delete-branch
 git fetch origin && git checkout main && git pull

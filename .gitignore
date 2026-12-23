@@ -57,3 +57,6 @@ Thumbs.db
 # Only the placeholder template `set-fly-secrets.example.sh` is tracked.
 set-fly-secrets.sh
 .copilot-specs-cache/
+
+# local verification stamps (scripts/verify.mjs)
+.verify/
