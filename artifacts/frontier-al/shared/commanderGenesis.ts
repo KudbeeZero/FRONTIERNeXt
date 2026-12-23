@@ -23,6 +23,8 @@ export interface CommanderDnaProfileV1 {
   archetype: Archetype;
   dna: Dna;
   dnaHash: string;
+  /** Set by persistence adapters; excluded from DNA generation and its hash. */
+  createdAt?: number;
 }
 
 export interface BeginCommanderGenesisResult {

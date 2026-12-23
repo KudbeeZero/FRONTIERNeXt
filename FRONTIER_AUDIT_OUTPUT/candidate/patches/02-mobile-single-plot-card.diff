@@ -1,0 +1,42 @@
+diff --git a/artifacts/frontier-al/client/src/components/game/GameLayout.tsx b/artifacts/frontier-al/client/src/components/game/GameLayout.tsx
+index 1951aca..52b5206 100644
+--- a/artifacts/frontier-al/client/src/components/game/GameLayout.tsx
++++ b/artifacts/frontier-al/client/src/components/game/GameLayout.tsx
+@@ -1413,6 +1413,7 @@ export function GameLayout() {
+               nftInfo={null}
+               onDeliverNft={undefined}
+               isDeliveringNft={false}
++              hideMobileParcelCard={showSelectedPlotPanel}
+               plannerOriginParcel={plannerOriginParcel}
+               plannerTargetParcel={plannerTargetParcel}
+             />
+diff --git a/artifacts/frontier-al/client/src/components/game/PlanetGlobe.tsx b/artifacts/frontier-al/client/src/components/game/PlanetGlobe.tsx
+index 053a8b5..95e20df 100644
+--- a/artifacts/frontier-al/client/src/components/game/PlanetGlobe.tsx
++++ b/artifacts/frontier-al/client/src/components/game/PlanetGlobe.tsx
+@@ -269,6 +269,8 @@ interface PlanetGlobeProps {
+   nftInfo?: { assetId: number; inCustody: boolean } | null;
+   onDeliverNft?: () => void;
+   isDeliveringNft?: boolean;
++  /** Phone only: the bottom sheet is already showing this plot, so the peek card must not repeat it. */
++  hideMobileParcelCard?: boolean;
+   /** Battle Planner attack path preview */
+   plannerOriginParcel?: LandParcel | null;
+   plannerTargetParcel?: LandParcel | null;
+@@ -299,6 +301,7 @@ export default function PlanetGlobe({
+   nftInfo,
+   onDeliverNft,
+   isDeliveringNft,
++  hideMobileParcelCard = false,
+   plannerOriginParcel,
+   plannerTargetParcel,
+ }: PlanetGlobeProps) {
+@@ -442,7 +445,7 @@ export default function PlanetGlobe({
+ 
+       {/* Mobile only. On desktop this card sat underneath the right menu, so
+           SelectedPlotPanel is the one plot card there. */}
+-      {selectedParcel && (
++      {selectedParcel && !hideMobileParcelCard && (
+         <div className="md:hidden" data-chrome>
+         <ParcelHUD
+           parcel={selectedParcel}

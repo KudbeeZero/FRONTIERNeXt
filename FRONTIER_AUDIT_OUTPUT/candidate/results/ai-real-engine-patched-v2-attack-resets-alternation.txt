@@ -1,0 +1,16 @@
+# PATCHED v2 (investors alternate only when the LAST action was a build): imbalanced copy, stopped at ~11 min because the log showed the flaw:
+# SPECTRE: 5 builds, 7 attacks, 0 expansions (828 plots all run). Its attacks land between builds, so 'last action was a build' never held. v3 counts builds/expansions independent of attacks.
+[+ 0m] KRONOS=1 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 | recoveries 0 | battles since start: none
+[+ 1m] KRONOS=1 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=1 | recoveries 1 | battles since start: SPECTRE→NEXUS-7(AI):pending/-×1
+[+ 2m] KRONOS=2 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=3 | recoveries 1 | battles since start: NEXUS-7→SPECTRE(AI):pending/-×1 | SPECTRE→NEXUS-7(AI):pending/-×2
+[+ 3m] KRONOS=2 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=4 | recoveries 1 | battles since start: NEXUS-7→OwnerTest:pending/-×1 | NEXUS-7→SPECTRE(AI):pending/-×1 | SPECTRE→NEXUS-7(AI):pending/-×3
+[+ 4m] KRONOS=2 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=5 | recoveries 1 | battles since start: NEXUS-7→OwnerTest:pending/-×1 | NEXUS-7→SPECTRE(AI):pending/-×2 | SPECTRE→NEXUS-7(AI):pending/-×4
+[+ 5m] KRONOS=2 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=5 | recoveries 1 | battles since start: NEXUS-7→OwnerTest:pending/-×1 | NEXUS-7→SPECTRE(AI):pending/-×2 | SPECTRE→NEXUS-7(AI):pending/-×5
+[+ 6m] KRONOS=2 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=5 | recoveries 1 | battles since start: NEXUS-7→OwnerTest:pending/-×1 | NEXUS-7→SPECTRE(AI):pending/-×3 | SPECTRE→NEXUS-7(AI):pending/-×6
+[+ 7m] KRONOS=2 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=5 | recoveries 1 | battles since start: NEXUS-7→OwnerTest:pending/-×1 | NEXUS-7→SPECTRE(AI):pending/-×4 | SPECTRE→NEXUS-7(AI):pending/-×6
+[+ 8m] KRONOS=2 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=5 | recoveries 1 | battles since start: NEXUS-7→OwnerTest:pending/-×1 | NEXUS-7→SPECTRE(AI):pending/-×4 | SPECTRE→NEXUS-7(AI):pending/-×7
+[+ 9m] KRONOS=2 NEXUS-7=790 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=6 | recoveries 1 | battles since start: NEXUS-7→OwnerTest:pending/-×1 | NEXUS-7→SPECTRE(AI):pending/-×4 | SPECTRE→NEXUS-7(AI):pending/-×7
+[+10m] KRONOS=3 NEXUS-7=791 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=6 | recoveries 1 | battles since start: NEXUS-7→OwnerTest:pending/-×1 | NEXUS-7→SPECTRE(AI):pending/-×4 | SPECTRE→NEXUS-7(AI):pending/-×7
+[+11m] KRONOS=3 NEXUS-7=791 OwnerTest=14 RWMTXG...E6MM=1 SPECTRE=828 VANGUARD=7 | recoveries 1 | battles since start: NEXUS-7→OwnerTest:pending/-×1 | NEXUS-7→SPECTRE(AI):pending/-×4 | SPECTRE→NEXUS-7(AI):pending/-×7 | SPECTRE→NEXUS-7(AI):resolved/attacker_wins×1
+
+[ai] outcome counts {"VANGUARD|respawn|ok":1,"SPECTRE|mine|ok":12,"SPECTRE|fortify|ok":5,"NEXUS-7|mine|ok":6,"KRONOS|mine|ok":5,"KRONOS|fortify|ok":2,"VANGUARD|mine|ok":6,"VANGUARD|expand|ok":5,"VANGUARD|collect|ok":2,"KRONOS|expand|ok":2,"VANGUARD|fortify|ok":1,"NEXUS-7|expand|ok":1,"KRONOS|collect|ok":1}

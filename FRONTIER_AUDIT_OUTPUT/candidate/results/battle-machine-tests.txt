@@ -1,0 +1,23 @@
+# recovery: 15 crash scenarios (every step × 3 modes); 33 lost effects re-applied; all logs/ledgers identical to the uninterrupted run
+✔ lifecycle: every phase in order, server-stamped, a full battle is 10 minutes from commit to result, ownership untouched (94.01ms)
+✔ the server owns time: a command is judged against the phase the deadlines created, not the phase the client saw (3.061ms)
+✔ idempotency: a duplicate PLAN, COMMIT or decision returns the first result and changes nothing; a reused key with another payload is a CONFLICT (3.1635ms)
+✔ optimistic concurrency: a stale expectedSeq is refused; a store that sees a gap refuses the append (2.3775ms)
+✔ authorisation: only participants act, on their own side, and only a consenting ally can assist (14.8224ms)
+✔ affordability, cooldown and requirements are enforced before anything is charged (32.5015ms)
+✔ reproducible: the same commands produce byte-identical logs; the outcome is recomputed from the log alone (9.392ms)
+✔ tamper evidence: changing any stored event breaks the chain (2.9446ms)
+✔ withdraw and cancel: refunds follow the rules (cancel = everything back; withdraw = troops + half the iron/fuel, crystal lost) (2.1463ms)
+✔ resources reconcile exactly: opening + every ledger posting = closing, per player, and the battle's own flows match the ledger (4.1813ms)
+✔ privacy: the defender sees nothing of an undetected attack until it arrives; the attacker never sees the detection roll or the defender's decisions (4.9479ms)
+✔ RESTART RECOVERY: crash at every step (and between append and world-apply) → recovered logs and ledgers are identical to an uninterrupted run (90.2855ms)
+✔ restart from a real file: the JSONL log alone rebuilds the battle; a half-written world is repaired by re-applying effects (25.9543ms)
+✔ timeline: DEFAULT_TIMELINE adds up to the live 10-minute battle (0.354ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2225.5395

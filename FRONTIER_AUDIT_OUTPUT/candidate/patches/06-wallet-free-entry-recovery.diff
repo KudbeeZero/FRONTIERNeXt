@@ -1,0 +1,381 @@
+diff -ruN --strip-trailing-cr a/client/src/components/game/DevSessionGuard.tsx b/client/src/components/game/DevSessionGuard.tsx
+--- a/artifacts/frontier-al/client/src/components/game/DevSessionGuard.tsx	2026-12-22 20:31:55.459453600 -0600
++++ b/artifacts/frontier-al/client/src/components/game/DevSessionGuard.tsx	2026-12-22 20:31:55.503187000 -0600
+@@ -0,0 +1,61 @@
++/**
++ * Keeps wallet-free (dev/playtest) entry working for returning browsers. Candidate for
++ * client/src/components/game/DevSessionGuard.tsx, mounted first in pages/game.tsx.
++ * Renders nothing unless something needs the player: a server that cannot be reached, or a
++ * sign-in that could not be completed — both with a visible Retry. Production builds: renders nothing.
++ */
++import { useCallback, useEffect, useState } from "react";
++import { DEV_MODE } from "@/lib/devSession";
++import { getAuthToken } from "@/lib/authToken";
++import { chosenFaction } from "@/lib/factions";
++import { ensureWithRetry, type RecoveryResult } from "@/lib/devSessionRecovery";
++import { browserRecoveryDeps } from "@/lib/devSessionRecoveryBrowser";
++
++const RELOADED_KEY = "frontier_dev_recovered_at";
++const RELOAD_GUARD_MS = 30_000;
++
++export function DevSessionGuard() {
++  const [state, setState] = useState<RecoveryResult | "checking">("checking");
++
++  const check = useCallback(async () => {
++    setState("checking");
++    const result = await ensureWithRetry(browserRecoveryDeps()); // quiet retries first; the banner only appears if they all fail
++    if (result === "recovered") {
++      // The app read the old token at start-up; reload once so every query uses the new session.
++      let last = 0;
++      try { last = Number(sessionStorage.getItem(RELOADED_KEY) || 0); } catch { /* ignore */ }
++      if (Date.now() - last > RELOAD_GUARD_MS) {
++        try { sessionStorage.setItem(RELOADED_KEY, String(Date.now())); } catch { /* ignore */ }
++        window.location.reload();
++        return;
++      }
++    }
++    setState(result);
++  }, []);
++
++  // First-time visitors keep the normal flow (the faction gate signs them in). The guard acts for
++  // returning browsers: a stored token to verify, or a remembered faction that skips the gate.
++  useEffect(() => { if (DEV_MODE && (getAuthToken() || chosenFaction())) void check(); }, [check]);
++
++  if (!DEV_MODE || (state !== "unreachable" && state !== "failed")) return null;
++  const message = state === "unreachable"
++    ? "Can't reach the game server. Your session is kept."
++    : "Couldn't start a test session.";
++  return (
++    <div
++      role="alert"
++      data-testid="dev-session-banner"
++      className="fixed left-1/2 top-3 z-[1000] -translate-x-1/2 flex items-center gap-3 rounded-md border border-amber-400/40 bg-black/85 px-4 py-2 font-mono text-xs text-amber-200 shadow-lg"
++    >
++      <span>{message}</span>
++      <button
++        type="button"
++        data-testid="dev-session-retry"
++        onClick={() => void check()}
++        className="rounded border border-amber-300/60 px-2 py-1 text-amber-100 hover:bg-amber-300/10"
++      >
++        Retry
++      </button>
++    </div>
++  );
++}
+diff -ruN --strip-trailing-cr a/client/src/components/game/FactionSelectGate.tsx b/client/src/components/game/FactionSelectGate.tsx
+--- a/artifacts/frontier-al/client/src/components/game/FactionSelectGate.tsx	2026-12-22 20:31:55.090563200 -0600
++++ b/artifacts/frontier-al/client/src/components/game/FactionSelectGate.tsx	2026-12-22 20:31:55.161857700 -0600
+@@ -18,8 +18,8 @@
+ import { apiRequest } from "@/lib/queryClient";
+ import { PLAYER_FACTIONS, chosenFaction, chooseFaction, nextFactionSync, asPlayerFactionId, shouldShowFactionGate } from "@/lib/factions";
+ import { FACTION_EMBLEMS } from "@/lib/factionEmblems";
+-import { DEV_MODE, startDevSession } from "@/lib/devSession";
+-import { getAuthToken, setAuthToken } from "@/lib/authToken";
++import { ensureDevSession } from "@/lib/devSessionRecovery";
++import { browserRecoveryDeps } from "@/lib/devSessionRecoveryBrowser";
+ import { goToGame } from "@/lib/gameUrl";
+ import { validateWaitlistSignup, type PlayerFactionId } from "@shared/waitlist";
+ import { missionBriefing } from "@shared/battleObjective";
+@@ -100,20 +100,10 @@
+     // DEV_LOGIN_ENABLED; on a normal deploy quick-auth 403s and we just continue to
+     // the usual wallet flow (no crash). On success we reload /game so the app picks
+     // up the fresh session instead of falling through to the wallet gate.
+-    let establishedDevSession = false;
+-    if (DEV_MODE && !getAuthToken()) {
+-      try {
+-        const res = await apiRequest("POST", "/api/dev/quick-auth", {});
+-        const data = await res.json().catch(() => ({}));
+-        if (data?.token && data?.address) {
+-          setAuthToken(data.token);
+-          startDevSession(data.address);
+-          establishedDevSession = true;
+-        }
+-      } catch {
+-        /* dev login disabled on this server — fall through to the wallet flow */
+-      }
+-    }
++    // Verifies a stored token instead of trusting it: a stale or expired one is replaced, a valid one kept,
++    // and nothing is discarded when the server cannot be reached (devSessionRecovery).
++    const recovery = await ensureDevSession(browserRecoveryDeps());
++    const establishedDevSession = recovery === "recovered";
+ 
+     // Persist the alignment to the player's record (best-effort) so the faction is
+     // attached to the wallet/DB, not just localStorage. Never blocks entry.
+diff -ruN --strip-trailing-cr a/client/src/lib/devSessionRecovery.spec.ts b/client/src/lib/devSessionRecovery.spec.ts
+--- a/artifacts/frontier-al/client/src/lib/devSessionRecovery.spec.ts	2026-12-22 20:31:55.414937900 -0600
++++ b/artifacts/frontier-al/client/src/lib/devSessionRecovery.spec.ts	2026-12-22 20:31:55.457455200 -0600
+@@ -0,0 +1,110 @@
++import { beforeEach, describe, expect, it } from "vitest";
++import { __resetForTests, ensureDevSession, ensureWithRetry, MAX_ATTEMPTS, type RecoveryDeps } from "./devSessionRecovery";
++
++type Route = (token: string | null) => { status: number; body?: unknown } | "network" | "hang";
++function harness(opts: { devMode?: boolean; token?: string | null; me: Route; quick: Route }) {
++  let token = opts.token ?? null; let devAddress: string | null = null; let attempts: number[] = []; let t = 1_000_000;
++  const calls: string[] = [];
++  const deps: RecoveryDeps = {
++    devMode: opts.devMode ?? true,
++    getToken: () => token, setToken: (v) => { token = v; }, clearToken: () => { token = null; },
++    startDevSession: (a) => { devAddress = a; },
++    attempts: { read: () => attempts, write: (v) => { attempts = v; } },
++    now: () => t, timeoutMs: 30,
++    fetch: async (url, init) => {
++      const bearer = init.headers.Authorization?.replace("Bearer ", "") ?? null;
++      calls.push(`${init.method} ${url}`);
++      const r = (url === "/api/auth/me" ? opts.me : opts.quick)(bearer);
++      if (r === "network") throw new TypeError("Failed to fetch");
++      if (r === "hang") return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
++      return { status: r.status, json: async () => r.body ?? {} };
++    },
++  };
++  return { deps, calls, get token() { return token; }, get devAddress() { return devAddress; }, advance: (ms: number) => { t += ms; } };
++}
++const QUICK_OK: Route = () => ({ status: 200, body: { token: "fresh-token", address: "DEVADDR" } });
++const ME_VALID_FOR = (good: string): Route => (tok) => (tok === good ? { status: 200, body: { player: { id: "p" } } } : { status: 401 });
++
++beforeEach(() => __resetForTests());
++
++describe("wallet-free entry recovery", () => {
++  it("fresh browser (no token): signs in without a wallet", async () => {
++    const h = harness({ me: ME_VALID_FOR("fresh-token"), quick: QUICK_OK });
++    expect(await ensureDevSession(h.deps)).toBe("recovered");
++    expect(h.token).toBe("fresh-token"); expect(h.devAddress).toBe("DEVADDR");
++  });
++  it("valid session: kept, no new sign-in", async () => {
++    const h = harness({ token: "good", me: ME_VALID_FOR("good"), quick: QUICK_OK });
++    expect(await ensureDevSession(h.deps)).toBe("valid");
++    expect(h.token).toBe("good"); expect(h.calls).toEqual(["GET /api/auth/me"]);
++  });
++  it("stale or expired token (401): replaced automatically — the owner never clears storage", async () => {
++    const h = harness({ token: "stale", me: ME_VALID_FOR("fresh-token"), quick: QUICK_OK });
++    expect(await ensureDevSession(h.deps)).toBe("recovered");
++    expect(h.token).toBe("fresh-token");
++  });
++  it("token for another session (403 SESSION_MISMATCH): replaced", async () => {
++    const h = harness({ token: "other", me: () => ({ status: 403, body: { code: "SESSION_MISMATCH" } }), quick: QUICK_OK });
++    expect(await ensureDevSession(h.deps)).toBe("recovered");
++  });
++  it.each([["network outage", "network" as const], ["server error 500", { status: 500 }], ["rate limited 429", { status: 429 }], ["502 from a proxy", { status: 502 }]])(
++    "%s while checking: the stored token is NOT deleted and the result asks for retry",
++    async (_name, failure) => {
++      const h = harness({ token: "maybe-good", me: () => failure as never, quick: QUICK_OK });
++      expect(await ensureDevSession(h.deps)).toBe("unreachable");
++      expect(h.token).toBe("maybe-good");
++      expect(h.calls).toEqual(["GET /api/auth/me"]);
++    },
++  );
++  it("timeout while checking: token kept, retry offered", async () => {
++    const h = harness({ token: "maybe-good", me: () => "hang", quick: QUICK_OK });
++    expect(await ensureDevSession(h.deps)).toBe("unreachable");
++    expect(h.token).toBe("maybe-good");
++  });
++  it("stale token but quick-auth unreachable: nothing is lost, retry offered", async () => {
++    const h = harness({ token: "stale", me: () => ({ status: 401 }), quick: () => "network" });
++    expect(await ensureDevSession(h.deps)).toBe("unreachable");
++  });
++  it("production / dev login disabled (403): wallet flow untouched", async () => {
++    const h = harness({ me: () => ({ status: 401 }), quick: () => ({ status: 403, body: { error: "Dev login is disabled" } }) });
++    expect(await ensureDevSession(h.deps)).toBe("disabled");
++    expect(h.token).toBeNull();
++  });
++  it("non-dev build: does nothing at all", async () => {
++    const h = harness({ devMode: false, token: "stale", me: () => ({ status: 401 }), quick: QUICK_OK });
++    expect(await ensureDevSession(h.deps)).toBe("off");
++    expect(h.calls).toEqual([]); expect(h.token).toBe("stale");
++  });
++  it("no loops: after MAX_ATTEMPTS sign-ins within a minute it stops and reports failure", async () => {
++    const h = harness({ me: () => ({ status: 401 }), quick: () => ({ status: 200, body: {} }) }); // quick-auth answers without a token
++    for (let i = 0; i < MAX_ATTEMPTS; i++) { __resetForTests(); expect(await ensureDevSession(h.deps)).toBe("failed"); }
++    __resetForTests();
++    const before = h.calls.length;
++    expect(await ensureDevSession(h.deps)).toBe("failed");
++    expect(h.calls.length).toBe(before); // did not call quick-auth again
++    h.advance(61_000); __resetForTests();
++    await ensureDevSession(h.deps);
++    expect(h.calls.length).toBe(before + 1); // allowed again after the window
++  });
++  it("a briefly unreachable server is retried quietly and the player gets in (no banner)", async () => {
++    let up = false; const waits: number[] = [];
++    const h = harness({ token: "stale", me: () => (up ? { status: 401 } : "network"), quick: () => (up ? { status: 200, body: { token: "fresh-token", address: "DEVADDR" } } : "network") });
++    const result = await ensureWithRetry(h.deps, async (ms) => { waits.push(ms); if (waits.length === 2) up = true; });
++    expect(result).toBe("recovered"); expect(waits).toEqual([1500, 3000]); expect(h.token).toBe("fresh-token");
++  });
++  it("a server that stays down is retried a bounded number of times, then reported (token kept)", async () => {
++    const h = harness({ token: "keep-me", me: () => "network", quick: QUICK_OK }); const waits: number[] = [];
++    expect(await ensureWithRetry(h.deps, async (ms) => { waits.push(ms); })).toBe("unreachable");
++    expect(waits).toHaveLength(3); expect(h.token).toBe("keep-me");
++  });
++  it("unreachable sign-in attempts do not use up the loop limit", async () => {
++    const h = harness({ me: () => ({ status: 401 }), quick: () => "network" });
++    for (let i = 0; i < MAX_ATTEMPTS + 3; i++) { __resetForTests(); expect(await ensureDevSession(h.deps)).toBe("unreachable"); }
++  });
++  it("concurrent callers share one recovery (one quick-auth)", async () => {
++    const h = harness({ me: () => ({ status: 401 }), quick: QUICK_OK });
++    const [a, b, c] = await Promise.all([ensureDevSession(h.deps), ensureDevSession(h.deps), ensureDevSession(h.deps)]);
++    expect([a, b, c]).toEqual(["recovered", "recovered", "recovered"]);
++    expect(h.calls.filter((c) => c.includes("quick-auth"))).toHaveLength(1);
++  });
++});
+diff -ruN --strip-trailing-cr a/client/src/lib/devSessionRecovery.ts b/client/src/lib/devSessionRecovery.ts
+--- a/artifacts/frontier-al/client/src/lib/devSessionRecovery.ts	2026-12-22 20:31:55.294382900 -0600
++++ b/artifacts/frontier-al/client/src/lib/devSessionRecovery.ts	2026-12-22 20:31:55.333583000 -0600
+@@ -0,0 +1,112 @@
++/**
++ * Wallet-free entry recovery for dev/playtest builds (VITE_DEV_MODE). Candidate for
++ * artifacts/frontier-al/client/src/lib/devSessionRecovery.ts.
++ *
++ * A stored session token is not proof of a session: it can be expired (7-day TTL), signed by an
++ * earlier stack's secret, or for another server. Before this, such a token made the game skip the
++ * wallet-free sign-in and show the wallet gate. Rules:
++ *  - valid token (GET /api/auth/me → 200)        → keep it, do nothing;
++ *  - rejected token (401, or 403 session mismatch) → clear it and sign in again via quick-auth;
++ *  - server unreachable / timeout / 5xx / 429     → KEEP the token and report "unreachable" (retry);
++ *  - quick-auth 403/404 (dev login disabled)       → "disabled": production wallet flow is untouched;
++ *  - never more than MAX_ATTEMPTS automatic recoveries per window (no loops).
++ * Pure apart from the injected dependencies, so it is unit-tested without a browser.
++ */
++export type RecoveryResult = "valid" | "recovered" | "unreachable" | "disabled" | "failed" | "off";
++
++export interface RecoveryDeps {
++  devMode: boolean;
++  getToken(): string | null;
++  setToken(token: string): void;
++  clearToken(): void;
++  startDevSession(address: string): void;
++  fetch(url: string, init: { method: string; headers: Record<string, string>; signal?: AbortSignal }): Promise<{ status: number; json(): Promise<unknown> }>;
++  /** Attempt bookkeeping (sessionStorage in the browser). */
++  attempts: { read(): number[]; write(times: number[]): void };
++  now(): number;
++  timeoutMs?: number;
++}
++
++export const MAX_ATTEMPTS = 3;
++export const ATTEMPT_WINDOW_MS = 60_000;
++const SESSION_MISMATCH = "SESSION_MISMATCH";
++
++async function call(deps: RecoveryDeps, method: string, url: string, token: string | null) {
++  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : undefined;
++  const timer = ctrl ? setTimeout(() => ctrl.abort(), deps.timeoutMs ?? 5_000) : undefined;
++  try {
++    const headers: Record<string, string> = { Accept: "application/json" };
++    if (token) headers.Authorization = `Bearer ${token}`;
++    if (method === "POST") headers["Content-Type"] = "application/json";
++    const res = await deps.fetch(url, { method, headers, signal: ctrl?.signal });
++    let body: unknown = null;
++    try { body = await res.json(); } catch { /* non-JSON body */ }
++    return { status: res.status, body: body as Record<string, unknown> | null };
++  } catch {
++    return { status: 0, body: null }; // network error or timeout
++  } finally {
++    if (timer) clearTimeout(timer);
++  }
++}
++
++export type TokenVerdict = "valid" | "rejected" | "unreachable";
++/** Classify a stored token. Only an explicit authentication rejection counts as "rejected". */
++export async function checkToken(deps: RecoveryDeps, token: string): Promise<TokenVerdict> {
++  const r = await call(deps, "GET", "/api/auth/me", token);
++  if (r.status >= 200 && r.status < 300) return "valid";
++  if (r.status === 401) return "rejected";
++  if (r.status === 403 && r.body && (r.body as { code?: string }).code === SESSION_MISMATCH) return "rejected";
++  return "unreachable"; // 0 (network/timeout), 5xx, 429, other 4xx: do not discard credentials
++}
++
++let inflight: Promise<RecoveryResult> | null = null;
++/** Single-flight: concurrent callers share one recovery. */
++export function ensureDevSession(deps: RecoveryDeps): Promise<RecoveryResult> {
++  inflight ??= run(deps).finally(() => { inflight = null; });
++  return inflight;
++}
++
++async function run(deps: RecoveryDeps): Promise<RecoveryResult> {
++  if (!deps.devMode) return "off";
++  const token = deps.getToken();
++  if (token) {
++    const verdict = await checkToken(deps, token);
++    if (verdict === "valid") return "valid";
++    if (verdict === "unreachable") return "unreachable";
++  }
++  const now = deps.now();
++  const recent = deps.attempts.read().filter((t) => now - t < ATTEMPT_WINDOW_MS);
++  if (recent.length >= MAX_ATTEMPTS) return "failed";
++
++  const r = await call(deps, "POST", "/api/dev/quick-auth", null);
++  if (r.status === 0 || r.status >= 500 || r.status === 429) return "unreachable"; // keep any token we still hold; not counted: the server never answered
++  deps.attempts.write([...recent, now]); // only answered attempts count toward the loop limit
++  if (r.status === 403 || r.status === 404) return "disabled";
++  const data = r.body as { token?: string; address?: string } | null;
++  if (r.status >= 200 && r.status < 300 && data?.token && data?.address) {
++    if (token) deps.clearToken();
++    deps.setToken(data.token);
++    deps.startDevSession(data.address);
++    return "recovered";
++  }
++  return "failed";
++}
++
++/** Quiet retries for a server that is briefly unreachable (restart, slow start). The player sees a banner only if all fail. */
++export const RETRY_DELAYS_MS = [1_500, 3_000, 6_000];
++export async function ensureWithRetry(
++  deps: RecoveryDeps,
++  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
++  delays: number[] = RETRY_DELAYS_MS,
++): Promise<RecoveryResult> {
++  let result = await ensureDevSession(deps);
++  for (const delay of delays) {
++    if (result !== "unreachable") break;
++    await sleep(delay);
++    result = await ensureDevSession(deps);
++  }
++  return result;
++}
++
++/** Test hook. */
++export function __resetForTests(): void { inflight = null; }
+diff -ruN --strip-trailing-cr a/client/src/lib/devSessionRecoveryBrowser.ts b/client/src/lib/devSessionRecoveryBrowser.ts
+--- a/artifacts/frontier-al/client/src/lib/devSessionRecoveryBrowser.ts	2026-12-22 20:31:55.358581500 -0600
++++ b/artifacts/frontier-al/client/src/lib/devSessionRecoveryBrowser.ts	2026-12-22 20:31:55.413939200 -0600
+@@ -0,0 +1,24 @@
++/** Browser wiring for devSessionRecovery. Candidate for client/src/lib/devSessionRecoveryBrowser.ts. */
++import { clearAuthToken, getAuthToken, setAuthToken } from "@/lib/authToken";
++import { DEV_MODE, startDevSession } from "@/lib/devSession";
++import { resolveApiUrl } from "@/lib/queryClient";
++import type { RecoveryDeps } from "@/lib/devSessionRecovery";
++
++const ATTEMPTS_KEY = "frontier_dev_recovery_attempts";
++
++export function browserRecoveryDeps(): RecoveryDeps {
++  return {
++    devMode: DEV_MODE,
++    getToken: getAuthToken,
++    setToken: setAuthToken,
++    clearToken: clearAuthToken,
++    startDevSession,
++    fetch: (url, init) => fetch(resolveApiUrl(url), { ...init, credentials: "include" }),
++    attempts: {
++      read: () => { try { return JSON.parse(sessionStorage.getItem(ATTEMPTS_KEY) || "[]"); } catch { return []; } },
++      write: (v) => { try { sessionStorage.setItem(ATTEMPTS_KEY, JSON.stringify(v)); } catch { /* storage unavailable */ } },
++    },
++    now: () => Date.now(),
++    timeoutMs: 5_000,
++  };
++}
+diff -ruN --strip-trailing-cr a/client/src/pages/game.tsx b/client/src/pages/game.tsx
+--- a/artifacts/frontier-al/client/src/pages/game.tsx	2026-12-22 20:31:55.229846700 -0600
++++ b/artifacts/frontier-al/client/src/pages/game.tsx	2026-12-22 20:31:55.292383100 -0600
+@@ -2,6 +2,7 @@
+ import { IntroCinematic } from "@/components/game/IntroCinematic";
+ import { FactionSelectGate } from "@/components/game/FactionSelectGate";
+ import { ObjectiveHud } from "@/components/game/ObjectiveHud";
++import { DevSessionGuard } from "@/components/game/DevSessionGuard";
+ 
+ export default function GamePage() {
+   return (
+@@ -9,6 +10,7 @@
+       {/* Entry cinematic (replaces the old launch counter) → faction-select gate →
+           game. All three are page-level overlays; none touch the globe/combat
+           canvas. The cinematic and gate each show once and remember. */}
++      <DevSessionGuard />
+       <IntroCinematic />
+       <FactionSelectGate />
+       <GameLayout />

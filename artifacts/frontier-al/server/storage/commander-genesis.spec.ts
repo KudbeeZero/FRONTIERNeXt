@@ -53,6 +53,8 @@ describe("Commander Genesis persistence in MemStorage", () => {
     expect(results[0].profile.generatorVersion).toBe(1);
     expect(results[0].profile.dna).toHaveLength(10);
     expect(results[0].profile.dna.reduce((sum, value) => sum + value, 0)).toBe(500);
+    expect(results[0].profile).toHaveProperty("createdAt");
+    expect(typeof (results[0].profile as unknown as { createdAt: unknown }).createdAt).toBe("number");
     expect(JSON.stringify(results)).not.toMatch(/"seed"|privateSeed/i);
   });
 

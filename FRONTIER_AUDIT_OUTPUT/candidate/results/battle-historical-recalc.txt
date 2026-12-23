@@ -1,0 +1,4 @@
+HISTORICAL BATTLES (live playtest database, read-only): 21 stored, 21 with a launch snapshot
+  legacy-v1 power recomputation: 21 identical, 0 different
+  seeded resolution replay:      20 of 20 resolved battles reproduce the stored random factor AND outcome
+  snapshot modifier shapes seen: (none: every battle was a plain launch)

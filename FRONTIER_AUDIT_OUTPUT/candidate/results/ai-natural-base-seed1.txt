@@ -1,0 +1,14 @@
+# NATURAL-WORLD AI RUN — engine=base seed=1 humans=20 (160 plots) protection=off (live rules)
+simulated 2.58 days = 1857 AI turns at 120 s; wall 20.0 min (stopped at the wall-clock limit)
+first natural conflict: AI-vs-AI 12.7 h | AI-vs-human 0.0 h
+territory (plots) at 1 d / 3 d / 7 d / end:
+  NEXUS-7  201 / 625 / 625 / 625
+  KRONOS   1 / 1 / 1 / 1
+  VANGUARD 1 / 1 / 1 / 1
+  SPECTRE  154 / 439 / 439 / 439
+concentration (HHI of AI land, 1 = one faction owns it all): 0.50 / 0.51 / 0.51 / 0.51;  largest share at end 59 %
+survival: zero-territory events 0; recoveries recorded 0; factions alive at end 4/4
+battles launched: NEXUS-7 102 (16 AI, 86 human, 102 won) | KRONOS 0 (0 AI, 0 human, 0 won) | VANGUARD 0 (0 AI, 0 human, 0 won) | SPECTRE 325 (225 AI, 100 human, 281 won)  total 427
+pressure on humans: 186 attacks on 12 of 160 human plots (3 of 20 players); hardest-hit plot 50 attacks in 2.6 days = 19.4 per day
+resource starvation (below one attack's cost 30 iron / 20 fuel), share of hourly-ish samples: NEXUS-7 16% | KRONOS 0% | VANGUARD 0% | SPECTRE 42%; end stock: NEXUS-7 5937/4524 | KRONOS 7600/4425 | VANGUARD 7386/904 | SPECTRE 2534/21
+server cost per AI turn: mean 639.8 ms | p95 2796.7 ms | max 7051 ms | last 100 turns mean 1566.4 ms (world has 1249 owned plots)

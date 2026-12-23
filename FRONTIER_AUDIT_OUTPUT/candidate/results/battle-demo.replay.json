@@ -1,0 +1,1257 @@
+{
+ "battleId": "bat_c4b887415867",
+ "events": [
+  {
+   "id": "bat_c4b887415867:1",
+   "battleId": "bat_c4b887415867",
+   "seq": 1,
+   "ts": 1800000000000,
+   "type": "PLANNED",
+   "actor": "alice",
+   "data": {
+    "rulesId": "authoritative-v2",
+    "seed": 1429758526,
+    "timeline": {
+     "planningMs": 300000,
+     "mobilizeMs": 60000,
+     "transitMs": 300000,
+     "engagementMs": 60000,
+     "responseMs": 150000,
+     "resolveMs": 30000
+    },
+    "attackerId": "alice",
+    "attackerCommander": {
+     "id": "cmd-alice-reaper",
+     "attackBonus": 30,
+     "defenseBonus": 5,
+     "genesisProfileId": "gp-alice"
+    },
+    "defenderId": "bob",
+    "ownerId": "bob",
+    "plotId": 1001,
+    "subplotId": null,
+    "objective": "full_assault",
+    "commit": {
+     "troops": 12,
+     "iron": 40,
+     "fuel": 30,
+     "crystal": 10
+    },
+    "sourcePlotId": 2001
+   },
+   "effects": [],
+   "key": "demo-2",
+   "keyHash": "1a58e8461f9117ec3eb43d6126c9431787813d04208bb2b11e6684581d7e2104",
+   "prev": "GENESIS",
+   "hash": "235373266336db7d1ae6428914efb06554d68e3233235d71277ea706bcb62597"
+  },
+  {
+   "id": "bat_c4b887415867:2",
+   "battleId": "bat_c4b887415867",
+   "seq": 2,
+   "ts": 1800000002000,
+   "type": "TACTICAL_ACTION",
+   "actor": "alice",
+   "data": {
+    "side": "attacker",
+    "actionId": "recon",
+    "params": {},
+    "cost": {
+     "iron": 0,
+     "fuel": 10,
+     "crystal": 0,
+     "troops": 0
+    },
+    "report": {
+     "defence": {
+      "total": 215,
+      "steps": [
+       {
+        "id": "def:level",
+        "label": "Defence level 13 ×15",
+        "op": "base",
+        "value": 195,
+        "after": 195
+       },
+       {
+        "id": "def:commander:cmd-bob-sentinel",
+        "label": "Commander cmd-bob-sentinel defence bonus (flat power)",
+        "op": "add",
+        "value": 20,
+        "after": 215
+       }
+      ]
+     },
+     "forecast": 0.8571428571428571,
+     "visibleTo": "alice"
+    }
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:2:0:cost:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:2:0:cost:fuel",
+      "ts": 1800000002000,
+      "playerId": "alice",
+      "resource": "fuel",
+      "delta": -10,
+      "kind": "tactical_cost",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "Reconnaissance in battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:2:1:cooldown",
+     "kind": "cooldown",
+     "playerId": "alice",
+     "actionId": "recon",
+     "until": 1800000302000
+    }
+   ],
+   "key": "alice:recon",
+   "keyHash": "b0a00afbfb5b4129e7f9d9ae786d1fdd0ddee884e323276a319d0367935eda2d",
+   "prev": "235373266336db7d1ae6428914efb06554d68e3233235d71277ea706bcb62597",
+   "hash": "281f8c9b58e88f23c6e14a1aa7eadc269f8ded286c1623be9be3ec1558c7db25"
+  },
+  {
+   "id": "bat_c4b887415867:3",
+   "battleId": "bat_c4b887415867",
+   "seq": 3,
+   "ts": 1800000005000,
+   "type": "COMMITTED",
+   "actor": "alice",
+   "data": {
+    "costs": {
+     "iron": 80,
+     "fuel": 60,
+     "crystal": 10
+    },
+    "troops": 12
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:3:0:commit:iron",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:3:0:commit:iron",
+      "ts": 1800000005000,
+      "playerId": "alice",
+      "resource": "iron",
+      "delta": -80,
+      "kind": "battle_commit",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "committed to battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:3:1:commit:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:3:1:commit:fuel",
+      "ts": 1800000005000,
+      "playerId": "alice",
+      "resource": "fuel",
+      "delta": -60,
+      "kind": "battle_commit",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "committed to battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:3:2:commit:crystal",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:3:2:commit:crystal",
+      "ts": 1800000005000,
+      "playerId": "alice",
+      "resource": "crystal",
+      "delta": -10,
+      "kind": "battle_commit",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "committed to battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:3:3:commit:troops",
+     "kind": "troops",
+     "playerId": "alice",
+     "delta": -12,
+     "why": "troops committed"
+    }
+   ],
+   "key": "demo-2:c",
+   "keyHash": "94141798778ef815d6eab393c853d3aca81d66829b33c39dbce2c99b1c37de7e",
+   "prev": "281f8c9b58e88f23c6e14a1aa7eadc269f8ded286c1623be9be3ec1558c7db25",
+   "hash": "c9b89af7190ab1bf02dc02da7d188a3dfa2a7ced6acbcc559f415729ee5f59fc"
+  },
+  {
+   "id": "bat_c4b887415867:4",
+   "battleId": "bat_c4b887415867",
+   "seq": 4,
+   "ts": 1800000065000,
+   "type": "TRANSIT_STARTED",
+   "actor": "server",
+   "data": {},
+   "effects": [],
+   "prev": "c9b89af7190ab1bf02dc02da7d188a3dfa2a7ced6acbcc559f415729ee5f59fc",
+   "hash": "4fa1d9e52749a129e979e8debc610fa4c699312e91cc996c2e14cad6b6f72bca"
+  },
+  {
+   "id": "bat_c4b887415867:5",
+   "battleId": "bat_c4b887415867",
+   "seq": 5,
+   "ts": 1800000215000,
+   "type": "DETECTION_ROLLED",
+   "actor": "server",
+   "data": {
+    "radar": true,
+    "chance": 0.75,
+    "roll": 0.32917335303500295,
+    "forced": true,
+    "detected": true
+   },
+   "effects": [],
+   "prev": "4fa1d9e52749a129e979e8debc610fa4c699312e91cc996c2e14cad6b6f72bca",
+   "hash": "9fbcf96317429df884168f86599fc8be4c9612d3ac070615e82910c2d2ee3407"
+  },
+  {
+   "id": "bat_c4b887415867:6",
+   "battleId": "bat_c4b887415867",
+   "seq": 6,
+   "ts": 1800000240000,
+   "type": "TACTICAL_ACTION",
+   "actor": "bob",
+   "data": {
+    "side": "defender",
+    "actionId": "resource_evacuation",
+    "params": {},
+    "cost": {
+     "iron": 0,
+     "fuel": 15,
+     "crystal": 0,
+     "troops": 0
+    }
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:6:0:cost:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:6:0:cost:fuel",
+      "ts": 1800000240000,
+      "playerId": "bob",
+      "resource": "fuel",
+      "delta": -15,
+      "kind": "tactical_cost",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "Resource evacuation in battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:6:1:cooldown",
+     "kind": "cooldown",
+     "playerId": "bob",
+     "actionId": "resource_evacuation",
+     "until": 1800001440000
+    }
+   ],
+   "key": "bob:resource_evacuation",
+   "keyHash": "2e11b3b5bb5fcbb2ff33889892f727d0dc80eb83f64461007a04a690bb2b6c08",
+   "prev": "9fbcf96317429df884168f86599fc8be4c9612d3ac070615e82910c2d2ee3407",
+   "hash": "f81cd0df10016214004e64f76de68fb35c8fed5d249bb03e71ec589d64b2e836"
+  },
+  {
+   "id": "bat_c4b887415867:7",
+   "battleId": "bat_c4b887415867",
+   "seq": 7,
+   "ts": 1800000240500,
+   "type": "TACTICAL_ACTION",
+   "actor": "bob",
+   "data": {
+    "side": "defender",
+    "actionId": "fortification",
+    "params": {},
+    "cost": {
+     "iron": 50,
+     "fuel": 20,
+     "crystal": 0,
+     "troops": 0
+    }
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:7:0:cost:iron",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:7:0:cost:iron",
+      "ts": 1800000240500,
+      "playerId": "bob",
+      "resource": "iron",
+      "delta": -50,
+      "kind": "tactical_cost",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "Fortification in battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:7:1:cost:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:7:1:cost:fuel",
+      "ts": 1800000240500,
+      "playerId": "bob",
+      "resource": "fuel",
+      "delta": -20,
+      "kind": "tactical_cost",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "Fortification in battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:7:2:cooldown",
+     "kind": "cooldown",
+     "playerId": "bob",
+     "actionId": "fortification",
+     "until": 1800002040500
+    }
+   ],
+   "key": "bob:fortification",
+   "keyHash": "9dd1fbc073921845e191a02b6c7892d91efa9fa732b933f8b6631aa6f255eb0c",
+   "prev": "f81cd0df10016214004e64f76de68fb35c8fed5d249bb03e71ec589d64b2e836",
+   "hash": "2af57a3a9389779928ae3ef9bfdd6d1574612ee061a1f3cf2ad358ad8262fb07"
+  },
+  {
+   "id": "bat_c4b887415867:8",
+   "battleId": "bat_c4b887415867",
+   "seq": 8,
+   "ts": 1800000365000,
+   "type": "ENGAGEMENT_STARTED",
+   "actor": "server",
+   "data": {
+    "defenderCommander": {
+     "id": "cmd-bob-sentinel",
+     "attackBonus": 10,
+     "defenseBonus": 20,
+     "genesisProfileId": "gp-bob"
+    }
+   },
+   "effects": [],
+   "prev": "2af57a3a9389779928ae3ef9bfdd6d1574612ee061a1f3cf2ad358ad8262fb07",
+   "hash": "fd3ecc9a1fe03e1f41e859352ee29caab20815fd21be46fd716abf9a649e43da"
+  },
+  {
+   "id": "bat_c4b887415867:9",
+   "battleId": "bat_c4b887415867",
+   "seq": 9,
+   "ts": 1800000390100,
+   "type": "TACTICAL_ACTION",
+   "actor": "alice",
+   "data": {
+    "side": "attacker",
+    "actionId": "precision_strike",
+    "params": {},
+    "cost": {
+     "iron": 0,
+     "fuel": 15,
+     "crystal": 10,
+     "troops": 0
+    }
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:9:0:cost:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:9:0:cost:fuel",
+      "ts": 1800000390100,
+      "playerId": "alice",
+      "resource": "fuel",
+      "delta": -15,
+      "kind": "tactical_cost",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "Precision strike in battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:9:1:cost:crystal",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:9:1:cost:crystal",
+      "ts": 1800000390100,
+      "playerId": "alice",
+      "resource": "crystal",
+      "delta": -10,
+      "kind": "tactical_cost",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "Precision strike in battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:9:2:cooldown",
+     "kind": "cooldown",
+     "playerId": "alice",
+     "actionId": "precision_strike",
+     "until": 1800001590100
+    }
+   ],
+   "key": "alice:precision_strike",
+   "keyHash": "1511c4c8791f717fe6bbf2b0a8926e21825136e13eadab4272713beabb0c6155",
+   "prev": "fd3ecc9a1fe03e1f41e859352ee29caab20815fd21be46fd716abf9a649e43da",
+   "hash": "605e4d94abcc986e804c566d7b04a3dddf0f6e4c088c9edaffbb7b23fd44c81b"
+  },
+  {
+   "id": "bat_c4b887415867:10",
+   "battleId": "bat_c4b887415867",
+   "seq": 10,
+   "ts": 1800000390200,
+   "type": "TACTICAL_ACTION",
+   "actor": "bob",
+   "data": {
+    "side": "defender",
+    "actionId": "shield_activation",
+    "params": {},
+    "cost": {
+     "iron": 0,
+     "fuel": 25,
+     "crystal": 5,
+     "troops": 0
+    }
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:10:0:cost:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:10:0:cost:fuel",
+      "ts": 1800000390200,
+      "playerId": "bob",
+      "resource": "fuel",
+      "delta": -25,
+      "kind": "tactical_cost",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "Shield activation in battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:10:1:cost:crystal",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:10:1:cost:crystal",
+      "ts": 1800000390200,
+      "playerId": "bob",
+      "resource": "crystal",
+      "delta": -5,
+      "kind": "tactical_cost",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "Shield activation in battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:10:2:cooldown",
+     "kind": "cooldown",
+     "playerId": "bob",
+     "actionId": "shield_activation",
+     "until": 1800002190200
+    }
+   ],
+   "key": "bob:shield_activation",
+   "keyHash": "618a42456638285a0352ce066a0758f432adcba337e717847012a7221b9df08c",
+   "prev": "605e4d94abcc986e804c566d7b04a3dddf0f6e4c088c9edaffbb7b23fd44c81b",
+   "hash": "9b038252f42db828d211b7722ccf9df215fd26737506c16e8441fff13fecfa12"
+  },
+  {
+   "id": "bat_c4b887415867:11",
+   "battleId": "bat_c4b887415867",
+   "seq": 11,
+   "ts": 1800000390300,
+   "type": "TACTICAL_ACTION",
+   "actor": "carol",
+   "data": {
+    "side": "defender",
+    "actionId": "allied_assistance",
+    "params": {
+     "allyId": "carol",
+     "troops": 1
+    },
+    "cost": {
+     "iron": 2,
+     "fuel": 0,
+     "crystal": 0,
+     "troops": 1
+    }
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:11:0:cost:iron",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:11:0:cost:iron",
+      "ts": 1800000390300,
+      "playerId": "carol",
+      "resource": "iron",
+      "delta": -2,
+      "kind": "tactical_cost",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "Allied assistance in battle bat_c4b887415867"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:11:1:cost:troops",
+     "kind": "troops",
+     "playerId": "carol",
+     "delta": -1,
+     "why": "Allied assistance"
+    },
+    {
+     "id": "bat_c4b887415867:11:2:cooldown",
+     "kind": "cooldown",
+     "playerId": "carol",
+     "actionId": "allied_assistance",
+     "until": 1800001290300
+    }
+   ],
+   "key": "carol:allied_assistance",
+   "keyHash": "41715f088ee98dc549cef3ee13fb45fd47721798a573592aed5a216fce6f9e51",
+   "prev": "9b038252f42db828d211b7722ccf9df215fd26737506c16e8441fff13fecfa12",
+   "hash": "dd0632f1c76f538c2f0ff9984fe4f04a422789ee3b312c3b59c8321a72b3c62b"
+  },
+  {
+   "id": "bat_c4b887415867:12",
+   "battleId": "bat_c4b887415867",
+   "seq": 12,
+   "ts": 1800000425000,
+   "type": "RESPONSE_OPENED",
+   "actor": "server",
+   "data": {
+    "windowMs": 150000
+   },
+   "effects": [],
+   "prev": "dd0632f1c76f538c2f0ff9984fe4f04a422789ee3b312c3b59c8321a72b3c62b",
+   "hash": "305385d619e260ad96b1e9ad7e92e23c1dfc71a99222f5a445d766365369cbef"
+  },
+  {
+   "id": "bat_c4b887415867:13",
+   "battleId": "bat_c4b887415867",
+   "seq": 13,
+   "ts": 1800000480000,
+   "type": "SIDE_LOCKED",
+   "actor": "bob",
+   "data": {
+    "side": "defender"
+   },
+   "effects": [],
+   "key": "lock-b",
+   "keyHash": "f18589024c953bcb67c30e2ab96f932b6812e0177696b14532ea3eebecf73607",
+   "prev": "305385d619e260ad96b1e9ad7e92e23c1dfc71a99222f5a445d766365369cbef",
+   "hash": "6cbe56fc05154db97eb0dfe2881f36ef383b496e3283058e0c5542557b2aa8ca"
+  },
+  {
+   "id": "bat_c4b887415867:14",
+   "battleId": "bat_c4b887415867",
+   "seq": 14,
+   "ts": 1800000480001,
+   "type": "SIDE_LOCKED",
+   "actor": "alice",
+   "data": {
+    "side": "attacker"
+   },
+   "effects": [],
+   "key": "lock-a",
+   "keyHash": "7b8e4b6f7c0d4920f033abcb1450547107e8934cb96f1d320491b40575888937",
+   "prev": "6cbe56fc05154db97eb0dfe2881f36ef383b496e3283058e0c5542557b2aa8ca",
+   "hash": "b065a8752fb4adcc092d0f503002fbd8a8524c05d1e23e39fc1121a4c5fbe1af"
+  },
+  {
+   "id": "bat_c4b887415867:15",
+   "battleId": "bat_c4b887415867",
+   "seq": 15,
+   "ts": 1800000480001,
+   "type": "RESOLUTION_STARTED",
+   "actor": "server",
+   "data": {
+    "facts": {
+     "attacker": {
+      "playerId": "alice",
+      "commander": {
+       "id": "cmd-alice-reaper",
+       "attackBonus": 30,
+       "defenseBonus": 5,
+       "genesisProfileId": "gp-alice"
+      },
+      "commit": {
+       "troops": 12,
+       "iron": 40,
+       "fuel": 30,
+       "crystal": 10
+      },
+      "moraleDebuffActive": false
+     },
+     "defender": {
+      "playerId": "bob",
+      "commander": {
+       "id": "cmd-bob-sentinel",
+       "attackBonus": 10,
+       "defenseBonus": 20,
+       "genesisProfileId": "gp-bob"
+      },
+      "plot": {
+       "plotId": 1001,
+       "biome": "plains",
+       "baseDefenceLevel": 5,
+       "improvements": [
+        {
+         "type": "turret",
+         "level": 1
+        },
+        {
+         "type": "shield_gen",
+         "level": 1
+        },
+        {
+         "type": "radar",
+         "level": 1
+        }
+       ],
+       "effects": []
+      }
+     },
+     "stored": {
+      "iron": 200,
+      "fuel": 100,
+      "crystal": 40
+     },
+     "garrison": 0,
+     "liberation": false,
+     "splash": [],
+     "defenderConsecutiveLosses": 0
+    }
+   },
+   "effects": [],
+   "prev": "b065a8752fb4adcc092d0f503002fbd8a8524c05d1e23e39fc1121a4c5fbe1af",
+   "hash": "a1b9f429945563b2132e93d91f1df42fa3311606cb1d88c75a9e6352dbf1db1f"
+  },
+  {
+   "id": "bat_c4b887415867:16",
+   "battleId": "bat_c4b887415867",
+   "seq": 16,
+   "ts": 1800000510001,
+   "type": "RESOLVED",
+   "actor": "server",
+   "data": {
+    "outcome": "attacker_wins",
+    "randFactor": 5,
+    "calc": {
+     "rules": "authoritative-v2",
+     "attack": {
+      "total": 254.925,
+      "steps": [
+       {
+        "id": "atk:troops",
+        "label": "12 troops ×10",
+        "op": "base",
+        "value": 120,
+        "after": 120
+       },
+       {
+        "id": "atk:iron",
+        "label": "40 iron ×0.5",
+        "op": "add",
+        "value": 20,
+        "after": 140
+       },
+       {
+        "id": "atk:fuel",
+        "label": "30 fuel ×0.8",
+        "op": "add",
+        "value": 24,
+        "after": 164
+       },
+       {
+        "id": "atk:crystal",
+        "label": "10 crystal ×1.2",
+        "op": "add",
+        "value": 12,
+        "after": 176
+       },
+       {
+        "id": "atk:commander:cmd-alice-reaper",
+        "label": "Commander cmd-alice-reaper attack bonus (flat power)",
+        "op": "add",
+        "value": 30,
+        "after": 206
+       },
+       {
+        "id": "atk:radar",
+        "label": "Target radar −10%",
+        "op": "mul",
+        "value": 0.9,
+        "after": 185.4
+       },
+       {
+        "id": "attack:full_assault",
+        "label": "Full assault ×1.25",
+        "op": "mul",
+        "value": 1.25,
+        "after": 231.75
+       },
+       {
+        "id": "attack:precision_strike",
+        "label": "Precision ×1.1",
+        "op": "mul",
+        "value": 1.1,
+        "after": 254.925
+       }
+      ]
+     },
+     "defence": {
+      "total": 255,
+      "steps": [
+       {
+        "id": "def:level",
+        "label": "Defence level 13 ×15",
+        "op": "base",
+        "value": 195,
+        "after": 195
+       },
+       {
+        "id": "pre:defence:fortification",
+        "label": "Fortification +2 levels",
+        "op": "add",
+        "value": 30,
+        "after": 225
+       },
+       {
+        "id": "def:commander:cmd-bob-sentinel",
+        "label": "Commander cmd-bob-sentinel defence bonus (flat power)",
+        "op": "add",
+        "value": 20,
+        "after": 245
+       },
+       {
+        "id": "defence:allied_assistance:carol",
+        "label": "Ally carol sends 1 troops ×10",
+        "op": "add",
+        "value": 10,
+        "after": 255
+       }
+      ]
+     },
+     "defenceLevel": {
+      "total": 13,
+      "steps": [
+       {
+        "id": "level:base",
+        "label": "Base defence level",
+        "op": "base",
+        "value": 5,
+        "after": 5
+       },
+       {
+        "id": "level:turret",
+        "label": "turret L1 (+3/level)",
+        "op": "add",
+        "value": 3,
+        "after": 8
+       },
+       {
+        "id": "level:shield_gen",
+        "label": "shield_gen L1 (+5/level)",
+        "op": "add",
+        "value": 5,
+        "after": 13
+       }
+      ]
+     },
+     "forecast": {
+      "winProbability": 0.47619047619047616,
+      "winningFactors": 10,
+      "table": [
+       {
+        "randFactor": -10,
+        "adjustedAttack": 229.4325,
+        "wins": false
+       },
+       {
+        "randFactor": -9,
+        "adjustedAttack": 231.98175,
+        "wins": false
+       },
+       {
+        "randFactor": -8,
+        "adjustedAttack": 234.53100000000003,
+        "wins": false
+       },
+       {
+        "randFactor": -7,
+        "adjustedAttack": 237.08025,
+        "wins": false
+       },
+       {
+        "randFactor": -6,
+        "adjustedAttack": 239.6295,
+        "wins": false
+       },
+       {
+        "randFactor": -5,
+        "adjustedAttack": 242.17875,
+        "wins": false
+       },
+       {
+        "randFactor": -4,
+        "adjustedAttack": 244.728,
+        "wins": false
+       },
+       {
+        "randFactor": -3,
+        "adjustedAttack": 247.27725,
+        "wins": false
+       },
+       {
+        "randFactor": -2,
+        "adjustedAttack": 249.8265,
+        "wins": false
+       },
+       {
+        "randFactor": -1,
+        "adjustedAttack": 252.37575,
+        "wins": false
+       },
+       {
+        "randFactor": 0,
+        "adjustedAttack": 254.925,
+        "wins": false
+       },
+       {
+        "randFactor": 1,
+        "adjustedAttack": 257.47425000000004,
+        "wins": true
+       },
+       {
+        "randFactor": 2,
+        "adjustedAttack": 260.0235,
+        "wins": true
+       },
+       {
+        "randFactor": 3,
+        "adjustedAttack": 262.57275000000004,
+        "wins": true
+       },
+       {
+        "randFactor": 4,
+        "adjustedAttack": 265.122,
+        "wins": true
+       },
+       {
+        "randFactor": 5,
+        "adjustedAttack": 267.67125000000004,
+        "wins": true
+       },
+       {
+        "randFactor": 6,
+        "adjustedAttack": 270.2205,
+        "wins": true
+       },
+       {
+        "randFactor": 7,
+        "adjustedAttack": 272.76975000000004,
+        "wins": true
+       },
+       {
+        "randFactor": 8,
+        "adjustedAttack": 275.319,
+        "wins": true
+       },
+       {
+        "randFactor": 9,
+        "adjustedAttack": 277.86825000000005,
+        "wins": true
+       },
+       {
+        "randFactor": 10,
+        "adjustedAttack": 280.4175,
+        "wins": true
+       }
+      ],
+      "ratio": 0.9997058823529412
+     }
+    },
+    "resolution": {
+     "randFactor": 5,
+     "adjustedAttack": 267.67125000000004,
+     "defence": 255,
+     "outcome": "attacker_wins"
+    },
+    "pillaged": {
+     "iron": 11,
+     "fuel": 5,
+     "crystal": 2
+    },
+    "notes": [
+     "Shield bypassed by the precision strike"
+    ],
+    "flags": {
+     "reveal": true,
+     "troopLossOnDefeat": 0.5,
+     "extraMoraleOnDefeat": true,
+     "evacuate": 0.8,
+     "structureDamage": true,
+     "bypassShield": true,
+     "shieldBypassed": true
+    },
+    "fingerprint": "15d3f49fbed4cf96",
+    "occupied": false,
+    "liberated": false,
+    "ownershipChanged": false,
+    "obligations": [
+     {
+      "id": "evac_return:iron",
+      "dueTs": 1800001710001,
+      "effects": [
+       {
+        "id": "evac_back:iron",
+        "kind": "ledger",
+        "entry": {
+         "id": "evac_back:iron",
+         "ts": 1800000510001,
+         "playerId": "plot:1001",
+         "resource": "iron",
+         "delta": 160,
+         "kind": "evacuation_return",
+         "battleId": "bat_c4b887415867",
+         "plotId": 1001,
+         "why": "evacuated resources returned"
+        }
+       }
+      ]
+     },
+     {
+      "id": "evac_return:fuel",
+      "dueTs": 1800001710001,
+      "effects": [
+       {
+        "id": "evac_back:fuel",
+        "kind": "ledger",
+        "entry": {
+         "id": "evac_back:fuel",
+         "ts": 1800000510001,
+         "playerId": "plot:1001",
+         "resource": "fuel",
+         "delta": 80,
+         "kind": "evacuation_return",
+         "battleId": "bat_c4b887415867",
+         "plotId": 1001,
+         "why": "evacuated resources returned"
+        }
+       }
+      ]
+     },
+     {
+      "id": "evac_return:crystal",
+      "dueTs": 1800001710001,
+      "effects": [
+       {
+        "id": "evac_back:crystal",
+        "kind": "ledger",
+        "entry": {
+         "id": "evac_back:crystal",
+         "ts": 1800000510001,
+         "playerId": "plot:1001",
+         "resource": "crystal",
+         "delta": 32,
+         "kind": "evacuation_return",
+         "battleId": "bat_c4b887415867",
+         "plotId": 1001,
+         "why": "evacuated resources returned"
+        }
+       }
+      ]
+     }
+    ],
+    "sheet": "ATTACK POWER\n  12 troops ×10 = 120\n  +20  40 iron ×0.5 → 140\n  +24  30 fuel ×0.8 → 164\n  +12  10 crystal ×1.2 → 176\n  +30  Commander cmd-alice-reaper attack bonus (flat power) → 206\n  ×0.9  Target radar −10% → 185.4\n  ×1.25  Full assault ×1.25 → 231.75\n  ×1.1  Precision ×1.1 → 254.93\n  = 254.93\nDEFENCE POWER\n  Defence level 13 ×15 = 195\n  +30  Fortification +2 levels → 225\n  +20  Commander cmd-bob-sentinel defence bonus (flat power) → 245\n  +10  Ally carol sends 1 troops ×10 → 255\n  = 255\nFORECAST (authoritative-v2): attacker wins 10 of 21 random factors = 47.6 %  (power ratio 1)\nRESOLUTION: random factor +5 % → attack 267.67 vs defence 255 → attacker_wins"
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:16:0:atk_troops_back",
+     "kind": "troops",
+     "playerId": "alice",
+     "delta": 12,
+     "why": "troops return (victory)"
+    },
+    {
+     "id": "bat_c4b887415867:16:1:evac_out:iron",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:16:1:evac_out:iron",
+      "ts": 1800000510001,
+      "playerId": "plot:1001",
+      "resource": "iron",
+      "delta": -160,
+      "kind": "evacuation_out",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "resources evacuated before the attack"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:2:evac_out:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:16:2:evac_out:fuel",
+      "ts": 1800000510001,
+      "playerId": "plot:1001",
+      "resource": "fuel",
+      "delta": -80,
+      "kind": "evacuation_out",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "resources evacuated before the attack"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:3:evac_out:crystal",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:16:3:evac_out:crystal",
+      "ts": 1800000510001,
+      "playerId": "plot:1001",
+      "resource": "crystal",
+      "delta": -32,
+      "kind": "evacuation_out",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "resources evacuated before the attack"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:4:pillage_loss:iron",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:16:4:pillage_loss:iron",
+      "ts": 1800000510001,
+      "playerId": "plot:1001",
+      "resource": "iron",
+      "delta": -11,
+      "kind": "pillage_loss",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "pillaged by alice"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:5:pillage_gain:iron",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:16:5:pillage_gain:iron",
+      "ts": 1800000510001,
+      "playerId": "alice",
+      "resource": "iron",
+      "delta": 11,
+      "kind": "pillage_gain",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "pillaged plot #1001"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:6:pillage_loss:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:16:6:pillage_loss:fuel",
+      "ts": 1800000510001,
+      "playerId": "plot:1001",
+      "resource": "fuel",
+      "delta": -5,
+      "kind": "pillage_loss",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "pillaged by alice"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:7:pillage_gain:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:16:7:pillage_gain:fuel",
+      "ts": 1800000510001,
+      "playerId": "alice",
+      "resource": "fuel",
+      "delta": 5,
+      "kind": "pillage_gain",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "pillaged plot #1001"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:8:pillage_loss:crystal",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:16:8:pillage_loss:crystal",
+      "ts": 1800000510001,
+      "playerId": "plot:1001",
+      "resource": "crystal",
+      "delta": -2,
+      "kind": "pillage_loss",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "pillaged by alice"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:9:pillage_gain:crystal",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:16:9:pillage_gain:crystal",
+      "ts": 1800000510001,
+      "playerId": "alice",
+      "resource": "crystal",
+      "delta": 2,
+      "kind": "pillage_gain",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "pillaged plot #1001"
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:10:damage",
+     "kind": "plot_effect",
+     "plotId": 1001,
+     "effect": {
+      "kind": "damage",
+      "startsAt": 1800000510001,
+      "expiresAt": 1800002310001,
+      "magnitude": 0.8
+     }
+    },
+    {
+     "id": "bat_c4b887415867:16:11:morale_def",
+     "kind": "morale",
+     "playerId": "bob",
+     "until": 1800001410001,
+     "losses": 1
+    },
+    {
+     "id": "bat_c4b887415867:16:12:morale_reset",
+     "kind": "morale",
+     "playerId": "alice",
+     "until": 0,
+     "losses": 0
+    }
+   ],
+   "prev": "a1b9f429945563b2132e93d91f1df42fa3311606cb1d88c75a9e6352dbf1db1f",
+   "hash": "02143572dc2334b356c900feae8067dcbe7c27ab565270e922979cbbbb29bf9e"
+  },
+  {
+   "id": "bat_c4b887415867:17",
+   "battleId": "bat_c4b887415867",
+   "seq": 17,
+   "ts": 1800001710001,
+   "type": "OBLIGATION_DUE",
+   "actor": "server",
+   "data": {
+    "obligationId": "evac_return:iron"
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:17:0:evac_back:iron",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:17:0:evac_back:iron",
+      "ts": 1800001710001,
+      "playerId": "plot:1001",
+      "resource": "iron",
+      "delta": 160,
+      "kind": "evacuation_return",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "evacuated resources returned"
+     }
+    }
+   ],
+   "prev": "02143572dc2334b356c900feae8067dcbe7c27ab565270e922979cbbbb29bf9e",
+   "hash": "aa2e3a25dac70cf5e1a75257c66e82e457e0f4403e08994711817e6d3ac14c05"
+  },
+  {
+   "id": "bat_c4b887415867:18",
+   "battleId": "bat_c4b887415867",
+   "seq": 18,
+   "ts": 1800001710001,
+   "type": "OBLIGATION_DUE",
+   "actor": "server",
+   "data": {
+    "obligationId": "evac_return:fuel"
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:18:0:evac_back:fuel",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:18:0:evac_back:fuel",
+      "ts": 1800001710001,
+      "playerId": "plot:1001",
+      "resource": "fuel",
+      "delta": 80,
+      "kind": "evacuation_return",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "evacuated resources returned"
+     }
+    }
+   ],
+   "prev": "aa2e3a25dac70cf5e1a75257c66e82e457e0f4403e08994711817e6d3ac14c05",
+   "hash": "9f8b575ead53b82b98537a9300fe7a41146c655dd57d3c1459419d8c1871be4b"
+  },
+  {
+   "id": "bat_c4b887415867:19",
+   "battleId": "bat_c4b887415867",
+   "seq": 19,
+   "ts": 1800001710001,
+   "type": "OBLIGATION_DUE",
+   "actor": "server",
+   "data": {
+    "obligationId": "evac_return:crystal"
+   },
+   "effects": [
+    {
+     "id": "bat_c4b887415867:19:0:evac_back:crystal",
+     "kind": "ledger",
+     "entry": {
+      "id": "bat_c4b887415867:19:0:evac_back:crystal",
+      "ts": 1800001710001,
+      "playerId": "plot:1001",
+      "resource": "crystal",
+      "delta": 32,
+      "kind": "evacuation_return",
+      "battleId": "bat_c4b887415867",
+      "plotId": 1001,
+      "why": "evacuated resources returned"
+     }
+    }
+   ],
+   "prev": "9f8b575ead53b82b98537a9300fe7a41146c655dd57d3c1459419d8c1871be4b",
+   "hash": "725b246fa3b280a9f21ff0c07cfe2964d5389ab03aba754c30abc9b0975b05f9"
+  }
+ ],
+ "verification": {
+  "chainOk": true,
+  "chainError": null,
+  "recomputedOutcome": "attacker_wins",
+  "recordedOutcome": "attacker_wins",
+  "randFactorMatches": true,
+  "fingerprintMatches": true,
+  "ok": true
+ }
+}

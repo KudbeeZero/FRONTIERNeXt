@@ -1,0 +1,67 @@
+{
+ "label": "after-selfhosted",
+ "loadedFaces": [
+  "Inter Variable 100 900",
+  "JetBrains Mono Variable 100 800",
+  "Orbitron 600",
+  "Orbitron 700"
+ ],
+ "display": "Orbitron, sans-serif",
+ "mono": "\"JetBrains Mono Variable\", \"JetBrains Mono\", monospace",
+ "body": "\"Inter Variable\", Inter, sans-serif",
+ "externalFontRequests": 0,
+ "woff2Served": 12,
+ "woff2Non200": [
+  "304 orbitron-latin-700-normal-4jsRXGGJ.woff2",
+  "304 jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2",
+  "304 orbitron-latin-600-normal-mazHmDYu.woff2",
+  "304 inter-latin-wght-normal-B-_oQOMI.woff2"
+ ],
+ "loadedAfterHud": [
+  "Inter Variable 100 900",
+  "JetBrains Mono Variable 100 800",
+  "Orbitron 600",
+  "Orbitron 700"
+ ],
+ "chakraElements": {
+  "count": 57,
+  "sample": [
+   "SPAN.",
+   "SPAN.",
+   "SPAN."
+  ]
+ },
+ "forcedLoad": {
+  "400 16px \"Chakra Petch\"": "1 face(s), status loaded",
+  "700 16px \"Chakra Petch\"": "1 face(s), status loaded",
+  "800 16px Orbitron": "1 face(s), status loaded",
+  "900 16px Orbitron": "1 face(s), status loaded"
+ },
+ "fontFamilyUsage": [
+  [
+   "Inter Variable",
+   886
+  ],
+  [
+   "Orbitron",
+   152
+  ],
+  [
+   "JetBrains Mono Variable",
+   108
+  ],
+  [
+   "Chakra Petch",
+   57
+  ],
+  [
+   "monospace",
+   22
+  ],
+  [
+   "Courier New",
+   5
+  ]
+ ],
+ "cspFontErrors": 0
+}

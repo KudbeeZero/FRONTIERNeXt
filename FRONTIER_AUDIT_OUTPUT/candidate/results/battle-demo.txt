@@ -1,0 +1,105 @@
+══════════════════════════════════════════════════════════════════════════════════════
+FRONTIER — authoritative battle engine: one complete simulated battle (simulation only)
+══════════════════════════════════════════════════════════════════════════════════════
+
+1. INITIAL STATE
+   plot #1001  owner bob   plains   base defence 5  structures turret L1, shield_gen L1, radar L1  stored 200/100/40
+   plot #1002  owner bob   forest   base defence 3  structures none  stored 50/20/5
+   plot #1003  owner dave  mountain base defence 2  structures none  stored 20/10/0
+   plot #2001  owner alice plains   base defence 4  structures none  stored 100/50/0
+   alice  wallet 400 iron, 300 fuel, 50 crystal, 40 troops   Commander cmd-alice-reaper (attack +30, defence +5, genesis gp-alice)
+   bob    wallet 300 iron, 200 fuel, 30 crystal, 25 troops   Commander cmd-bob-sentinel (attack +10, defence +20, genesis gp-bob)
+   carol  wallet 100 iron, 100 fuel, 10 crystal, 15 troops   Commander none
+   alliances: bob–carol.   Rules: authoritative-v2. Nothing here touches the live game.
+
+2. THE BATTLE  (key demo-2 → attacker wins on the seeded roll)
+PLAN   alice → plot #1001 (bob's), objective FULL ASSAULT, commit 12 troops + 40 iron + 30 fuel + 10 crystal
+       protection check passed; battle id bat_c4b887415867; attacker Commander cmd-alice-reaper (attack +30, genesis profile gp-alice)
+  T+00:02  alice recon → accepted   attacker's win probability 86 % → 86 %
+       recon report (visible to alice only): defence power 215 = Defence level 13 ×15; +20 Commander cmd-bob-sentinel defence bonus (flat power); forecast 86 %
+COMMIT T+00:05  alice now holds 320 iron, 230 fuel, 40 crystal, 28 troops   (committed {"iron":80,"fuel":60,"crystal":10} + 12 troops)
+       T+01:05 TRANSIT_STARTED  →  T+03:35 DETECTION_ROLLED
+       detection roll: {"radar":true,"chance":0.75,"roll":0.32917335303500295,"forced":true,"detected":true}  (forced: recon against a radar plot)
+  T+04:00  bob   resource evacuation → accepted   attacker's win probability 86 % → 86 %
+  T+04:01  bob   fortification → accepted   attacker's win probability 86 % → 24 %
+       T+06:30 phase ENGAGEMENT; defender Commander recorded at engagement: cmd-bob-sentinel
+  T+06:30  alice precision strike → accepted   attacker's win probability 24 % → 67 %
+  T+06:30  bob   shield activation → accepted   attacker's win probability 67 % → 67 %
+  T+06:30  carol allied assistance (1 troops) → accepted   attacker's win probability 67 % → 48 %
+
+3. RESOLUTION  (the calculation sheet is part of the log)
+   ATTACK POWER
+     12 troops ×10 = 120
+     +20  40 iron ×0.5 → 140
+     +24  30 fuel ×0.8 → 164
+     +12  10 crystal ×1.2 → 176
+     +30  Commander cmd-alice-reaper attack bonus (flat power) → 206
+     ×0.9  Target radar −10% → 185.4
+     ×1.25  Full assault ×1.25 → 231.75
+     ×1.1  Precision ×1.1 → 254.93
+     = 254.93
+   DEFENCE POWER
+     Defence level 13 ×15 = 195
+     +30  Fortification +2 levels → 225
+     +20  Commander cmd-bob-sentinel defence bonus (flat power) → 245
+     +10  Ally carol sends 1 troops ×10 → 255
+     = 255
+   FORECAST (authoritative-v2): attacker wins 10 of 21 random factors = 47.6 %  (power ratio 1)
+   RESOLUTION: random factor +5 % → attack 267.67 vs defence 255 → attacker_wins
+   countermeasures applied: Shield bypassed by the precision strike
+   outcome attacker_wins; pillaged {"iron":11,"fuel":5,"crystal":2}; ownership changed: false
+
+4. RESOURCE RECONCILIATION  (opening + every ledger posting = closing; nothing created, nothing lost without a reason)
+   alice  opening {"iron":400,"fuel":300,"crystal":50} → closing {"iron":331,"fuel":220,"crystal":32}   discrepancy {"iron":0,"fuel":0,"crystal":0}
+          IRON: in 11 pillage gain; out 80 battle commit; net -69
+          FUEL: in 5 pillage gain; out 25 tactical cost, 60 battle commit; net -80
+          CRYSTAL: in 2 pillage gain; out 10 battle commit, 10 tactical cost; net -18
+   bob    opening {"iron":300,"fuel":200,"crystal":30} → closing {"iron":250,"fuel":140,"crystal":25}   discrepancy {"iron":0,"fuel":0,"crystal":0}
+          IRON: in nothing; out 50 tactical cost; net -50
+          FUEL: in nothing; out 60 tactical cost; net -60
+          CRYSTAL: in nothing; out 5 tactical cost; net -5
+   carol  opening {"iron":100,"fuel":100,"crystal":10} → closing {"iron":98,"fuel":100,"crystal":10}   discrepancy {"iron":0,"fuel":0,"crystal":0}
+          IRON: in nothing; out 2 tactical cost; net -2
+          FUEL: in nothing; out nothing; net +0
+          CRYSTAL: in nothing; out nothing; net +0
+   plot #1001 stock: {"iron":200,"fuel":100,"crystal":40} → {"iron":189,"fuel":95,"crystal":38} (evacuation returned after 20 min)
+   troops: alice 40→40, bob 25→25, carol 15→14
+
+5. TERRITORY EFFECTS  (timed; the base values and the owner are never changed)
+   stored base defence level: 5 (unchanged)   active effects: damage ×0.8 until T+38:30
+   effective defence level right after the battle: 10   after the effect expires (T+39:30): 13
+   ownership of every plot is identical to the start (checked).
+
+6. REPLAY RECONSTRUCTION  (what the cinematic consumes: authoritative events only)
+   hash chain valid; outcome re-derived from the log alone: attacker_wins (recorded attacker_wins); random factor matches; calculation fingerprint matches  → VERIFIED
+   attacker feed: 18 frames: PLANNED › TACTICAL_ACTION › COMMITTED › TRANSIT_STARTED › TACTICAL_ACTION › TACTICAL_ACTION › ENGAGEMENT_STARTED › TACTICAL_ACTION › TACTICAL_ACTION › TACTICAL_ACTION › RESPONSE_OPENED › SIDE_LOCKED › SIDE_LOCKED › RESOLUTION_STARTED › RESOLVED › OBLIGATION_DUE › OBLIGATION_DUE › OBLIGATION_DUE
+   defender feed: 19 frames: PLANNED › TACTICAL_ACTION › COMMITTED › TRANSIT_STARTED › DETECTION_ROLLED › TACTICAL_ACTION › TACTICAL_ACTION › ENGAGEMENT_STARTED › TACTICAL_ACTION › TACTICAL_ACTION › TACTICAL_ACTION › RESPONSE_OPENED › SIDE_LOCKED › SIDE_LOCKED › RESOLUTION_STARTED › RESOLVED › OBLIGATION_DUE › OBLIGATION_DUE › OBLIGATION_DUE
+   public   feed: 15 frames: PLANNED › TACTICAL_ACTION › COMMITTED › TRANSIT_STARTED › TACTICAL_ACTION › TACTICAL_ACTION › ENGAGEMENT_STARTED › TACTICAL_ACTION › TACTICAL_ACTION › TACTICAL_ACTION › RESPONSE_OPENED › SIDE_LOCKED › SIDE_LOCKED › RESOLUTION_STARTED › RESOLVED
+   authoritative journey progress: 0% @ T+01:05 = 0.00, 25% @ T+02:20 = 0.25, 50% @ T+03:35 = 0.50, 75% @ T+04:50 = 0.75, 100% @ T+06:05 = 1.00
+
+7. RESTART RECOVERY  (crash at every stage; the recovered log must equal the uninterrupted one)
+   crash after stage 0: recovered 1 battle, re-applied 0 effects, replayed 4 missed transitions (original timestamps) → phase COMPLETED
+   crash after stage 1: recovered 1 battle, re-applied 0 effects, replayed 7 missed transitions (original timestamps) → phase COMPLETED
+   crash after stage 2: recovered 1 battle, re-applied 0 effects, replayed 6 missed transitions (original timestamps) → phase COMPLETED
+   ✔ recovered logs begin with exactly the same hash chain as the uninterrupted run   (full crash-at-every-step equivalence of the final state: machine.test.mts, 15 scenarios)
+   world lost, log kept: rebuilt a fresh world from the log alone: re-applied 36 effects → wallets, troops, plot effects IDENTICAL to the original ✔
+
+8. THE OTHER OUTCOME and STANDING ORDERS  (bob offline; his Commander's 'calculated response' orders defend)
+   same battle, key demo-1: defender_wins   (the random factor -4 % decided it; the forecast was 48 %)
+PLAN   alice → plot #1001 (bob's), objective FULL ASSAULT, commit 12 troops + 40 iron + 30 fuel + 10 crystal
+       protection check passed; battle id bat_c4b887415867; attacker Commander cmd-alice-reaper (attack +30, genesis profile gp-alice)
+  T+00:02  alice recon → accepted   attacker's win probability 86 % → 86 %
+       recon report (visible to alice only): defence power 215 = Defence level 13 ×15; +20 Commander cmd-bob-sentinel defence bonus (flat power); forecast 86 %
+COMMIT T+00:05  alice now holds 320 iron, 230 fuel, 40 crystal, 28 troops   (committed {"iron":80,"fuel":60,"crystal":10} + 12 troops)
+       T+01:05 TRANSIT_STARTED  →  T+03:35 DETECTION_ROLLED
+       detection roll: {"radar":true,"chance":0.75,"roll":0.32917335303500295,"forced":true,"detected":true}  (forced: recon against a radar plot)
+  T+04:00  bob (STANDING ORDERS, calculated_response) execute reinforcement: lowers the attacker's win probability 86 % → 62 % for 5 cost-weight (cheapest option with gain ≥ 5 %)
+  T+04:00  bob (STANDING ORDERS, calculated_response) execute decoys: lowers the attacker's win probability 62 % → 38 % for 20 cost-weight (cheapest option with gain ≥ 5 %)
+  T+04:00  bob (STANDING ORDERS, calculated_response) execute shield_activation: lowers the attacker's win probability 38 % → 0 % for 35 cost-weight (cheapest option with gain ≥ 5 %)
+       T+06:30 phase ENGAGEMENT; defender Commander recorded at engagement: cmd-bob-sentinel
+  T+06:30  alice precision strike → accepted   attacker's win probability 0 % → 86 %
+  T+06:30  bob   shield activation → REFUSED DUPLICATE_ACTION   attacker's win probability 86 % → 86 %
+  T+06:30  carol allied assistance (1 troops) → accepted   attacker's win probability 86 % → 62 %
+   with standing orders instead of manual defence: attacker_wins; ledger kinds charged to bob: standing_order_spend
+
+Done. Every figure above comes from the executable engine; nothing was typed in.

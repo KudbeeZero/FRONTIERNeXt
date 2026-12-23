@@ -1,0 +1,28 @@
+# doctrine behaviour:
+#   hold_the_line        → fortification, reinforcement(10), shield_activation   forecast 38% → 0%
+#   guardian             → fortification, shield_activation, reinforcement(10)   forecast 38% → 0%
+#   calculated_response  → reinforcement(1)   forecast 38% → 14%
+#   retaliation          → fortification   forecast 38% → 0%
+#   preservation         → resource_evacuation, decoys   forecast 38% → 10%
+# bob's resource statement after the standing order acted:
+#   IRON: in nothing; out 2 standing order spend; net -2
+#   FUEL: in nothing; out nothing; net +0
+#   CRYSTAL: in nothing; out nothing; net +0
+✔ the five doctrines behave differently on the SAME battle (attacker's exact win probability starts at 38 %) (51.6889ms)
+✔ calculated response spends nothing on a fight that is already safe or hopeless (4.3216ms)
+✔ hard limits: per-battle, per-day, minimum reserve, troop cap and action count are never exceeded (10.621ms)
+✔ orders are suspended when the equipped Commander changes, when switched off, and for plots they were not given (8.8747ms)
+✔ running orders is idempotent and deterministic: twice = charged once; the same input gives the same trace (4.0896ms)
+✔ audit: every standing-order action is marked in the log, charged as standing_order_spend, and explained (3.9765ms)
+✔ no wallet, key or chain access: the module cannot sign, send or read secrets (source scan) and cannot act outside the defensive catalog (10.3842ms)
+✔ guardian ally: carol (allied to bob) defends bob's protected plot only by sending help, paid from her own wallet and within her limits (2.1831ms)
+✔ retaliation: after a LOST defence it proposes a counter-operation; it commits only if the player allowed auto-commit, and never outside the window (4.0909ms)
+✔ retaliation sorties when fortification alone cannot save the plot (attacker still 81 % after it): counterattack turns the fight (11.1223ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1928.467

@@ -1,0 +1,16 @@
+# mining parity: 1500 plots identical in iron, fuel and crystal (615 with a satellite, 456 with a Data Centre)
+# dormant-mechanic references inside mineResources (mem + db): none
+✔ MINING PARITY: the real mineResources equals the calculation model on 1,500 random plots (biome, richness, influence, upgrades, Data Centre, satellite) (611.4461ms)
+✔ cooldown: 5 minutes, AI Lab −30 s per level, never below 1 minute — real code vs model (148.0955ms)
+✔ storage: yield is clamped to the plot's remaining capacity; capacity = 800 + 200 per Storage Depot level + 50 for a Fortress (189.3621ms)
+✔ collect-all conserves resources: what leaves the plots arrives in the wallet, exactly (211.0184ms)
+✔ FINDING (real code): Sabotage's advertised −50 % mining yield is NOT applied by mineResources (M09); the model applies it only as a timed effect (110.1054ms)
+✔ source scan: the live mining code reads NONE of the dormant mechanics (faction archetype bonus, Extraction Complex branches, power penalty, orbital burst/hazard) — advertised but not applied (6.2205ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5549.3777

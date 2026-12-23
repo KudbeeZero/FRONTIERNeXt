@@ -1,0 +1,12 @@
+✔ the result re-derives from the log alone (facts + decisions + seed): outcome, random factor and calculation fingerprint all match (93.712ms)
+✔ a forged outcome, a forged decision or a deleted event is caught (3.1373ms)
+✔ authoritative positions: a pure, monotonic function of server time (0 before departure, 1 on arrival, the same every time) (2.7912ms)
+✔ frames: each role gets a captioned, privacy-filtered feed; the attacker's feed never contains the detection roll or the defender's orders before the result (9.8703ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3817.0151

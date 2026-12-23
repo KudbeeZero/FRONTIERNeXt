@@ -1,0 +1,134 @@
+{
+ "generatedAt": "2026-12-23T08:29:15.986Z",
+ "mode": "DRY RUN — read only, nothing written",
+ "summary": {
+  "database": "frontier_sprint_1d78668a",
+  "scannedPlots": 21000,
+  "specialAttackEvents": 8,
+  "plotsWithDebuffMarkers": 1,
+  "plotsWithMultiplierBelow1": 2,
+  "findings": 8,
+  "proposedRestorations": 4,
+  "review": 2,
+  "noDamage": 1,
+  "gains": 1,
+  "cappedNotDamage": [
+   2308
+  ]
+ },
+ "findings": [
+  {
+   "plotId": 2397,
+   "owner": "OwnerTest",
+   "kind": "sabotage",
+   "verdict": "NO_DAMAGE",
+   "field": "yield_multiplier",
+   "original": 1.4,
+   "proposed": null,
+   "evidence": [
+    "1 sabotage event(s): 2026-12-23T05:29",
+    "history: 2 'upgraded yield' event(s) + Data Centre 0.00 => expected x1.4"
+   ],
+   "note": "stored value equals the history-derived value."
+  },
+  {
+   "plotId": 1211,
+   "owner": "OwnerTest",
+   "kind": "sabotage",
+   "verdict": "RESTORE",
+   "field": "yield_multiplier",
+   "original": 2,
+   "proposed": 3,
+   "evidence": [
+    "1 sabotage event(s): 2026-12-23T05:29",
+    "history: 10 'upgraded yield' event(s) + Data Centre 0.00 => expected x3"
+   ],
+   "note": "stored value is below what the plot's own upgrade history proves."
+  },
+  {
+   "plotId": 2274,
+   "owner": "OwnerTest",
+   "kind": "sabotage",
+   "verdict": "RESTORE",
+   "field": "yield_multiplier",
+   "original": 0.5,
+   "proposed": 2,
+   "evidence": [
+    "2 sabotage event(s): 2026-12-23T05:29, 2026-12-23T04:29",
+    "yield_multiplier 0.5 < 1 (only sabotage can lower it below 1)",
+    "history: 5 'upgraded yield' event(s) + Data Centre 0.00 => expected x2"
+   ],
+   "note": "stored value is below what the plot's own upgrade history proves."
+  },
+  {
+   "plotId": 2342,
+   "owner": "OwnerTest",
+   "kind": "emp",
+   "verdict": "RESTORE",
+   "field": "defense_level",
+   "original": 2,
+   "proposed": 4,
+   "evidence": [
+    "2 EMP event(s): 2026-12-23T05:29, 2026-12-23T04:29",
+    "history: base 1 + 3 'upgraded defense' event(s) + structures 0 (capped 10) => expected 4"
+   ],
+   "note": "stored defence is below what the plot's own history proves."
+  },
+  {
+   "plotId": 2363,
+   "owner": "OwnerTest",
+   "kind": "emp",
+   "verdict": "GAIN",
+   "field": "defense_level",
+   "original": 3,
+   "proposed": null,
+   "evidence": [
+    "1 EMP event(s): 2026-12-23T05:29",
+    "history: base 1 + 0 'upgraded defense' event(s) + structures 0 (capped 10) => expected 1"
+   ],
+   "note": "stored defence is ABOVE the history (the free +2 after an EMP at defence 1). Reported, not restored: owner decision whether to trim."
+  },
+  {
+   "plotId": 2418,
+   "owner": "OwnerTest",
+   "kind": "sabotage",
+   "verdict": "RESTORE",
+   "field": "yield_multiplier",
+   "original": 0.7,
+   "proposed": 1,
+   "evidence": [
+    "yield_multiplier 0.7 < 1 (only sabotage can lower it below 1)",
+    "history: 0 'upgraded yield' event(s) + Data Centre 0.00 => expected x1"
+   ],
+   "note": "multiplier below 1 with no event ledger; base 1.0 is provable only when no upgrades are recorded."
+  },
+  {
+   "plotId": 2452,
+   "owner": "OwnerTest",
+   "kind": "sabotage",
+   "verdict": "REVIEW",
+   "field": "yield_multiplier",
+   "original": 1,
+   "proposed": null,
+   "evidence": [
+    "sabotage_debuff_until set (2026-12-23T09:29:07.112Z)",
+    "history: 2 'upgraded yield' event(s) + Data Centre 0.00 => expected x1.4"
+   ],
+   "note": "sabotage still ACTIVE: the cleanup will restore it; re-run after expiry."
+  },
+  {
+   "plotId": 2486,
+   "owner": "OwnerTest",
+   "kind": "sabotage",
+   "verdict": "REVIEW",
+   "field": "yield_multiplier",
+   "original": 1.6,
+   "proposed": null,
+   "evidence": [
+    "1 sabotage event(s): 2026-12-23T05:29",
+    "history: 1 'upgraded yield' event(s) + Data Centre 0.00 => expected x1.2"
+   ],
+   "note": "stored value is ABOVE the history-derived value (events may be incomplete); no restoration."
+  }
+ ]
+}

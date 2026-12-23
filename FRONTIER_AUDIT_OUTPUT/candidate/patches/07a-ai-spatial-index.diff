@@ -1,0 +1,247 @@
+diff --git a/artifacts/frontier-al/server/storage/ai-engine.ts b/artifacts/frontier-al/server/storage/ai-engine.ts
+index e334d9d..2f6da0c 100644
+--- a/artifacts/frontier-al/server/storage/ai-engine.ts
++++ b/artifacts/frontier-al/server/storage/ai-engine.ts
+@@ -27,6 +27,7 @@ import {
+ } from "../engine/ai/reconquest.js";
+ import { rowToPlayer } from "./game-rules";
+ import { withFactionVoice } from "../engine/narrative/factionVoice.js";
++import { PlotGrid, enemyPlotsInRange as gridEnemyPlotsInRange } from "./ai-spatial";
+ 
+ type DB = typeof db;
+ type Player = ReturnType<typeof rowToPlayer>;
+@@ -113,6 +114,8 @@ interface AiTurnContext {
+   /** Target parcel ids already covered by an active battle this tick. */
+   battleTargetIds: Set<string>;
+   newEvents: GameEvent[];
++  /** Spatial index of every parcel, built once per turn (replaces O(owned x 21,000) scans). */
++  grid: PlotGrid;
+ }
+ 
+ /**
+@@ -150,7 +153,7 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
+   const aiActiveBattleCount = activeBattles.filter((b) => aiIds.has(b.attackerId)).length;
+   const battleTargetIds = new Set(activeBattles.map((b) => b.targetParcelId));
+ 
+-  const ctx: AiTurnContext = { now, aiActiveBattleCount, battleTargetIds, newEvents };
++  const ctx: AiTurnContext = { now, aiActiveBattleCount, battleTargetIds, newEvents, grid: new PlotGrid(allParcels) };
+ 
+   for (const aiRow of allAiPlayers) {
+     if (Math.random() > 0.4) continue; // ~60% per-tick rate limit
+@@ -346,24 +349,15 @@ async function launchAttack(
+   }
+ }
+ 
+-/** Enemy-owned parcels within range of any owned parcel, excluding already-battling targets. */
++/** Enemy-owned parcels within range of any owned parcel, excluding already-battling targets (grid lookup; same results and order as a full scan). */
+ function enemyPlotsInRange(
+   ai: Player,
+   ownedParcels: AiParcelRow[],
+-  allParcels: AiParcelRow[],
++  grid: PlotGrid,
+   range: number,
+   battleTargetIds: Set<string>,
+ ): AiParcelRow[] {
+-  const out: AiParcelRow[] = [];
+-  for (const owned of ownedParcels) {
+-    for (const p of allParcels) {
+-      if (!p.ownerId || p.ownerId === ai.id) continue;
+-      if (p.biome === "water") continue;
+-      if (battleTargetIds.has(p.id)) continue;
+-      if (sphereDistance(owned.lat, owned.lng, p.lat, p.lng) <= range) out.push(p);
+-    }
+-  }
+-  return out;
++  return gridEnemyPlotsInRange(ai.id, ownedParcels, grid, range, battleTargetIds) as AiParcelRow[];
+ }
+ 
+ /** NEXUS-7 (expansionist): attack the weakest enemy territory within range. */
+@@ -371,7 +365,7 @@ async function actExpansionist(
+   db: DB, ops: AiOps, ctx: AiTurnContext,
+   ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
+ ): Promise<boolean> {
+-  const targets = enemyPlotsInRange(ai, ownedParcels, allParcels, AI_ATTACK_RANGE, ctx.battleTargetIds);
++  const targets = enemyPlotsInRange(ai, ownedParcels, ctx.grid, AI_ATTACK_RANGE, ctx.battleTargetIds);
+   if (targets.length === 0) return false;
+   targets.sort((a, b) => a.defenseLevel - b.defenseLevel); // weakest first
+   return launchAttack(db, ops, ctx, ai, targets[0], "assault", `${ai.name} strikes a weak enemy outpost`, 1);
+@@ -383,7 +377,7 @@ async function actRaider(
+   ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[], allAiPlayers: any[],
+ ): Promise<boolean> {
+   const range = AI_ATTACK_RANGE * 1.4; // raiders roam wider
+-  const targets = enemyPlotsInRange(ai, ownedParcels, allParcels, range, ctx.battleTargetIds);
++  const targets = enemyPlotsInRange(ai, ownedParcels, ctx.grid, range, ctx.battleTargetIds);
+   if (targets.length === 0) return false;
+   const nexus = allAiPlayers.find((p) => p.name === "NEXUS-7");
+   const nexusTargets = nexus ? targets.filter((p) => p.ownerId === nexus.id) : [];
+@@ -400,10 +394,9 @@ async function actDefensive(
+ ): Promise<boolean> {
+   const nexus = allAiPlayers.find((p) => p.name === "NEXUS-7");
+   if (nexus) {
+-    const nexusPlots = allParcels.filter((p) => p.ownerId === nexus.id && !ctx.battleTargetIds.has(p.id));
+     for (const owned of ownedParcels) {
+-      const near = nexusPlots.find(
+-        (p) => sphereDistance(owned.lat, owned.lng, p.lat, p.lng) <= KRONOS_THREAT_RANGE,
++      const near = (ctx.grid.near(owned.lat, owned.lng, KRONOS_THREAT_RANGE) as AiParcelRow[]).find(
++        (p) => p.ownerId === nexus.id && !ctx.battleTargetIds.has(p.id),
+       );
+       if (near) {
+         const hit = await launchAttack(db, ops, ctx, ai, near, "assault", `${ai.name} counterattacks NEXUS-7`, 1);
+@@ -440,7 +433,7 @@ async function actEconomic(
+   ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
+ ): Promise<boolean> {
+   if (ai.iron + ai.fuel < SPECTRE_ATTACK_RESOURCE_MIN) return false; // build first
+-  const targets = enemyPlotsInRange(ai, ownedParcels, allParcels, AI_ATTACK_RANGE, ctx.battleTargetIds);
++  const targets = enemyPlotsInRange(ai, ownedParcels, ctx.grid, AI_ATTACK_RANGE, ctx.battleTargetIds);
+   if (targets.length === 0) return false;
+   targets.sort((a, b) => b.richness - a.richness); // strategic / high-yield first
+   return launchAttack(db, ops, ctx, ai, targets[0], "assault", `${ai.name} strikes a high-yield territory`, 1);
+@@ -452,9 +445,9 @@ async function tryExpand(
+   ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
+ ): Promise<boolean> {
+   for (const owned of ownedParcels) {
+-    const nearby = allParcels.filter((p) => {
++    const nearby = (ctx.grid.near(owned.lat, owned.lng, 0.08) as AiParcelRow[]).filter((p) => {
+       if (p.ownerId || p.purchasePriceAlgo == null || p.biome === "water") return false;
+-      return sphereDistance(owned.lat, owned.lng, p.lat, p.lng) < 0.08;
++      return sphereDistance(owned.lat, owned.lng, p.lat, p.lng) < 0.08; // grid is inclusive (<=); keep the original strict bound
+     });
+     if (nearby.length === 0) continue;
+     const target = nearby[Math.floor(Math.random() * nearby.length)];
+diff --git a/artifacts/frontier-al/server/storage/ai-spatial.spec.ts b/artifacts/frontier-al/server/storage/ai-spatial.spec.ts
+new file mode 100644
+index 0000000..c26dc46
+--- /dev/null
++++ b/artifacts/frontier-al/server/storage/ai-spatial.spec.ts
+@@ -0,0 +1,61 @@
++/**
++ * server/storage/ai-spatial.spec.ts
++ *
++ * The AI range index must return EXACTLY what the old full scan returned: same plots, same order, same duplicates.
++ * Compared exhaustively against a copy of the original brute-force code over a 21,000-plot sphere, including both poles,
++ * the date line and four attack ranges.
++ */
++import { describe, expect, it } from "vitest";
++import { PlotGrid, enemyPlotsInRange, sphereDistance as gridDistance, type Plot } from "./ai-spatial";
++import { sphereDistance } from "../sphereUtils";
++
++const N = 21_000;
++function world(): Plot[] {
++  let s = 12345; const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
++  return Array.from({ length: N }, (_, i) => ({
++    id: `p${i}`,
++    ownerId: rand() < 0.3 ? `o${Math.floor(rand() * 5)}` : null,
++    lat: (Math.asin(2 * (i + 0.5) / N - 1) * 180) / Math.PI,
++    lng: (((i * 137.50776405) % 360) + 360) % 360 - 180,
++    biome: rand() < 0.06 ? "water" : "plains",
++  }));
++}
++const RANGES = [0.02, 0.08, 0.11, 0.154, 0.4];
++const POINTS: [number, number][] = [[89.9, 0], [-89.9, 120], [90, 0], [-90, 0], [0, 179.99], [0, -179.99], [60, 179.5], [-45, -179.9], [0, 0], [33.3, -77.7]];
++
++describe("PlotGrid", () => {
++  const plots = world();
++  const grid = new PlotGrid(plots);
++
++  it("uses the server's own distance function (bit-identical)", () => {
++    for (const [a, b, c, d] of [[0, 0, 10, 10], [89.9, 0, -89.9, 120], [12.3, 179.9, -4.5, -179.9]]) expect(gridDistance(a, b, c, d)).toBe(sphereDistance(a, b, c, d));
++  });
++
++  it("near() equals the exhaustive scan: same plots in the same order (poles, date line, 5 ranges)", () => {
++    let s = 99; const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
++    const pts = [...POINTS, ...Array.from({ length: 60 }, (): [number, number] => [rand() * 180 - 90, rand() * 360 - 180])];
++    for (const [lat, lng] of pts) for (const range of RANGES) {
++      const want = plots.filter((p) => sphereDistance(lat, lng, p.lat, p.lng) <= range).map((p) => p.id);
++      expect(grid.near(lat, lng, range).map((p) => p.id), `${lat},${lng} r=${range}`).toEqual(want);
++    }
++  });
++
++  it("enemyPlotsInRange() equals the original engine loop, duplicates and order included", () => {
++    // the original ai-engine.ts implementation, verbatim apart from types
++    const original = (aiId: string, owned: Plot[], all: Plot[], range: number, battle: Set<string>) => {
++      const out: Plot[] = [];
++      for (const o of owned) for (const p of all) {
++        if (!p.ownerId || p.ownerId === aiId) continue;
++        if (p.biome === "water") continue;
++        if (battle.has(p.id)) continue;
++        if (sphereDistance(o.lat, o.lng, p.lat, p.lng) <= range) out.push(p);
++      }
++      return out;
++    };
++    const mine = plots.filter((p) => p.ownerId === "o1").slice(0, 25);
++    const battle = new Set(plots.filter((p) => p.ownerId && p.id.endsWith("7")).map((p) => p.id));
++    for (const range of RANGES.slice(0, 4)) {
++      expect(enemyPlotsInRange("o1", mine, grid, range, battle).map((p) => p.id)).toEqual(original("o1", mine, plots, range, battle).map((p) => p.id));
++    }
++  });
++});
+diff --git a/artifacts/frontier-al/server/storage/ai-spatial.ts b/artifacts/frontier-al/server/storage/ai-spatial.ts
+new file mode 100644
+index 0000000..aa2d6c1
+--- /dev/null
++++ b/artifacts/frontier-al/server/storage/ai-spatial.ts
+@@ -0,0 +1,64 @@
++/**
++ * Spatial index for AI range queries — CANDIDATE (Claude). Replaces the O(owned × all) loop in
++ * server/storage/ai-engine.ts:350-368 (enemyPlotsInRange) with a lat/lng grid: identical results,
++ * only neighbouring cells are checked. Build once per AI turn, reuse for every faction.
++ */
++export interface Plot { id: string; ownerId: string | null; lat: number; lng: number; biome: string }
++
++export function sphereDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
++  const r = Math.PI / 180, dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r;
++  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2); // same expression as server/sphereUtils.ts (bit-identical)
++  return 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
++}
++
++/** Grid with cells `cellDeg` wide. A query of `range` radians covers ceil(rangeDeg / cellDeg) cells each way in latitude;
++ *  in longitude the span widens towards the poles (1 / cos(lat)), and near the poles the whole ring is scanned. */
++export class PlotGrid {
++  private cells = new Map<string, Plot[]>();
++  private order = new Map<Plot, number>();
++  constructor(private readonly plots: Plot[], private readonly cellDeg = 5) {
++    plots.forEach((p, i) => this.order.set(p, i));
++    for (const p of plots) {
++      const k = this.key(this.row(p.lat), this.col(p.lng));
++      let c = this.cells.get(k); if (!c) this.cells.set(k, (c = [])); c.push(p);
++    }
++  }
++  private row(lat: number) { return Math.floor((lat + 90) / this.cellDeg); }
++  private col(lng: number) { return Math.floor((((lng + 180) % 360) + 360) % 360 / this.cellDeg); }
++  private key(r: number, c: number) { return `${r}:${c}`; }
++
++  /** All plots within `range` radians of (lat, lng). */
++  near(lat: number, lng: number, range: number): Plot[] {
++    const rangeDeg = (range * 180) / Math.PI;
++    const rows = Math.ceil(rangeDeg / this.cellDeg);
++    const cols = Math.ceil(360 / this.cellDeg);
++    const r0 = this.row(lat), c0 = this.col(lng);
++    // A circle that reaches a pole wraps over it: every longitude in the nearby rows can be in range.
++    const crossesPole = Math.abs(lat) + rangeDeg >= 90;
++    const out: Plot[] = [];
++    for (let dr = -rows; dr <= rows; dr++) {
++      const r = r0 + dr; if (r < 0 || r >= Math.ceil(180 / this.cellDeg)) continue;
++      const bandLat = Math.max(Math.abs(-90 + r * this.cellDeg), Math.abs(-90 + (r + 1) * this.cellDeg));
++      const cosLat = Math.cos((Math.min(89.999, bandLat) * Math.PI) / 180);
++      const span = crossesPole || cosLat < 1e-3 ? cols :Math.min(cols, Math.ceil(rangeDeg / cosLat / this.cellDeg) + 1);
++      const seen = new Set<number>();
++      for (let dc = -span; dc <= span; dc++) {
++        const c = (((c0 + dc) % cols) + cols) % cols; if (seen.has(c)) continue; seen.add(c);
++        const cell = this.cells.get(this.key(r, c)); if (!cell) continue;
++        for (const p of cell) if (sphereDistance(lat, lng, p.lat, p.lng) <= range) out.push(p);
++      }
++    }
++    // Same order as a scan of the original array, so stable sorts break ties exactly as before.
++    return out.sort((a, b) => this.order.get(a)! - this.order.get(b)!);
++  }
++}
++
++/** Same contract as ai-engine.ts enemyPlotsInRange (including duplicates when two owned plots see the same target). */
++export function enemyPlotsInRange(aiId: string, owned: Plot[], grid: PlotGrid, range: number, battleTargetIds: Set<string>): Plot[] {
++  const out: Plot[] = [];
++  for (const o of owned) for (const p of grid.near(o.lat, o.lng, range)) {
++    if (!p.ownerId || p.ownerId === aiId || p.biome === "water" || battleTargetIds.has(p.id)) continue;
++    out.push(p);
++  }
++  return out;
++}

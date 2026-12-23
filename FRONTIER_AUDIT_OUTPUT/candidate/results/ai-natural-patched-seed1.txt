@@ -1,0 +1,15 @@
+# NATURAL-WORLD AI RUN — engine=patched seed=1 humans=20 (160 plots) protection=off (live rules)
+simulated 7.00 days = 5040 AI turns at 120 s; wall 17.5 min
+first natural conflict: AI-vs-AI 47.9 h | AI-vs-human 0.0 h
+territory (plots) at 1 d / 3 d / 7 d / end:
+  NEXUS-7  61 / 228 / 740 / 740
+  KRONOS   249 / 685 / 1655 / 1655
+  VANGUARD 113 / 437 / 1518 / 1518
+  SPECTRE  241 / 509 / 801 / 801
+concentration (HHI of AI land, 1 = one faction owns it all): 0.31 / 0.28 / 0.28 / 0.28;  largest share at end 35 %
+survival: zero-territory events 0; recoveries recorded 0; factions alive at end 4/4
+battles launched: NEXUS-7 624 (0 AI, 624 human, 624 won) | KRONOS 0 (0 AI, 0 human, 0 won) | VANGUARD 85 (1 AI, 84 human, 22 won) | SPECTRE 913 (770 AI, 143 human, 830 won)  total 1622
+pressure on humans: 851 attacks on 12 of 160 human plots (4 of 20 players); hardest-hit plot 316 attacks in 7.0 days = 45.1 per day
+resource starvation (below one attack's cost 30 iron / 20 fuel), share of hourly-ish samples: NEXUS-7 48% | KRONOS 15% | VANGUARD 31% | SPECTRE 39%; end stock: NEXUS-7 42/3357 | KRONOS 67/3178 | VANGUARD 4992/96 | SPECTRE 39/14654
+engine outcome counts: {"SPECTRE|expand|ok":801,"VANGUARD|expand|ok":1522,"KRONOS|expand|ok":1664,"NEXUS-7|expand|cannot afford the expansion cost":639,"KRONOS|expand|cannot afford the expansion cost":70,"NEXUS-7|expand|ok":751,"VANGUARD|expand|cannot afford the expansion cost":332,"SPECTRE|expand|cannot afford the expansion cost":291}
+server cost per AI turn: mean 201.5 ms | p95 575.9 ms | max 1744 ms | last 100 turns mean 257.2 ms (world has 4902 owned plots)

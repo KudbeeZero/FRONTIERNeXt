@@ -1,0 +1,3 @@
+EQUIVALENT: 12 worlds x 25 turns, 319 actions identical (attacks, purchases, upgrades, targets, troop counts, order)
+ ✓ server/storage/equiv.spec.ts > spatial-index engine == original engine (same world, same randomness) > chooses identical attacks / expansions / fortifications over 25 turns x 12 worlds 1492ms
+      Tests  1 passed (1)

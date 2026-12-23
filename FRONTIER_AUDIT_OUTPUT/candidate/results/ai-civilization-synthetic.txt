@@ -1,0 +1,21 @@
+# world: synthetic sphere | plots 21000 | owned NEXUS-7=1 KRONOS=1 VANGUARD=1 SPECTRE=1 | never-owned land 19749
+#   NEXUS-7  → plot #5106 (1.3° from home, richness 86, 31 open neighbours)
+#   KRONOS   → plot #10356 (1.4° from home, richness 61, 33 open neighbours)
+#   VANGUARD → plot #15894 (1.3° from home, richness 71, 30 open neighbours)
+#   SPECTRE  → plot #19911 (1.4° from home, richness 65, 31 open neighbours)
+# 600 turns (20 h of game time): NEXUS-7=173 KRONOS=151 VANGUARD=169 SPECTRE=151 | recoveries {"KRONOS":1,"VANGUARD":1} | first growth turn {"NEXUS-7":1,"KRONOS":9,"VANGUARD":5,"SPECTRE":2}
+✔ recovery: nearest SUITABLE never-owned plot to the homeland (exhaustively checked), deterministic, owned land untouched (83.3825ms)
+✔ recovery gating: holds territory / cooldown / 24 h limit / no land / no homeland each refuse with a reason (54.7028ms)
+✔ recovery on poor land: falls back to the nearest free plot and says so (marginal), never to owned land (89.8299ms)
+✔ protection: AI cannot eliminate another AI's last plot, nor a faction inside its recovery shield; players are not affected (2.6664ms)
+✔ budgets: expansion costs resources and is capped by land share; building always leaves one attack in reserve; refused builds back off (1.7424ms)
+✔ personalities: all four can expand, build, attack and (when empty) recover — but in different orders (1.621ms)
+✔ simulation on the imbalanced copy: KRONOS and VANGUARD driven to zero recover on schedule, everyone grows, nothing owned is ever taken, caps hold (1679.1683ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2485.9868

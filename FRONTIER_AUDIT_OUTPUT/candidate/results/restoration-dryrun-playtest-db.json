@@ -1,0 +1,20 @@
+{
+ "generatedAt": "2026-12-23T08:28:43.631Z",
+ "mode": "DRY RUN — read only, nothing written",
+ "summary": {
+  "database": "frontier",
+  "scannedPlots": 21000,
+  "specialAttackEvents": 0,
+  "plotsWithDebuffMarkers": 0,
+  "plotsWithMultiplierBelow1": 0,
+  "findings": 0,
+  "proposedRestorations": 0,
+  "review": 0,
+  "noDamage": 0,
+  "gains": 0,
+  "cappedNotDamage": [
+   2308
+  ]
+ },
+ "findings": []
+}

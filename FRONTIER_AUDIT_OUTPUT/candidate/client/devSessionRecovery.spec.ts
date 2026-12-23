@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { __resetForTests, ensureDevSession, MAX_ATTEMPTS, type RecoveryDeps } from "./devSessionRecovery";
+import { __resetForTests, ensureDevSession, ensureWithRetry, MAX_ATTEMPTS, type RecoveryDeps } from "./devSessionRecovery";
 
 type Route = (token: string | null) => { status: number; body?: unknown } | "network" | "hang";
 function harness(opts: { devMode?: boolean; token?: string | null; me: Route; quick: Route }) {
@@ -85,6 +85,21 @@ describe("wallet-free entry recovery", () => {
     h.advance(61_000); __resetForTests();
     await ensureDevSession(h.deps);
     expect(h.calls.length).toBe(before + 1); // allowed again after the window
+  });
+  it("a briefly unreachable server is retried quietly and the player gets in (no banner)", async () => {
+    let up = false; const waits: number[] = [];
+    const h = harness({ token: "stale", me: () => (up ? { status: 401 } : "network"), quick: () => (up ? { status: 200, body: { token: "fresh-token", address: "DEVADDR" } } : "network") });
+    const result = await ensureWithRetry(h.deps, async (ms) => { waits.push(ms); if (waits.length === 2) up = true; });
+    expect(result).toBe("recovered"); expect(waits).toEqual([1500, 3000]); expect(h.token).toBe("fresh-token");
+  });
+  it("a server that stays down is retried a bounded number of times, then reported (token kept)", async () => {
+    const h = harness({ token: "keep-me", me: () => "network", quick: QUICK_OK }); const waits: number[] = [];
+    expect(await ensureWithRetry(h.deps, async (ms) => { waits.push(ms); })).toBe("unreachable");
+    expect(waits).toHaveLength(3); expect(h.token).toBe("keep-me");
+  });
+  it("unreachable sign-in attempts do not use up the loop limit", async () => {
+    const h = harness({ me: () => ({ status: 401 }), quick: () => "network" });
+    for (let i = 0; i < MAX_ATTEMPTS + 3; i++) { __resetForTests(); expect(await ensureDevSession(h.deps)).toBe("unreachable"); }
   });
   it("concurrent callers share one recovery (one quick-auth)", async () => {
     const h = harness({ me: () => ({ status: 401 }), quick: QUICK_OK });

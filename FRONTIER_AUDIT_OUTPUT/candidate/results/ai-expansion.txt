@@ -1,0 +1,18 @@
+# world: lab world (real seed) | plots 21000 | homes VANGUARD@15750 KRONOS@10500 NEXUS-7@5250 SPECTRE@20000
+# grid parity: 790 queries identical
+# 1,000 expansion turns each — today: first contact 500, sizes {"NEXUS-7":1001,"KRONOS":1,"VANGUARD":1,"SPECTRE":1001}
+# 1,000 expansion turns each — proposed: first contact 25, sizes {"NEXUS-7":1001,"KRONOS":1001,"VANGUARD":1001,"SPECTRE":1001}
+✔ spatial grid equals exhaustive search: 4 ranges, random points, both poles, the date line (identical order) (3147.7324ms)
+✔ today's rule: KRONOS (defensive) and VANGUARD (raider) can never expand; the proposed rule lets all four (29.5448ms)
+✔ behaviours choose differently and deterministically (25.5454ms)
+✔ recovery from zero territories: claims a never-owned land plot, deterministic per faction, never takes anyone's land (81.2849ms)
+✔ failures are visible and throttled, and a thrown error becomes an outcome (1.031ms)
+✔ expansion model: first contact between factions — today's rule vs proposed (expansion only; combat and economy are Kilo's lab) (28067.4428ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 32326.3509

@@ -58,6 +58,7 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
     expect(results.filter(result => result.created)).toHaveLength(1);
     expect(new Set(results.map(result => result.profile.dna.join(","))).size).toBe(1);
     expect(results.every(result => result.profile.dna.reduce((sum, value) => sum + value, 0) === 500)).toBe(true);
+    expect(typeof results[0].profile.createdAt).toBe("number");
   }, 20_000);
 
   it("returns the first doctrine on duplicate requests and preserves legacy Commander fields", async () => {
@@ -72,6 +73,7 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
   it("keeps private seed bytes out of the owner-facing profile and survives a new connection", async () => {
     const profile = await storage.getCommanderGenesis(ownerId, commanderId);
     const stored = (await client.query("SELECT private_seed FROM commander_genesis_profiles WHERE commander_id = $1", [commanderId])).rows[0];
+    expect(typeof profile?.createdAt).toBe("number");
     expect(Buffer.from(stored.private_seed, "base64")).toHaveLength(32);
     expect(JSON.stringify(profile)).not.toContain(stored.private_seed);
     expect(JSON.stringify(profile)).not.toMatch(/privateSeed|\"seed\"/i);

@@ -170,7 +170,7 @@ function commanderGenesisProfileFromRow(row: CommanderGenesisProfileRow): Comman
   const dna = validateDna(row.dna);
   const expectedHash = dnaSha256(dna);
   if (row.dnaHash !== expectedHash) throw new Error("Commander Genesis profile integrity check failed");
-  return { generatorVersion: GENERATOR_VERSION, archetype, dna, dnaHash: expectedHash };
+  return { generatorVersion: GENERATOR_VERSION, archetype, dna, dnaHash: expectedHash, createdAt: row.createdAt };
 }
 
 export class DbStorage implements IStorage {

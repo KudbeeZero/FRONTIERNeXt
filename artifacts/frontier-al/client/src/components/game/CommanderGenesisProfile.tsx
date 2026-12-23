@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Check, ChevronRight, CircleHelp, Dna, LockKeyhole, Sparkles } from "lucide-react";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, resolveApiUrl } from "@/lib/queryClient";
+import type { CommanderRecord } from "@/lib/battle/combatRecordFormat";
 import type { Archetype, CommanderDnaProfileV1, Trait } from "@shared/commanderGenesis";
 import type { CommanderAvatar } from "@shared/schema";
 import { CommanderPortrait, commanderGenesisQueryKey } from "./commander/CommanderIdentityMark";
@@ -55,6 +56,137 @@ const TRAITS: ReadonlyArray<{ id: Trait; name: string; detail: string }> = [
   { id: "RES", name: "Resilience", detail: "Recovery, composure, and sustained performance." },
 ];
 
+interface CommanderServiceStats extends CommanderRecord {
+  recent?: Array<{ battleId: string; outcome: "attacker_wins" | "defender_wins"; resolveTs: number }>;
+}
+
+interface CommanderNftRecord {
+  exists: boolean;
+  status?: string;
+  assetId?: number | null;
+}
+
+function serviceDate(timestamp: number | null | undefined): string {
+  if (typeof timestamp !== "number" || !Number.isFinite(timestamp) || timestamp <= 0) return "Not recorded";
+  return new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" }).format(timestamp);
+}
+
+function CommanderServiceRecord({
+  commander,
+  playerId,
+  factionId,
+  archetype,
+  createdAt,
+}: {
+  commander: CommanderAvatar;
+  playerId?: string;
+  factionId?: string | null;
+  archetype: Archetype | null;
+  createdAt?: number;
+}) {
+  const statsQuery = useQuery<CommanderServiceStats[]>({
+    queryKey: ["/api/players", playerId, "commander-stats"],
+    queryFn: async () => {
+      if (!playerId) return [];
+      const response = await fetch(resolveApiUrl(`/api/players/${encodeURIComponent(playerId)}/commander-stats`));
+      if (!response.ok) throw new Error("Commander service record unavailable");
+      return response.json();
+    },
+    enabled: Boolean(playerId),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const nftQuery = useQuery<CommanderNftRecord>({
+    queryKey: ["commander-service-record-nft", commander.id],
+    queryFn: async () => {
+      const response = await fetch(resolveApiUrl(`/api/nft/commander/${encodeURIComponent(commander.id)}`));
+      if (response.status === 404) return { exists: false };
+      if (!response.ok) throw new Error("Commander NFT status unavailable");
+      return response.json();
+    },
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const stats = statsQuery.data?.find((entry) => entry.commanderId === commander.id);
+  const deploymentActive = typeof commander.lockedUntil === "number" && commander.lockedUntil > Date.now();
+  const faction = factionId === undefined ? "Unavailable" : factionId ?? "Unaligned";
+  const combatRecord = statsQuery.isError
+    ? "Unavailable"
+    : !playerId
+      ? "Unavailable"
+      : statsQuery.isPending
+        ? "Loading"
+        : stats
+          ? `${stats.battles.wins}W–${stats.battles.losses}L · ${stats.battles.winRate}%`
+          : "No resolved battles recorded";
+  const battleCount = statsQuery.isError || !playerId
+    ? "Unavailable"
+    : statsQuery.isPending
+      ? "Loading"
+      : `${stats?.battles.total ?? 0} ${stats?.battles.total === 1 ? "battle" : "battles"} led`;
+  const streak = stats?.currentStreak.kind === "win"
+    ? `${stats.currentStreak.count}-win streak`
+    : stats?.currentStreak.kind === "loss"
+      ? `${stats.currentStreak.count}-loss streak`
+      : statsQuery.data && !statsQuery.isError ? "No active streak" : "Unavailable";
+  const victory = stats?.biggestVictory
+    ? `+${Math.round(stats.biggestVictory.margin)} power`
+    : statsQuery.data && !statsQuery.isError ? "No victory recorded" : "Unavailable";
+  const nftStatus = nftQuery.isError
+    ? "Unavailable"
+    : nftQuery.isPending
+      ? "Checking"
+      : !nftQuery.data?.exists
+        ? "No NFT record"
+        : nftQuery.data.status === "minting"
+          ? "Minting"
+          : nftQuery.data.status === "minted"
+            ? `In custody${nftQuery.data.assetId ? ` · ASA ${nftQuery.data.assetId}` : ""}`
+            : nftQuery.data.status === "delivered"
+              ? `Delivered${nftQuery.data.assetId ? ` · ASA ${nftQuery.data.assetId}` : ""}`
+              : nftQuery.data.status === "failed"
+                ? "Mint failed"
+                : "Status not recorded";
+
+  const fields: Array<[string, string]> = [
+    ["Commissioned", serviceDate(commander.mintedAt)],
+    ["Current faction", faction],
+    ["Commander", commander.name],
+    ["Doctrine", archetype ? DOCTRINES[archetype].name : "Not seeded"],
+    ["Combat tier", commander.tier[0].toUpperCase() + commander.tier.slice(1)],
+    ["Deployment status", deploymentActive ? `Deployed until ${serviceDate(commander.lockedUntil)}` : "Available"],
+    ["Battles led", battleCount],
+    ["Victories / defeats", combatRecord],
+    ["Current streak", streak],
+    ["Biggest victory", victory],
+    ["Total kills", String(commander.totalKills)],
+    ["NFT status", nftStatus],
+    ["Genesis created", archetype ? serviceDate(createdAt) : "Not created"],
+  ];
+
+  return (
+    <section aria-label="Commander service record" data-testid="commander-service-record" className="mx-3 mb-3 rounded-xl border border-white/10 bg-black/20 p-3 sm:mx-5 sm:mb-5 sm:p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div><p className="text-[9px] uppercase tracking-[.18em] text-white/45">Verified service history</p><h3 className="mt-1 text-sm font-semibold">Service record</h3></div>
+        <span className="rounded-full border border-white/10 px-2 py-1 text-[9px] text-white/50">Game records</span>
+      </div>
+      <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        {fields.map(([label, value]) => <div key={label} className="min-w-0 border-t border-white/[.07] pt-2"><dt className="text-[9px] uppercase tracking-wide text-white/40">{label}</dt><dd className="mt-0.5 break-words text-[11px] font-medium text-white/80">{value}</dd></div>)}
+      </dl>
+      <div className="mt-3 border-t border-white/[.07] pt-2.5">
+        <p className="text-[9px] uppercase tracking-wide text-white/40">Recent resolved battles</p>
+        {statsQuery.isError || !playerId ? <p className="mt-1 text-[10px] text-white/55">Unavailable</p> : statsQuery.isPending ? <p className="mt-1 text-[10px] text-white/55">Loading</p> : stats?.recent?.length ? (
+          <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+            {stats.recent.slice(0, 3).map((battle) => <li key={battle.battleId} className="text-[10px] text-white/70">{battle.outcome === "attacker_wins" ? "Victory" : "Defeat"} · {serviceDate(battle.resolveTs)}</li>)}
+          </ul>
+        ) : <p className="mt-1 text-[10px] text-white/55">No resolved battles recorded</p>}
+      </div>
+      <p className="mt-3 border-t border-white/[.07] pt-2.5 text-[9px] leading-relaxed text-white/45">Experience, mastery, achievements, and earned titles have no persisted records yet. Nothing is inferred or awarded here.</p>
+    </section>
+  );
+}
+
 function DnaRadar({ dna, accent }: { dna: CommanderDnaProfileV1["dna"]; accent: string }) {
   const center = 90;
   const radius = 61;
@@ -91,7 +223,7 @@ function DnaRadar({ dna, accent }: { dna: CommanderDnaProfileV1["dna"]; accent: 
   );
 }
 
-export function CommanderGenesisProfile({ commander }: { commander: CommanderAvatar }) {
+export function CommanderGenesisProfile({ commander, playerId, factionId }: { commander: CommanderAvatar; playerId?: string; factionId?: string | null }) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Archetype>("sentinel");
   const [reviewing, setReviewing] = useState(false);
@@ -158,7 +290,7 @@ export function CommanderGenesisProfile({ commander }: { commander: CommanderAva
               <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-2 border-t border-white/10 pt-3 text-[10px]">
                 <div><dt className="text-white/40">Rank / level</dt><dd className="mt-0.5 text-white/80">Not recorded</dd></div>
                 <div><dt className="text-white/40">Experience</dt><dd className="mt-0.5 text-white/80">Not recorded</dd></div>
-                <div><dt className="text-white/40">Origin / service</dt><dd className="mt-0.5 text-white/80">Not recorded</dd></div>
+                <div><dt className="text-white/40">Current faction</dt><dd className="mt-0.5 text-white/80">{factionId === undefined ? "Unavailable" : factionId ?? "Unaligned"}</dd></div>
                 <div><dt className="text-white/40">Gameplay effects</dt><dd className="mt-0.5 text-cyan-100/80">Inactive</dd></div>
               </dl>
             </div>
@@ -264,6 +396,7 @@ export function CommanderGenesisProfile({ commander }: { commander: CommanderAva
           )}
         </div>
       </div>
+      <CommanderServiceRecord commander={commander} playerId={playerId} factionId={factionId} archetype={profile?.archetype ?? null} createdAt={profile?.createdAt} />
     </section>
   );
 }

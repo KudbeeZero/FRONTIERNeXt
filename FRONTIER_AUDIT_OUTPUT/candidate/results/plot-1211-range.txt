@@ -1,0 +1,5 @@
+live playtest database (read-only): 1662 AI plots, 15 human plots
+NEXUS-7  (811 plots, attack range 0.110 rad): human plots in range = 1 → #1211 (OwnerTest, defence 1)
+KRONOS   (1 plots, attack range 0.110 rad): human plots in range = 0
+VANGUARD (1 plots, attack range 0.154 rad): human plots in range = 0
+SPECTRE  (849 plots, attack range 0.110 rad): human plots in range = 0

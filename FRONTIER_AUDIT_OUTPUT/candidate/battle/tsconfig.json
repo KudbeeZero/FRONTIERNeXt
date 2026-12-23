@@ -1,0 +1,5 @@
+{
+  "compilerOptions": { "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true, "noEmit": true, "skipLibCheck": true,
+    "allowImportingTsExtensions": true, "types": ["node"], "lib": ["ES2022"], "incremental": false, "typeRoots": ["../../../artifacts/frontier-al/node_modules/@types"] },
+  "include": ["*.ts", "*.mts"], "exclude": ["gen-catalog.mts", "ai-natural-sim.mts", "mining.verify.test.mts", "calc.test.mts", "historical-recalc.mts"]
+}

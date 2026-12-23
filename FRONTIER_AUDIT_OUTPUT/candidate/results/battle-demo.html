@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>Authoritative battle — rendered from the event log</title><style>
+body{font:14px system-ui;background:#0b1020;color:#dbe4ff;margin:0;padding:24px;max-width:1100px}h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;color:#8fb3ff;margin:22px 0 8px;text-transform:uppercase;letter-spacing:.08em}
+.bar{position:relative;height:34px;background:#111a33;border-radius:6px;overflow:hidden}.bar div{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;border-right:1px solid #0b1020;white-space:nowrap;overflow:hidden}
+table{border-collapse:collapse;width:100%}td{padding:4px 8px;border-bottom:1px solid #1a2547;vertical-align:top}pre{background:#0f1730;padding:12px;border-radius:6px;overflow:auto;font-size:12px}.ok{color:#4ade80}.badge{display:inline-block;padding:2px 8px;border-radius:99px;background:#14532d;color:#bbf7d0;font-size:12px}.win{color:#fca5a5}.hold{color:#86efac}
+</style><h1>Battle bat_c4b887415867 <span class="badge">log verified</span></h1>
+<div>Outcome: <b class="win">attacker wins</b> · random factor +5 % · forecast was 48 % · fingerprint 15d3f49fbed4cf96 · ownership changed: <b class="ok">false</b></div>
+<h2>Server timeline (commit → result = 505 s)</h2><div class="bar"><div title="COMMITTED" style="left:0%;width:11.881164591753283%;background:#3b82f6">committed</div><div title="TRANSIT_STARTED" style="left:11.881164591753283%;width:29.70291147938321%;background:#06b6d4">transit started</div><div title="DETECTION_ROLLED" style="left:41.584076071136494%;width:29.702911479383204%;background:#a855f7">detection rolled</div><div title="ENGAGEMENT_STARTED" style="left:71.2869875505197%;width:11.88116459175329%;background:#f59e0b">engagement started</div><div title="RESPONSE_OPENED" style="left:83.16815214227299%;width:10.891265561850371%;background:#ef4444">response opened</div><div title="RESOLUTION_STARTED" style="left:94.05941770412336%;width:5.94058229587664%;background:#94a3b8">resolution started</div></div>
+<h2>Attacker's feed (derived from events only)</h2><table><tr><td>T−0:05</td><td>PLANNING</td><td>Attack planned: full_assault on plot #1001</td></tr><tr><td>T−0:03</td><td>PLANNING</td><td>Attacker orders: recon</td></tr><tr><td>T+0:00</td><td>MOBILIZING</td><td>Forces committed; mobilizing</td></tr><tr><td>T+1:00</td><td>IN_TRANSIT</td><td>Forces depart</td></tr><tr><td>T+3:55</td><td>IN_TRANSIT</td><td>Defender orders: resource evacuation</td></tr><tr><td>T+3:56</td><td>IN_TRANSIT</td><td>Defender orders: fortification</td></tr><tr><td>T+6:00</td><td>ENGAGEMENT</td><td>Forces arrive; engagement begins</td></tr><tr><td>T+6:25</td><td>ENGAGEMENT</td><td>Attacker orders: precision strike</td></tr><tr><td>T+6:25</td><td>ENGAGEMENT</td><td>Defender orders: shield activation</td></tr><tr><td>T+6:25</td><td>ENGAGEMENT</td><td>Defender orders: allied assistance (1 troops)</td></tr><tr><td>T+7:00</td><td>TACTICAL_RESPONSE</td><td>Tactical response window opens (150 s)</td></tr><tr><td>T+7:55</td><td>TACTICAL_RESPONSE</td><td>defender locks its decisions</td></tr><tr><td>T+7:55</td><td>TACTICAL_RESPONSE</td><td>attacker locks its decisions</td></tr><tr><td>T+7:55</td><td>RESOLVING</td><td>Resolving</td></tr><tr><td>T+8:25</td><td>COMPLETED</td><td>ATTACKER WINS</td></tr><tr><td>T+28:25</td><td>COMPLETED</td><td>Deferred settlement (e.g. evacuated resources return)</td></tr><tr><td>T+28:25</td><td>COMPLETED</td><td>Deferred settlement (e.g. evacuated resources return)</td></tr><tr><td>T+28:25</td><td>COMPLETED</td><td>Deferred settlement (e.g. evacuated resources return)</td></tr></table>
+<h2>Calculation sheet (authoritative-v2)</h2><pre>ATTACK POWER
+  12 troops ×10 = 120
+  +20  40 iron ×0.5 → 140
+  +24  30 fuel ×0.8 → 164
+  +12  10 crystal ×1.2 → 176
+  +30  Commander cmd-alice-reaper attack bonus (flat power) → 206
+  ×0.9  Target radar −10% → 185.4
+  ×1.25  Full assault ×1.25 → 231.75
+  ×1.1  Precision ×1.1 → 254.93
+  = 254.93
+DEFENCE POWER
+  Defence level 13 ×15 = 195
+  +30  Fortification +2 levels → 225
+  +20  Commander cmd-bob-sentinel defence bonus (flat power) → 245
+  +10  Ally carol sends 1 troops ×10 → 255
+  = 255
+FORECAST (authoritative-v2): attacker wins 10 of 21 random factors = 47.6 %  (power ratio 1)
+RESOLUTION: random factor +5 % → attack 267.67 vs defence 255 → attacker_wins</pre>
+<h2>Replay verification</h2><pre>hash chain: valid
+re-derived outcome: attacker_wins (recorded attacker_wins)
+random factor matches: true
+calculation fingerprint matches: true</pre>
+<h2>Resources (bob)</h2><pre>IRON: in nothing; out 50 tactical cost; net -50
+FUEL: in nothing; out 60 tactical cost; net -60
+CRYSTAL: in nothing; out 5 tactical cost; net -5</pre>

@@ -1,0 +1,8 @@
+# Real (unmodified) AI engine on a PRIVATE fresh world, AI turn every 30 s, ~9 minutes (20:31-20:41). Not the live game.
+## before
+[{"name":"KRONOS","ai_behavior":"defensive","plots":1,"iron":150,"fuel":100},{"name":"NEXUS-7","ai_behavior":"expansionist","plots":1,"iron":150,"fuel":100},{"name":"SPECTRE","ai_behavior":"economic","plots":1,"iron":150,"fuel":100},{"name":"VANGUARD","ai_behavior":"raider","plots":1,"iron":150,"fuel":100}]
+
+## after
+[{"name":"KRONOS","ai_behavior":"defensive","plots":1,"iron":0,"fuel":25},{"name":"NEXUS-7","ai_behavior":"expansionist","plots":8,"iron":243,"fuel":154},{"name":"SPECTRE","ai_behavior":"economic","plots":8,"iron":269,"fuel":122},{"name":"VANGUARD","ai_behavior":"raider","plots":1,"iron":150,"fuel":100}]
+[{"name":"KRONOS","ai_action_events":3},{"name":"NEXUS-7","ai_action_events":7},{"name":"SPECTRE","ai_action_events":7}]
+[{"battles":0}]

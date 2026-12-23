@@ -102,6 +102,7 @@ export class MemStorage implements IStorage {
     playerId: string;
     privateSeed: Buffer;
     profile: CommanderDnaProfileV1;
+    createdAt: number;
   }>();
   private universityPassed: Map<string, string[]> = new Map();
   private battles: Map<string, Battle>;
@@ -1015,7 +1016,7 @@ export class MemStorage implements IStorage {
     const record = this.commanderGenesisProfiles.get(commanderId);
     if (!record) return null;
     if (record.playerId !== playerId) throw new Error("Commander not found");
-    return { ...record.profile, dna: [...record.profile.dna] as CommanderDnaProfileV1["dna"] };
+    return { ...record.profile, dna: [...record.profile.dna] as CommanderDnaProfileV1["dna"], createdAt: record.createdAt };
   }
 
   async beginCommanderGenesis(playerId: string, commanderId: string, archetype: string): Promise<BeginCommanderGenesisResult> {
@@ -1028,7 +1029,7 @@ export class MemStorage implements IStorage {
     if (existing) {
       if (existing.playerId !== playerId) throw new Error("Commander not found");
       return {
-        profile: { ...existing.profile, dna: [...existing.profile.dna] as CommanderDnaProfileV1["dna"] },
+        profile: { ...existing.profile, dna: [...existing.profile.dna] as CommanderDnaProfileV1["dna"], createdAt: existing.createdAt },
         created: false,
       };
     }
@@ -1036,12 +1037,14 @@ export class MemStorage implements IStorage {
     const material = createPrivateCommanderGenesisMaterial(archetype);
     try {
       const profile = { ...material.profile, dna: [...material.profile.dna] as CommanderDnaProfileV1["dna"] };
+      const createdAt = Date.now();
       this.commanderGenesisProfiles.set(commanderId, {
         playerId,
         privateSeed: Buffer.from(material.seed),
         profile,
+        createdAt,
       });
-      return { profile: { ...profile, dna: [...profile.dna] as CommanderDnaProfileV1["dna"] }, created: true };
+      return { profile: { ...profile, dna: [...profile.dna] as CommanderDnaProfileV1["dna"], createdAt }, created: true };
     } finally {
       material.seed.fill(0);
     }

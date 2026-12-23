@@ -30,7 +30,7 @@ function renderProfile(value: { status: "unseeded"; profile: null } | { status: 
 
 function makeProfile() {
   const dna = baseDna("architect");
-  return { generatorVersion: 1 as const, archetype: "architect" as const, dna, dnaHash: dnaSha256(dna) };
+  return { generatorVersion: 1 as const, archetype: "architect" as const, dna, dnaHash: dnaSha256(dna), createdAt: 1_735_000_000_000 };
 }
 
 function textOf(value: unknown): string {
@@ -64,6 +64,49 @@ describe("Commander Genesis profile in the existing Commander surface", () => {
     expect(html).not.toContain("Level 16");
   });
 
+  it("shows the equipped Commander's service record only from existing game data", () => {
+    const playerId = "owner-1";
+    const equipped = { ...commander, totalKills: 4, lockedUntil: Date.now() + 60_000 };
+    const stats = [{
+      commanderId: commander.id,
+      battles: { total: 3, wins: 2, losses: 1, winRate: 67 },
+      totals: { troopsCommitted: 18, ironBurned: 40, fuelBurned: 25 },
+      currentStreak: { kind: "win" as const, count: 2 },
+      biggestVictory: { battleId: "battle-1", attackerPower: 72, defenderPower: 55, margin: 17 },
+      recent: [{ battleId: "battle-1", outcome: "attacker_wins" as const, resolveTs: 1_735_000_000_000 }],
+    }];
+    const client = new QueryClient();
+    client.setQueryData(["commander-genesis", commander.id], { status: "seeded", profile: makeProfile() });
+    client.setQueryData(["/api/players", playerId, "commander-stats"], stats);
+    client.setQueryData(["commander-service-record-nft", commander.id], { exists: true, status: "minted", assetId: 8101 });
+
+    const html = renderToStaticMarkup(createElement(
+      QueryClientProvider,
+      { client },
+      createElement(CommanderGenesisProfile, { commander: equipped, playerId, factionId: "NEXUS-7" }),
+    ));
+
+    expect(html).toContain("Service record");
+    expect(html).toContain("NEXUS-7");
+    expect(html).toContain("Commissioned");
+    expect(html).toContain("2024");
+    expect(html).toContain("Deployment status");
+    expect(html).toContain("Deployed");
+    expect(html).toContain("3 battles led");
+    expect(html).toContain("2W");
+    expect(html).toContain("1L");
+    expect(html).toContain("2-win streak");
+    expect(html).toContain("+17");
+    expect(html).toContain("4");
+    expect(html).toContain("8101");
+    expect(html).toContain("Recent resolved battles");
+    expect(html).toContain("Victory");
+    expect(html).toContain("Genesis created");
+    expect(html).toContain("2024");
+    expect(html).not.toContain("Genesis date unavailable");
+    client.clear();
+  });
+
   it("requires a final one-time confirmation and sends only the selected doctrine to the owner route", async () => {
     const profile = makeProfile();
     const requests: Array<{ url: string; init?: RequestInit }> = [];
@@ -89,11 +132,13 @@ describe("Commander Genesis profile in the existing Commander surface", () => {
     expect(confirm).toBeDefined();
     await act(async () => confirm!.props.onClick());
 
-    expect(requests).toHaveLength(1);
-    expect(requests[0].url).toContain(`/api/commanders/${commander.id}/genesis`);
-    expect(requests[0].init?.method).toBe("POST");
-    expect(requests[0].init?.body).toBe(JSON.stringify({ archetype: "architect" }));
-    expect(String(requests[0].init?.body)).not.toMatch(/seed/i);
+    const genesisRequest = requests.find(request => request.init?.method === "POST");
+    expect(genesisRequest).toBeDefined();
+    expect(genesisRequest?.url).toContain(`/api/commanders/${commander.id}/genesis`);
+    expect(genesisRequest?.init?.method).toBe("POST");
+    expect(genesisRequest?.init?.body).toBe(JSON.stringify({ archetype: "architect" }));
+    expect(requests.map(request => request.url).join(" ")).not.toMatch(/seed/i);
+    expect(String(genesisRequest?.init?.body)).not.toMatch(/seed/i);
     expect(JSON.stringify(root!.toJSON())).toContain("DNA modifiers are inactive");
     await act(async () => root!.unmount());
     client.clear();

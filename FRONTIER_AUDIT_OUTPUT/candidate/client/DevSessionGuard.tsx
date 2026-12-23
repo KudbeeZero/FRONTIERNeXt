@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { DEV_MODE } from "@/lib/devSession";
 import { getAuthToken } from "@/lib/authToken";
 import { chosenFaction } from "@/lib/factions";
-import { ensureDevSession, type RecoveryResult } from "@/lib/devSessionRecovery";
+import { ensureWithRetry, type RecoveryResult } from "@/lib/devSessionRecovery";
 import { browserRecoveryDeps } from "@/lib/devSessionRecoveryBrowser";
 
 const RELOADED_KEY = "frontier_dev_recovered_at";
@@ -19,7 +19,7 @@ export function DevSessionGuard() {
 
   const check = useCallback(async () => {
     setState("checking");
-    const result = await ensureDevSession(browserRecoveryDeps());
+    const result = await ensureWithRetry(browserRecoveryDeps()); // quiet retries first; the banner only appears if they all fail
     if (result === "recovered") {
       // The app read the old token at start-up; reload once so every query uses the new session.
       let last = 0;

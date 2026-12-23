@@ -3,235 +3,302 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FRONTIER AI Civilization Lab</title>
+<title>FRONTIER AI Civilization — Cinematic War Room</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { background: #0a0e17; color: #e2e8f0; font-family: 'Segoe UI', system-ui, sans-serif; }
-  .container { max-width: 1400px; margin: 0 auto; padding: 16px; }
-  h1 { color: #38bdf8; margin-bottom: 8px; font-size: 24px; }
-  h2 { color: #94a3b8; font-size: 16px; margin-bottom: 8px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-  .panel { background: #111827; border: 1px solid #1e293b; border-radius: 8px; padding: 16px; }
-  .controls { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
-  .controls button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+  body { background: #050810; color: #e2e8f0; font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
+  .container { display: flex; height: 100vh; }
+  .sidebar { width: 320px; background: #0f172a; border-right: 1px solid #1e293b; display: flex; flex-direction: column; }
+  .main { flex: 1; display: flex; flex-direction: column; }
+  .canvas-area { flex: 1; position: relative; background: #0a0e17; }
+  canvas { display: block; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background: #0f172a; border-bottom: 1px solid #1e293b; }
+  .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .controls button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; }
   .controls button:hover { background: #334155; }
   .controls button.active { background: #3b82f6; border-color: #3b82f6; }
-  .controls input { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 6px 10px; border-radius: 4px; }
-  canvas { background: #0f172a; border-radius: 4px; display: block; }
-  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .stat-card { background: #1e293b; padding: 10px; border-radius: 4px; text-align: center; }
-  .stat-card .label { font-size: 10px; color: #94a3b8; text-transform: uppercase; }
-  .stat-card .value { font-size: 20px; font-weight: bold; margin-top: 4px; }
-  .faction-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-  .faction-dot { width: 12px; height: 12px; border-radius: 50%; }
-  .faction-name { font-weight: bold; width: 80px; }
-  .faction-bar { height: 14px; border-radius: 3px; transition: width 0.2s; }
-  .log { height: 200px; overflow-y: auto; font-size: 12px; font-family: monospace; }
-  .log-entry { padding: 2px 0; border-bottom: 1px solid #1e293b; }
-  .turn-info { font-size: 14px; color: #94a3b8; margin-bottom: 8px; }
-  #territoryCanvas { width: 100%; height: 300px; }
-  #historyCanvas { width: 100%; height: 200px; }
+  .controls input { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 4px 8px; border-radius: 4px; width: 60px; }
+  .faction-list { padding: 12px; overflow-y: auto; }
+  .faction-card { background: #1e293b; border-radius: 6px; padding: 10px; margin-bottom: 8px; cursor: pointer; border-left: 4px solid; }
+  .faction-card:hover { background: #334155; }
+  .faction-card.selected { background: #1e3a5f; border-left-color: #60a5fa; }
+  .faction-card .name { font-weight: bold; font-size: 14px; }
+  .faction-card .stats { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+  .info-panel { padding: 12px; overflow-y: auto; font-size: 12px; }
+  .info-panel h3 { color: #60a5fa; margin-bottom: 8px; }
+  .info-panel .dna { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 0; }
+  .info-panel .dna div { background: #1e293b; padding: 4px 8px; border-radius: 3px; font-size: 11px; }
+  .info-panel .dna span { color: #60a5fa; }
+  .timeline { height: 120px; background: #0f172a; border-top: 1px solid #1e293b; position: relative; }
+  .battle-notifications { position: absolute; top: 10px; right: 10px; width: 300px; max-height: 200px; overflow-y: auto; z-index: 10; }
+  .notification { background: #1e293b; border-left: 3px solid #ef4444; padding: 8px; margin-bottom: 6px; font-size: 11px; border-radius: 4px; }
+  .notification.win { border-left-color: #22c55e; }
+  .notification.info { border-left-color: #3b82f6; }
+  .map-canvas { width: 100%; height: 100%; }
+  .legend { position: absolute; bottom: 10px; left: 10px; background: rgba(15,23,42,0.9); padding: 8px; border-radius: 4px; font-size: 11px; }
+  .legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+  .relationships { margin: 8px 0; }
+  .relationships .bar { height: 8px; background: #1e293b; border-radius: 4px; overflow: hidden; }
+  .relationships .bar-fill { height: 100%; border-radius: 4px; transition: width 0.3s; }
+  .objectives { margin: 8px 0; }
+  .objectives .obj { padding: 4px 0; font-size: 11px; }
 </style>
 </head>
 <body>
 <div class="container">
-  <h1>FRONTIER AI Civilization Lab</h1>
-  <p style="color:#94a3b8;margin-bottom:16px">Interactive simulation of the proposed AI civilization engine. Synthetic state only.</p>
-
-  <div class="controls">
-    <button id="btnPlay">Play</button>
-    <button id="btnPause">Pause</button>
-    <button id="btnStep">Single Turn</button>
-    <button id="btnReset">Reset</button>
-    <span style="margin-left:8px">Speed:</span>
-    <button id="btn1x" class="active">1x</button>
-    <button id="btn10x">10x</button>
-    <button id="btn100x">100x</button>
-    <span style="margin-left:8px">Turns:</span>
-    <input id="turnsInput" type="number" value="1000" style="width:80px">
-    <button id="btnRunBatch">Run Batch</button>
-    <span style="margin-left:8px">Engine:</span>
-    <button id="btnOld" style="background:#7f1d1d">Old AI</button>
-    <button id="btnNew" class="active" style="background:#1d4ed8">New AI</button>
-  </div>
-
-  <div class="turn-info" id="turnInfo">Turn: 0 | Time: 0h | Status: Ready</div>
-
-  <div class="grid">
-    <div class="panel">
-      <h2>Territory Distribution</h2>
-      <canvas id="territoryCanvas"></canvas>
+  <div class="sidebar">
+    <div class="topbar">
+      <h1 style="font-size:16px;color:#60a5fa">War Room</h1>
     </div>
-    <div class="panel">
-      <h2>Territory History (last 200 turns)</h2>
-      <canvas id="historyCanvas"></canvas>
+    <div class="faction-list" id="factionList"></div>
+    <div class="info-panel" id="infoPanel">
+      <h3>Select a Civilization</h3>
+      <p style="color:#94a3b8">Click a faction to inspect its strategy, DNA, military strength and objectives.</p>
     </div>
   </div>
-
-  <div class="panel" style="margin-bottom:16px">
-    <h2>Faction Standings</h2>
-    <div class="stat-grid" id="factionStats"></div>
-  </div>
-
-  <div class="grid">
-    <div class="panel">
-      <h2>Commanders</h2>
-      <div id="commanders" style="font-size:12px"></div>
+  <div class="main">
+    <div class="topbar">
+      <span id="turnInfo" style="font-size:13px;color:#94a3b8">Turn: 0 | Time: 0h</span>
+      <div class="controls">
+        <button id="btnPlay">Play</button>
+        <button id="btnPause">Pause</button>
+        <button id="btnStep">Step</button>
+        <button id="btnReset">Reset</button>
+        <span style="font-size:11px;color:#94a3b8">Speed:</span>
+        <button id="btn1x" class="active">1x</button>
+        <button id="btn10x">10x</button>
+        <button id="btn100x">100x</button>
+        <span style="font-size:11px;color:#94a3b8">Turns:</span>
+        <input id="turnsInput" type="number" value="100">
+        <button id="btnRunBatch">Run Batch</button>
+      </div>
     </div>
-    <div class="panel">
-      <h2>Event Log</h2>
-      <div class="log" id="eventLog"></div>
+    <div class="canvas-area">
+      <canvas id="mapCanvas" class="map-canvas"></canvas>
+      <div class="battle-notifications" id="notifications"></div>
+      <div class="legend" id="legend"></div>
     </div>
+    <div class="timeline" id="timeline"></div>
   </div>
 </div>
 
 <script src="simulation.js"></script>
 <script>
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// Dashboard controller
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 const FACTIONS = ["NEXUS-7", "KRONOS", "VANGUARD", "SPECTRE"];
 const COLORS = { "NEXUS-7": "#3b82f6", "KRONOS": "#f59e0b", "VANGUARD": "#ef4444", "SPECTRE": "#8b5cf6" };
 
 let sim = null;
 let running = false;
 let speed = 1;
-let useNewAI = true;
+let selectedFaction = "NEXUS-7";
 let animFrame = null;
+let lastTime = 0;
+let notificationQueue = [];
+let lastNotificationTurn = -1;
 
 function createSim() {
   sim = new (window.AI_SIM.Simulation)(42);
-  updateUI();
+  sim.run(0);
+  renderFactionList();
+  renderInfo();
+  drawMap();
+  renderTimeline();
 }
 
-function updateUI() {
-  if (!sim) return;
-  const summary = sim.getSummary();
-  const turnInfo = document.getElementById("turnInfo");
-  const hours = Math.floor(sim.timeMs / 3600000);
-  turnInfo.textContent = `Turn: ${sim.turn} | Time: ${hours}h | Status: ${running ? "Running" : "Paused"}`;
-
-  // Faction stats
-  const statsDiv = document.getElementById("factionStats");
-  statsDiv.innerHTML = FACTIONS.map(f => {
-    const s = summary[f];
-    return `<div class="stat-card" style="border-top:3px solid ${COLORS[f]}">
-      <div class="label">${f}</div>
-      <div class="value" style="color:${COLORS[f]}">${s.territories}</div>
-      <div style="font-size:11px;color:#94a3b8">troops:${s.troops} res:${s.resources} morale:${s.morale}</div>
-      <div style="font-size:10px;color:#64748b">W:${s.wins} L:${s.losses} battles:${s.totalBattles}</div>
+function renderFactionList() {
+  const list = document.getElementById("factionList");
+  list.innerHTML = FACTIONS.map(f => {
+    const s = sim.getSummary()[f];
+    return `<div class="faction-card" style="border-left-color:${COLORS[f]}" onclick="selectFaction('${f}')">
+      <div class="name" style="color:${COLORS[f]}">${f}</div>
+      <div class="stats">
+        🏛 ${s.territories} terr | ⚔ ${s.troops} troops | 💰 ${s.resources} res<br>
+        🛡 ${s.archetypes || s.archetype} · ${s.winRate} win rate · ${s.totalBattles} battles
+      </div>
     </div>`;
   }).join("");
-
-  // Commanders
-  const cmdDiv = document.getElementById("commanders");
-  cmdDiv.innerHTML = FACTIONS.map(f => {
-    const cmds = sim.factions[f].commanders;
-    return `<div style="margin-bottom:8px"><span style="color:${COLORS[f]};font-weight:bold">${f}</span>: ${cmds.map(c => `${c.rank} (Lv${c.level}, XP${c.xp})`).join(", ") || "none"}</div>`;
-  }).join("");
-
-  // Territory canvas
-  drawTerritoryCanvas();
-  drawHistoryCanvas();
 }
 
-function drawTerritoryCanvas() {
-  const canvas = document.getElementById("territoryCanvas");
-  const ctx = canvas.getContext("2d");
-  const w = canvas.width = canvas.clientWidth * 2;
-  const h = canvas.height = 300 * 2;
-  ctx.scale(2, 2);
-  ctx.clearRect(0, 0, w/2, h/2);
-
-  // Draw territory bars
-  const total = sim ? Object.values(sim.factions).reduce((s, f) => s + f.territoryCount, 0) : 0;
-  let y = 20;
-  for (const f of FACTIONS) {
-    const count = sim ? sim.factions[f].territoryCount : 0;
-    const pct = total > 0 ? (count / total * 100) : 0;
-    const barW = (count / 100) * 3; // scale
-    ctx.fillStyle = COLORS[f];
-    ctx.fillRect(10, y, Math.max(barW, 2), 30);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "12px monospace";
-    ctx.fillText(`${f}: ${count} (${pct.toFixed(1)}%)`, 10 + Math.max(barW, 2) + 5, y + 20);
-    y += 45;
-  }
-
-  // Draw borders representation
-  ctx.strokeStyle = "#334155";
-  ctx.lineWidth = 1;
-  for (let i = 0; i < FACTIONS.length; i++) {
-    const y2 = 20 + i * 45 + 35;
-    ctx.beginPath();
-    ctx.moveTo(10, y2);
-    ctx.lineTo(w/2 - 10, y2);
-    ctx.stroke();
-  }
+function selectFaction(f) {
+  selectedFaction = f;
+  renderFactionList();
+  renderInfo();
+  drawMap();
 }
 
-function drawHistoryCanvas() {
-  const canvas = document.getElementById("historyCanvas");
+function renderInfo() {
+  const panel = document.getElementById("infoPanel");
+  const f = sim.factions[selectedFaction];
+  const s = sim.getSummary()[selectedFaction];
+  const dna = f.commander.dna;
+  const dnaItems = Object.entries(dna).map(([k, v]) => `<div><span>${k}</span>: ${v}</div>`).join("");
+  
+  // Objectives
+  const objectives = [];
+  if (f.territoryCount < 50) objectives.push("🧭 Expand territory aggressively");
+  if (f.resources.iron < 50) objectives.push("⛏ Prioritize mining");
+  if (f.troops < 10) objectives.push("⚔ Recruit more troops");
+  if (f.morale < 50) objectives.push("🛡 Recover morale");
+  if (f.territoryCount >= 200) objectives.push("🏆 Territory cap reached — consolidate");
+  if (objectives.length === 0) objectives.push("✅ Strategy stable — maintain position");
+  
+  // Relationships
+  const rels = Object.entries(f.relationships).filter(([k]) => k !== selectedFaction)
+    .map(([k, v]) => `<div class="obj">${k}: <div class="bar"><div class="bar-fill" style="width:${Math.max(0,v)}%;background:${v>0?'#22c55e':v<0?'#ef4444':'#64748b'}"></div></div> ${v}</div>`).join("");
+
+  panel.innerHTML = `
+    <h3>${selectedFaction} — ${f.doc.name}</h3>
+    <p><b>Behavior:</b> ${f.behavior} · <b>Archetype:</b> ${f.commander.archetype} (${f.commander.ability})</p>
+    <h4 style="color:#94a3b8;margin:8px 0 4px">Commander DNA (Genesis)</h4>
+    <div class="dna">${dnaItems}</div>
+    <h4 style="color:#94a3b8;margin:8px 0 4px">Military</h4>
+    <p>Strength: ${s.militaryStrength} · Troops: ${s.troops} · Morale: ${s.morale}% · Research: ${s.researchLevel} · Buildings: ${s.buildings}</p>
+    <h4 style="color:#94a3b8;margin:8px 0 4px">Objectives</h4>
+    <div class="objectives">${objectives.map(o => `<div class="obj">${o}</div>`).join("")}</div>
+    <h4 style="color:#94a3b8;margin:8px 0 4px">Diplomatic Relationships</h4>
+    <div class="relationships">${rels}</div>
+    <h4 style="color:#94a3b8;margin:8px 0 4px">Recent Decisions</h4>
+    <div style="max-height:150px;overflow-y:auto;font-size:10px">
+      ${f.decisionLog.slice(-10).reverse().map(d => `<div>[T${d.turn}] <b>${d.action}</b>: ${d.reason}</div>`).join("") || "<div style='color:#64748b'>No decisions yet</div>"}
+    </div>
+  `;
+}
+
+function drawMap() {
+  const canvas = document.getElementById("mapCanvas");
   const ctx = canvas.getContext("2d");
-  const w = canvas.width = canvas.clientWidth * 2;
-  const h = canvas.height = 200 * 2;
-  ctx.scale(2, 2);
-  const W = w/2, H = h/2;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * window.devicePixelRatio;
+  canvas.height = rect.height * window.devicePixelRatio;
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const W = rect.width, H = rect.height;
   ctx.clearRect(0, 0, W, H);
 
+  // Background grid
+  ctx.strokeStyle = "#1e293b";
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x < W; x += 30) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
   if (!sim) return;
-  const history = sim.exportHistory();
-  if (history.length < 2) return;
 
-  const maxTurns = Math.min(history.length, 200);
-  const startIdx = Math.max(0, history.length - maxTurns);
-  const slice = history.slice(startIdx);
-
-  const maxTerr = Math.max(...slice.map(h => Math.max(...FACTIONS.map(f => h[f]))), 1);
-
-  for (const f of FACTIONS) {
-    ctx.strokeStyle = COLORS[f];
-    ctx.lineWidth = 2;
+  // Draw territories as colored dots/polygons (simplified map projection)
+  const allPlots = new Set();
+  FACTIONS.forEach(f => sim.factions[f].territories.forEach(t => allPlots.add(t)));
+  
+  // Map plot index to screen (simplified: circular projection)
+  const centerX = W / 2, centerY = H / 2;
+  const maxRadius = Math.min(W, H) / 2 - 20;
+  
+  // Draw each territory
+  allPlots.forEach(pid => {
+    const factionName = sim.plots[pid];
+    if (!factionName) return;
+    const color = COLORS[factionName];
+    const angle = (pid / 21000) * Math.PI * 2;
+    const radius = (pid % 500) / 500 * 0.5 * maxRadius + maxRadius * 0.3;
+    const x = centerX + Math.cos(angle) * radius;
+    const y = centerY + Math.sin(angle) * radius * 0.6;
+    
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.7;
     ctx.beginPath();
-    slice.forEach((h, i) => {
-      const x = 10 + (i / (slice.length - 1)) * (W - 20);
-      const y = H - 10 - (h[f] / maxTerr) * (H - 20);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
+    ctx.arc(x, y, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+
+  // Draw selected faction's territories highlighted
+  const selectedFactionName = selectedFaction;
+  sim.factions[selectedFactionName].territories.forEach(pid => {
+    const angle = (pid / 21000) * Math.PI * 2;
+    const radius = (pid % 500) / 500 * 0.5 * maxRadius + maxRadius * 0.3;
+    const x = centerX + Math.cos(angle) * radius;
+    const y = centerY + Math.sin(angle) * radius * 0.6;
+    ctx.strokeStyle = COLORS[selectedFactionName];
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
     ctx.stroke();
-  }
+  });
+
+  // Draw recent battles as explosions
+  const recentBattles = sim.battles.slice(-5);
+  recentBattles.forEach(b => {
+    const color = b.result === "attacker_win" ? "#22c55e" : "#ef4444";
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.arc(centerX + Math.cos(b.target / 21000 * Math.PI * 2) * maxRadius * 0.6,
+            centerY + Math.sin(b.target / 21000 * Math.PI * 2) * maxRadius * 0.6 * 0.6,
+            5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
 
   // Legend
-  let lx = 10;
-  for (const f of FACTIONS) {
-    ctx.fillStyle = COLORS[f];
-    ctx.fillRect(lx, 5, 12, 12);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "10px sans-serif";
-    ctx.fillText(f, lx + 16, 15);
-    lx += 90;
+  const legend = document.getElementById("legend");
+  legend.innerHTML = FACTIONS.map(f => `<div><span class="dot" style="background:${COLORS[f]}"></span>${f}</div>`).join("");
+}
+
+function renderTimeline() {
+  const tl = document.getElementById("timeline");
+  if (!sim) { tl.innerHTML = ""; return; }
+  const summary = sim.getSummary();
+  const maxTerr = Math.max(...FACTIONS.map(f => summary[f].territories), 1);
+  
+  tl.innerHTML = `<div style="padding:8px;font-size:11px;color:#94a3b8">Territory History (current snapshot) — max ${maxTerr}</div>
+    <div style="display:flex;gap:4px;height:60px;align-items:flex-end;padding:0 8px">
+      ${FACTIONS.map(f => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%">
+        <div style="font-size:10px;color:${COLORS[f]}">${summary[f].territories}</div>
+        <div style="width:100%;background:${COLORS[f]};height:${Math.max(4, (summary[f].territories / maxTerr) * 100)}%;border-radius:2px 2px 0 0"></div>
+      </div>`).join("")}
+    </div>`;
+}
+
+function checkNotifications() {
+  if (!sim) return;
+  // New battles since last check
+  while (notificationQueue.length > 0) {
+    const n = notificationQueue.shift();
+    const el = document.createElement("div");
+    el.className = "notification " + (n.attackerWon ? "win" : "info");
+    el.textContent = `[T${sim.turn}] ${n.explanation}`;
+    document.getElementById("notifications").prepend(el);
+    while (document.getElementById("notifications").children.length > 20) {
+      document.getElementById("notifications").lastChild.remove();
+    }
+  }
+  notificationQueue = [];
+}
+
+// Update notifications from recent battles
+function updateNotifications() {
+  if (!sim) return;
+  const battles = sim.battles;
+  if (battles.length !== lastNotificationTurn && battles.length > 0) {
+    // Push recent battles
+    const recent = battles.slice(-3);
+    recent.forEach(b => {
+      notificationQueue.push(b);
+    });
+    lastNotificationTurn = battles.length;
   }
 }
 
-function logEvent(msg) {
-  const log = document.getElementById("eventLog");
-  const entry = document.createElement("div");
-  entry.className = "log-entry";
-  entry.textContent = `[T${sim ? sim.turn : 0}] ${msg}`;
-  log.insertBefore(entry, log.firstChild);
-  if (log.children.length > 100) log.removeChild(log.lastChild);
-}
-
-// Simulation loop
-let lastTime = 0;
+// Animation loop
 function loop(ts) {
   if (running && sim) {
     const delta = ts - lastTime;
     if (delta > 100 / speed) {
-      sim.runTurn();
-      updateUI();
+      const turnsToRun = Math.max(1, Math.floor(speed));
+      sim.run(turnsToRun);
+      updateNotifications();
+      renderFactionList();
+      renderInfo();
+      drawMap();
+      renderTimeline();
+      document.getElementById("turnInfo").textContent = `Turn: ${sim.turn} | Time: ${Math.floor(sim.timeMs / 3600000)}h`;
       lastTime = ts;
     }
   }
@@ -239,50 +306,26 @@ function loop(ts) {
 }
 
 // Controls
-document.getElementById("btnPlay").onclick = () => {
-  running = true;
-  lastTime = performance.now();
-  updateUI();
-};
-document.getElementById("btnPause").onclick = () => { running = false; updateUI(); };
-document.getElementById("btnStep").onclick = () => {
-  if (sim) { sim.runTurn(); updateUI(); }
-};
-document.getElementById("btnReset").onclick = () => {
-  running = false;
-  createSim();
-  document.getElementById("eventLog").innerHTML = "";
-};
-document.getElementById("btn1x").onclick = () => { speed = 1; setActiveSpeed("btn1x"); };
-document.getElementById("btn10x").onclick = () => { speed = 10; setActiveSpeed("btn10x"); };
-document.getElementById("btn100x").onclick = () => { speed = 100; setActiveSpeed("btn100x"); };
-function setActiveSpeed(id) {
-  ["btn1x","btn10x","btn100x"].forEach(b => document.getElementById(b).classList.remove("active"));
-  document.getElementById(id).classList.add("active");
-}
+document.getElementById("btnPlay").onclick = () => { running = true; lastTime = performance.now(); };
+document.getElementById("btnPause").onclick = () => { running = false; };
+document.getElementById("btnStep").onclick = () => { if (sim) { sim.run(1); updateNotifications(); renderFactionList(); renderInfo(); drawMap(); renderTimeline(); } };
+document.getElementById("btnReset").onclick = () => { running = false; createSim(); document.getElementById("notifications").innerHTML = ""; };
+document.getElementById("btn1x").onclick = () => { speed = 1; setActive("btn1x"); };
+document.getElementById("btn10x").onclick = () => { speed = 10; setActive("btn10x"); };
+document.getElementById("btn100x").onclick = () => { speed = 100; setActive("btn100x"); };
+function setActive(id) { ["btn1x","btn10x","btn100x"].forEach(b => document.getElementById(b).classList.remove("active")); document.getElementById(id).classList.add("active"); }
 document.getElementById("btnRunBatch").onclick = () => {
   const turns = parseInt(document.getElementById("turnsInput").value) || 100;
   running = false;
   if (!sim) createSim();
-  const startTurn = sim.turn;
   sim.run(turns);
-  updateUI();
-  logEvent(`Batch completed: ${turns} turns (${startTurn} → ${sim.turn})`);
+  updateNotifications();
+  renderFactionList(); renderInfo(); drawMap(); renderTimeline();
+  document.getElementById("turnInfo").textContent = `Turn: ${sim.turn} | Time: ${Math.floor(sim.timeMs / 3600000)}h`;
 };
-document.getElementById("btnOld").onclick = () => {
-  useNewAI = false;
-  document.getElementById("btnOld").classList.add("active");
-  document.getElementById("btnNew").classList.remove("active");
-  createSim();
-  logEvent("Switched to OLD AI engine");
-};
-document.getElementById("btnNew").onclick = () => {
-  useNewAI = true;
-  document.getElementById("btnNew").classList.add("active");
-  document.getElementById("btnOld").classList.remove("active");
-  createSim();
-  logEvent("Switched to NEW AI engine");
-};
+
+// Resize handling
+window.addEventListener("resize", () => drawMap());
 
 // Init
 createSim();

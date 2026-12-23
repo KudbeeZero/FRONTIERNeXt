@@ -10,6 +10,7 @@ const profile: CommanderDnaProfileV1 = {
   archetype: "architect",
   dna: [60, 45, 35, 55, 50, 65, 65, 45, 45, 35] as const,
   dnaHash: "0".repeat(64),
+  createdAt: 1_735_000_000_000,
 };
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;

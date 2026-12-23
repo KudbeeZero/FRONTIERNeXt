@@ -1,0 +1,20 @@
+# PATCHED v3 on a FRESH world (nothing staged: homes 63-115 degrees apart, no contact expected), real server, AI turn every 30 s, 14 min. Today's engine on the same kind of world (ai-real-engine-run.txt, 9 min): NEXUS-7 and SPECTRE 1->8, KRONOS and VANGUARD stayed at 1.
+[+ 0m]  | recoveries 0 | battles since start: none
+[+ 1m] KRONOS=1 NEXUS-7=2 SPECTRE=1 VANGUARD=1 | recoveries 0 | battles since start: none
+[+ 2m] KRONOS=1 NEXUS-7=2 SPECTRE=2 VANGUARD=2 | recoveries 0 | battles since start: none
+[+ 3m] KRONOS=1 NEXUS-7=3 SPECTRE=2 VANGUARD=4 | recoveries 0 | battles since start: none
+[+ 4m] KRONOS=1 NEXUS-7=3 SPECTRE=4 VANGUARD=4 | recoveries 0 | battles since start: none
+[+ 5m] KRONOS=1 NEXUS-7=3 SPECTRE=6 VANGUARD=5 | recoveries 0 | battles since start: none
+[+ 6m] KRONOS=1 NEXUS-7=4 SPECTRE=8 VANGUARD=5 | recoveries 0 | battles since start: none
+[+ 7m] KRONOS=1 NEXUS-7=5 SPECTRE=8 VANGUARD=7 | recoveries 0 | battles since start: none
+[+ 8m] KRONOS=1 NEXUS-7=5 SPECTRE=8 VANGUARD=7 | recoveries 0 | battles since start: none
+[+ 9m] KRONOS=2 NEXUS-7=6 SPECTRE=8 VANGUARD=8 | recoveries 0 | battles since start: none
+[+10m] KRONOS=4 NEXUS-7=8 SPECTRE=8 VANGUARD=9 | recoveries 0 | battles since start: none
+[+11m] KRONOS=6 NEXUS-7=9 SPECTRE=8 VANGUARD=9 | recoveries 0 | battles since start: none
+[+12m] KRONOS=6 NEXUS-7=10 SPECTRE=8 VANGUARD=9 | recoveries 0 | battles since start: none
+[+13m] KRONOS=6 NEXUS-7=11 SPECTRE=9 VANGUARD=10 | recoveries 0 | battles since start: none
+RECOVERY EVENTS:
+AI-vs-AI BATTLES: 0
+WATCH_DONE v3-fresh
+
+[ai] outcome counts {"NEXUS-7|mine|ok":9,"NEXUS-7|expand|ok":8,"VANGUARD|mine|ok":8,"VANGUARD|expand|ok":8,"SPECTRE|mine|ok":10,"SPECTRE|fortify|ok":1,"SPECTRE|expand|ok":7,"KRONOS|mine|ok":5,"VANGUARD|fortify|ok":1,"SPECTRE|expand|cannot afford the expansion cost":3,"NEXUS-7|collect|ok":1,"NEXUS-7|fortify|ok":1,"VANGUARD|collect|ok":1,"KRONOS|expand|ok":4,"SPECTRE|collect|ok":1}

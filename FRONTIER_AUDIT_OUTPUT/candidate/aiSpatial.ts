@@ -7,7 +7,7 @@ export interface Plot { id: string; ownerId: string | null; lat: number; lng: nu
 
 export function sphereDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const r = Math.PI / 180, dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r;
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) ** 2;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2); // same expression as server/sphereUtils.ts (bit-identical)
   return 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 

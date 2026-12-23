@@ -1,0 +1,3 @@
+  100 owned plots: original 76 ms | grid 15 ms (+14 ms build once per turn) | 329 hits, identical order
+  800 owned plots: original 680 ms | grid 73 ms (+9 ms build once per turn) | 746 hits, identical order
+ 3000 owned plots: original 2246 ms | grid 362 ms (+8 ms build once per turn) | 1344 hits, identical order

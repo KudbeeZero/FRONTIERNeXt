@@ -559,7 +559,7 @@ export function CommanderPanel({
             </div>
           )}
 
-          {activeCommander && <CommanderGenesisProfile commander={activeCommander} />}
+          {activeCommander && <CommanderGenesisProfile commander={activeCommander} playerId={player.id} factionId={player.playerFactionId} />}
 
           {/* ── Mint Section ── */}
           {(!hasCommander || showMintSection) && (

@@ -77,10 +77,10 @@ async function run(deps: RecoveryDeps): Promise<RecoveryResult> {
   const now = deps.now();
   const recent = deps.attempts.read().filter((t) => now - t < ATTEMPT_WINDOW_MS);
   if (recent.length >= MAX_ATTEMPTS) return "failed";
-  deps.attempts.write([...recent, now]);
 
   const r = await call(deps, "POST", "/api/dev/quick-auth", null);
-  if (r.status === 0 || r.status >= 500 || r.status === 429) return "unreachable"; // keep any token we still hold
+  if (r.status === 0 || r.status >= 500 || r.status === 429) return "unreachable"; // keep any token we still hold; not counted: the server never answered
+  deps.attempts.write([...recent, now]); // only answered attempts count toward the loop limit
   if (r.status === 403 || r.status === 404) return "disabled";
   const data = r.body as { token?: string; address?: string } | null;
   if (r.status >= 200 && r.status < 300 && data?.token && data?.address) {
@@ -90,6 +90,22 @@ async function run(deps: RecoveryDeps): Promise<RecoveryResult> {
     return "recovered";
   }
   return "failed";
+}
+
+/** Quiet retries for a server that is briefly unreachable (restart, slow start). The player sees a banner only if all fail. */
+export const RETRY_DELAYS_MS = [1_500, 3_000, 6_000];
+export async function ensureWithRetry(
+  deps: RecoveryDeps,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  delays: number[] = RETRY_DELAYS_MS,
+): Promise<RecoveryResult> {
+  let result = await ensureDevSession(deps);
+  for (const delay of delays) {
+    if (result !== "unreachable") break;
+    await sleep(delay);
+    result = await ensureDevSession(deps);
+  }
+  return result;
 }
 
 /** Test hook. */
