@@ -45,8 +45,12 @@ export const POLICY = {
 export interface Resources { iron: number; fuel: number }
 const canPay = (have: Resources, cost: Resources, keep: Resources = { iron: 0, fuel: 0 }) => have.iron - cost.iron >= keep.iron && have.fuel - cost.fuel >= keep.fuel;
 
-/** Unowned land that is for sale. (In the live world no free plot has a history; "for sale and unowned" == never owned.) */
-export const isNeverOwned = (p: AiPlot): boolean => !p.ownerId && p.purchasePriceAlgo != null && p.biome !== "water";
+/**
+ * Unowned, for sale, and with no ownership history. A plot released after a raid keeps its
+ * capture time and handover count, so recovery never re-founds on land someone just held.
+ */
+export const isNeverOwned = (p: AiPlot): boolean =>
+  !p.ownerId && p.purchasePriceAlgo != null && p.biome !== "water" && p.capturedAt == null && !(p.handoverCount && p.handoverCount > 0);
 
 export function openNeighbours(p: AiPlot, grid: PlotGrid, range: number = POLICY.recovery.neighbourRange): number {
   let n = 0;
@@ -143,20 +147,26 @@ export const BUILD_PREFERENCE: Readonly<Record<Behavior, readonly UpgradeType[]>
   raider: ["yield", "mine"],                    // VANGUARD: keeps lean, fights with what it mines
 };
 export const MAX_DEFENSE_BUILT = 5;
+/** Production and bunker builds per plot (they have no server cap): spread investment instead of stacking one plot forever. */
+export const MAX_BUILDS_PER_PLOT = 3;
 
 export interface BuildChoice { parcelId: string; plotId: number; type: UpgradeType }
 /** Memory of refused builds, so a maxed plot is not retried every turn. */
 export class BuildLedger {
   private until = new Map<string, number>();
+  private built = new Map<string, number>();
   refuse(parcelId: string, type: UpgradeType, now: number): void { this.until.set(`${parcelId}|${type}`, now + POLICY.failedBuildBackoffMs); }
   blocked(parcelId: string, type: UpgradeType, now: number): boolean { return (this.until.get(`${parcelId}|${type}`) ?? 0) > now; }
+  recordBuild(parcelId: string, type: UpgradeType): void { const k = `${parcelId}|${type}`; this.built.set(k, (this.built.get(k) ?? 0) + 1); }
+  saturated(parcelId: string, type: UpgradeType): boolean { return (this.built.get(`${parcelId}|${type}`) ?? 0) >= MAX_BUILDS_PER_PLOT; }
 }
 
 /** First affordable, not-recently-refused upgrade by this personality's preference. Always keeps one attack in reserve. */
 export function chooseBuild(b: Behavior, owned: readonly AiPlot[], res: Resources, ledger: BuildLedger, now: number): BuildChoice | null {
   for (const type of BUILD_PREFERENCE[b]) {
     if (!canPay(res, UPGRADE_COST[type], POLICY.attackReserve)) continue;
-    const pool = owned.filter((p) => !ledger.blocked(p.id, type, now) && (type !== "defense" || p.defenseLevel < MAX_DEFENSE_BUILT));
+    const pool = owned.filter((p) => !ledger.blocked(p.id, type, now) &&
+      (type === "defense" ? p.defenseLevel < MAX_DEFENSE_BUILT : !ledger.saturated(p.id, type)));
     if (!pool.length) continue;
     // defence goes where it is weakest, production where land is richest
     const pick = type === "defense" ? pool.reduce((a, c) => (c.defenseLevel < a.defenseLevel ? c : a)) : pool.reduce((a, c) => (c.richness > a.richness ? c : a));

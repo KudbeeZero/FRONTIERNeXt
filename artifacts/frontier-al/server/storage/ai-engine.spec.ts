@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { runAITurn, AI_MAX_ACTIVE_BATTLES, resetAiMemory, aiOutcomeSummary } from "./ai-engine.js";
 import { players as playersTable, parcels as parcelsTable, gameEvents as gameEventsTable } from "../db-schema";
+import * as civ from "./ai-civilization";
 
 // ── Builders ──────────────────────────────────────────────────────────────────
 
@@ -542,5 +543,39 @@ describe("runAITurn — every faction can expand, build, recover and fight", () 
     await runAITurn(s.db, s.ops);
     expect(aiOutcomeSummary()["KRONOS|expand|Territory is already owned"]).toBe(1);
     expect(s.attacks.some((a) => a.attackerId === "vanguard"), "VANGUARD still acted").toBe(true);
+  });
+});
+
+describe("review fixes (#319)", () => {
+  it("a plot already under attack does not count toward the last-plot shield", async () => {
+    const vanguard = playerRow({ id: "vanguard", name: "VANGUARD", aiBehavior: "raider", iron: 100, fuel: 100, ownedParcels: ["v_own"] });
+    const nexus = playerRow({ id: "nexus", name: "NEXUS-7", aiBehavior: "expansionist", ownedParcels: ["n1", "n2"] });
+    const s = makeScenario([vanguard, nexus], [
+      parcelRow({ id: "v_own", ownerId: "vanguard", ownerType: "ai", lat: 30, lng: 30 }),
+      parcelRow({ id: "n1", ownerId: "nexus", ownerType: "ai", lat: 30.05, lng: 30, defenseLevel: 1 }),
+      parcelRow({ id: "n2", ownerId: "nexus", ownerType: "ai", lat: 30.06, lng: 30, defenseLevel: 1 }),
+    ], [{ id: "pending", attackerId: "kronos", targetParcelId: "n1", status: "pending" }]);
+    await runAITurn(s.db, s.ops);
+    expect(s.attacks.some((a) => a.targetParcelId === "n2")).toBe(false);
+  });
+
+  it("land with ownership history is not 'never owned'", () => {
+    const base = { id: "p", ownerId: null, purchasePriceAlgo: 0.5, biome: "plains", lat: 0, lng: 0, plotId: 1, richness: 50, defenseLevel: 0 } as any;
+    expect(civ.isNeverOwned(base)).toBe(true);
+    expect(civ.isNeverOwned({ ...base, capturedAt: 123 })).toBe(false);
+    expect(civ.isNeverOwned({ ...base, handoverCount: 2 })).toBe(false);
+  });
+
+  it("production builds spread after MAX_BUILDS_PER_PLOT on one plot", () => {
+    const ledger = new civ.BuildLedger();
+    const rich = { id: "rich", plotId: 1, richness: 90, defenseLevel: 5 } as any;
+    const poor = { id: "poor", plotId: 2, richness: 40, defenseLevel: 5 } as any;
+    const res = { iron: 10_000, fuel: 10_000 };
+    for (let i = 0; i < civ.MAX_BUILDS_PER_PLOT; i++) {
+      const c = civ.chooseBuild("economic", [rich, poor], res, ledger, 0)!;
+      expect(c.parcelId).toBe("rich");
+      ledger.recordBuild(c.parcelId, c.type);
+    }
+    expect(civ.chooseBuild("economic", [rich, poor], res, ledger, 0)!.parcelId).toBe("poor");
   });
 });
