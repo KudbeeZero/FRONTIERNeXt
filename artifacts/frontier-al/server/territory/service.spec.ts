@@ -9,7 +9,7 @@ const T0 = 1_000_000;
 function plot(id: string, plotId: number, extra: Partial<PlotRow> = {}): PlotRow {
   return {
     id, plotId, lat: 0, lng: 0, biome: "plains", richness: 100, ownerId: null,
-    activeBattleId: null, purchasePriceAlgo: 0.1, influence: 100, defenseLevel: 1, ...extra,
+    activeBattleId: null, purchasePriceAlgo: 0.1, influence: 100, defenseLevel: 1, yieldMultiplier: 1, ...extra,
   };
 }
 
@@ -84,6 +84,20 @@ describe("territory service", () => {
     expect(first.moved.iron + second.moved.iron).toBe(80);
     expect(w.players.get("p1")!.iron).toBe(ironBefore + 80);
     expect((await getOverview(store, "p1", t2, true)).collections).toBe(1);
+  });
+
+  it("a purchased plot yield upgrade still pays off in the base (iron, fuel and crystal, not food)", async () => {
+    w.plots.get("a")!.yieldMultiplier = 1.4;
+    await claim();
+    await build(store, "p1", "a", "headquarters", 1, T0);
+    const t1 = doneAt(T0);
+    await build(store, "p1", "a", "mine", 1, t1);
+    const t2 = doneAt(t1, 1, "mine") + 10 * MIN;
+    const view = (await getOverview(store, "p1", t2, true)).territories[0];
+    expect(view.base.stock.iron).toBeCloseTo(80 * 1.4);
+    expect(view.rates.iron).toBeCloseTo(8 * 1.4);
+    expect(view.rates.crystal).toBeCloseTo(1 * 1.4);
+    expect(view.rates.food).toBe(0);
   });
 
   it("strips uncollected stock from a captured base but keeps the buildings", async () => {

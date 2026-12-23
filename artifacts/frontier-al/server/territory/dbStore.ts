@@ -39,6 +39,7 @@ const plotColumns = {
   purchasePriceAlgo: parcelsTable.purchasePriceAlgo,
   influence: parcelsTable.influence,
   defenseLevel: parcelsTable.defenseLevel,
+  yieldMultiplier: parcelsTable.yieldMultiplier,
 };
 
 const toPlot = (r: Omit<PlotRow, "biome"> & { biome: string }): PlotRow => ({ ...r, biome: r.biome as BiomeType });

@@ -35,7 +35,7 @@ export function stateFor(base: BaseRow | null, playerId: string, now: number): B
 }
 
 function viewOf(plot: PlotRow, state: BaseState, inventory: Stock, now: number): TerritoryView {
-  const terrain = terrainOf(plot.biome, plot.richness);
+  const terrain = terrainOf(plot.biome, plot.richness, plot.yieldMultiplier);
   const base = settle(state, terrain, now);
   return {
     parcelId: plot.id,
@@ -103,7 +103,7 @@ export async function build(
   now: number,
 ): Promise<TerritoryView> {
   return store.mutate(playerId, parcelId, ({ inventory, plot, base }) => {
-    const terrain = terrainOf(plot.biome, plot.richness);
+    const terrain = terrainOf(plot.biome, plot.richness, plot.yieldMultiplier);
     const settled = settle(stateFor(base, playerId, now), terrain, now);
     const started = startBuild(settled, building, targetLevel, inventory, now);
     if (!started.ok) throw new TerritoryError(started.error, 409);
@@ -125,7 +125,7 @@ export async function collect(
   now: number,
 ): Promise<{ moved: Stock; territory: TerritoryView }> {
   return store.mutate(playerId, parcelId, ({ inventory, plot, base }) => {
-    const terrain = terrainOf(plot.biome, plot.richness);
+    const terrain = terrainOf(plot.biome, plot.richness, plot.yieldMultiplier);
     const { state, moved } = collectStock(settle(stateFor(base, playerId, now), terrain, now));
     const after = { ...inventory };
     for (const r of TERRITORY_RESOURCES) after[r] += moved[r];
@@ -142,7 +142,7 @@ export async function getMapBases(store: TerritoryStore, now: number): Promise<M
   const rows = await store.allBases();
   return rows
     .map(({ plot, base }) => {
-      const s = settle({ ...base.state, stock: emptyStock() }, terrainOf(plot.biome, plot.richness), now);
+      const s = settle({ ...base.state, stock: emptyStock() }, terrainOf(plot.biome, plot.richness, plot.yieldMultiplier), now);
       return {
         parcelId: plot.id,
         plotId: plot.plotId,
