@@ -35,3 +35,12 @@ describe("War Room target lists", () => {
     expect(src).toContain('<span className="truncate">{footerLabel()}</span>');
   });
 });
+
+describe("CommanderPanel strike odds", () => {
+  it("has no local win-chance formula; odds come from the server forecast", () => {
+    const src = read("../components/game/CommanderPanel.tsx");
+    expect(src).not.toMatch(/Math\.min\(95/);
+    expect(src).toContain("/api/sub-parcels/${selectedSubParcelId}/forecast");
+    expect(src).not.toMatch(/fetch\(resolveApiUrl\(`\/api\/sub-parcels/);
+  });
+});

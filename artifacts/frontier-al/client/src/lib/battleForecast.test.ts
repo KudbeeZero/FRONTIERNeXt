@@ -56,3 +56,26 @@ describe("forecastFactors", () => {
     expect(all).toEqual(["Commander +12", "Morale −15%", "Enemy radar −10%", "Mountain terrain ×1.4", "Defences +10"]);
   });
 });
+
+describe("sub-parcel strike forecast", () => {
+  it("sends the same fields the strike sends, totals included", async () => {
+    const { buildSubParcelForecastRequest } = await import("./battleForecast");
+    expect(buildSubParcelForecastRequest({ attackerId: "p1", troops: 2, cost: { iron: 70, fuel: 40, crystal: 3 }, commanderId: "c1" }))
+      .toEqual({ attackerId: "p1", troops: 2, iron: 70, fuel: 40, crystal: 3, commanderId: "c1" });
+  });
+  it("labels the strike blockers", async () => {
+    const { forecastSummary } = await import("./battleForecast");
+    const f = { wins: 0, rolls: 21, winChance: 0, minWinningRoll: null, attackerPower: 0, defenderPower: 0,
+      breakdown: {} as any, blockers: ["invalid_commitment", "own_sub_parcel"], rule: "" };
+    expect(forecastSummary(f)).toBe("0% · no roll wins · blocked: troops not paid for, your own sub-parcel");
+  });
+});
+
+describe("serverErrorText", () => {
+  it("shows the server's sentence, not the status line and JSON", async () => {
+    const { serverErrorText } = await import("./battleForecast");
+    expect(serverErrorText(new Error('400: {"error":"Each troop needs 20 fuel","code":"fuel_below_troop_cost"}'))).toBe("Each troop needs 20 fuel");
+    expect(serverErrorText(new Error("500: Internal Server Error"))).toBe("Internal Server Error");
+    expect(serverErrorText(new Error("network down"))).toBe("network down");
+  });
+});

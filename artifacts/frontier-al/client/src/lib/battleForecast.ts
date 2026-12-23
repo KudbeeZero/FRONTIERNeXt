@@ -63,8 +63,30 @@ const BLOCKER_LABEL: Record<string, string> = {
   insufficient_resources: "not enough iron/fuel",
   insufficient_crystal: "not enough crystal",
   invalid_plan: "invalid plan",
+  invalid_commitment: "troops not paid for",
   attack_limit: "attack limit reached",
+  unowned: "unowned — buy it instead",
+  own_sub_parcel: "your own sub-parcel",
 };
+
+export interface SubParcelForecastRequestInput {
+  attackerId: string;
+  troops: number;
+  cost: { iron: number; fuel: number; crystal: number };
+  commanderId?: string;
+}
+
+/** Body for POST /api/sub-parcels/:id/forecast — same fields the strike sends. */
+export function buildSubParcelForecastRequest(input: SubParcelForecastRequestInput) {
+  return {
+    attackerId: input.attackerId,
+    troops: input.troops,
+    iron: input.cost.iron,
+    fuel: input.cost.fuel,
+    crystal: input.cost.crystal,
+    ...(input.commanderId ? { commanderId: input.commanderId } : {}),
+  };
+}
 
 export function forecastSummary(f: BattleForecast): string {
   const pct = `${Math.round(f.winChance * 100)}%`;
@@ -88,4 +110,19 @@ export function forecastFactors(f: BattleForecast): string[] {
   if (b.biomeMod !== 1) out.push(`${b.biome.charAt(0).toUpperCase()}${b.biome.slice(1)} terrain ×${b.biomeMod}`);
   if (b.improvementBonus) out.push(`Defences +${b.improvementBonus}`);
   return out;
+}
+
+/**
+ * apiRequest throws "400: {\"error\":\"…\"}". Show players the server's
+ * sentence, not the status line and JSON.
+ */
+export function serverErrorText(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  const m = /^\d{3}: ([\s\S]*)$/.exec(msg);
+  if (!m) return msg;
+  try {
+    const body = JSON.parse(m[1]);
+    if (body && typeof body.error === "string") return body.error;
+  } catch { /* not JSON */ }
+  return m[1];
 }
