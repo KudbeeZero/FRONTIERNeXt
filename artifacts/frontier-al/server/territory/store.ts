@@ -120,6 +120,8 @@ export interface MemoryWorld {
     /** Rare mineral vaults and unopened loot boxes, when the game storage has them. */
     vaults?: Partial<Record<RareMineralType, number>>;
     lootBoxes?: { tier: LootBoxTier; awardedAt: number; openedAt?: number }[];
+    /** Lifetime mined totals (the Mine Resources mission reads them), when the game storage has them. */
+    totalIronMined?: number; totalFuelMined?: number; totalCrystalMined?: number;
   } | undefined>;
   getParcel(id: string): Promise<(PlotRow & { ownerType?: string | null }) | undefined>;
   listParcels(): Promise<(PlotRow & { ownerType?: string | null })[]>;
@@ -194,7 +196,15 @@ export class MemoryTerritoryStore implements TerritoryStore {
       p.crystal += out.delta?.crystal ?? 0;
       meta.food += out.delta?.food ?? 0;
       meta.research += out.delta?.research ?? 0;
-      if (out.collected) meta.collections += 1;
+      if (out.collected) {
+        meta.collections += 1;
+        // Same rule as DbTerritoryStore: a collection (not a build) counts toward lifetime totals.
+        if ("totalIronMined" in p || "totalFuelMined" in p || "totalCrystalMined" in p) {
+          p.totalIronMined = (p.totalIronMined ?? 0) + Math.round(out.delta?.iron ?? 0);
+          p.totalFuelMined = (p.totalFuelMined ?? 0) + Math.round(out.delta?.fuel ?? 0);
+          p.totalCrystalMined = (p.totalCrystalMined ?? 0) + Math.round(out.delta?.crystal ?? 0);
+        }
+      }
       if (out.rewards) {
         const r = out.rewards;
         p.vaults ??= {};

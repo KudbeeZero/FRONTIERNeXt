@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   Package, Pickaxe, Fuel, Gem, MapPin, Shield,
-  ArrowDownToLine, Zap, FlaskConical, Search, Clock, CheckCircle, Sparkles,
+  ArrowDownToLine, Zap, Search, Sparkles, Factory,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,22 +11,15 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Player, LandParcel } from "@shared/schema";
 import { biomeColors } from "@shared/schema";
-import { mineCooldownRemainingMs } from "@/lib/mining";
 import { ascendRatePerDay, pendingAscendTotal } from "@/lib/ascendPending";
-
-function formatCooldown(ms: number): string {
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
 
 interface InventoryPanelProps {
   player: Player | null;
   parcels: LandParcel[];
   onCollectAll: () => void;
   onSelectParcel: (id: string) => void;
-  onMineParcel?: (parcelId: string) => void;
-  isMiningParcel?: (parcelId: string) => boolean;
+  /** Opens Base Management for a plot: mining, collecting and upgrades live there. */
+  onOpenBase?: (parcelId: string) => void;
   isCollecting: boolean;
   className?: string;
   onClaimAscend?: () => void;
@@ -39,23 +32,17 @@ interface InventoryPanelProps {
 function LandCard({
   parcel,
   onSelect,
-  onMineParcel,
-  isMiningThisParcel,
-  now,
+  onOpenBase,
 }: {
   parcel: LandParcel;
   onSelect: () => void;
-  onMineParcel?: (parcelId: string) => void;
-  isMiningThisParcel: boolean;
-  now: number;
+  onOpenBase?: (parcelId: string) => void;
 }) {
   // Server state already includes accrual since the last claim.
   const liveAccum = parcel.ascendAccumulated ?? 0;
   const totalStored = parcel.ironStored + parcel.fuelStored + parcel.crystalStored;
   const storagePercent = (totalStored / parcel.storageCapacity) * 100;
 
-  const remaining = mineCooldownRemainingMs(parcel, now);
-  const mineReady = remaining === 0;
 
   return (
     <div
@@ -80,15 +67,6 @@ function LandCard({
           <Badge variant="outline" className="text-[9px] capitalize shrink-0">
             {parcel.biome}
           </Badge>
-          {/* Green checkmark when ready to mine */}
-          {mineReady ? (
-            <CheckCircle className="w-3.5 h-3.5 text-green-500 shrink-0" />
-          ) : (
-            <div className="flex items-center gap-0.5 text-[9px] text-muted-foreground font-mono shrink-0">
-              <Clock className="w-3 h-3" />
-              {formatCooldown(remaining)}
-            </div>
-          )}
         </div>
 
         <div className="flex items-center gap-3 mb-1.5 text-[10px]">
@@ -118,21 +96,21 @@ function LandCard({
         </div>
       </button>
 
-      {/* Mine Resources button — only shown when plot is ready */}
-      {mineReady && onMineParcel && (
+      {/* Mining lives in the base: one place to produce, collect and upgrade. */}
+      {onOpenBase && (
         <div className="px-3 pb-2 border-t border-border/50">
           <Button
             onClick={(e) => {
               e.stopPropagation();
-              onMineParcel(parcel.id);
+              onOpenBase(parcel.id);
             }}
-            disabled={isMiningThisParcel}
             size="sm"
+            variant="outline"
             className="w-full h-7 font-display uppercase tracking-wide text-xs transition-all active:scale-95"
-            data-testid={`button-inv-mine-${parcel.plotId}`}
+            data-testid={`button-inv-open-base-${parcel.plotId}`}
           >
-            <Pickaxe className={cn("w-3 h-3 mr-1.5", isMiningThisParcel && "animate-spin")} />
-            {isMiningThisParcel ? "Extracting..." : "Mine Resources"}
+            <Factory className="w-3 h-3 mr-1.5" />
+            Open base
           </Button>
         </div>
       )}
@@ -146,8 +124,7 @@ export function InventoryPanel({
   onCollectAll,
   onClaimAscend,
   onSelectParcel,
-  onMineParcel,
-  isMiningParcel,
+  onOpenBase,
   isCollecting,
   isClaimingAscend,
   className,
@@ -166,7 +143,7 @@ export function InventoryPanel({
   return (
     <InventoryPanelBody
       player={player} parcels={parcels} onCollectAll={onCollectAll} onClaimAscend={onClaimAscend}
-      onSelectParcel={onSelectParcel} onMineParcel={onMineParcel} isMiningParcel={isMiningParcel}
+      onSelectParcel={onSelectParcel} onOpenBase={onOpenBase}
       isCollecting={isCollecting} isClaimingAscend={isClaimingAscend} className={className}
       onOpenLootBox={onOpenLootBox} openingLootBoxId={openingLootBoxId}
     />
@@ -179,8 +156,7 @@ function InventoryPanelBody({
   onCollectAll,
   onClaimAscend,
   onSelectParcel,
-  onMineParcel,
-  isMiningParcel,
+  onOpenBase,
   isCollecting,
   isClaimingAscend,
   className,
@@ -320,28 +296,6 @@ function InventoryPanelBody({
           );
         })()}
 
-        {/* Lifetime resource extraction totals */}
-        <div className="rounded-md bg-muted/30 p-2.5 mb-3">
-          <div className="flex items-center gap-1 mb-1.5">
-            <FlaskConical className="w-3 h-3 text-muted-foreground" />
-            <span className="text-[10px] font-display uppercase tracking-wide text-muted-foreground">Total Resources Extracted</span>
-          </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div>
-              <span className="font-mono text-sm font-bold text-iron block">{player.totalIronMined.toLocaleString()}</span>
-              <span className="text-[9px] text-muted-foreground uppercase">Iron</span>
-            </div>
-            <div>
-              <span className="font-mono text-sm font-bold text-fuel block">{player.totalFuelMined.toLocaleString()}</span>
-              <span className="text-[9px] text-muted-foreground uppercase">Fuel</span>
-            </div>
-            <div>
-              <span className="font-mono text-sm font-bold text-crystal block">{(player.totalCrystalMined ?? 0).toLocaleString()}</span>
-              <span className="text-[9px] text-muted-foreground uppercase">Crystal</span>
-            </div>
-          </div>
-        </div>
-
         {/* Action buttons */}
         <div className="flex gap-2">
           {hasStored && (
@@ -407,9 +361,7 @@ function InventoryPanelBody({
                 key={p.id}
                 parcel={p}
                 onSelect={() => onSelectParcel(p.id)}
-                onMineParcel={onMineParcel}
-                isMiningThisParcel={isMiningParcel ? isMiningParcel(p.id) : false}
-                now={now}
+                onOpenBase={onOpenBase}
               />
             ))
           )}

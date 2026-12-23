@@ -9,7 +9,7 @@
 import { useRef, useEffect, useState } from "react";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { LandParcel, Player } from "@shared/schema";
-import { Sword, HardHat, Pickaxe, Zap, Gift, Crosshair } from "lucide-react";
+import { Sword, HardHat, Factory, Zap, Gift, Crosshair } from "lucide-react";
 import { useChainHealth } from "@/hooks/useGameSocket";
 import { effectiveInCustody } from "@/lib/devSession";
 import { StrikePanel } from "./StrikePanel";
@@ -209,7 +209,8 @@ interface ParcelHUDProps {
   currentPlayerId: string | null;
   playerMap: Map<string, Player>;
   onAttack?: () => void;
-  onMine?: () => void;
+  /** Opens Base Management for this plot (mining and production live there). */
+  onOpenBase?: () => void;
   onBuild?: () => void;
   onPurchase?: () => void;
   onParcelSelect: (id: string) => void;
@@ -218,7 +219,7 @@ interface ParcelHUDProps {
   isDeliveringNft?: boolean;
 }
 
-export function ParcelHUD({ purchaseMode, parcel, currentPlayerId, playerMap, onAttack, onMine, onBuild, onPurchase, onParcelSelect, nftInfo, onDeliverNft, isDeliveringNft }: ParcelHUDProps) {
+export function ParcelHUD({ purchaseMode, parcel, currentPlayerId, playerMap, onAttack, onOpenBase, onBuild, onPurchase, onParcelSelect, nftInfo, onDeliverNft, isDeliveringNft }: ParcelHUDProps) {
   const isPlayer = parcel.ownerId === currentPlayerId;
   const isUnclaimed = !parcel.ownerId;
   const [striking, setStriking] = useState(false);
@@ -342,10 +343,11 @@ export function ParcelHUD({ purchaseMode, parcel, currentPlayerId, playerMap, on
         <div className="grid grid-cols-2 gap-2 flex-shrink-0">
           {isPlayer ? (
             <>
-              <button onClick={onMine}
+              <button onClick={onOpenBase}
+                data-testid="parcel-hud-open-base"
                 className="flex items-center justify-center gap-1.5 h-9 rounded-lg text-[11px] font-mono uppercase tracking-widest transition-all hover:scale-[1.02] active:scale-95"
                 style={{ background: "#00ff6a12", border: "1px solid #00ff6a35", color: "#00ff6a" }}>
-                <Pickaxe className="w-3.5 h-3.5" /> Extract
+                <Factory className="w-3.5 h-3.5" /> Base
               </button>
               <button onClick={onBuild}
                 className="flex items-center justify-center gap-1.5 h-9 rounded-lg text-[11px] font-mono uppercase tracking-widest transition-all hover:scale-[1.02] active:scale-95"

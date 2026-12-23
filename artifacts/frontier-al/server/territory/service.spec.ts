@@ -102,6 +102,19 @@ describe("territory service", () => {
     const xenorite = () => w.players.get("p1")!.vaults.xenorite ?? 0;
     const boxes = () => w.players.get("p1")!.lootBoxes.length;
 
+    it("a collection counts toward the lifetime mined totals; a build does not", async () => {
+      const p = w.players.get("p1")! as any;
+      p.totalIronMined = 0; p.totalFuelMined = 0; p.totalCrystalMined = 0;
+      const t = await mined(30);
+      expect(p.totalIronMined).toBe(0); // building spent resources but mined nothing
+      const r = await collect(store, "p1", "a", t, always);
+      expect(p.totalIronMined).toBe(Math.round(r.moved.iron));
+      expect(p.totalIronMined).toBeGreaterThan(0);
+      const after = { i: p.totalIronMined, f: p.totalFuelMined, c: p.totalCrystalMined };
+      await collect(store, "p1", "a", t, always); // empty collection adds nothing
+      expect({ i: p.totalIronMined, f: p.totalFuelMined, c: p.totalCrystalMined }).toEqual(after);
+    });
+
     it("pays nothing without a Mine, however long the base runs", async () => {
       await claim();
       await build(store, "p1", "a", "headquarters", 1, T0);

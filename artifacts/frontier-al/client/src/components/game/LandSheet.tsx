@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { purchaseButtonLabel, type PurchaseMode } from "@/lib/purchaseMode";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest, resolveApiUrl } from "@/lib/queryClient";
-import { X, Shield, Pickaxe, Fuel, Gem, MapPin, Swords, Hammer, ShoppingCart, ChevronUp, Coins, Target, Zap, Crosshair, Skull, PackageCheck, ExternalLink, Layers } from "lucide-react";
+import { X, Shield, Factory, Pickaxe, Fuel, Gem, MapPin, Swords, Hammer, ShoppingCart, ChevronUp, Coins, Target, Zap, Crosshair, Skull, PackageCheck, ExternalLink, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -10,27 +10,25 @@ import { cn } from "@/lib/utils";
 import { effectiveInCustody } from "@/lib/devSession";
 import { ATTACK_ICONS } from "@/lib/attackIcons";
 import { SubParcelGrid } from "./land/SubParcelGrid";
-import { CooldownTimer } from "./land/CooldownTimer";
 import { GameTerminal } from "./GameTerminal";
 import type { TerminalCommand } from "@/lib/terminalCommands";
 import type { LandParcel, Player, ImprovementType, SpecialAttackType, DefenseImprovementType, FacilityType, BiomeType } from "@shared/schema";
 import { checkPlotUpgrade } from "@shared/upgradeRules";
 import { ascendRatePerDay } from "@/lib/ascendPending";
-import { biomeColors, biomeBonuses, UPGRADE_COSTS, DEFENSE_IMPROVEMENT_INFO, FACILITY_INFO, IMPROVEMENT_INFO, SPECIAL_ATTACK_INFO, BASE_YIELD, TERRAFORM_COSTS, TERRAFORM_BIOME_MAP } from "@shared/schema";
-import { effectiveMineCooldownMs, mineCooldownRemainingMs } from "@/lib/mining";
+import { biomeColors, biomeBonuses, UPGRADE_COSTS, DEFENSE_IMPROVEMENT_INFO, FACILITY_INFO, IMPROVEMENT_INFO, SPECIAL_ATTACK_INFO, TERRAFORM_COSTS, TERRAFORM_BIOME_MAP } from "@shared/schema";
 import { ZClass } from "@/lib/uiLayers";
 
 interface LandSheetProps {
   parcel: LandParcel | null;
   player: Player | null;
-  onMine: () => void;
+  /** Opens Base Management for this plot: mining, collecting and production upgrades live there. */
+  onOpenBase: () => void;
   onUpgrade: (type: string) => void;
   onAttack: () => void;
   onBuild: (type: ImprovementType) => void;
   onPurchase: () => void;
   onSpecialAttack?: (type: SpecialAttackType) => void;
   onClose: () => void;
-  isMining: boolean;
   isUpgrading: boolean;
   isBuilding: boolean;
   isPurchasing: boolean;
@@ -48,14 +46,13 @@ interface LandSheetProps {
 export function LandSheet({
   parcel,
   player,
-  onMine,
+  onOpenBase,
   onUpgrade,
   onAttack,
   onBuild,
   onPurchase,
   onSpecialAttack,
   onClose,
-  isMining,
   isUpgrading,
   isBuilding,
   isPurchasing,
@@ -118,7 +115,6 @@ export function LandSheet({
   const isOwned = parcel.ownerId === player?.id;
   const isEnemyOwned = parcel.ownerId && parcel.ownerId !== player?.id;
   const isUnclaimed = !parcel.ownerId;
-  const canMine = isOwned && mineCooldownRemainingMs(parcel) === 0;
   // Dev/test player can never claim — never treat its plots as escrow-locked, so
   // mining/upgrades stay unlocked and no claim prompt shows.
   const inCustody = effectiveInCustody(nftInfo?.inCustody);
@@ -282,36 +278,6 @@ export function LandSheet({
             </div>
           )}
 
-          {/* 24h Resource Yield Forecast */}
-          {(() => {
-            const richMult = parcel.richness / 100;
-            const influenceMult = Math.min(1, Math.max(0, (parcel.influence ?? 100) / 100));
-            const yieldMult = parcel.yieldMultiplier ?? 1.0;
-            const ironPerMine    = Math.floor(BASE_YIELD.iron    * biomeBonus.ironMod    * richMult * influenceMult * yieldMult);
-            const fuelPerMine    = Math.floor(BASE_YIELD.fuel    * biomeBonus.fuelMod    * richMult * influenceMult * yieldMult);
-            const crystalPerMine = Math.floor(BASE_YIELD.crystal * biomeBonus.crystalMod * richMult * influenceMult * yieldMult);
-            const minesPerDay = Math.floor((24 * 60 * 60 * 1000) / effectiveMineCooldownMs(parcel.improvements));
-            return (
-              <div className="mb-2 px-1 py-1.5 rounded-md bg-primary/5 border border-primary/10">
-                <div className="flex items-center gap-1.5 text-[9px] text-primary/70 font-display uppercase tracking-wide mb-1">
-                  <Pickaxe className="w-2.5 h-2.5" />
-                  <span>Per-Mine Yield</span>
-                  {yieldMult !== 1.0 && (
-                    <span className="text-amber-400">×{yieldMult.toFixed(1)} orbital</span>
-                  )}
-                </div>
-                <div className="flex gap-3 font-mono text-[10px]">
-                  <span className="text-iron">⛏ +{ironPerMine} iron</span>
-                  <span className="text-fuel">⛽ +{fuelPerMine} fuel</span>
-                  <span className="text-purple-400">💎 +{crystalPerMine} xtal</span>
-                </div>
-                <div className="text-[9px] text-muted-foreground mt-0.5 font-mono">
-                  ~{minesPerDay}× daily capacity · {(ironPerMine * minesPerDay).toLocaleString()} iron/day max
-                </div>
-              </div>
-            );
-          })()}
-
           {isOwned && (
             <div className="space-y-2 mb-3">
               <div className="flex items-center justify-between text-[10px]">
@@ -319,7 +285,6 @@ export function LandSheet({
                 <span className="font-mono">{Math.round(storagePercent)}%</span>
               </div>
               <Progress value={storagePercent} className="h-1" />
-              <CooldownTimer lastMineTs={parcel.lastMineTs} cooldownMs={effectiveMineCooldownMs(parcel.improvements)} />
             </div>
           )}
 
@@ -379,7 +344,7 @@ export function LandSheet({
             <SubParcelGrid parcel={parcel} player={player} onNavigate={onNavigateToPlot} />
           )}
 
-          {/* Command console — type "mine"/"upgrade"/"claim" or click the [bracketed] word */}
+          {/* Command console — type "base"/"upgrade"/"claim" or click the [bracketed] word */}
           {isOwned && (() => {
             const consoleCommands: TerminalCommand[] = [];
             if (inCustody && onDeliverNft) {
@@ -391,11 +356,10 @@ export function LandSheet({
               });
             } else {
               consoleCommands.push({
-                keyword: "mine",
-                aliases: ["m", "extract"],
-                label: "mine",
-                run: onMine,
-                disabled: !canMine || isMining,
+                keyword: "base",
+                aliases: ["b", "mine", "extract"],
+                label: "base",
+                run: onOpenBase,
               });
               consoleCommands.push({
                 keyword: "upgrade",
@@ -412,7 +376,7 @@ export function LandSheet({
                   lines={[
                     inCustody
                       ? "NFT awaiting claim — mining & upgrades locked."
-                      : "Type [mine] to extract resources, or [upgrade] to open the upgrade panel.",
+                      : "Type [base] to open your base (mining and production live there), or [upgrade] to open the upgrade panel.",
                   ]}
                   commands={consoleCommands}
                   testId="land-sheet-terminal"
@@ -426,18 +390,18 @@ export function LandSheet({
               <>
                 <Button
                   size="sm"
-                  onClick={onMine}
-                  disabled={!canMine || isMining || !!inCustody}
+                  onClick={onOpenBase}
+                  disabled={!!inCustody}
                   className={cn(
                     "flex-1 font-display uppercase tracking-wide text-xs font-semibold",
-                    canMine && !isMining && !inCustody && "bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 shadow-lg",
+                    !inCustody && "bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 shadow-lg",
                     !!inCustody && "opacity-50 cursor-not-allowed"
                   )}
-                  data-testid="button-mine"
-                  title={inCustody ? "Claim your NFT first to unlock mining" : undefined}
+                  data-testid="button-open-base"
+                  title={inCustody ? "Claim your NFT first to unlock your base" : undefined}
                 >
-                  <Pickaxe className="w-4 h-4 mr-1.5" />
-                  {isMining ? "Mining..." : inCustody ? "NFT Required" : "Mine"}
+                  <Factory className="w-4 h-4 mr-1.5" />
+                  {inCustody ? "NFT Required" : "Base"}
                 </Button>
                 <Button
                   variant="secondary"
