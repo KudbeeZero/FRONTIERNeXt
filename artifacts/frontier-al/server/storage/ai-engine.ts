@@ -27,6 +27,7 @@ import {
 } from "../engine/ai/reconquest.js";
 import { rowToPlayer } from "./game-rules";
 import { withFactionVoice } from "../engine/narrative/factionVoice.js";
+import { PlotGrid, enemyPlotsInRange as gridEnemyPlotsInRange } from "./ai-spatial";
 
 type DB = typeof db;
 type Player = ReturnType<typeof rowToPlayer>;
@@ -113,6 +114,8 @@ interface AiTurnContext {
   /** Target parcel ids already covered by an active battle this tick. */
   battleTargetIds: Set<string>;
   newEvents: GameEvent[];
+  /** Spatial index of every parcel, built once per turn (replaces O(owned x 21,000) scans). */
+  grid: PlotGrid;
 }
 
 /**
@@ -150,7 +153,7 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
   const aiActiveBattleCount = activeBattles.filter((b) => aiIds.has(b.attackerId)).length;
   const battleTargetIds = new Set(activeBattles.map((b) => b.targetParcelId));
 
-  const ctx: AiTurnContext = { now, aiActiveBattleCount, battleTargetIds, newEvents };
+  const ctx: AiTurnContext = { now, aiActiveBattleCount, battleTargetIds, newEvents, grid: new PlotGrid(allParcels) };
 
   for (const aiRow of allAiPlayers) {
     if (Math.random() > 0.4) continue; // ~60% per-tick rate limit
@@ -346,24 +349,15 @@ async function launchAttack(
   }
 }
 
-/** Enemy-owned parcels within range of any owned parcel, excluding already-battling targets. */
+/** Enemy-owned parcels within range of any owned parcel, excluding already-battling targets (grid lookup; same results and order as a full scan). */
 function enemyPlotsInRange(
   ai: Player,
   ownedParcels: AiParcelRow[],
-  allParcels: AiParcelRow[],
+  grid: PlotGrid,
   range: number,
   battleTargetIds: Set<string>,
 ): AiParcelRow[] {
-  const out: AiParcelRow[] = [];
-  for (const owned of ownedParcels) {
-    for (const p of allParcels) {
-      if (!p.ownerId || p.ownerId === ai.id) continue;
-      if (p.biome === "water") continue;
-      if (battleTargetIds.has(p.id)) continue;
-      if (sphereDistance(owned.lat, owned.lng, p.lat, p.lng) <= range) out.push(p);
-    }
-  }
-  return out;
+  return gridEnemyPlotsInRange(ai.id, ownedParcels, grid, range, battleTargetIds) as AiParcelRow[];
 }
 
 /** NEXUS-7 (expansionist): attack the weakest enemy territory within range. */
@@ -371,7 +365,7 @@ async function actExpansionist(
   db: DB, ops: AiOps, ctx: AiTurnContext,
   ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
 ): Promise<boolean> {
-  const targets = enemyPlotsInRange(ai, ownedParcels, allParcels, AI_ATTACK_RANGE, ctx.battleTargetIds);
+  const targets = enemyPlotsInRange(ai, ownedParcels, ctx.grid, AI_ATTACK_RANGE, ctx.battleTargetIds);
   if (targets.length === 0) return false;
   targets.sort((a, b) => a.defenseLevel - b.defenseLevel); // weakest first
   return launchAttack(db, ops, ctx, ai, targets[0], "assault", `${ai.name} strikes a weak enemy outpost`, 1);
@@ -383,7 +377,7 @@ async function actRaider(
   ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[], allAiPlayers: any[],
 ): Promise<boolean> {
   const range = AI_ATTACK_RANGE * 1.4; // raiders roam wider
-  const targets = enemyPlotsInRange(ai, ownedParcels, allParcels, range, ctx.battleTargetIds);
+  const targets = enemyPlotsInRange(ai, ownedParcels, ctx.grid, range, ctx.battleTargetIds);
   if (targets.length === 0) return false;
   const nexus = allAiPlayers.find((p) => p.name === "NEXUS-7");
   const nexusTargets = nexus ? targets.filter((p) => p.ownerId === nexus.id) : [];
@@ -400,10 +394,9 @@ async function actDefensive(
 ): Promise<boolean> {
   const nexus = allAiPlayers.find((p) => p.name === "NEXUS-7");
   if (nexus) {
-    const nexusPlots = allParcels.filter((p) => p.ownerId === nexus.id && !ctx.battleTargetIds.has(p.id));
     for (const owned of ownedParcels) {
-      const near = nexusPlots.find(
-        (p) => sphereDistance(owned.lat, owned.lng, p.lat, p.lng) <= KRONOS_THREAT_RANGE,
+      const near = (ctx.grid.near(owned.lat, owned.lng, KRONOS_THREAT_RANGE) as AiParcelRow[]).find(
+        (p) => p.ownerId === nexus.id && !ctx.battleTargetIds.has(p.id),
       );
       if (near) {
         const hit = await launchAttack(db, ops, ctx, ai, near, "assault", `${ai.name} counterattacks NEXUS-7`, 1);
@@ -440,7 +433,7 @@ async function actEconomic(
   ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
 ): Promise<boolean> {
   if (ai.iron + ai.fuel < SPECTRE_ATTACK_RESOURCE_MIN) return false; // build first
-  const targets = enemyPlotsInRange(ai, ownedParcels, allParcels, AI_ATTACK_RANGE, ctx.battleTargetIds);
+  const targets = enemyPlotsInRange(ai, ownedParcels, ctx.grid, AI_ATTACK_RANGE, ctx.battleTargetIds);
   if (targets.length === 0) return false;
   targets.sort((a, b) => b.richness - a.richness); // strategic / high-yield first
   return launchAttack(db, ops, ctx, ai, targets[0], "assault", `${ai.name} strikes a high-yield territory`, 1);
@@ -452,9 +445,9 @@ async function tryExpand(
   ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
 ): Promise<boolean> {
   for (const owned of ownedParcels) {
-    const nearby = allParcels.filter((p) => {
+    const nearby = (ctx.grid.near(owned.lat, owned.lng, 0.08) as AiParcelRow[]).filter((p) => {
       if (p.ownerId || p.purchasePriceAlgo == null || p.biome === "water") return false;
-      return sphereDistance(owned.lat, owned.lng, p.lat, p.lng) < 0.08;
+      return sphereDistance(owned.lat, owned.lng, p.lat, p.lng) < 0.08; // grid is inclusive (<=); keep the original strict bound
     });
     if (nearby.length === 0) continue;
     const target = nearby[Math.floor(Math.random() * nearby.length)];
