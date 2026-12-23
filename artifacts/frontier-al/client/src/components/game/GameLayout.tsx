@@ -3,7 +3,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { TopBar } from "./TopBar";
 import PlanetGlobe from "./PlanetGlobe";
 import { readPanels, savePanels, type Side } from "@/lib/sidePanels";
-import { territoryUi } from "@/lib/territoryUi";
+import { territoryUi, useTerritoryUi } from "@/lib/territoryUi";
+import { panelToClose, shouldHandleEscape } from "@/lib/panelStack";
 import { claimedAscendAmount, pendingAscendTotal } from "@/lib/ascendPending";
 import type { LivePulse } from "@/components/game/PlanetGlobe";
 import { BattleWatchModal } from "./BattleWatchModal";
@@ -1119,6 +1120,37 @@ export function GameLayout() {
     if (tab === "map") setSelectedParcelId(selectedParcelId);
   };
 
+  // ── Panel framework: one territory panel at a time, and Escape/back steps toward the globe ──
+  const territoryWindows = useTerritoryUi();
+  useEffect(() => {
+    // Opening the base window replaces the plot sheet instead of stacking on it.
+    if (territoryWindows.base) {
+      setShowFullLandSheet(false);
+      setLandSheetFocusUpgrades(false);
+    }
+  }, [territoryWindows.base]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!shouldHandleEscape({ key: e.key, defaultPrevented: e.defaultPrevented, target: e.target as HTMLElement | null })) return;
+      const target = panelToClose({
+        plotSheet: showFullLandSheet,
+        base: !!territoryWindows.base,
+        terminal: territoryWindows.terminal,
+        fullscreenTab: isMobile && activeTab !== "map",
+      });
+      if (!target) return; // nothing open: the globe keeps its own Escape
+      e.preventDefault();
+      e.stopPropagation();
+      if (target === "plotSheet") { setShowFullLandSheet(false); setLandSheetFocusUpgrades(false); }
+      else if (target === "base") territoryUi.closeBase();
+      else if (target === "terminal") territoryUi.closeTerminal();
+      else setActiveTab("map");
+    };
+    // Capture phase so an open panel closes before the globe leaves planet view.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [showFullLandSheet, territoryWindows.base, territoryWindows.terminal, isMobile, activeTab]);
+
   /** Navigate to a parcel on the globe, forcing a camera fly-to and showing a brief transition overlay. */
   const flyToParcelOnMap = (parcelId: string) => {
     setSelectedParcelId(parcelId);
@@ -1441,6 +1473,10 @@ export function GameLayout() {
           isConnected={isConnected}
           mobileMenuContent={mobileMenuContent}
           playerFactionId={player?.playerFactionId ?? null}
+          mobileResources={player ? {
+            iron: Math.floor(player.iron), fuel: Math.floor(player.fuel),
+            crystal: Math.floor(player.crystal), ascend: player.ascend ?? 0,
+          } : null}
           dashboardOn={dashboardOn}
           onToggleDashboard={toggleDashboard}
           claimableAscend={totalClaimableAscend}
