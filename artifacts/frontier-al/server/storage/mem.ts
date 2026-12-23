@@ -1,3 +1,4 @@
+import { checkPlotUpgrade, applyPlotUpgrade } from "@shared/upgradeRules";
 import { randomUUID } from "crypto";
 import type { TradeOrder, InsertTradeOrder } from "../db-schema";
 import type { BattleReplayRecord } from "../services/redis";
@@ -809,27 +810,13 @@ export class MemStorage implements IStorage {
     if (!parcel || !player) throw new Error("Invalid parcel or player");
     if (parcel.ownerId !== player.id) throw new Error("You don't own this territory");
 
-    const cost = UPGRADE_COSTS[action.upgradeType];
-    if (!cost) throw new Error("Invalid upgrade type");
-    if (player.iron < cost.iron || player.fuel < cost.fuel) throw new Error("Insufficient resources");
+    // Shared rule: refuse (without charging) an upgrade that is invalid, already at its cap, or unaffordable.
+    const check = checkPlotUpgrade(parcel, action.upgradeType, player);
+    if (!check.ok) throw new Error(check.reason);
 
-    player.iron -= cost.iron;
-    player.fuel -= cost.fuel;
-
-    switch (action.upgradeType) {
-      case "defense":
-        parcel.defenseLevel = Math.min(10, parcel.defenseLevel + 1);
-        break;
-      case "yield":
-        parcel.yieldMultiplier += 0.2;
-        break;
-      case "mine":
-        parcel.richness = Math.min(100, parcel.richness + 10);
-        break;
-      case "bunker":
-        parcel.influenceRepairRate = (parcel.influenceRepairRate ?? 24) + 5;
-        break;
-    }
+    player.iron -= check.cost.iron;
+    player.fuel -= check.cost.fuel;
+    Object.assign(parcel, applyPlotUpgrade(parcel, check.type));
 
     this.events.push({
       id: randomUUID(),

@@ -178,6 +178,8 @@ export function GameLayout() {
 
   /** Controls whether the full LandSheet is open (vs. the lightweight SelectedPlotPanel) */
   const [showFullLandSheet, setShowFullLandSheet] = useState(false);
+  // Set by "Manage upgrades" shortcuts: the plot sheet opens on its upgrade panel.
+  const [landSheetFocusUpgrades, setLandSheetFocusUpgrades] = useState(false);
   const [panels, setPanels] = useState(readPanels);
   const togglePanel = (side: Side) =>
     setPanels((current) => {
@@ -1259,6 +1261,13 @@ export function GameLayout() {
     onMineParcel: handleMineParcel,
     isMiningParcel,
     onUpgrade: handleUpgrade,
+    // One upgrade location: the plot sheet (mobile shows it on the map tab).
+    onManageUpgrades: () => {
+      territoryUi.closeBase();
+      if (isMobile) setActiveTab("map");
+      setLandSheetFocusUpgrades(true);
+      setShowFullLandSheet(true);
+    },
     onAttack: () => handleRequestAttack(),
     onClaim: handlePurchase,
     claimLabel: purchaseButtonLabel(selectedParcel?.purchasePriceAlgo ?? null, purchaseMode),
@@ -1870,8 +1879,10 @@ export function GameLayout() {
           onBuild={handleBuild}
           onPurchase={handlePurchase}
           onSpecialAttack={handleSpecialAttack}
+          focusUpgrades={landSheetFocusUpgrades}
           onClose={() => {
             setShowFullLandSheet(false);
+            setLandSheetFocusUpgrades(false);
             // Intentionally do NOT clear selectedParcelId here — the
             // user should return to the plot details view, not the
             // globe. The X on the plot details card is the explicit

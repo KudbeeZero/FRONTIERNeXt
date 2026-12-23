@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import {
   MapPin, Pickaxe, Fuel, Gem, Shield, Zap, TrendingUp,
-  Search, Clock, CheckCircle, Swords, Hammer, ChevronDown, ChevronUp,
+  Search, Clock, CheckCircle, Swords, Hammer,
   FlaskConical, ArrowDownToLine,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,10 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import type { LandParcel, Player } from "@shared/schema";
 import { biomeColors, biomeBonuses, UPGRADE_COSTS } from "@shared/schema";
+import { checkPlotUpgrade } from "@shared/upgradeRules";
 import { effectiveMineCooldownMs, mineCooldownRemainingMs } from "@/lib/mining";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -150,24 +150,21 @@ function SelectedParcelActions({
   parcel,
   player,
   onMine,
-  onUpgrade,
+  onManageUpgrades,
   onAttack,
   onClaim,
   claimLabel,
   isMiningThisParcel,
-  isUpgrading,
 }: {
   parcel: LandParcel;
   player: Player;
   onMine: () => void;
-  onUpgrade: (type: string) => void;
+  onManageUpgrades?: () => void;
   onAttack: () => void;
   onClaim: () => void;
   claimLabel: string;
   isMiningThisParcel: boolean;
-  isUpgrading: boolean;
 }) {
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const isOwned = parcel.ownerId === player.id;
   const isEnemy = parcel.ownerId && parcel.ownerId !== player.id;
   const cooldownMs = effectiveMineCooldownMs(parcel.improvements);
@@ -268,47 +265,35 @@ function SelectedParcelActions({
                 : "Mine Cooldown Active"}
             </Button>
 
-            <Collapsible open={upgradeOpen} onOpenChange={setUpgradeOpen}>
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full font-display uppercase tracking-wide"
-                >
-                  <Hammer className="w-3.5 h-3.5 mr-2" />
-                  Upgrade Base
-                  {upgradeOpen ? (
-                    <ChevronUp className="w-3.5 h-3.5 ml-auto" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5 ml-auto" />
-                  )}
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="mt-1.5 space-y-1.5">
-                {Object.entries(UPGRADE_COSTS).map(([type, cost]) => (
+            {/* Upgrade status only. Upgrades are bought in one place: the plot's upgrade panel. */}
+            <div className="space-y-1 rounded-md border border-border/50 p-1.5" data-testid="cc-upgrade-summary">
+
+                {Object.keys(UPGRADE_COSTS).map((type) => {
+                  const check = checkPlotUpgrade(parcel, type, player);
+                  const status = check.ok ? "ready" : check.code === "at_max" ? "max" : "need resources";
+                  return (
+                    <div key={type} className="flex items-center justify-between text-[10px] font-mono px-1" data-testid={`cc-upgrade-${type}`}>
+                      <span className="capitalize text-muted-foreground">{type}</span>
+                      <span>
+                        {check.current ?? "—"} / {check.max ?? "—"}
+                        <span className={cn("ml-1.5", check.ok ? "text-primary" : "text-muted-foreground")}>{status}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+                {onManageUpgrades && (
                   <Button
-                    key={type}
                     variant="secondary"
                     size="sm"
-                    onClick={() => onUpgrade(type)}
-                    disabled={
-                      isUpgrading ||
-                      player.iron < cost.iron ||
-                      player.fuel < cost.fuel
-                    }
-                    className="w-full justify-between font-display uppercase tracking-wide text-xs"
+                    onClick={onManageUpgrades}
+                    className="w-full font-display uppercase tracking-wide text-xs"
+                    data-testid="button-manage-upgrades"
                   >
-                    <span className="capitalize">{type}</span>
-                    <span className="font-mono text-muted-foreground text-[10px]">
-                      {cost.iron}
-                      <Pickaxe className="w-2.5 h-2.5 inline mx-0.5 text-iron" />
-                      {cost.fuel}
-                      <Fuel className="w-2.5 h-2.5 inline mx-0.5 text-fuel" />
-                    </span>
+                    <Hammer className="w-3 h-3 mr-1.5" /> Manage upgrades
                   </Button>
-                ))}
-              </CollapsibleContent>
-            </Collapsible>
+                )}
+              
+            </div>
           </div>
         </>
       )}
@@ -359,13 +344,16 @@ interface CommandCenterPanelProps {
   onMine: () => void;
   onMineParcel?: (parcelId: string) => void;
   isMiningParcel?: (parcelId: string) => boolean;
-  onUpgrade: (type: string) => void;
+  /** Kept for existing callers; this panel no longer sells upgrades (see onManageUpgrades). */
+  onUpgrade?: (type: string) => void;
+  /** Opens the plot upgrade panel, the single place plot upgrades are bought. */
+  onManageUpgrades?: () => void;
   onAttack: () => void;
   /** Buys the selected unclaimed plot; `claimLabel` states what that costs. */
   onClaim: () => void;
   claimLabel: string;
   isMining: boolean;
-  isUpgrading: boolean;
+  isUpgrading?: boolean;
   isCollecting: boolean;
   className?: string;
 }
@@ -379,12 +367,11 @@ export function CommandCenterPanel({
   onMine,
   onMineParcel,
   isMiningParcel,
-  onUpgrade,
+  onManageUpgrades,
   onAttack,
   onClaim,
   claimLabel,
   isMining,
-  isUpgrading,
   isCollecting,
   className,
 }: CommandCenterPanelProps) {
@@ -565,14 +552,13 @@ export function CommandCenterPanel({
               parcel={selectedParcel}
               player={player}
               onMine={onMine}
-              onUpgrade={onUpgrade}
+              onManageUpgrades={onManageUpgrades}
               onAttack={onAttack}
               onClaim={onClaim}
               claimLabel={claimLabel}
               isMiningThisParcel={
                 isMiningParcel ? isMiningParcel(selectedParcel.id) : isMining
               }
-              isUpgrading={isUpgrading}
             />
           </div>
         )}
