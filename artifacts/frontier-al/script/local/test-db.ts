@@ -24,8 +24,10 @@ const freePort = () =>
 
 async function main() {
   // Same selection as CI's `test:server:db`: every *.db.spec.ts file, unless files are named.
+  // snapshot.db.spec.ts is excluded in both places: it needs a fully migrated, seeded database
+  // that neither CI nor this script builds (see the note at the top of that file).
   const named = process.argv.slice(2);
-  const files = named.length ? named : [".db.spec.ts"];
+  const files = named.length ? named : ["--exclude", "**/snapshot.db.spec.ts", ".db.spec.ts"];
 
   const root = mkdtempSync(path.join(os.tmpdir(), "frontier-testdb-"));
   // The test guard (server/testing/testEnvGuard.ts) accepts only a disposable-named local
