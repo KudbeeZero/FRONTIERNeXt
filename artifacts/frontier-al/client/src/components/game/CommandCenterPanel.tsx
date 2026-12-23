@@ -289,7 +289,7 @@ interface CommandCenterPanelProps {
   /** Opens Base Management for the selected plot (mining happens there). */
   onOpenBase: () => void;
   /** Opens Base Management for a given plot. */
-  onOpenBaseFor?: (parcelId: string) => void;
+  onOpenBaseFor: (parcelId: string) => void;
   /** Kept for existing callers; this panel no longer sells upgrades (see onManageUpgrades). */
   onUpgrade?: (type: string) => void;
   /** Opens the plot upgrade panel, the single place plot upgrades are bought. */
@@ -450,7 +450,7 @@ export function CommandCenterPanel({
                 parcel={p}
                 isSelected={selectedParcel?.id === p.id}
                 onSelect={() => onSelectParcel(p.id)}
-                onOpenBase={onOpenBaseFor ?? (() => onSelectParcel(p.id))}
+                onOpenBase={onOpenBaseFor}
                 now={now}
               />
             ))

@@ -18,7 +18,7 @@ describe("CommandCenterPanel on an unclaimed plot", () => {
     const html = renderToStaticMarkup(
       createElement(CommandCenterPanel, {
         player, parcels: [parcel], selectedParcel: parcel, claimLabel: "Buy for 0.1 LocalNet ALGO",
-        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onOpenBase: noop, onUpgrade: noop, onAttack: noop,
+        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onOpenBase: noop, onOpenBaseFor: noop, onUpgrade: noop, onAttack: noop,
         isUpgrading: false, isCollecting: false,
       }),
     );
@@ -41,13 +41,13 @@ describe("CommandCenterPanel mining", () => {
       createElement(CommandCenterPanel, {
         player: ownedPlayer, parcels: [ownedParcel], selectedParcel: ownedParcel,
         claimLabel: "Buy for 0.1 LocalNet ALGO",
-        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onOpenBase: noop, onUpgrade: noop, onAttack: noop,
+        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onOpenBase: noop, onOpenBaseFor: noop, onUpgrade: noop, onAttack: noop,
         isUpgrading: false, isCollecting: false,
       }),
     );
 
     expect(html).toContain("Open base to produce and collect");
-    expect(html).toContain('data-testid="button-open-base-1"'.replace("-1", "-" + ownedParcel.plotId));
+    expect(html).toContain(`data-testid="button-open-base-${ownedParcel.plotId}"`);
     for (const gone of ["Mine For Resources", "Mine Resources", "Mine Cooldown", "button-mine-cc", "Total Resources Extracted"]) {
       expect(html).not.toContain(gone);
     }
@@ -63,7 +63,7 @@ describe("CommandCenterPanel upgrade summary", () => {
     const html = renderToStaticMarkup(
       createElement(CommandCenterPanel, {
         player: rich, parcels: [owned], selectedParcel: owned, claimLabel: "",
-        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onOpenBase: noop, onAttack: noop,
+        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onOpenBase: noop, onOpenBaseFor: noop, onAttack: noop,
         onManageUpgrades: noop, isCollecting: false,
       }),
     );

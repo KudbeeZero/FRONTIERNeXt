@@ -393,7 +393,11 @@ export function GameLayout() {
 
   // Mining lives in Base Management (owner decision 2026-12-23): every "mine" entry point opens the base.
   const handleOpenBase = () => {
-    if (selectedParcel) territoryUi.openBase(selectedParcel.id);
+    if (!selectedParcel) {
+      toast({ title: "Select one of your plots", description: "Pick a plot on the globe, then open its base." });
+      return;
+    }
+    territoryUi.openBase(selectedParcel.id);
   };
 
   const handleOpenBaseFor = (parcelId: string) => {

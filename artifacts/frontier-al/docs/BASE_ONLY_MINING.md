@@ -5,7 +5,7 @@ Owner decision, 2026-12-23: Base Management is the single place where a human pl
 ## What changed for players
 - No Mine / Extract / "Mine Resources" button, console command or cooldown on the Command Center, Inventory, Land Sheet or the globe plot card. They now say **Open base** (the console word `mine` still works as an alias for `base`).
 - `POST /api/actions/mine` answers **410** (`MINING_MOVED_TO_BASE`) and touches nothing.
-- Rare minerals and loot boxes drop from base collection (see [BASE_MINING_REWARDS.md](./BASE_MINING_REWARDS.md)).
+- Rare minerals and loot boxes drop from base collection (PR #326; see [BASE_MINING_REWARDS.md](./BASE_MINING_REWARDS.md)). This PR depends on #326 and #325 (plot yield in base rates), both merged.
 - The "Mine Resources" TestNet mission now means: build a Mine, press Collect production. It auto-completes from the lifetime mined totals, which a base collection now increments.
 - The old "Total Resources Extracted" tiles were removed from the Command Center and Inventory (they no longer describe a mechanic you can use).
 

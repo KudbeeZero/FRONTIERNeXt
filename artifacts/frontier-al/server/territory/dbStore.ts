@@ -173,7 +173,7 @@ export class DbTerritoryStore implements TerritoryStore {
               ? {
                   totalIronMined: sql`${playersTable.totalIronMined} + ROUND(${d.iron ?? 0}::numeric)`,
                   totalFuelMined: sql`${playersTable.totalFuelMined} + ROUND(${d.fuel ?? 0}::numeric)`,
-                  totalCrystalMined: sql`${playersTable.totalCrystalMined} + ${d.crystal ?? 0}`,
+                  totalCrystalMined: sql`${playersTable.totalCrystalMined} + ROUND(${d.crystal ?? 0}::numeric)`,
                 }
               : {}),
           })
