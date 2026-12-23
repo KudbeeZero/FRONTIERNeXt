@@ -29,13 +29,15 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APP = "artifacts/frontier-al";
 const args = process.argv.slice(2);
-const mode = args[0];
+// The mode is taken from this fixed list (never the raw argument), so it is safe in a file name.
+const MODES = ["quick", "full", "release", "status"];
+const mode = MODES.find((m) => m === args[0]);
 const opt = (name) => args.includes(`--${name}`);
 const optValue = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
-if (!["quick", "full", "release", "status"].includes(mode)) {
+if (!mode) {
   console.error("usage: verify.mjs quick|full|release|status [--base ref] [--skip-db] [--skip-build] [--skip-audit]");
   process.exit(2);
 }
