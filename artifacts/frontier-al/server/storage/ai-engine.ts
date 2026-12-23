@@ -443,6 +443,7 @@ async function launchAttack(
 ): Promise<boolean> {
   if (!target || !target.ownerId || target.ownerId === ai.id) return false; // no self-attacks
   if (ctx.battleTargetIds.has(target.id)) return false;                     // no duplicate coverage
+  if (!humanShieldAllows(ctx, ai.id, target)) return false;                // every attack path, reconquest included
   if (ctx.aiActiveBattleCount >= AI_MAX_ACTIVE_BATTLES) return false;       // global cap
   if (process.env.AI_ENABLED !== 'true') return false;
 
@@ -475,6 +476,9 @@ async function launchAttack(
     // A second faction must not take the same owner's other plot this turn.
     const pc = ctx.protect.plotCount as Map<string, number>;
     pc.set(target.ownerId, (pc.get(target.ownerId) ?? 0) - 1);
+    // ...and the human now has a pending AI attack: no other faction piles on this tick.
+    const rec = ctx.humans?.records?.get(target.ownerId);
+    if (rec) { rec.pendingAiAttack = true; rec.lastAiAttackAt = ctx.now; }
     aiLog.record({ ok: true, action: "attack", faction: ai.name, plotId: target.plotId }, ctx.now);
     return true;
   } catch (e) {
