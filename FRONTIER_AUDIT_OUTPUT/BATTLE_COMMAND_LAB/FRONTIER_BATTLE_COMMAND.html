@@ -20,7 +20,10 @@
   .tag.unavailable { background: #475569; color: #cbd5e1; border: 1px solid #64748b; }
 
   /* ── Layout ── */
-  .app { display: flex; height: 100vh; }
+  /* header stacks above the body (was a flex row: header sat beside the page) */
+  .app { display: flex; flex-direction: column; height: 100vh; }
+  /* generic hidden state: the closed cinema used to stay on screen as a black flex block */
+  .hidden { display: none !important; }
   .shell { display: flex; flex-direction: column; height: 100vh; width: 100%; }
   .header { height: 46px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; z-index: 40; flex-shrink: 0; }
   .header .brand { font-display: 1; font-size: 15px; font-weight: 700; letter-spacing: 0.05em; color: var(--accent2); display: flex; align-items: center; gap: 8px; }
@@ -84,6 +87,14 @@
     .sidebar { display: none; }
     .mobile-only { display: block; }
     .bottom-sheet { max-height: 45vh; }
+    /* header was 672px wide on a 390px phone: let the brand shrink and keep only the clock chip */
+    .header { padding: 0 10px; gap: 8px; min-width: 0; }
+    .header .brand { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .header .brand span { display: none; }
+    .header .status { gap: 6px; }
+    .header .status .chip:not(#clock) { display: none; }
+    /* phone: the mobile menu bar sits above the page instead of taking a 95px column */
+    .shell-body { flex-direction: column; }
   }
 
   /* ── Statuses / badges ── */
@@ -94,7 +105,9 @@
   .badge.info { background: #1e3a5f; color: #bfdbfe; }
 
   /* ── Attack planner steps ── */
-  .planner-steps { display: flex; gap: 4px; margin-bottom: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .planner-steps { display: flex; gap: 4px; margin-bottom: 10px; overflow-x: auto; padding-bottom: 4px; flex-shrink: 0; align-items: flex-start; }
+  /* the planner body stacks: step tabs on top, step content below (view-body is a flex row elsewhere) */
+  #view-offense .view-body { flex-direction: column; }
   .planner-step { flex-shrink: 0; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel2); color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; white-space: nowrap; }
   .planner-step.active { background: #1e3a5f; color: var(--accent2); border-color: var(--accent); }
   .planner-step.done { background: #16423b; color: #34d399; border-color: #15803d; }
@@ -137,7 +150,8 @@
   .btn-row { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; }
 
   /* ── Cinematic canvas ── */
-  .cinema { flex: 1; background: #02040a; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  /* full-screen overlay (it used to render in-flow under the planner) */
+  .cinema { position: fixed; inset: 0; z-index: 60; background: #02040a; overflow: hidden; display: flex; align-items: center; justify-content: center; }
   .cinema canvas { display: block; max-width: 100%; max-height: 100%; }
   .cinema-controls { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; background: rgba(5,8,16,0.85); padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); z-index: 10; backdrop-filter: blur(4px); }
   .cinema-btn { background: rgba(30,41,59,0.9); border: 1px solid var(--border); color: var(--text); width: 34px; height: 34px; border-radius: 6px; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; }
@@ -395,12 +409,12 @@
 
             <!-- Step 5 -->
             <div class="step-content" id="planner-step-5">
-              <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--dim);margin-bottom:8px">Tactical forecast — range shown where probability cannot be established precisely.</div>
+              <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--dim);margin-bottom:8px">Tactical forecast — exact chance from the live battle formula.</div>
               <div class="forecast-card" id="forecastCard">
                 <div class="forecast-grid" id="forecastGrid">
                   <!-- populated -->
                 </div>
-                <div class="uncertainty"><div>Forecast uncertainty</div><div class="uncertainty-bar"><div class="uncertainty-fill" id="uncFill" style="width:0%"></div></div><div id="uncLabel">—</div></div>
+                <div class="uncertainty"><div>Winning rolls</div><div class="uncertainty-bar"><div class="uncertainty-fill" id="uncFill" style="width:0%"></div></div><div id="uncLabel">—</div></div>
                 <div id="forecastNotes" style="font-size:11px;color:var(--muted);margin-top:8px"></div>
                 <div id="cmdrRecBox" style="margin-top:10px;padding:8px;background:var(--panel);border:1px solid var(--border);border-radius:6px;font-size:11px"></div>
               </div>
@@ -557,11 +571,11 @@
 // ━━━ Engine (inline copy of BATTLE_COMMAND_ENGINE logic for standalone HTML) ━━━
 (function(){
   const Engine = {};
-  function mulberry32(seed){let a=seed>>>0;return function(){a|=0;a=(a+0x6d2b79f5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(a>>>7),61|t))^t;return ((t^(t>>>14))>>>0)/4294967296;}}
+  function mulberry32(seed){let a=seed>>>0;return function(){a|=0;a=(a+0x6d2b79f5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return ((t^(t>>>14))>>>0)/4294967296;}}
   function hashSeed(...parts){const c=parts.map(String).join("|");let h=0;for(let i=0;i<c.length;i++)h=((h<<5)-h+c.charCodeAt(i))|0;return Math.abs(h);}
   function randInt(rng,min,max){return Math.floor(rng()*(max-min+1))+min;}
   const TROOPS_POWER_FACTOR=10,IRON_POWER_FACTOR=0.5,FUEL_POWER_FACTOR=0.8,CRYSTAL_POWER_FACTOR=1.2;
-  const BASE_DEFENSE_POWER=15,IMPROVEMENT_DEFENSE_PER_LEVEL=5,MORALE_ATTACK_PENALTY=0.25,RAND_FACTOR_MAX=10,PILLAGE_RATE=0.3,ORBITAL_HAZARD_DEFENSE_PENALTY=0.2;
+  const BASE_DEFENSE_POWER=15,IMPROVEMENT_DEFENSE_PER_LEVEL=5,MORALE_ATTACK_PENALTY=0.15,RADAR_ATTACK_MOD=0.9,RAND_FACTOR_MAX=10,PILLAGE_RATE=0.3,ORBITAL_HAZARD_DEFENSE_PENALTY=0.2;
   const BIOME_DEFENSE_MOD={mountain:1.4,volcanic:1.3,tundra:1.2,forest:1.1,swamp:1.1,plains:1.0,desert:0.9,water:0.5};
   const BIOMES=["plains","desert","forest","swamp","tundra","volcanic","mountain","water"];
   const FACTIONS=["NEXUS-7","KRONOS","VANGUARD","SPECTRE"];
@@ -579,22 +593,36 @@
   function clamp(v,min,max){return Math.min(max,Math.max(min,v));}
   function round2(v){return Math.round(v*100)/100;}
   Engine.mulberry32=mulberry32;Engine.hashSeed=hashSeed;Engine.randInt=randInt;Engine.FACTIONS=FACTIONS;Engine.FACTION_COLORS=FACTION_COLORS;Engine.FACTION_ARCHETYPE=FACTION_ARCHETYPE;Engine.FACTION_DOCTRINE=FACTION_DOCTRINE;Engine.COMMANDER_ARCHETYPES=COMMANDER_ARCHETYPES;Engine.TRAIT_ORDER=TRAIT_ORDER;Engine.BIOMES=BIOMES;Engine.BIOME_DEFENSE_MOD=BIOME_DEFENSE_MOD;
-  Engine.computeAttackerPower=function(troops,iron,fuel,crystal,cb,md){let raw=troops*TROOPS_POWER_FACTOR+iron*IRON_POWER_FACTOR+fuel*FUEL_POWER_FACTOR+(crystal||0)*CRYSTAL_POWER_FACTOR+cb;if(md)raw*=1-MORALE_ATTACK_PENALTY;return round2(raw);};
-  Engine.computeDefenderPower=function(dl,biome,improvements,oh){const bm=BIOME_DEFENSE_MOD[biome]??1;const ib=improvements.filter(i=>["turret","shield_gen","fortress"].includes(i.type)).reduce((s,i)=>s+i.level*IMPROVEMENT_DEFENSE_PER_LEVEL,0);let raw=(dl*BASE_DEFENSE_POWER+ib)*bm;if(oh)raw*=1-ORBITAL_HAZARD_DEFENSE_PENALTY;return round2(raw);};
+  Engine.computeAttackerPower=function(troops,iron,fuel,crystal,cb,md,radar){let raw=troops*TROOPS_POWER_FACTOR+iron*IRON_POWER_FACTOR+fuel*FUEL_POWER_FACTOR+(crystal||0)*CRYSTAL_POWER_FACTOR+cb;if(radar)raw*=RADAR_ATTACK_MOD;if(md)raw*=1-MORALE_ATTACK_PENALTY;return raw;};
+  Engine.computeDefenderPower=function(dl,biome,improvements,oh){const bm=BIOME_DEFENSE_MOD[biome]??1;const ib=improvements.filter(i=>["turret","shield_gen","fortress"].includes(i.type)).reduce((s,i)=>s+i.level*IMPROVEMENT_DEFENSE_PER_LEVEL,0);let raw=(dl*BASE_DEFENSE_POWER+ib)*bm;if(oh)raw*=1-ORBITAL_HAZARD_DEFENSE_PENALTY;return raw;};
   Engine.resolveFromPowers=function(atk,def,seed){const rng=mulberry32(seed);const rf=randInt(rng,-RAND_FACTOR_MAX,RAND_FACTOR_MAX);const adj=atk*(1+rf/100);const aw=adj>def;const out=aw?"attacker_wins":"defender_wins";const win=aw?"attacker":"defender";const p=aw?PILLAGE_RATE:0;return {winner:win,attackerPower:round2(adj),defenderPower:round2(def),randFactor:rf,outcome:out,pillagedIron:p,pillagedFuel:p,pillagedCrystal:p,log:[{phase:"resolution",message:`randFactor=${rf}, adjusted attacker=${round2(adj)}, defender=${round2(def)}`},{phase:"resolution",message:`Outcome: ${out}`}]};}
-  Engine.resolveBattle=function(input){const log=[];const rawAtk=this.computeAttackerPower(input.troopsCommitted,input.resourcesBurned.iron,input.resourcesBurned.fuel,input.resourcesBurned.crystal||0,input.commanderBonus,input.moraleDebuffActive);log.push({phase:"power_calc",message:`Raw attacker power: ${round2(rawAtk)}`});let atk=rawAtk;if(input.moraleDebuffActive){atk=rawAtk*(1-MORALE_ATTACK_PENALTY);log.push({phase:"morale",message:`Morale debuff: −${(MORALE_ATTACK_PENALTY*100).toFixed(0)}% → ${round2(atk)}`});}const bm=BIOME_DEFENSE_MOD[input.biome]??1;const ib=input.improvements.filter(i=>["turret","shield_gen","fortress"].includes(i.type)).reduce((s,i)=>s+i.level*IMPROVEMENT_DEFENSE_PER_LEVEL,0);let def=(input.defenseLevel*BASE_DEFENSE_POWER+ib)*bm;log.push({phase:"terrain",message:`Biome=${input.biome} ×${bm}, improvements +${ib}, base ${round2(def)}`});if(input.orbitalHazardActive){def*=1-ORBITAL_HAZARD_DEFENSE_PENALTY;log.push({phase:"terrain",message:`Orbital hazard −${(ORBITAL_HAZARD_DEFENSE_PENALTY*100).toFixed(0)}% → ${round2(def)}`});}const r=this.resolveFromPowers(atk,def,input.randomSeed);log.push(...r.log);return {...r,log};};
-  Engine.forecast=function(attacker,defender,objective,seed=42){const rng=mulberry32(seed);const atk=this.computeAttackerPower(attacker.troops,attacker.iron,attacker.fuel,attacker.crystal||0,attacker.commanderBonus,attacker.moraleDebuff);const def=this.computeDefenderPower(defender.defenseLevel,defender.biome,defender.improvements,defender.orbitalHazard);const trials=200;let wins=0;for(let i=0;i<trials;i++){if(this.resolveFromPowers(atk,def,hashSeed("forecast",seed,i)).outcome==="attacker_wins")wins++;}const wr=wins/trials;const se=Math.sqrt(wr*(1-wr)/trials);const low=clamp(wr-1.96*se,0,1);const high=clamp(wr+1.96*se,0,1);return {winRate:round2(wr*100),winRateLow:round2(low*100),winRateHigh:round2(high*100),uncertainty:round2((high-low)*100),attackerPower:round2(atk),defenderPower:round2(def),attackerCasualties:Math.round(attacker.troops*(1-wr)*0.6),defenderCasualties:Math.round(defender.troops*wr*0.5),resourceCommitment:attacker.iron+attacker.fuel+(attacker.crystal||0),travelTimeMs:Math.ceil((defender.distanceMs||300000)*(1+(rng()*0.2-0.1))),reliable:se<0.05,seed};};
+  Engine.resolveBattle=function(input){const log=[];const rawAtk=this.computeAttackerPower(input.troopsCommitted,input.resourcesBurned.iron,input.resourcesBurned.fuel,input.resourcesBurned.crystal||0,input.commanderBonus,false,input.targetHasRadar);log.push({phase:"power_calc",message:`Raw attacker power: ${round2(rawAtk)}`});let atk=rawAtk;if(input.moraleDebuffActive){atk=rawAtk*(1-MORALE_ATTACK_PENALTY);log.push({phase:"morale",message:`Morale debuff: −${(MORALE_ATTACK_PENALTY*100).toFixed(0)}% → ${round2(atk)}`});}const bm=BIOME_DEFENSE_MOD[input.biome]??1;const ib=input.improvements.filter(i=>["turret","shield_gen","fortress"].includes(i.type)).reduce((s,i)=>s+i.level*IMPROVEMENT_DEFENSE_PER_LEVEL,0);let def=(input.defenseLevel*BASE_DEFENSE_POWER+ib)*bm;log.push({phase:"terrain",message:`Biome=${input.biome} ×${bm}, improvements +${ib}, base ${round2(def)}`});if(input.orbitalHazardActive){def*=1-ORBITAL_HAZARD_DEFENSE_PENALTY;log.push({phase:"terrain",message:`Orbital hazard −${(ORBITAL_HAZARD_DEFENSE_PENALTY*100).toFixed(0)}% → ${round2(def)}`});}const r=this.resolveFromPowers(atk,def,input.randomSeed);log.push(...r.log);return {...r,log};};
+  Engine.forecast=function(attacker,defender,objective,seed=42){const rng=mulberry32(seed);const atk=this.computeAttackerPower(attacker.troops,attacker.iron,attacker.fuel,attacker.crystal||0,attacker.commanderBonus,attacker.moraleDebuff,defender.hasRadar);const def=this.computeDefenderPower(defender.defenseLevel,defender.biome,defender.improvements,defender.orbitalHazard);const trials=2*RAND_FACTOR_MAX+1;let wins=0;for(let r=-RAND_FACTOR_MAX;r<=RAND_FACTOR_MAX;r++){if(atk*(1+r/100)>def)wins++;}const wr=wins/trials;const se=0;const low=wr;const high=wr;return {winRate:round2(wr*100),winRateLow:round2(low*100),winRateHigh:round2(high*100),uncertainty:round2((high-low)*100),attackerPower:round2(atk),defenderPower:round2(def),attackerCasualties:Math.round(attacker.troops*(1-wr)*0.6),defenderCasualties:Math.round(defender.troops*wr*0.5),resourceCommitment:attacker.iron+attacker.fuel+(attacker.crystal||0),travelTimeMs:Math.ceil((defender.distanceMs||300000)*(1+(rng()*0.2-0.1))),reliable:true,exact:true,winningRolls:wins,totalRolls:trials,seed};};
   Engine.formatMs=function(ms){const s=Math.floor(ms/1000);if(s<60)return `${s}s`;const m=Math.floor(s/60);if(m<60)return `${m}m ${s%60}s`;const h=Math.floor(m/60);return `${h}h ${m%60}m`;};
   Engine.subplotEffects=function(subplots){let shieldMult=1,storageCapMult=1,reinforcementMult=1,perimeterHeld=0;for(const [role,sub] of Object.entries(subplots)){if(!sub)continue;const h=clamp(sub.hp,0,100);if(role==="power")shieldMult*=0.5+(h/100)*0.5;if(role==="warehouse")storageCapMult*=0.4+(h/100)*0.6;if(role==="transportation")reinforcementMult*=0.6+(h/100)*0.4;if(role==="defensive"&&sub.heldBy==="defender")perimeterHeld++;}if(subplots.center&&subplots.center.heldBy==="defender")perimeterHeld+=2;const pb=1+perimeterHeld*0.1;return {shieldMultiplier:round2(shieldMult),storageCapacityMultiplier:round2(storageCapMult),reinforcementMultiplier:round2(reinforcementMult),perimeterBonus:round2(pb),description:"Subplot effects computed."};};
   Engine.commanderRecommendation=function(archetype,context){const a=COMMANDER_ARCHETYPES[archetype];if(!a)return ["No doctrine on file."];return a.recommendation(context);};
-  Engine.generateCommanderDNA=function(archetype,seed){const arch=COMMANDER_ARCHETYPES[archetype];const dna={};for(const t of TRAIT_ORDER)dna[t]=50+(arch.bias[t]||0);const rng=mulberry32(seed);for(const t of TRAIT_ORDER){const v=Math.floor(rng()*21)-10;dna[t]=clamp(dna[t]+v,10,90);}let total=TRAIT_ORDER.reduce((s,t)=>s+dna[t],0);let diff=500-total;const order=["RES","LDR","LOY","TAC","INT","ADP","ENG","LOG","DIP","AGG"];for(const t of order){if(diff===0)break;const room=diff>0?90-dna[t]:dna[t]-10;const ch=Math.min(Math.abs(diff),room)*(diff>0?1:-1);dna[t]+=ch;diff-=ch;}return dna;};
+  Engine.generateCommanderDNA=function(archetype,seed){const arch=COMMANDER_ARCHETYPES[archetype];const dna={};for(const t of TRAIT_ORDER)dna[t]=50+((arch.bias||{})[t]||0);const rng=mulberry32(seed);for(const t of TRAIT_ORDER){const v=Math.floor(rng()*21)-10;dna[t]=clamp(dna[t]+v,10,90);}let total=TRAIT_ORDER.reduce((s,t)=>s+dna[t],0);let diff=500-total;const order=["RES","LDR","LOY","TAC","INT","ADP","ENG","LOG","DIP","AGG"];for(const t of order){if(diff===0)break;const room=diff>0?90-dna[t]:dna[t]-10;const ch=Math.min(Math.abs(diff),room)*(diff>0?1:-1);dna[t]+=ch;diff-=ch;}return dna;};
   Engine.generateBattleName=function(plotId,attacker,defender){const seed=hashSeed("battle-name",plotId,attacker,defender);const rng=mulberry32(seed);const P=["THE SIEGE OF","THE BATTLE OF","OPERATION","ASSAULT ON","DEFENSE OF","CLASH AT"];const S=["IRON HORIZON","VEIL BREAK","STEEL TIDE","ASHEN PERIMETER","NOVA SHELF","SILENT RIM","BROKEN SPOKE","IRON CREST"];return `${P[randInt(rng,0,P.length-1)]} PLOT #${plotId} — ${S[randInt(rng,0,S.length-1)]}`;};
   Engine.simulateBalance=function(opts={}){const trials=opts.trials??1000;const res=[];for(const biome of BIOMES){let wins=0,sa=0,sd=0;for(let i=0;i<trials;i++){const input={battleId:`bal-${biome}-${i}`,attackerId:"a",defenderId:"d",plotId:i,troopsCommitted:opts.troops??40,resourcesBurned:{iron:opts.iron??50,fuel:opts.fuel??50},commanderBonus:0,moraleDebuffActive:false,defenseLevel:opts.defenseLevel??5,biome,improvements:[],orbitalHazardActive:false,randomSeed:hashSeed("bal",biome,i)};const r=this.resolveBattle(input);if(r.outcome==="attacker_wins")wins++;sa+=r.attackerPower;sd+=r.defenderPower;}res.push({biome,defenseMod:BIOME_DEFENSE_MOD[biome],trials,wins,winRate:wins/trials,avgAttackerPower:sa/trials,avgDefenderPower:sd/trials});}return res;};
   window.__ENGINE__=Engine;
 })();
 
 // ━━━ Application ━━━
-const app = (function(){
+// `app` must exist before the closure below attaches to it (previously `const app = (function(){...})()`
+// assigned app.* inside its own initializer, threw "Cannot access app before initialization" and left the page dead).
+const app = {};
+(function(){
+  // Cinematic phases (same list as BATTLE_COMMAND_ENGINE.js; draw() referenced it but the page never defined it)
+  const BATTLE_PHASES = [
+    { id: "detection", label: "Detection", desc: "Attack launched; sensors pick up the incoming fleet." },
+    { id: "mobilization", label: "Mobilization", desc: "Defender reads the alert and readies doctrine responses." },
+    { id: "transit", label: "Transit", desc: "Fleet crosses the void toward the target plot." },
+    { id: "initial_engagement", label: "Initial Engagement", desc: "First contact — skirmish at the perimeter." },
+    { id: "tactical_decision", label: "Tactical Decision", desc: "Commander chooses commit reserves, change formation, or retreat." },
+    { id: "countermeasure", label: "Countermeasure", desc: "Defender activates shields, turrets, or electronic warfare." },
+    { id: "final_resolution", label: "Final Resolution", desc: "The battle resolves: the defence holds, or the attacker pillages 30% of stored resources. Ownership never changes (live rule)." },
+    { id: "after_action", label: "After-Action Report", desc: "Casualties, loot, experience, and commander analysis." },
+  ];
   const E = window.__ENGINE__;
   let state = {
     view: 'overview',
@@ -622,7 +650,8 @@ const app = (function(){
     buildBattleRecords();
     buildRivalries();
     renderCommanderCard();
-    renderViews();
+    show(state.view || 'overview'); // no view was active on load, so the landing page was blank
+    cinema.init();
     tickClock();
     setInterval(tickClock, 1000);
   }
@@ -637,9 +666,9 @@ const app = (function(){
   function show(id){
     state.view = id;
     document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
-    document.querySelectorAll('.nav-item').forEach(n=>{n.classList.remove('active');n.querySelector('.dot').style.background='#334155';});
+    document.querySelectorAll('.nav-item').forEach(n=>{n.classList.remove('active');const d=n.querySelector('.dot');if(d)d.style.background='#334155';});
     const el=document.getElementById('view-'+id); if(el) el.classList.add('active');
-    const ni=document.querySelector('.nav-item[data-id="'+id+'"]'); if(ni){ni.classList.add('active');ni.querySelector('.dot').style.background=E.FACTION_COLORS["NEXUS-7"];}
+    const ni=document.querySelector('.nav-item[data-id="'+id+'"]'); if(ni){ni.classList.add('active');const d=ni.querySelector('.dot');if(d)d.style.background=E.FACTION_COLORS["NEXUS-7"];}
     renderViews();
   }
 
@@ -655,8 +684,11 @@ const app = (function(){
   function renderCommanderCard(){
     const c = state.commanders.find(x=>x.id===state.selectedCommander) || state.commanders[0];
     if(!c)return;
-    document.getElementById('cmdrName').textContent = c.name;
-    document.getElementById('cmdrCallsign').textContent = c.callsign;
+    // cmdrCallsign is nested inside cmdrName: setting the heading text would delete it, so rebuild both.
+    const nameEl = document.getElementById('cmdrName');
+    nameEl.textContent = c.name + ' ';
+    const cs = document.createElement('span'); cs.className = 'callsign'; cs.id = 'cmdrCallsign'; cs.textContent = c.callsign;
+    nameEl.appendChild(cs);
     document.getElementById('cmdrPortrait').textContent = c.emoji;
     document.getElementById('cmdrDoctrine').textContent = c.doctrine;
     document.getElementById('cmdrSpec').textContent = c.specialization;
@@ -860,7 +892,7 @@ const app = (function(){
   function renderCampaignsView(){
     const th = document.getElementById('territoryHistory');
     th.innerHTML = `
-      <div style="margin-bottom:6px"><div class="title" style="font-weight:700">Plot #1211 — Nova Shelf</div><div style="font-size:10px;color:var(--muted)">THE SIEGE OF NOVA SHELF · NEXUS-7 captured from KRONOS · T-42</div></div>
+      <div style="margin-bottom:6px"><div class="title" style="font-weight:700">Plot #1211 — Nova Shelf</div><div style="font-size:10px;color:var(--muted)">THE SIEGE OF NOVA SHELF · NEXUS-7 raided KRONOS · T-42</div></div>
       <div style="margin-bottom:6px"><div class="title" style="font-weight:700">Plot #0842</div><div style="font-size:10px;color:var(--muted)">Siege of Nova Shelf · VANGUARD raid repelled · T-18</div></div>
       <div style="font-size:10px;color:var(--dim)">Battle names derive from stored simulation events.</div>`;
     renderSubplots();
@@ -952,15 +984,15 @@ const app = (function(){
         <div class="forecast-cell"><div class="label">Est. Attack Strength</div><div class="value good">${f.attackerPower}</div></div>
         <div class="forecast-cell"><div class="label">Known Enemy Defense</div><div class="value bad">${f.defenderPower}</div></div>
         <div class="forecast-cell"><div class="label">Win Chance</div><div class="value ${f.winRate>60?'good':f.winRate>30?'warn':'bad'}">${f.winRate}%</div></div>
-        <div class="forecast-cell"><div class="label">Uncertainty</div><div class="value warn">${f.uncertainty}%</div></div>
+        <div class="forecast-cell"><div class="label">Winning rolls</div><div class="value warn">${f.winningRolls} / ${f.totalRolls}</div></div>
         <div class="forecast-cell"><div class="label">Est. Attacker Casualties</div><div class="value bad">${f.attackerCasualties}</div></div>
         <div class="forecast-cell"><div class="label">Resource Commitment</div><div class="value">${f.resourceCommitment.toLocaleString()}</div></div>
         <div class="forecast-cell"><div class="label">Travel Time</div><div class="value">${E.formatMs(f.travelTimeMs)}</div></div>
-        <div class="forecast-cell"><div class="label">Forecast Reliable</div><div class="value ${f.reliable?'good':'bad'}">${f.reliable?'Yes':'No — range shown'}</div></div>
+        <div class="forecast-cell"><div class="label">Forecast</div><div class="value good">Exact</div></div>
       `;
-      document.getElementById('uncFill').style.width = f.uncertainty + '%';
-      document.getElementById('uncLabel').textContent = f.reliable ? 'Narrow confidence band' : 'Wide band — probability not firmly established';
-      document.getElementById('forecastNotes').textContent = `Where reliable probability cannot be established, a range (${f.winRateLow}%–${f.winRateHigh}%) is shown instead of false precision. Seeded simulation: deterministic and reproducible.`;
+      document.getElementById('uncFill').style.width = f.winRate + '%';
+      document.getElementById('uncLabel').textContent = `${f.winningRolls} of ${f.totalRolls} equally likely rolls win`;
+      document.getElementById('forecastNotes').textContent = `Exact chance, not an estimate: the live battle roll is one of ${f.totalRolls} equally likely values (−10% to +10% attacker power); ${f.winningRolls} of them beat this defence. Same formula as the live server resolver (morale −15% once, defender radar ×0.9).`;
       const ctx = { self: { morale: c.morale, estimatedStrength: c.estimatedStrength }, target: { knownDefense: t.defense, reserves: t.reserves, powerGrid: t.powerGrid }, intel: { freshness: t.intel }, factionReputation: c.reputation };
       const recs = E.commanderRecommendation(c.archetype, ctx);
       document.getElementById('cmdrRecBox').innerHTML = '<div style="font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--dim);margin-bottom:4px">Commander recommendation ('+c.name+')</div>'+recs.map(r=>`<div style="font-size:10.5px;color:var(--text);margin:2px 0">• ${r}</div>`).join('');
@@ -979,7 +1011,7 @@ const app = (function(){
         <div style="margin-bottom:8px"><b>Objective:</b> ${state.selectedObjective.replace(/_/g,' ')}</div>
         <div style="margin-bottom:8px"><b>Commander:</b> ${c.name} (${c.callsign}) — ${c.doctrine} doctrine</div>
         <div style="margin-bottom:8px"><b>Committed:</b> ${state.commitment.troops} troops · ${state.commitment.iron.toLocaleString()} iron · ${state.commitment.fuel.toLocaleString()} fuel · ${state.commitment.crystal.toLocaleString()} crystal</div>
-        <div style="margin-bottom:8px"><b>Estimated strength:</b> ${f.attackerPower} vs defense ${f.defenderPower} · win chance ${f.winRate}% (±${f.uncertainty}%)</div>
+        <div style="margin-bottom:8px"><b>Estimated strength:</b> ${f.attackerPower} vs defense ${f.defenderPower} · win chance ${f.winRate}% (${f.winningRolls}/${f.totalRolls} rolls)</div>
         <div style="margin-bottom:8px"><b>Can be lost:</b> ${lost} troops · ${pillage.iron?`${pillage.iron.toLocaleString()} iron pillaged`:'no pillage forecast'}</div>
         <div style="margin-bottom:8px"><b>Risk:</b> ${f.winRate<40?'High — defense outmatches committed force':f.winRate<70?'Moderate — contested outcome':'Low — favorable forecast'}</div>
       `;
@@ -1051,6 +1083,8 @@ const app = (function(){
   // ━━━ Cinematic ━━━
   const cinema = {
     active:false,
+    running:false, // one animation loop at a time
+    speed:1,       // was undefined → elapsed became NaN and phases never advanced
     ctx:null,
     phaseIdx:0,
     paused:false,
@@ -1095,7 +1129,7 @@ const app = (function(){
     toggleSound(){ this.sound = !this.sound; },
     closeCinema(){ document.getElementById('cinema').classList.add('hidden'); this.active=false; },
     loop(){
-      if(!this.active){ return; }
+      if(!this.active){ this.running = false; return; }
       requestAnimationFrame(()=>this.loop());
       if(this.paused) return;
       const dt = 16;
@@ -1162,7 +1196,7 @@ const app = (function(){
     }
   };
   app.cinema = cinema;
-  cinema.init();
+  // cinema.init() moved into init(): it needs state.commanders, which init() builds.
 
   // ━━━ AAR ━━━
   function openAAR(battleName){
@@ -1193,18 +1227,18 @@ const app = (function(){
         <div class="aar-card"><div class="h5">Rand Factor</div><div class="big">${r.randFactor}</div></div>
         <div class="aar-card"><div class="h5">Attacker Casualties</div><div class="big">${Math.round((r.attacker.troops||100)*0.4)}</div></div>
         <div class="aar-card"><div class="h5">Iron Expended</div><div class="big">${(r.attacker.iron||500).toLocaleString()}</div></div>
-        <div class="aar-card"><div class="h5">Territory Effect</div><div class="big">${r.outcome==='attacker_wins'?'Plot captured':'Plot held'}</div></div>
+        <div class="aar-card"><div class="h5">Territory Effect</div><div class="big">${r.outcome==='attacker_wins'?'30% of stored resources pillaged · owner unchanged':'Defence held'}</div></div>
       </div>
       <div style="margin:14px 0"><div style="font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--dim);margin-bottom:6px">Calculation Breakdown</div><div class="breakdown">
         <div class="line">Raw attacker power = troops×10 + iron×0.5 + fuel×0.8 + crystal×1.2 + commander bonus</div>
-        <div class="line">Morale debuff: ${r.attacker.moraleDebuff?'active (−25%)':'none'}</div>
+        <div class="line">Morale debuff: ${r.attacker.moraleDebuff?'active (−15%)':'none'}</div>
         <div class="line">Defender terrain: plains ×1.0 · improvements: turret L2 + shield_gen L1</div>
         <div class="line">Random factor: ${r.randFactor} (±10% seeded variance)</div>
         <div class="line">Adjusted attacker ${round2(r.attackerPower)} vs defender ${round2(r.defenderPower)}</div>
         <div class="line">Outcome: ${r.outcome.replace('_',' ')}</div>
       </div></div>
       <div style="margin:14px 0"><div style="font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--dim);margin-bottom:6px">Commander Analysis</div><div style="font-size:11px;color:var(--text);line-height:1.6">${c.name} (${c.doctrine} doctrine): ${E.commanderRecommendation(c.archetype,{self:{morale:85,estimatedStrength:c.estimatedStrength},target:{knownDefense:60},intel:{freshness:80},factionReputation:c.reputation}).join(' ')}</div></div>
-      <div style="margin:14px 0"><div style="font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--dim);margin-bottom:6px">Recommended Next Actions</div><div style="font-size:11px;color:var(--text);line-height:1.6">• Reinforce captured plot<br>• Repair damage<br>• Plan next operation</div></div>
+      <div style="margin:14px 0"><div style="font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--dim);margin-bottom:6px">Recommended Next Actions</div><div style="font-size:11px;color:var(--text);line-height:1.6">${r.outcome==='attacker_wins'?'• Collect the pillaged resources<br>• Expect a counter-attack on the weakened plot<br>• Plan next operation':'• Rebuild defences<br>• Evacuate stored resources<br>• Reinforce threatened subplots'}</div></div>
       <div class="btn-row" style="margin-top:16px">
         <button class="btn ghost" onclick="app.cinema.replay();this.parentElement.parentElement.remove()">Watch Replay</button>
         <button class="btn primary" onclick="this.parentElement.parentElement.remove();app.planner.go(1)">Plan Next Operation</button>
@@ -1226,7 +1260,8 @@ const app = (function(){
   // Expose
   app.show = show;
   app.simulateIncomingThreat = defense.simulateIncomingThreat;
-  app.runCinematic = function(){ document.getElementById('cinema').classList.remove('hidden'); cinema.active=true; cinema.resetBattle(); };
+  // The loop exits while the cinema is closed, so opening it must (re)start the loop.
+  app.runCinematic = function(){ document.getElementById('cinema').classList.remove('hidden'); cinema.active=true; cinema.resize(); cinema.resetBattle(); if(!cinema.running){ cinema.running=true; cinema.loop(); } };
   app.selectCommander = function(id){ state.selectedCommander=id; renderCommanderCard(); renderCommandersView(); };
   app.closeCinema = function(){ document.getElementById('cinema').classList.add('hidden'); cinema.active=false; };
 

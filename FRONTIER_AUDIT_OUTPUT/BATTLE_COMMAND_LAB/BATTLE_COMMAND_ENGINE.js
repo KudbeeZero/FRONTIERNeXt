@@ -40,10 +40,11 @@
   const CRYSTAL_POWER_FACTOR = 1.2;
   const BASE_DEFENSE_POWER = 15;
   const IMPROVEMENT_DEFENSE_PER_LEVEL = 5;
-  const MORALE_ATTACK_PENALTY = 0.25;
+  const MORALE_ATTACK_PENALTY = 0.15; // live: shared/schema.ts MORALE_ATTACK_PENALTY, applied once in resolve.ts
+  const RADAR_ATTACK_MOD = 0.9;        // live: profileAdapter.buildLegacyBattleInput — defender radar scales every attacker input
   const RAND_FACTOR_MAX = 10;
   const PILLAGE_RATE = 0.3;
-  const ORBITAL_HAZARD_DEFENSE_PENALTY = 0.2;
+  const ORBITAL_HAZARD_DEFENSE_PENALTY = 0.2; // supported by resolve.ts, but every live caller passes orbitalHazardActive:false — PROPOSED only
 
   const BIOME_DEFENSE_MOD = {
     mountain: 1.4,
@@ -210,7 +211,7 @@
     { id: "initial_engagement", label: "Initial Engagement", desc: "First contact — skirmish at the perimeter." },
     { id: "tactical_decision", label: "Tactical Decision", desc: "Commander chooses commit reserves, change formation, or retreat." },
     { id: "countermeasure", label: "Countermeasure", desc: "Defender activates shields, turrets, or electronic warfare." },
-    { id: "final_resolution", label: "Final Resolution", desc: "The battle resolves; territory changes hands or holds." },
+    { id: "final_resolution", label: "Final Resolution", desc: "The battle resolves: the defence holds, or the attacker pillages 30% of stored resources. Ownership never changes (live rule)." },
     { id: "after_action", label: "After-Action Report", desc: "Casualties, loot, experience, and commander analysis." },
   ];
 
@@ -234,7 +235,7 @@
   function generateCommanderDNA(archetype, seed) {
     const arch = COMMANDER_ARCHETYPES[archetype];
     const dna = {};
-    for (const t of TRAIT_ORDER) dna[t] = 50 + (arch.bias[t] || 0);
+    for (const t of TRAIT_ORDER) dna[t] = 50 + ((arch.bias || {})[t] || 0); // architect/diplomat have no bias table
     const rng = mulberry32(seed);
     for (const t of TRAIT_ORDER) {
       const variation = Math.floor(rng() * 21) - 10;
@@ -277,10 +278,13 @@
     BIOME_DEFENSE_MOD,
 
     // Power calc (mirrors real engine)
-    computeAttackerPower(troops, iron, fuel, crystal, commanderBonus, moraleDebuff) {
-      let raw = troops * TROOPS_POWER_FACTOR + iron * IRON_POWER_FACTOR + fuel * FUEL_POWER_FACTOR + crystal * CRYSTAL_POWER_FACTOR + commanderBonus;
+    // Unrounded on purpose: the live resolver compares unrounded powers; round only for display.
+    // Crystal is folded in exactly once (live folds crystal × 1.2 into commanderBonus in the adapter).
+    computeAttackerPower(troops, iron, fuel, crystal, commanderBonus, moraleDebuff, targetHasRadar) {
+      let raw = troops * TROOPS_POWER_FACTOR + iron * IRON_POWER_FACTOR + fuel * FUEL_POWER_FACTOR + (crystal || 0) * CRYSTAL_POWER_FACTOR + commanderBonus;
+      if (targetHasRadar) raw *= RADAR_ATTACK_MOD;
       if (moraleDebuff) raw *= 1 - MORALE_ATTACK_PENALTY;
-      return round2(raw);
+      return raw;
     },
 
     computeDefenderPower(defenseLevel, biome, improvements, orbitalHazard) {
@@ -290,7 +294,7 @@
         .reduce((s, i) => s + i.level * IMPROVEMENT_DEFENSE_PER_LEVEL, 0);
       let raw = (defenseLevel * BASE_DEFENSE_POWER + improvementBonus) * biomeMod;
       if (orbitalHazard) raw *= 1 - ORBITAL_HAZARD_DEFENSE_PENALTY;
-      return round2(raw);
+      return raw;
     },
 
     // Deterministic resolution core (mirrors resolveBattleFromPowers)
@@ -311,7 +315,8 @@
 
     resolveBattle(input) {
       const log = [];
-      const rawAttackerPower = this.computeAttackerPower(input.troopsCommitted, input.resourcesBurned.iron, input.resourcesBurned.fuel, input.resourcesBurned.crystal || 0, input.commanderBonus, input.moraleDebuffActive);
+      // Morale is applied exactly once, below (it used to be applied here AND below).
+      const rawAttackerPower = this.computeAttackerPower(input.troopsCommitted, input.resourcesBurned.iron, input.resourcesBurned.fuel, input.resourcesBurned.crystal || 0, input.commanderBonus, false, input.targetHasRadar);
       log.push({ phase: "power_calc", message: `Raw attacker power: ${round2(rawAttackerPower)} (troops=${input.troopsCommitted}, iron=${input.resourcesBurned.iron}, fuel=${input.resourcesBurned.fuel}, crystal=${input.resourcesBurned.crystal || 0}, cmdBonus=${input.commanderBonus})` });
 
       let attackerPower = rawAttackerPower;
@@ -348,22 +353,20 @@
     // ━━━ Tactical forecast with uncertainty ━━━
     forecast(attacker, defender, objective, seed = 42) {
       const rng = mulberry32(seed);
-      const atkPower = this.computeAttackerPower(attacker.troops, attacker.iron, attacker.fuel, attacker.crystal || 0, attacker.commanderBonus, attacker.moraleDebuff);
+      const atkPower = this.computeAttackerPower(attacker.troops, attacker.iron, attacker.fuel, attacker.crystal || 0, attacker.commanderBonus, attacker.moraleDebuff, defender.hasRadar);
       const defPower = this.computeDefenderPower(defender.defenseLevel, defender.biome, defender.improvements, defender.orbitalHazard);
-      // Run N seeded trials to produce a confidence range (not false precision)
-      const trials = 200;
+      // Exact, not sampled: the live roll is one of ${2 * RAND_FACTOR_MAX + 1} equally likely integers in
+      // [-RAND_FACTOR_MAX, +RAND_FACTOR_MAX]; the attacker wins on roll r iff atk × (1 + r/100) > def.
+      const trials = 2 * RAND_FACTOR_MAX + 1;
       let wins = 0;
-      const outcomes = [];
-      for (let i = 0; i < trials; i++) {
-        const r = this.resolveFromPowers(atkPower, defPower, hashSeed("forecast", seed, i));
-        if (r.outcome === "attacker_wins") wins++;
-        outcomes.push(r.attackerPower > r.defenderPower ? 1 : 0);
+      let minWinningRoll = null;
+      for (let r = -RAND_FACTOR_MAX; r <= RAND_FACTOR_MAX; r++) {
+        if (atkPower * (1 + r / 100) > defPower) { wins++; if (minWinningRoll === null) minWinningRoll = r; }
       }
       const winRate = wins / trials;
-      // Uncertainty band: standard error
-      const se = Math.sqrt(winRate * (1 - winRate) / trials);
-      const low = clamp(winRate - 1.96 * se, 0, 1);
-      const high = clamp(winRate + 1.96 * se, 0, 1);
+      const low = winRate;  // exact probability → no confidence band
+      const high = winRate;
+      const se = 0;
       // Estimated casualties (deterministic heuristic)
       const attackerCasualties = Math.round(attacker.troops * (1 - winRate) * 0.6);
       const defenderCasualties = Math.round(defender.troops * winRate * 0.5);
@@ -383,7 +386,11 @@
         resourceCommitment,
         travelTimeMs,
         travelTimeLabel: this.formatMs(travelTimeMs),
-        reliable: se < 0.05,
+        reliable: true,
+        exact: true,
+        winningRolls: wins,
+        totalRolls: trials,
+        minWinningRoll,
       };
     },
 
@@ -457,12 +464,12 @@
         resourceExpenditure: { iron: attacker.battle.iron, fuel: attacker.battle.fuel, crystal: attacker.battle.crystal || 0 },
         casualties: { attacker: attackerCasualties, defender: defenderCasualties },
         pillage: { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal },
-        territoryEffect: outcome === "attacker_wins" ? "Target plot captured by attacker" : "Target plot retained by defender",
+        territoryEffect: outcome === "attacker_wins" ? "30% of stored resources pillaged; ownership unchanged (live rule: battles never transfer the plot)" : "Target plot retained by defender",
         experienceEarned: outcome === "attacker_wins" ? 120 : 40,
         successfulDecisions: ["Reserve commitment timed", "Formation held under pressure"],
         failedDecisions: [],
         commanderAnalysis: context.attackerCommander ? `${context.attackerCommander.name} (${COMMANDER_ARCHETYPES[context.attackerCommander.archetype]?.doctrine || "standard"} doctrine)` : "No commander assigned",
-        recommendedNextActions: outcome === "attacker_wins" ? ["Reinforce captured plot", "Repair damage", "Plan next operation"] : ["Rebuild defenses", "Evacuate resources", "Reinforce threatened subplots"],
+        recommendedNextActions: outcome === "attacker_wins" ? ["Collect the pillaged resources", "Expect a counter-attack on the weakened plot", "Plan next operation"] : ["Rebuild defenses", "Evacuate resources", "Reinforce threatened subplots"],
         calculationBreakdown: breakdown,
         log,
       };
@@ -480,9 +487,9 @@
             battleId: `bal-${biome}-${i}`, attackerId: "a", defenderId: "d", plotId: i,
             troopsCommitted: opts.troops ?? 40,
             resourcesBurned: { iron: opts.iron ?? 50, fuel: opts.fuel ?? 50 },
-            commanderBonus: 0, moraleDebuffActive: false,
+            commanderBonus: opts.commanderBonus ?? 0, moraleDebuffActive: !!opts.moraleDebuff, targetHasRadar: !!opts.radar,
             defenseLevel: opts.defenseLevel ?? 5, biome,
-            improvements: [], orbitalHazardActive: false,
+            improvements: opts.improvements ?? [], orbitalHazardActive: !!opts.orbitalHazard,
             randomSeed: hashSeed("bal", biome, i),
           };
           const r = this.resolveBattle(input);
@@ -490,7 +497,10 @@
           sumAtk += r.attackerPower;
           sumDef += r.defenderPower;
         }
-        results.push({ biome, defenseMod: BIOME_DEFENSE_MOD[biome], trials, wins, winRate: wins / trials, avgAttackerPower: sumAtk / trials, avgDefenderPower: sumDef / trials });
+        const exact = this.forecast(
+          { troops: opts.troops ?? 40, iron: opts.iron ?? 50, fuel: opts.fuel ?? 50, crystal: 0, commanderBonus: opts.commanderBonus ?? 0, moraleDebuff: !!opts.moraleDebuff },
+          { defenseLevel: opts.defenseLevel ?? 5, biome, improvements: opts.improvements ?? [], orbitalHazard: !!opts.orbitalHazard, hasRadar: !!opts.radar, troops: 0 });
+        results.push({ biome, defenseMod: BIOME_DEFENSE_MOD[biome], trials, wins, winRate: wins / trials, exactWinRate: exact.winRate / 100, avgAttackerPower: sumAtk / trials, avgDefenderPower: sumDef / trials });
       }
       return results;
     },
