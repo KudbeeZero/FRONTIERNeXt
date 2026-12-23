@@ -673,14 +673,14 @@ export function BattlePlanner({
           )}
           <Button
             variant={isLaunchEnabled(launchState) ? "destructive" : "default"}
-            className="flex-1 font-display uppercase tracking-wide text-xs"
+            className="flex-1 min-w-0 font-display uppercase tracking-wide text-xs"
             disabled={footerDisabled()}
             onClick={footerAction}
             data-testid="planner-cta"
           >
             {(attacking) && <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />}
             {(step === "review" || step === "launch") && !attacking && <Swords className="w-3.5 h-3.5 mr-2" />}
-            {footerLabel()}
+            <span className="truncate">{footerLabel()}</span>
           </Button>
         </div>
       </div>

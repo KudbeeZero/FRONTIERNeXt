@@ -28,4 +28,10 @@ describe("War Room target lists", () => {
   it("the Commander panel scroll area cannot grow wider than its rail", () => {
     expect(read("../components/game/CommanderPanel.tsx")).toContain("[&_[data-radix-scroll-area-viewport]>div]:!block");
   });
+
+  it("the planner's launch button truncates long states instead of widening the rail", () => {
+    const src = read("../components/game/BattlePlanner.tsx");
+    expect(src).toMatch(/className="flex-1 min-w-0 font-display uppercase tracking-wide text-xs"/);
+    expect(src).toContain('<span className="truncate">{footerLabel()}</span>');
+  });
 });
