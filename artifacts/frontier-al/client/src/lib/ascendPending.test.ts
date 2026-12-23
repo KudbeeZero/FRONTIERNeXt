@@ -24,3 +24,13 @@ describe("claimedAscendAmount", () => {
     expect(claimedAscendAmount({ success: true }, 3)).toBe(3);
   });
 });
+
+describe("ascendRatePerDay", () => {
+  it("is the rate the server pays (from improvements), not the stored column", async () => {
+    const { ascendRatePerDay } = await import("./ascendPending");
+    const { calculateAscendPerDay } = await import("@shared/schema");
+    const p = plot({ ascendPerDay: 1, improvements: [] } as Partial<LandParcel>);
+    expect(ascendRatePerDay(p)).toBe(calculateAscendPerDay([]));
+    expect(ascendRatePerDay(p)).not.toBe(1);
+  });
+});

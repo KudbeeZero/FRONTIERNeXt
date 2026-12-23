@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import type { LandParcel, Player } from "@shared/schema";
 import { biomeColors, biomeBonuses, UPGRADE_COSTS } from "@shared/schema";
 import { checkPlotUpgrade } from "@shared/upgradeRules";
+import { ascendRatePerDay } from "@/lib/ascendPending";
 import { effectiveMineCooldownMs, mineCooldownRemainingMs } from "@/lib/mining";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -106,7 +107,7 @@ function PlotRow({
           </span>
           <span className="flex items-center gap-0.5 text-primary ml-auto">
             <Zap className="w-2.5 h-2.5" />
-            {parcel.ascendPerDay.toFixed(1)}/day
+            {ascendRatePerDay(parcel).toFixed(1)}/day
           </span>
           <span className="flex items-center gap-0.5 text-muted-foreground">
             <Shield className="w-2.5 h-2.5" /> Lv{parcel.defenseLevel}
@@ -398,7 +399,7 @@ export function CommandCenterPanel({
   }, [ownedParcels, searchQuery]);
 
   const totalAscendRate = useMemo(
-    () => ownedParcels.reduce((s, p) => s + p.ascendPerDay, 0),
+    () => ownedParcels.reduce((s, p) => s + ascendRatePerDay(p), 0),
     [ownedParcels]
   );
   const totalAscendPending = useMemo(
