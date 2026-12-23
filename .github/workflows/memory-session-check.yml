@@ -7,15 +7,12 @@ name: Memory Layer Session Check
 # .github/workflows/session-log.yml (runs on push to main).
 
 on:
+  # Development-branch push trigger removed (owner directive 2026-12-23, local-first
+  # development). It used to run on pushes to feat/**, fix/** and chore/** touching
+  # docs/memory/**. The pull-request check below stays: it is path-scoped and takes seconds.
+  workflow_dispatch: {}
   pull_request:
     branches: [main]
-    paths:
-      - 'docs/memory/**'
-  push:
-    branches:
-      - 'feat/**'
-      - 'fix/**'
-      - 'chore/**'
     paths:
       - 'docs/memory/**'
 

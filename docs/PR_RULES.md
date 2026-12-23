@@ -48,19 +48,30 @@ this file wins for pull requests, branches, CI and coordination.
 ## 5. Lifecycle, gates and CI cost
 
 - **Open as draft.** Mark ready only after the local gates pass and the PR body is complete.
-- **Local gates before every push** (run from `artifacts/frontier-al`, one at a time):
+- **Local-first verification (owner, 2026-12-23).** GitHub CI no longer runs automatically;
+  local gates replace it for routine work (from the repository root, one at a time):
   ```
-  corepack pnpm run check
-  corepack pnpm run test:server
-  corepack pnpm run test
+  corepack pnpm verify:quick     # during development: changed-file checks, secrets, tsc, related tests
+  corepack pnpm verify:full      # before a routine merge: all suites, database suite, build, migrations, audit
+  corepack pnpm verify:release   # before a release: full, plus the manual gates it lists
+  corepack pnpm verify:status    # is the last stamp still valid for this tree?
   ```
-  Push only when all three pass. Restore `client/src/components/mission-control/`
-  after `check` regenerates it.
+  Each run writes `.verify/<mode>.json` with the tested commit and a working-tree
+  fingerprint. Any later edit makes the stamp stale. Run focused tests throughout
+  development; run `verify:quick` before every push. Restore
+  `client/src/components/mission-control/` after `check` regenerates it.
+- **SKIPPED is not PASS.** A run with a skipped step reports `INCOMPLETE`. A step that does
+  not apply (no files of that kind changed) reports `N/A`. A required manual step (browser
+  acceptance when client files changed) reports `PASS-PENDING-MANUAL` until it is done and
+  recorded in the PR. Never describe an incomplete, pending or stale run as passing.
+  The dependency audit is reported as `WARN` with advisory counts (main already carries
+  known advisories); a PR that raises the critical or high count says so in its body.
 - **Push once per review round.** Batch review fixes into one commit. Do not push
   progress updates or every incremental edit.
-- **CI runs on pull requests and on pushes to `main`.** Superseded runs for the same
-  ref are cancelled. Draft pull requests skip the heavy job. Marking a PR ready runs
-  the full set of checks, because the workflow lists `ready_for_review`.
+- **GitHub CI is manual** (`gh workflow run ci.yml --ref <branch>`). The workflow file is
+  kept unchanged apart from its triggers, and its header shows how to restore them. Run it
+  for releases, for financial/auth/infrastructure PRs, and when `verify:full` cannot
+  complete a step locally. CodeQL and other security scanning stay automatic.
 - Do not add workflows unless one is necessary. Do not bypass financial or security gates.
 - **Test first.** A behaviour change includes a test that fails before the fix and
   passes after. The PR names it.
@@ -69,7 +80,13 @@ this file wins for pull requests, branches, CI and coordination.
 
 ## 6. Merging
 
-- Merge only when CI is green on the exact head commit and review comments are resolved.
+- **Routine PRs:** merge only when `verify:full` reports `PASS` for the exact head commit
+  with a clean tree (`verify:status` shows VALID, commit equals the PR head), review
+  comments are resolved, and browser verification is done for UI changes. Paste the
+  stamp summary (commit, result, step list with test counts) into the PR before merging.
+- **Financial, blockchain, ASA, auth, infrastructure and migration PRs** (and #302):
+  additionally need a green manual GitHub CI run on the exact head and the gates below.
+- Never merge a failed, incomplete, stale or unverified change.
 - **The owner approves each merge** unless the owner has separately authorized it.
 - Funds, ASA, auth and mint changes need the independent review recorded in
   `docs/audits/` before merge. MainNet stays blocked until `/mainnet-gate` and

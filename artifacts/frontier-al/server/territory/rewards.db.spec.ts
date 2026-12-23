@@ -109,6 +109,22 @@ describe.skipIf(!BASE)("base mining rewards (DbTerritoryStore / Postgres)", () =
     expect(await player(playerId)).toMatchObject({ xenorite_vault: 2, boxes: 2 });
   });
 
+  it("a collection adds what it moved to the player's lifetime mined totals, once", async () => {
+    const { playerId, parcelId } = await setup(minerBuildings);
+    const totals = async () => (await pool.query(
+      `SELECT total_iron_mined AS i, total_fuel_mined AS f, total_crystal_mined AS c FROM players WHERE id = $1`, [playerId])).rows[0];
+    expect(await totals()).toMatchObject({ i: 0, f: 0, c: 0 });
+    const store = new Store(db);
+    const r = await collect(store, playerId, parcelId, T0 + 30 * MIN, always);
+    expect(r.moved.iron).toBeGreaterThan(0);
+    const after = await totals();
+    expect(Number(after.i)).toBe(Math.round(r.moved.iron));
+    expect(Number(after.f)).toBe(Math.round(r.moved.fuel ?? 0));
+    expect(Number(after.c)).toBe(Math.round(r.moved.crystal ?? 0));
+    await collect(store, playerId, parcelId, T0 + 30 * MIN, always); // nothing new to move
+    expect(await totals()).toEqual(after);
+  });
+
   it("a base without a Mine pays nothing, even for a player holding large balances", async () => {
     const { playerId, parcelId } = await setup({ headquarters: 1 }, { iron: 99_999 });
     const r = await collect(new Store(db), playerId, parcelId, T0 + 600 * MIN, always);
