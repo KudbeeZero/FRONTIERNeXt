@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import type { Player, LandParcel } from "@shared/schema";
 import { biomeColors } from "@shared/schema";
 import { mineCooldownRemainingMs } from "@/lib/mining";
-import { pendingAscendTotal } from "@/lib/ascendPending";
+import { ascendRatePerDay, pendingAscendTotal } from "@/lib/ascendPending";
 
 function formatCooldown(ms: number): string {
   const m = Math.floor(ms / 60000);
@@ -105,7 +105,7 @@ function LandCard({
             <Gem className="w-3 h-3" /> {parcel.crystalStored}
           </span>
           <span className="flex items-center gap-1 text-primary ml-auto">
-            <Zap className="w-3 h-3" /> {parcel.ascendPerDay.toFixed(1)}/day
+            <Zap className="w-3 h-3" /> {ascendRatePerDay(parcel).toFixed(1)}/day
           </span>
         </div>
 

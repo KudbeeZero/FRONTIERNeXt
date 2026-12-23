@@ -1,4 +1,4 @@
-import type { LandParcel } from "@shared/schema";
+import { calculateAscendPerDay, type LandParcel } from "@shared/schema";
 
 /**
  * ASCEND the player can claim right now. The server's game state already folds
@@ -15,4 +15,9 @@ export function pendingAscendTotal(parcels: readonly LandParcel[], playerId: str
 export function claimedAscendAmount(data: unknown, fallback: number): number {
   const amount = (data as { claimed?: { amount?: unknown } } | null)?.claimed?.amount;
   return typeof amount === "number" ? amount : fallback;
+}
+
+/** ASCEND per day this plot earns — the same formula the server pays with. */
+export function ascendRatePerDay(parcel: Pick<LandParcel, "improvements">): number {
+  return calculateAscendPerDay(parcel.improvements ?? []);
 }
