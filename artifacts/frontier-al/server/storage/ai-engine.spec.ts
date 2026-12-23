@@ -609,6 +609,40 @@ describe("human protections (AI_HUMAN_PROTECTION)", () => {
     expect(s.attacks.some((a) => a.targetParcelId === "human_p")).toBe(false);
     expect(humanShieldSummary().UNAVAILABLE).toBeGreaterThan(0);
   });
+  it("two factions cannot pile onto the same human in one tick", async () => {
+    process.env.AI_HUMAN_PROTECTION = "true";
+    const vanguard = playerRow({ id: "vanguard", name: "VANGUARD", aiBehavior: "expansionist", iron: 100, fuel: 100, ownedParcels: ["v_own", "v2"] });
+    const nexus = playerRow({ id: "nexus", name: "NEXUS-7", aiBehavior: "expansionist", iron: 100, fuel: 100, ownedParcels: ["n_own", "n2"] });
+    const s = makeScenario([vanguard, nexus], [
+      parcelRow({ id: "v_own", ownerId: "vanguard", ownerType: "ai", lat: 30, lng: 30 }),
+      parcelRow({ id: "v2", ownerId: "vanguard", ownerType: "ai", lat: 30.01, lng: 30 }),
+      parcelRow({ id: "n_own", ownerId: "nexus", ownerType: "ai", lat: 38, lng: 30 }),
+      parcelRow({ id: "n2", ownerId: "nexus", ownerType: "ai", lat: 38.01, lng: 30 }),
+      parcelRow({ id: "h_a", ownerId: "h1", ownerType: "player", lat: 34, lng: 30, richness: 90, defenseLevel: 1 }),
+      parcelRow({ id: "h_b", ownerId: "h1", ownerType: "player", lat: 34.01, lng: 30, richness: 10, defenseLevel: 1 }),
+      parcelRow({ id: "h_c", ownerId: "h1", ownerType: "player", lat: 34.02, lng: 30, richness: 10, defenseLevel: 1 }),
+    ]);
+    // Each faction reaches the human (4° away) but not the other faction (8° away).
+    // A db that can answer the human-protection queries: one human, no history, no battles.
+    const human = { id: "h1", attacksWon: 0, attacksLost: 0 };
+    const db = {
+      ...s.db,
+      select: (projection?: any) => ({
+        from: (table: any) => {
+          const rows =
+            table === playersTable ? (projection && "attacksWon" in projection ? [human] : [vanguard, nexus]) :
+            table === parcelsTable ? s.db.select().from(parcelsTable) : [];
+          const promise: any = Promise.resolve(rows);
+          promise.where = () => promise;
+          promise.groupBy = () => Promise.resolve([]);
+          return promise;
+        },
+      }),
+    };
+    await runAITurn(db as any, s.ops as any);
+    expect(s.attacks.filter((a) => ["h_a", "h_b", "h_c"].includes(a.targetParcelId))).toHaveLength(1);
+    expect(humanShieldSummary().PILE_ON).toBeGreaterThan(0);
+  });
   it("with the policy off (default), human land is attackable as before", async () => {
     const vanguard = playerRow({ id: "vanguard", name: "VANGUARD", aiBehavior: "raider", iron: 100, fuel: 100, ownedParcels: ["v_own", "v2"] });
     const s = makeScenario([vanguard], [
