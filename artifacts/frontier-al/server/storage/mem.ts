@@ -1,3 +1,4 @@
+import { checkPlotUpgrade, applyPlotUpgrade } from "@shared/upgradeRules";
 import { randomUUID } from "crypto";
 import type { TradeOrder, InsertTradeOrder } from "../db-schema";
 import type { BattleReplayRecord } from "../services/redis";
@@ -67,7 +68,6 @@ import {
   SATELLITE_YIELD_BONUS,
   calculateAscendPerDay,
   MORALE_DEBUFF_BASE_MS,
-  MORALE_ATTACK_PENALTY,
   ATTACK_COOLDOWN_PER_LOSS_MS,
   PILLAGE_RATE,
   CASCADE_DEFENSE_PENALTY,
@@ -77,8 +77,9 @@ import {
   RARE_MINERAL_VAULT_CAP,
 } from "@shared/schema";
 import type { FacilityType, DefenseImprovementType } from "@shared/schema";
+import { MORALE_ATTACK_PENALTY, INFLUENCE_YIELD_THRESHOLD } from "../engine/battle/tuning.js";
 import { generateFibonacciSphere, sphereDistance, type PlotCoord } from "../sphereUtils";
-import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit, weaponHitDescription, withWeaponHits, WEAPON_HIT_HISTORY, assertMineStorageAvailable } from "./game-rules";
+import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit, weaponHitDescription, withWeaponHits, WEAPON_HIT_HISTORY, assertMineStorageAvailable, computeLiveAscendAccrued } from "./game-rules";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
@@ -282,9 +283,12 @@ export class MemStorage implements IStorage {
       playerFactionMap.set(p.id, { isAi: p.isAI, name: p.name, playerFactionId: p.playerFactionId });
     }
 
+    const now = Date.now();
     return {
       parcels: Array.from(this.parcels.values()).map((p) => ({
         ...p,
+        // Same overlay as DbStorage: what a claim would pay right now.
+        ascendAccumulated: computeLiveAscendAccrued(p, now),
         effectiveFaction: resolveParcelFaction(p, p.ownerId ? (playerFactionMap.get(p.ownerId) ?? null) : null),
       })),
       players: Array.from(this.players.values()),
@@ -654,6 +658,9 @@ export class MemStorage implements IStorage {
       const parcel = this.parcels.get(parcelId);
       if (!parcel) continue;
 
+      // Same rule as DbStorage.claimAscend: a plot below the influence threshold
+      // defers its ASCEND until repaired (kept, not paid, not lost).
+      if ((parcel.influence ?? 100) < INFLUENCE_YIELD_THRESHOLD) continue;
       this.updateAscendAccumulation(parcel);
       totalClaimed += parcel.ascendAccumulated;
       parcel.ascendAccumulated = 0;
@@ -809,27 +816,13 @@ export class MemStorage implements IStorage {
     if (!parcel || !player) throw new Error("Invalid parcel or player");
     if (parcel.ownerId !== player.id) throw new Error("You don't own this territory");
 
-    const cost = UPGRADE_COSTS[action.upgradeType];
-    if (!cost) throw new Error("Invalid upgrade type");
-    if (player.iron < cost.iron || player.fuel < cost.fuel) throw new Error("Insufficient resources");
+    // Shared rule: refuse (without charging) an upgrade that is invalid, already at its cap, or unaffordable.
+    const check = checkPlotUpgrade(parcel, action.upgradeType, player);
+    if (!check.ok) throw new Error(check.reason);
 
-    player.iron -= cost.iron;
-    player.fuel -= cost.fuel;
-
-    switch (action.upgradeType) {
-      case "defense":
-        parcel.defenseLevel = Math.min(10, parcel.defenseLevel + 1);
-        break;
-      case "yield":
-        parcel.yieldMultiplier += 0.2;
-        break;
-      case "mine":
-        parcel.richness = Math.min(100, parcel.richness + 10);
-        break;
-      case "bunker":
-        parcel.influenceRepairRate = (parcel.influenceRepairRate ?? 24) + 5;
-        break;
-    }
+    player.iron -= check.cost.iron;
+    player.fuel -= check.cost.fuel;
+    Object.assign(parcel, applyPlotUpgrade(parcel, check.type));
 
     this.events.push({
       id: randomUUID(),

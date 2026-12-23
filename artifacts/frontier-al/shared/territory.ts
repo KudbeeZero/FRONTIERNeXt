@@ -4,6 +4,7 @@
  * these with its own clock; the client uses them to label costs and timers.
  */
 import { biomeBonuses, type BiomeType } from "./schema";
+import { accrueRewardProgress } from "./baseRewards";
 
 export const BUILDING_TYPES = [
   "headquarters",
@@ -50,11 +51,13 @@ export interface Terrain {
   fuel: number;
   crystal: number;
   fertility: number;
+  /** The plot's purchased yield upgrade (1 = none). Scales iron, fuel and crystal, never food or research. */
+  yield: number;
 }
 
-export function terrainOf(biome: BiomeType, richness: number): Terrain {
+export function terrainOf(biome: BiomeType, richness: number, yieldMultiplier = 1): Terrain {
   const b = biomeBonuses[biome];
-  return { biome, richness, ore: b.ironMod, fuel: b.fuelMod, crystal: b.crystalMod, fertility: FERTILITY[biome] };
+  return { biome, richness, ore: b.ironMod, fuel: b.fuelMod, crystal: b.crystalMod, fertility: FERTILITY[biome], yield: yieldMultiplier > 0 ? yieldMultiplier : 1 };
 }
 
 export interface Construction {
@@ -72,6 +75,12 @@ export interface BaseState {
   /** Produced but not yet collected. Fractions are kept between collections. */
   stock: Stock;
   accruedAt: number;
+  /**
+   * Rare-drop progress in whole-and-fractional rolls (see shared/baseRewards.ts).
+   * It grows only with productive Mine time and is spent only by a collection
+   * that moves resources. Missing on rows saved before this existed (read as 0).
+   */
+  rewardProgress?: number;
 }
 
 export function emptyStock(): Stock {
@@ -79,7 +88,7 @@ export function emptyStock(): Stock {
 }
 
 export function newBase(now: number): BaseState {
-  return { buildings: {}, construction: null, stock: emptyStock(), accruedAt: now };
+  return { buildings: {}, construction: null, stock: emptyStock(), accruedAt: now, rewardProgress: 0 };
 }
 
 const level = (b: Buildings, t: BuildingType) => b[t] ?? 0;
@@ -99,13 +108,26 @@ export function powerOf(b: Buildings): { supply: number; demand: number; efficie
 export function ratesPerMinute(b: Buildings, terrain: Terrain): Stock {
   const rich = terrain.richness / 100;
   const { efficiency } = powerOf(b);
+  const y = terrain.yield ?? 1; // older clients/snapshots without the field
   return {
-    iron: 8 * level(b, "mine") * terrain.ore * rich * efficiency,
-    crystal: 1 * level(b, "mine") * terrain.crystal * rich * efficiency,
-    fuel: 4 * level(b, "power_plant") * terrain.fuel,
+    iron: 8 * level(b, "mine") * terrain.ore * rich * efficiency * y,
+    crystal: 1 * level(b, "mine") * terrain.crystal * rich * efficiency * y,
+    fuel: 4 * level(b, "power_plant") * terrain.fuel * y,
     food: 5 * level(b, "farm") * terrain.fertility * efficiency,
     research: 2 * level(b, "research_facility") * efficiency,
   };
+}
+
+/**
+ * Minutes of `minutes` in which a Mine actually produced: it exists, it is powered
+ * (rate above zero) and its iron or crystal store still had room. A Mine that sits
+ * full or unpowered earns no reward progress.
+ */
+export function productiveMineMinutes(stock: Stock, rates: Stock, cap: number, minutes: number, hasMine: boolean): number {
+  if (!hasMine || !(minutes > 0)) return 0;
+  const untilFull = (r: "iron" | "crystal") => (rates[r] > 0 ? Math.max(0, (cap - stock[r]) / rates[r]) : 0);
+  const room = Math.max(untilFull("iron"), untilFull("crystal"));
+  return Math.min(minutes, room);
 }
 
 function produce(state: BaseState, terrain: Terrain, until: number): BaseState {
@@ -114,11 +136,12 @@ function produce(state: BaseState, terrain: Terrain, until: number): BaseState {
   const cap = capacityOf(state.buildings);
   const rates = ratesPerMinute(state.buildings, terrain);
   const stock = { ...state.stock };
+  const productive = productiveMineMinutes(state.stock, rates, cap, minutes, level(state.buildings, "mine") > 0);
   for (const r of TERRITORY_RESOURCES) {
     // Never shrink what is already stored, even if it sits above the cap.
     stock[r] = Math.max(stock[r], Math.min(cap, stock[r] + rates[r] * minutes));
   }
-  return { ...state, stock, accruedAt: until };
+  return { ...state, stock, accruedAt: until, rewardProgress: accrueRewardProgress(state.rewardProgress ?? 0, productive) };
 }
 
 /**

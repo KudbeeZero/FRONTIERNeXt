@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { serverNow } from "@/lib/serverClock";
+import { MORALE_ATTACK_PENALTY } from "@shared/schema";
 import type { Battle, GameEvent, Player } from "@shared/schema";
 
 interface WarRoomPanelProps {
@@ -195,7 +196,7 @@ export function AIActivityFeed({ players, events }: { players: Player[]; events:
                 {moraleDebuffed && (
                   <div className="flex items-center gap-1 text-destructive">
                     <ShieldOff className="w-3 h-3" />
-                    <span>Morale debuff (-25% ATK)</span>
+                    <span>Morale debuff (-{Math.round(MORALE_ATTACK_PENALTY * 100)}% ATK)</span>
                   </div>
                 )}
                 {inCooldown && (

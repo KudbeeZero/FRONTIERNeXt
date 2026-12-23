@@ -1,4 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { buildForecastRequest, forecastSummary, forecastFactors, type BattleForecast } from "@/lib/battleForecast";
 import { MapPin, Crosshair, Star, Shield, Flame, Droplets, Mountain, Snowflake, Trees, Wind, Swords, ChevronRight, ChevronLeft, ChevronUp, ChevronDown, Pickaxe, Fuel, Clock, AlertTriangle, CheckCircle2, Target as TargetIcon, Radio, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,8 +29,6 @@ import {
   LAUNCH_STATE_LABEL,
   isLaunchEnabled,
   PLANNER_STEPS,
-  computePlannedPowers,
-  projectWinChance,
   type PlannerStep,
   type CommanderEvaluation,
 } from "@/lib/battlePlanner";
@@ -178,32 +179,33 @@ export function BattlePlanner({
     [selectedParcel, sourceParcelId, selectedCommanderEval, player, cost, attacking, now],
   );
 
-  // Advisory outcome preview — re-projects whenever the plan inputs change.
-  const plannedPowers = useMemo(
-    () =>
-      computePlannedPowers({
-        troops,
-        extraIron,
-        extraFuel,
-        extraCrystal,
-        commanderAttackBonus: selectedCommanderEval?.commander.attackBonus ?? 0,
-        targetDefenseLevel: selectedParcel?.defenseLevel ?? 0,
-        targetBiome: (selectedParcel?.biome ?? "plains") as BiomeType,
-      }),
-    [troops, extraIron, extraFuel, extraCrystal, selectedCommanderEval, selectedParcel],
+  // Exact outcome preview from the server: the same launch profile and
+  // roll rule deployAttack() uses. Read-only — nothing is reserved or charged.
+  const forecastBody = useMemo(
+    () => selectedParcel && troops >= 1
+      ? buildForecastRequest({
+          attackerId: player.id,
+          targetParcelId: selectedParcel.id,
+          troops,
+          cost,
+          commanderId: selectedCommanderEval?.commander.id,
+          sourceParcelId: sourceParcelId ?? undefined,
+        })
+      : null,
+    [player.id, selectedParcel, troops, cost, selectedCommanderEval, sourceParcelId],
   );
-  const projectedWinChance = useMemo(
-    () => projectWinChance({
-      troops,
-      extraIron,
-      extraFuel,
-      extraCrystal,
-      commanderAttackBonus: selectedCommanderEval?.commander.attackBonus ?? 0,
-      targetDefenseLevel: selectedParcel?.defenseLevel ?? 0,
-      targetBiome: (selectedParcel?.biome ?? "plains") as BiomeType,
-    }),
-    [troops, extraIron, extraFuel, extraCrystal, selectedCommanderEval, selectedParcel],
-  );
+  const forecastQuery = useQuery<BattleForecast>({
+    queryKey: ["/api/battle/forecast", forecastBody],
+    // Only the Review and Launch steps show the forecast; earlier steps would
+    // send one request per slider tick for nothing.
+    enabled: !!forecastBody && (step === "review" || step === "launch"),
+    staleTime: 5_000,
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest("POST", "/api/battle/forecast", forecastBody, { signal });
+      return res.json();
+    },
+  });
+  const forecast = forecastBody ? forecastQuery.data : undefined;
 
   const playerFaction = player.playerFactionId as PlayerFactionId | null | undefined;
   const targetRelationship: "ally" | "enemy" | "neutral" = useMemo(() => {
@@ -618,11 +620,29 @@ export function BattlePlanner({
               <Row k="Crystal" v={String(cost.crystal)} />
             </ReviewSection>
 
-            {/* Outcome preview — advisory projection of the existing combat math. */}
-            <ReviewSection title="Outcome Preview" icon={<TargetIcon className="w-3 h-3" />}>
-              <Row k="Attacker Power" v={String(Math.round(plannedPowers.attackerPower))} />
-              <Row k="Defender Power" v={selectedParcel ? String(Math.round(plannedPowers.defenderPower)) : "—"} />
-              <Row k="Win Chance" v={selectedParcel ? `${Math.round(projectedWinChance)}%` : "—"} />
+            {/* Outcome forecast — exact server calculation (same rule as launch). */}
+            <ReviewSection title="Outcome Forecast" icon={<TargetIcon className="w-3 h-3" />}>
+              <div data-testid="battle-forecast">
+                {!selectedParcel ? (
+                  <span className="text-[9px] text-muted-foreground">Select a target</span>
+                ) : forecastQuery.isError ? (
+                  <span className="text-[9px] text-destructive">Forecast unavailable</span>
+                ) : !forecast ? (
+                  <span className="text-[9px] text-muted-foreground">Calculating…</span>
+                ) : (
+                  <>
+                    <Row k="Attacker Power" v={forecast.attackerPower.toFixed(1)} />
+                    <Row k="Defender Power" v={forecast.defenderPower.toFixed(1)} />
+                    <Row k="Win Chance" v={forecastSummary(forecast)} />
+                    {forecastFactors(forecast).length > 0 && (
+                      <p className="text-[9px] text-muted-foreground font-mono mt-1" data-testid="battle-forecast-factors">
+                        {forecastFactors(forecast).join(" · ")}
+                      </p>
+                    )}
+                    <p className="text-[8px] text-muted-foreground/70 mt-1">Exact odds from the live battle rule; a roll from −10% to +10% is applied at resolution.</p>
+                  </>
+                )}
+              </div>
             </ReviewSection>
 
             <ReviewSection title="Status" icon={<CheckCircle2 className="w-3 h-3" />}>
@@ -655,14 +675,14 @@ export function BattlePlanner({
           )}
           <Button
             variant={isLaunchEnabled(launchState) ? "destructive" : "default"}
-            className="flex-1 font-display uppercase tracking-wide text-xs"
+            className="flex-1 min-w-0 font-display uppercase tracking-wide text-xs"
             disabled={footerDisabled()}
             onClick={footerAction}
             data-testid="planner-cta"
           >
             {(attacking) && <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />}
             {(step === "review" || step === "launch") && !attacking && <Swords className="w-3.5 h-3.5 mr-2" />}
-            {footerLabel()}
+            <span className="truncate">{footerLabel()}</span>
           </Button>
         </div>
       </div>

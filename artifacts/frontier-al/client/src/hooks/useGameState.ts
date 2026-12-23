@@ -1,9 +1,8 @@
 import { useQuery, useMutation, keepPreviousData } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { safeUuid } from "@/lib/safeUuid";
-import { applyMineYieldToGameState } from "@/lib/mining";
 import { fetchGameState } from "@/lib/stateSync";
-import type { GameState, MineAction, UpgradeAction, AttackAction, BuildAction, PurchaseAction, MintAvatarAction, SpecialAttackAction, DeployDroneAction, DeploySatelliteAction } from "@shared/schema";
+import type { GameState, UpgradeAction, AttackAction, BuildAction, PurchaseAction, MintAvatarAction, SpecialAttackAction, DeployDroneAction, DeploySatelliteAction } from "@shared/schema";
 import { COMMANDER_INFO } from "@shared/schema";
 
 export function useGameState() {
@@ -32,43 +31,6 @@ export function useCurrentPlayer(walletAddress?: string | null) {
   if (!gameState || !walletAddress) return null;
   const lower = walletAddress.toLowerCase();
   return gameState.players.find((p) => p.address.toLowerCase() === lower) ?? null;
-}
-
-export function useMine() {
-  return useMutation({
-    mutationFn: async (action: MineAction) => {
-      const response = await apiRequest("POST", "/api/actions/mine", action);
-      return response.json();
-    },
-    onMutate: async (action: MineAction) => {
-      await queryClient.cancelQueries({ queryKey: ["/api/game/state"] });
-      const previous = queryClient.getQueryData<GameState>(["/api/game/state"]);
-      queryClient.setQueryData<GameState>(["/api/game/state"], (old) => {
-        if (!old) return old;
-        return {
-          ...old,
-          parcels: old.parcels.map(p =>
-            p.id === action.parcelId ? { ...p, lastMineTs: Date.now() } : p
-          ),
-        };
-      });
-      return { previous };
-    },
-    onSuccess: (data: any, action: MineAction) => {
-      const yields = data?.yield as { iron: number; fuel: number; crystal: number } | undefined;
-      if (yields) {
-        queryClient.setQueryData<GameState>(["/api/game/state"], (old) =>
-          applyMineYieldToGameState(old, action, yields),
-        );
-      }
-      queryClient.invalidateQueries({ queryKey: ["/api/game/state"] });
-    },
-    onError: (_err: unknown, _action: MineAction, context: any) => {
-      if (context?.previous) {
-        queryClient.setQueryData(["/api/game/state"], context.previous);
-      }
-    },
-  });
 }
 
 export function useOpenLootBox() {

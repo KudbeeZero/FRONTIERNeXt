@@ -15,13 +15,45 @@
  * authoritative for "is this actually rendered once".
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import TestRenderer, { act, type ReactTestRenderer } from "react-test-renderer";
 import { BattlePlanner } from "@/components/game/BattlePlanner";
 import { computeAttackCost } from "@/lib/battlePlanner";
 import { ATTACK_BASE_COST } from "@shared/schema";
 import type { LandParcel, Player, CommanderAvatar } from "@shared/schema";
+
+// The review step asks the server for the exact forecast (POST /api/battle/forecast).
+// Stub it: echo a deterministic forecast derived from the request body, and record
+// every request so tests can assert the payload matches the launch totals.
+const forecastRequests: Array<Record<string, any>> = [];
+function stubForecastFetch() {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (!String(url).endsWith("/api/battle/forecast")) throw new Error(`unexpected fetch ${url}`);
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    forecastRequests.push(body);
+    const attackerPower = body.troopsCommitted * 10 + body.resourcesBurned.iron * 0.5 + body.resourcesBurned.fuel * 0.8;
+    const defenderPower = 75;
+    let wins = 0;
+    for (let r = -10; r <= 10; r++) if (attackerPower * (1 + r / 100) > defenderPower) wins++;
+    return new Response(JSON.stringify({
+      wins, rolls: 21, winChance: wins / 21, minWinningRoll: null, attackerPower, defenderPower,
+      breakdown: { troops: body.troopsCommitted, iron: body.resourcesBurned.iron, fuel: body.resourcesBurned.fuel, crystal: 0,
+        commanderBonus: 0, moraleActive: false, moralePenalty: 0, radarActive: false, biome: "grassland", biomeMod: 1, defenseLevel: 5, improvementBonus: 0 },
+      blockers: [], rule: "",
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+}
+
+/** Let react-query resolve the stubbed forecast and re-render. */
+async function flush() {
+  for (let i = 0; i < 5; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+}
+
+const withQuery = (node: React.ReactElement) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>
+);
 
 // Radix primitives (Tabs/ScrollArea) touch browser-only timers/observers.
 if (typeof globalThis.requestAnimationFrame === "undefined") {
@@ -241,7 +273,7 @@ describe("BattlePlanner (component)", () => {
   function render() {
     let root!: ReactTestRenderer;
     act(() => {
-      root = TestRenderer.create(
+      root = TestRenderer.create(withQuery(
         <PlannerHost
           target={target}
           origins={[originA, originB]}
@@ -250,13 +282,18 @@ describe("BattlePlanner (component)", () => {
           onAttack={onAttack}
           onOpenMap={onOpenMap}
         />,
-      );
+      ));
     });
     return root;
   }
 
   beforeEach(() => {
     vi.clearAllMocks();
+    forecastRequests.length = 0;
+    stubForecastFetch();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   /** Drive the canonical flow to the Review step (origin → commander → review). */
@@ -417,13 +454,14 @@ describe("BattlePlanner (component)", () => {
     expect(onAttack).toHaveBeenCalledTimes(1);
   });
 
-  it("Outcome Preview section renders on the review step with attacker/defender/win-chance", () => {
+  it("Outcome Forecast section renders the server forecast on the review step", async () => {
     const root = render();
     gotoReview(root);
+    await flush();
     const review = findStepContentInDom(root, "planner-step-review");
     expect(review).not.toBeNull();
     const text = flattenText(review!.children);
-    expect(text).toContain("Outcome Preview");
+    expect(text).toContain("Outcome Forecast");
     expect(text).toContain("Attacker Power");
     expect(text).toContain("Defender Power");
     expect(text).toContain("Win Chance");
@@ -432,9 +470,10 @@ describe("BattlePlanner (component)", () => {
     expect(hasPercent).toBe(true);
   });
 
-  it("Outcome values reflect the selected target (defender power is numeric when a target exists)", () => {
+  it("Outcome values reflect the selected target (defender power is numeric when a target exists)", async () => {
     const root = render();
     gotoReview(root);
+    await flush();
     const review = findStepContentInDom(root, "planner-step-review");
     const text = flattenText(review!.children).replace(/\s+/g, " ");
     // "Defender PowerNN" (no "—") and a win-chance percentage.
@@ -442,28 +481,45 @@ describe("BattlePlanner (component)", () => {
     expect(text).toMatch(/Win Chance\d+%/);
   });
 
-  it("Outcome values update when planner inputs change (more troops → different projection)", () => {
+  it("Outcome values update when planner inputs change (more troops → different projection)", async () => {
     const low = renderWith({ initialTroops: 1 });
     const high = renderWith({ initialTroops: 10 });
     gotoReview(low);
     gotoReview(high);
+    await flush();
     const lowText = flattenText(findStepContentInDom(low, "planner-step-review")!.children).replace(/\s+/g, " ");
     const highText = flattenText(findStepContentInDom(high, "planner-step-review")!.children).replace(/\s+/g, " ");
     expect(lowText).not.toBe(highText);
   });
 
-  it("Outcome Preview is display-only and does not trigger an attack or wallet interaction", () => {
+  it("Outcome Forecast is read-only and does not trigger an attack or wallet interaction", async () => {
     const root = render();
     gotoReview(root);
-    // The outcome section is advisory: simply reaching review must not fire onAttack.
+    await flush();
+    // Reaching review only asks for a forecast; it must not fire onAttack.
     expect(onAttack).not.toHaveBeenCalled();
+  });
+
+  it("asks the server forecast with the same totals the launch would commit", async () => {
+    const root = render();
+    gotoReview(root);
+    await flush();
+    const last = forecastRequests.at(-1)!;
+    const cost = computeAttackCost(last.troopsCommitted, 0, 0, 0);
+    expect(last).toMatchObject({
+      attackerId: player.id,
+      targetParcelId: "target",
+      resourcesBurned: { iron: cost.iron, fuel: cost.fuel },
+      commanderId: "cmd-s",
+      sourceParcelId: "originA",
+    });
   });
 
   /** Render the host with overrides (used by the troops-change test above). */
   function renderWith(over: { initialTroops?: number }) {
     let root!: ReactTestRenderer;
     act(() => {
-      root = TestRenderer.create(
+      root = TestRenderer.create(withQuery(
         <PlannerHost
           target={target}
           origins={[originA, originB]}
@@ -473,7 +529,7 @@ describe("BattlePlanner (component)", () => {
           onOpenMap={onOpenMap}
           initialTroops={over.initialTroops}
         />,
-      );
+      ));
     });
     return root;
   }

@@ -21,6 +21,11 @@
 | NODE_ENV | Environment flag | `production` |
 | PORT | Server listen port (set in `fly.toml` `[env]`) | `5000` |
 | AI_ENABLED | Enable/disable AI faction turns | `false` |
+| AI_HUMAN_PROTECTION | Shield human players from AI attacks (see the thresholds below). Off unless exactly `true`. If the AI cannot read player history it makes no attacks on humans that turn. | `false` |
+| AI_HUMAN_COOLDOWN_MIN | Minutes after any AI attack on a human before another AI faction may attack that human. Pile-ons are always blocked while one AI battle against them is pending. | `30` |
+| AI_HUMAN_LOSS_RECOVERY_MIN | Minutes after a human loses a plot before AI may attack them again. | `60` |
+| AI_HUMAN_NEWCOMER_HOURS | Hours a new human (never attacked, at most 3 plots) is shielded from AI attacks. Their last remaining plot is also shielded. | `24` |
+| AI_HUMAN_RETALIATION_HOURS | Hours during which a faction the human attacked may answer, ignoring the newcomer, last-plot and loss shields (only that faction). | `2` |
 | FORCE_NEW_ASA | Force new ASA creation on startup | `false` |
 | ADMIN_KEY | Admin API key for privileged endpoints. **In production a missing key now FAILS CLOSED** (admin endpoints return 503) instead of granting open access. Sent via `x-admin-key` header only in prod. | random secret string |
 | API_RATE_LIMIT | Coarse per-IP request ceiling across all `/api/*` (per minute). Anti-bulk-scrape / DoS backstop. | `1000` (default) |

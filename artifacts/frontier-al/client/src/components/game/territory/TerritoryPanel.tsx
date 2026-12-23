@@ -3,9 +3,9 @@
  * first-time checklist. Every figure comes from the server; costs and blockers
  * use the same pure rules the server enforces.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Crosshair, Hammer, MapPin, TerminalSquare, X, Zap } from "lucide-react";
+import { Check, Crosshair, Hammer, MapPin, Shield, TerminalSquare, X, Zap } from "lucide-react";
 import {
   BUILDING_INFO,
   BUILDING_TYPES,
@@ -20,7 +20,10 @@ import {
   type TerritoryView,
 } from "@shared/territory";
 import { errorText, useTerritory, useTerritoryActions } from "@/hooks/useTerritory";
-import { territoryUi } from "@/lib/territoryUi";
+import { collectSummary } from "@/lib/collectSummary";
+import { ProductionOverview } from "./ProductionOverview";
+import { territoryUi, type BaseSection } from "@/lib/territoryUi";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -36,6 +39,10 @@ const RESOURCE_COLOR: Record<TerritoryResource, string> = {
 interface Props {
   playerId: string;
   parcelId: string | null;
+  /** A section to bring into view and highlight when the window opens. */
+  section?: BaseSection | null;
+  /** Changes on every open, so a repeated request scrolls and highlights again. */
+  request?: number;
   /** The unclaimed plot selected on the globe, offered as the starter. */
   selectedUnclaimed: { id: string; plotId: number } | null;
   onShowOnMap: (parcelId: string) => void;
@@ -55,7 +62,10 @@ const duration = (seconds: number) =>
 
 const rate = (n: number) => (n === 0 ? "—" : `+${n >= 10 ? n.toFixed(0) : n.toFixed(1)}/min`);
 
-export function TerritoryPanel({ playerId, parcelId, selectedUnclaimed, onShowOnMap }: Props) {
+export function TerritoryPanel({ playerId, parcelId, section = null, request = 0, selectedUnclaimed, onShowOnMap }: Props) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const reduced = usePrefersReducedMotion();
+  const [highlight, setHighlight] = useState<BaseSection | null>(null);
   const query = useTerritory(playerId);
   const { claimStarter, build, collect } = useTerritoryActions(playerId);
   const { toast } = useToast();
@@ -63,6 +73,34 @@ export function TerritoryPanel({ playerId, parcelId, selectedUnclaimed, onShowOn
 
   const overview = query.data;
   const territory = overview?.territories.find((t) => t.parcelId === parcelId) ?? overview?.territories[0] ?? null;
+
+  // Opened for a section (View Defenses, Review Resources): bring it into view and mark it briefly.
+  // A named territory that is not (or no longer) the player's falls back to the first base; its
+  // section is not highlighted, so another base's defences are never presented as the target's.
+  const requestedFound = !parcelId || overview?.territories.some((t) => t.parcelId === parcelId) === true;
+  // Each request is acted on once, when its data is ready, so a later refetch never scrolls the panel again.
+  const handledRequest = useRef<number | null>(null);
+  /** The highlight's timer: replaced by a new request, cleared on unmount, never cut short by a refetch. */
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (highlightTimer.current) clearTimeout(highlightTimer.current); }, []);
+  useEffect(() => {
+    if (handledRequest.current === request || !overview) return;
+    // A new request with no section, or for a territory that is not the player's: clear any highlight.
+    if (!section || !territory || !requestedFound) {
+      handledRequest.current = request;
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+      setHighlight(null);
+      return;
+    }
+    handledRequest.current = request;
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-testid="territory-${section}"]`);
+    el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+    setHighlight(section);
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlight(null), 4000); // always fires, so it never sticks
+    // territory and requestedFound only gate readiness; the request number decides when to act.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, territory?.parcelId, request, requestedFound]);
   // Countdowns follow the server's clock, not this device's.
   const serverNow = overview ? now + (overview.serverNow - query.dataUpdatedAt) : now;
 
@@ -126,9 +164,13 @@ export function TerritoryPanel({ playerId, parcelId, selectedUnclaimed, onShowOn
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+      <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
         {query.isLoading && <p className="font-mono text-xs text-muted-foreground">Loading territory…</p>}
         {query.isError && <p className="font-mono text-xs text-destructive">{errorText(query.error)}</p>}
+
+        {overview && overview.territories.length > 0 && (
+          <ProductionOverview playerId={playerId} territories={overview.territories} activeParcelId={territory?.parcelId ?? null} />
+        )}
 
         {overview && overview.territories.length > 1 && (
           <div className="flex flex-wrap gap-1.5">
@@ -157,6 +199,37 @@ export function TerritoryPanel({ playerId, parcelId, selectedUnclaimed, onShowOn
               {(territory?.advice ?? overview.advice).title}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">{(territory?.advice ?? overview.advice).detail}</p>
+          </div>
+        )}
+
+        {territory && (
+          <div
+            className={cn(
+              "rounded-lg border p-3 transition-shadow",
+              territory.underAttack ? "border-red-500/50 bg-red-500/5" : "border-border/60",
+              highlight === "defenses" && "ring-2 ring-cyan-400",
+            )}
+            data-testid="territory-defenses"
+          >
+            <p className="flex items-center gap-1.5 font-display text-xs uppercase tracking-wider text-muted-foreground">
+              <Shield className="h-3.5 w-3.5" /> Defences
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-2 font-mono text-xs">
+              <div>
+                <p className="text-[10px] uppercase text-muted-foreground">Level</p>
+                <p className="text-base text-foreground" data-testid="defense-level">{territory.defenseLevel}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-muted-foreground">Influence</p>
+                <p className="text-base text-foreground">{Math.round(territory.influence)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-muted-foreground">Status</p>
+                <p className={cn("text-base", territory.underAttack ? "text-red-400" : "text-emerald-400")} data-testid="defense-status">
+                  {territory.underAttack ? "Under attack" : "Secure"}
+                </p>
+              </div>
+            </div>
           </div>
         )}
 
@@ -190,16 +263,13 @@ export function TerritoryPanel({ playerId, parcelId, selectedUnclaimed, onShowOn
 
         {overview && territory && (
           <>
-            <Resources territory={territory} inventory={overview.inventory} />
+            <Resources territory={territory} inventory={overview.inventory} highlighted={highlight === "resources"} />
 
             <Button
               className="w-full font-display uppercase tracking-widest"
               onClick={() =>
                 collect.mutate(territory.parcelId, {
-                  onSuccess: ({ moved }) => {
-                    const got = Object.entries(moved).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`);
-                    toast({ title: got.length ? "Collected" : "Nothing to collect yet", description: got.join(", ") || undefined });
-                  },
+                  onSuccess: ({ moved, rewards }) => toast(collectSummary(moved, rewards)),
                   onError,
                 })
               }
@@ -318,10 +388,10 @@ function Checklist({ steps }: { steps: { id: string; label: string; done: boolea
   );
 }
 
-function Resources({ territory, inventory }: { territory: TerritoryView; inventory: Record<TerritoryResource, number> }) {
+function Resources({ territory, inventory, highlighted = false }: { territory: TerritoryView; inventory: Record<TerritoryResource, number>; highlighted?: boolean }) {
   const { power, capacity, base, rates } = territory;
   return (
-    <div className="rounded-lg border border-border/60 p-3" data-testid="territory-resources">
+    <div className={cn("rounded-lg border border-border/60 p-3 transition-shadow", highlighted && "ring-2 ring-cyan-400")} data-testid="territory-resources">
       <div className="mb-1 grid grid-cols-[4.5rem_1fr_3.5rem_4.5rem] gap-2 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
         <span>Resource</span>
         <span>Waiting (limit {capacity})</span>

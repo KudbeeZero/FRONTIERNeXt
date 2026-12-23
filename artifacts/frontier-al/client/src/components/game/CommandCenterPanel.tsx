@@ -1,32 +1,25 @@
 import { useState, useMemo, useEffect } from "react";
 import {
   MapPin, Pickaxe, Fuel, Gem, Shield, Zap, TrendingUp,
-  Search, Clock, CheckCircle, Swords, Hammer, ChevronDown, ChevronUp,
-  FlaskConical, ArrowDownToLine,
+  Search, Swords, Hammer,
+  Factory, ArrowDownToLine,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import type { LandParcel, Player } from "@shared/schema";
 import { biomeColors, biomeBonuses, UPGRADE_COSTS } from "@shared/schema";
-import { effectiveMineCooldownMs, mineCooldownRemainingMs } from "@/lib/mining";
+import { checkPlotUpgrade } from "@shared/upgradeRules";
+import { ascendRatePerDay } from "@/lib/ascendPending";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
-function formatCooldown(ms: number): string {
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-/** Live accumulated ASCEND = stored amount + time-based earnings since last claim. */
-function liveAscendAccumulated(parcel: LandParcel, now: number): number {
-  const days = Math.max(0, (now - parcel.lastAscendClaimTs) / (1000 * 60 * 60 * 24));
-  return parcel.ascendAccumulated + days * parcel.ascendPerDay;
+/** ASCEND ready to claim on this plot. The server state already includes accrual since the last claim. */
+function liveAscendAccumulated(parcel: LandParcel, _now: number): number {
+  return parcel.ascendAccumulated ?? 0;
 }
 
 // ─── PlotRow ─────────────────────────────────────────────────────────────────
@@ -35,19 +28,15 @@ function PlotRow({
   parcel,
   isSelected,
   onSelect,
-  onMineParcel,
-  isMiningThisParcel,
+  onOpenBase,
   now,
 }: {
   parcel: LandParcel;
   isSelected: boolean;
   onSelect: () => void;
-  onMineParcel: (parcelId: string) => void;
-  isMiningThisParcel: boolean;
+  onOpenBase: (parcelId: string) => void;
   now: number;
 }) {
-  const remaining = mineCooldownRemainingMs(parcel, now);
-  const mineReady = remaining === 0;
   const storagePercent =
     ((parcel.ironStored + parcel.fuelStored + parcel.crystalStored) /
       parcel.storageCapacity) *
@@ -67,7 +56,7 @@ function PlotRow({
         onClick={onSelect}
         className="w-full text-left p-3"
       >
-        {/* Top row: ID + biome + mine status */}
+        {/* Top row: ID + biome */}
         <div className="flex items-center gap-2 mb-2">
           <div
             className="w-5 h-5 rounded shrink-0 flex items-center justify-center"
@@ -81,14 +70,6 @@ function PlotRow({
           <Badge variant="outline" className="text-[9px] capitalize shrink-0">
             {parcel.biome}
           </Badge>
-          {mineReady ? (
-            <CheckCircle className="w-3.5 h-3.5 text-green-500 shrink-0" />
-          ) : (
-            <div className="flex items-center gap-0.5 text-[9px] text-muted-foreground font-mono">
-              <Clock className="w-3 h-3" />
-              {formatCooldown(remaining)}
-            </div>
-          )}
         </div>
 
         {/* Resource storage bar */}
@@ -107,7 +88,7 @@ function PlotRow({
           </span>
           <span className="flex items-center gap-0.5 text-primary ml-auto">
             <Zap className="w-2.5 h-2.5" />
-            {parcel.ascendPerDay.toFixed(1)}/day
+            {ascendRatePerDay(parcel).toFixed(1)}/day
           </span>
           <span className="flex items-center gap-0.5 text-muted-foreground">
             <Shield className="w-2.5 h-2.5" /> Lv{parcel.defenseLevel}
@@ -122,24 +103,22 @@ function PlotRow({
         )}
       </button>
 
-      {/* Mine Resources button — only shown when plot is ready; per-parcel disabled state */}
-      {mineReady && (
-        <div className="px-3 pb-2 border-t border-border/50">
-          <Button
-            onClick={(e) => {
-              e.stopPropagation();
-              onMineParcel(parcel.id);
-            }}
-            disabled={isMiningThisParcel}
-            size="sm"
-            className="w-full h-7 font-display uppercase tracking-wide text-xs transition-all active:scale-95"
-            data-testid={`button-mine-resources-${parcel.plotId}`}
-          >
-            <Pickaxe className={cn("w-3 h-3 mr-1.5", isMiningThisParcel && "animate-spin")} />
-            {isMiningThisParcel ? "Extracting..." : "Mine Resources"}
-          </Button>
-        </div>
-      )}
+      {/* Mining lives in the base: one place to produce, collect and upgrade. */}
+      <div className="px-3 pb-2 border-t border-border/50">
+        <Button
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenBase(parcel.id);
+          }}
+          size="sm"
+          variant="outline"
+          className="w-full h-7 font-display uppercase tracking-wide text-xs transition-all active:scale-95"
+          data-testid={`button-open-base-${parcel.plotId}`}
+        >
+          <Factory className="w-3 h-3 mr-1.5" />
+          Open base
+        </Button>
+      </div>
     </div>
   );
 }
@@ -149,30 +128,22 @@ function PlotRow({
 function SelectedParcelActions({
   parcel,
   player,
-  onMine,
-  onUpgrade,
+  onOpenBase,
+  onManageUpgrades,
   onAttack,
   onClaim,
   claimLabel,
-  isMiningThisParcel,
-  isUpgrading,
 }: {
   parcel: LandParcel;
   player: Player;
-  onMine: () => void;
-  onUpgrade: (type: string) => void;
+  onOpenBase: () => void;
+  onManageUpgrades?: () => void;
   onAttack: () => void;
   onClaim: () => void;
   claimLabel: string;
-  isMiningThisParcel: boolean;
-  isUpgrading: boolean;
 }) {
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const isOwned = parcel.ownerId === player.id;
   const isEnemy = parcel.ownerId && parcel.ownerId !== player.id;
-  const cooldownMs = effectiveMineCooldownMs(parcel.improvements);
-  const remainingCooldownMs = mineCooldownRemainingMs(parcel, Date.now());
-  const canMine = isOwned && remainingCooldownMs === 0;
   const biomeBonus = biomeBonuses[parcel.biome];
   const avgYieldPct = Math.round(((biomeBonus.ironMod + biomeBonus.fuelMod + biomeBonus.crystalMod) / 3 - 1) * 100);
 
@@ -225,90 +196,49 @@ function SelectedParcelActions({
         </div>
       </div>
 
-      {/* Mine cooldown */}
       {isOwned && (
         <>
-          {(() => {
-            const remaining = remainingCooldownMs;
-            const progress = ((cooldownMs - remaining) / cooldownMs) * 100;
-            return (
-              <div className="space-y-1">
-                <div className="flex justify-between text-[10px]">
-                  <span className="text-muted-foreground font-display uppercase tracking-wide">
-                    Mine Cooldown
-                  </span>
-                  <span
-                    className={cn(
-                      "font-mono",
-                      remaining === 0 ? "text-green-500" : "text-yellow-500"
-                    )}
-                  >
-                    {remaining === 0 ? "READY" : formatCooldown(remaining)}
-                  </span>
-                </div>
-                <Progress value={progress} className="h-1.5" />
-              </div>
-            );
-          })()}
-
           <div className="space-y-2">
-            {/* Mine For Resources — resource extraction only, NOT token minting */}
+            {/* Production, collection and rare finds are all handled in the base. */}
             <Button
-              onClick={onMine}
-              disabled={!canMine || isMiningThisParcel}
+              onClick={onOpenBase}
               className="w-full font-display uppercase tracking-wide transition-all active:scale-95"
               size="sm"
-              data-testid="button-mine-cc"
+              data-testid="button-open-base-cc"
             >
-              <Pickaxe className={cn("w-3.5 h-3.5 mr-2", isMiningThisParcel && "animate-spin")} />
-              {isMiningThisParcel
-                ? "Extracting Resources..."
-                : canMine
-                ? "Mine For Resources"
-                : "Mine Cooldown Active"}
+              <Factory className="w-3.5 h-3.5 mr-2" />
+              Open base to produce and collect
             </Button>
 
-            <Collapsible open={upgradeOpen} onOpenChange={setUpgradeOpen}>
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full font-display uppercase tracking-wide"
-                >
-                  <Hammer className="w-3.5 h-3.5 mr-2" />
-                  Upgrade Base
-                  {upgradeOpen ? (
-                    <ChevronUp className="w-3.5 h-3.5 ml-auto" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5 ml-auto" />
-                  )}
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="mt-1.5 space-y-1.5">
-                {Object.entries(UPGRADE_COSTS).map(([type, cost]) => (
+            {/* Upgrade status only. Upgrades are bought in one place: the plot's upgrade panel. */}
+            <div className="space-y-1 rounded-md border border-border/50 p-1.5" data-testid="cc-upgrade-summary">
+
+                {Object.keys(UPGRADE_COSTS).map((type) => {
+                  const check = checkPlotUpgrade(parcel, type, player);
+                  const status = check.ok ? "ready" : check.code === "at_max" ? "max" : "need resources";
+                  return (
+                    <div key={type} className="flex items-center justify-between text-[10px] font-mono px-1" data-testid={`cc-upgrade-${type}`}>
+                      <span className="capitalize text-muted-foreground">{type}</span>
+                      <span>
+                        {check.current ?? "—"} / {check.max ?? "—"}
+                        <span className={cn("ml-1.5", check.ok ? "text-primary" : "text-muted-foreground")}>{status}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+                {onManageUpgrades && (
                   <Button
-                    key={type}
                     variant="secondary"
                     size="sm"
-                    onClick={() => onUpgrade(type)}
-                    disabled={
-                      isUpgrading ||
-                      player.iron < cost.iron ||
-                      player.fuel < cost.fuel
-                    }
-                    className="w-full justify-between font-display uppercase tracking-wide text-xs"
+                    onClick={onManageUpgrades}
+                    className="w-full font-display uppercase tracking-wide text-xs"
+                    data-testid="button-manage-upgrades"
                   >
-                    <span className="capitalize">{type}</span>
-                    <span className="font-mono text-muted-foreground text-[10px]">
-                      {cost.iron}
-                      <Pickaxe className="w-2.5 h-2.5 inline mx-0.5 text-iron" />
-                      {cost.fuel}
-                      <Fuel className="w-2.5 h-2.5 inline mx-0.5 text-fuel" />
-                    </span>
+                    <Hammer className="w-3 h-3 mr-1.5" /> Manage upgrades
                   </Button>
-                ))}
-              </CollapsibleContent>
-            </Collapsible>
+                )}
+              
+            </div>
           </div>
         </>
       )}
@@ -356,16 +286,20 @@ interface CommandCenterPanelProps {
   selectedParcel: LandParcel | null;
   onSelectParcel: (id: string) => void;
   onCollectAll: () => void;
-  onMine: () => void;
-  onMineParcel?: (parcelId: string) => void;
-  isMiningParcel?: (parcelId: string) => boolean;
-  onUpgrade: (type: string) => void;
+  /** Opens Base Management for the selected plot (mining happens there). */
+  onOpenBase: () => void;
+  /** Opens Base Management for a given plot. */
+  onOpenBaseFor: (parcelId: string) => void;
+  /** Kept for existing callers; this panel no longer sells upgrades (see onManageUpgrades). */
+  onUpgrade?: (type: string) => void;
+  /** Opens the plot upgrade panel, the single place plot upgrades are bought. */
+  onManageUpgrades?: () => void;
   onAttack: () => void;
   /** Buys the selected unclaimed plot; `claimLabel` states what that costs. */
   onClaim: () => void;
   claimLabel: string;
-  isMining: boolean;
-  isUpgrading: boolean;
+  /** Unused: upgrades are bought in the plot upgrade panel. Kept optional for callers. */
+  isUpgrading?: boolean;
   isCollecting: boolean;
   className?: string;
 }
@@ -376,15 +310,12 @@ export function CommandCenterPanel({
   selectedParcel,
   onSelectParcel,
   onCollectAll,
-  onMine,
-  onMineParcel,
-  isMiningParcel,
-  onUpgrade,
+  onOpenBase,
+  onOpenBaseFor,
+  onManageUpgrades,
   onAttack,
   onClaim,
   claimLabel,
-  isMining,
-  isUpgrading,
   isCollecting,
   className,
 }: CommandCenterPanelProps) {
@@ -411,7 +342,7 @@ export function CommandCenterPanel({
   }, [ownedParcels, searchQuery]);
 
   const totalAscendRate = useMemo(
-    () => ownedParcels.reduce((s, p) => s + p.ascendPerDay, 0),
+    () => ownedParcels.reduce((s, p) => s + ascendRatePerDay(p), 0),
     [ownedParcels]
   );
   const totalAscendPending = useMemo(
@@ -445,7 +376,7 @@ export function CommandCenterPanel({
       </div>
 
       {/* ── ASCEND Token Mint Banner (ASA tokens only — not related to mining) ── */}
-      {/* ── Collect Minerals — collects extracted resources (iron/fuel/crystal) ── */}
+      {/* ── Legacy plot stockpiles: resources mined on plots before mining moved to the base. Claimed once. ── */}
       {player && hasStored && (
         <div className="mx-3 mt-2 shrink-0">
           <Button
@@ -458,42 +389,11 @@ export function CommandCenterPanel({
             <ArrowDownToLine className="w-3.5 h-3.5 mr-1.5" />
             {isCollecting
               ? "Collecting..."
-              : `Collect Minerals — +${totalStoredIron}Fe +${totalStoredFuel}Fu +${totalStoredCrystal}Cr`}
+              : `Collect stored plot resources — +${totalStoredIron}Fe +${totalStoredFuel}Fu +${totalStoredCrystal}Cr`}
           </Button>
         </div>
       )}
 
-      {/* ── Lifetime resource extraction stats ── */}
-      {player && (player.totalIronMined > 0 || player.totalFuelMined > 0) && (
-        <div className="mx-3 mt-2 p-2 rounded-md bg-muted/20 border border-border shrink-0">
-          <div className="flex items-center gap-1 mb-1">
-            <FlaskConical className="w-3 h-3 text-muted-foreground" />
-            <span className="text-[9px] font-display uppercase tracking-wide text-muted-foreground">
-              Total Resources Extracted
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-1 text-center">
-            <div>
-              <span className="font-mono text-xs font-bold text-iron block">
-                {player.totalIronMined.toLocaleString()}
-              </span>
-              <span className="text-[8px] text-muted-foreground uppercase">Iron</span>
-            </div>
-            <div>
-              <span className="font-mono text-xs font-bold text-fuel block">
-                {player.totalFuelMined.toLocaleString()}
-              </span>
-              <span className="text-[8px] text-muted-foreground uppercase">Fuel</span>
-            </div>
-            <div>
-              <span className="font-mono text-xs font-bold text-crystal block">
-                {(player.totalCrystalMined ?? 0).toLocaleString()}
-              </span>
-              <span className="text-[8px] text-muted-foreground uppercase">Crystal</span>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ── Divider ── */}
       <div className="mx-3 mt-3 mb-1 shrink-0">
@@ -550,8 +450,7 @@ export function CommandCenterPanel({
                 parcel={p}
                 isSelected={selectedParcel?.id === p.id}
                 onSelect={() => onSelectParcel(p.id)}
-                onMineParcel={onMineParcel || (() => {})}
-                isMiningThisParcel={isMiningParcel ? isMiningParcel(p.id) : false}
+                onOpenBase={onOpenBaseFor}
                 now={now}
               />
             ))
@@ -564,15 +463,11 @@ export function CommandCenterPanel({
             <SelectedParcelActions
               parcel={selectedParcel}
               player={player}
-              onMine={onMine}
-              onUpgrade={onUpgrade}
+              onOpenBase={onOpenBase}
+              onManageUpgrades={onManageUpgrades}
               onAttack={onAttack}
               onClaim={onClaim}
               claimLabel={claimLabel}
-              isMiningThisParcel={
-                isMiningParcel ? isMiningParcel(selectedParcel.id) : isMining
-              }
-              isUpgrading={isUpgrading}
             />
           </div>
         )}

@@ -110,6 +110,8 @@ interface SceneProps {
   replayVisibleTypes?: Set<string>;
   streamMode?: boolean;
   flyRequestId?: number;
+  returnRequestId?: number;
+  onReturnAvailable?: (available: boolean) => void;
   onObserverOffset?: (ms: number) => void;
   battleScarSeed: BattleScarRecord[];
   plannerOriginParcel?: LandParcel | null;
@@ -122,7 +124,7 @@ interface SceneProps {
 function Scene({
   parcels, players, currentPlayerId, selectedPlotId, onPlotSelect,
   controlsRef, targetLat, targetLng, battles, livePulses, orbitalEvents,
-  replayEvents, replayTime, replayVisibleTypes, streamMode, flyRequestId,
+  replayEvents, replayTime, replayVisibleTypes, streamMode, flyRequestId, returnRequestId, onReturnAvailable,
   onObserverOffset, battleScarSeed, plannerOriginParcel, plannerTargetParcel, bases,
 }: SceneProps) {
   const prefs = useVisualPrefs();
@@ -154,6 +156,8 @@ function Scene({
         streamMode={streamMode}
         battleHotspots={battleHotspots}
         flyRequestId={flyRequestId}
+        returnRequestId={returnRequestId}
+        onReturnAvailable={onReturnAvailable}
       />
       <StarField />
       {/* Low enough that building sides stay darker than their roofs. */}
@@ -173,7 +177,7 @@ function Scene({
           onPlotSelect={onPlotSelect}
         />
         <GlobeBases bases={bases} currentPlayerId={currentPlayerId} colourOf={colourOf} onSelect={onPlotSelect} />
-        <SelectionMarker lat={targetLat} lng={targetLng} />
+        <SelectionMarker lat={targetLat} lng={targetLng} requestId={flyRequestId} />
         {/* Sub-parcel 3×3 grids — archetype-colored, LOD-gated (only visible when zoomed in) */}
         {!streamMode && (
           <SubParcelOverlay
@@ -247,7 +251,7 @@ interface PlanetGlobeProps {
   selectedParcelId: string | null;
   onParcelSelect: (parcelId: string) => void;
   onAttack?: () => void;
-  onMine?: () => void;
+  onOpenBase?: () => void;
   onBuild?: () => void;
   onPurchase?: () => void;
   purchaseMode: PurchaseMode;
@@ -269,6 +273,8 @@ interface PlanetGlobeProps {
   nftInfo?: { assetId: number; inCustody: boolean } | null;
   onDeliverNft?: () => void;
   isDeliveringNft?: boolean;
+  /** Phone only: the bottom sheet is already showing this plot, so the peek card must not repeat it. */
+  hideMobileParcelCard?: boolean;
   /** Battle Planner attack path preview */
   plannerOriginParcel?: LandParcel | null;
   plannerTargetParcel?: LandParcel | null;
@@ -281,7 +287,7 @@ export default function PlanetGlobe({
   selectedParcelId,
   onParcelSelect,
   onAttack,
-  onMine,
+  onOpenBase,
   onBuild,
   onPurchase,
   purchaseMode,
@@ -299,6 +305,7 @@ export default function PlanetGlobe({
   nftInfo,
   onDeliverNft,
   isDeliveringNft,
+  hideMobileParcelCard = false,
   plannerOriginParcel,
   plannerTargetParcel,
 }: PlanetGlobeProps) {
@@ -308,6 +315,8 @@ export default function PlanetGlobe({
   const [observerOffset, setObserverOffset] = useState(0);
   // Planet view hides every panel and button so only the world is left.
   const [planetView, setPlanetView] = useState(false);
+  const [returnAvailable, setReturnAvailable] = useState(false);
+  const [returnRequestId, setReturnRequestId] = useState(0);
   useEffect(() => {
     if (!planetView) return;
     document.body.classList.add("planet-view");
@@ -359,6 +368,8 @@ export default function PlanetGlobe({
           replayVisibleTypes={replayVisibleTypes}
           streamMode={streamMode}
           flyRequestId={flyRequestId}
+          returnRequestId={returnRequestId}
+          onReturnAvailable={setReturnAvailable}
           onObserverOffset={setObserverOffset}
           battleScarSeed={battleScarSeed}
           plannerOriginParcel={plannerOriginParcel}
@@ -399,6 +410,8 @@ export default function PlanetGlobe({
           <button
             key={label}
             onClick={() => {
+              // A zoom press ends any flight under way, as a drag or wheel does.
+              window.dispatchEvent(new Event("frontier:stop-flight"));
               const cam = controlsRef.current?.object;
               if (!cam) return;
               const d = (cam as THREE.PerspectiveCamera).position.length();
@@ -419,6 +432,23 @@ export default function PlanetGlobe({
             }}
           >{label}</button>
         ))}
+        {returnAvailable && (
+          <button
+            onClick={() => setReturnRequestId((n) => n + 1)}
+            aria-label="Return to previous view"
+            title="Return to previous view"
+            data-testid="camera-return"
+            style={{
+              width: 40, height: 40,
+              background: "rgba(4,8,20,0.7)",
+              border: "1px solid rgba(0,229,255,0.6)",
+              borderRadius: 6, color: "rgba(0,229,255,0.95)",
+              fontSize: 18, lineHeight: 1, cursor: "pointer",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              fontFamily: "monospace",
+            }}
+          >↩</button>
+        )}
         <button
           onClick={() => setPlanetView(true)}
           aria-label="Planet view: hide all panels"
@@ -442,14 +472,14 @@ export default function PlanetGlobe({
 
       {/* Mobile only. On desktop this card sat underneath the right menu, so
           SelectedPlotPanel is the one plot card there. */}
-      {selectedParcel && (
+      {selectedParcel && !hideMobileParcelCard && (
         <div className="md:hidden" data-chrome>
         <ParcelHUD
           parcel={selectedParcel}
           currentPlayerId={currentPlayerId}
           playerMap={playerMap}
           onAttack={onAttack}
-          onMine={onMine}
+          onOpenBase={onOpenBase}
           onBuild={onBuild}
           onPurchase={onPurchase}
           purchaseMode={purchaseMode}

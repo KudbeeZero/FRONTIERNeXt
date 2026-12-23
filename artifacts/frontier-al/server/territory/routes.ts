@@ -13,6 +13,10 @@ import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
 import { build, collect, getMapBases, getOverview } from "./service";
 import { briefing, respond, threatStatus } from "../commander/engine";
+import type { GameState } from "@shared/schema";
+import { answerCommanderQuestion, questionFromText } from "../intelligence/commanderAnswers";
+import { DEFAULT_SINCE_MS } from "../intelligence/commanderBriefing";
+import { shouldAnswerFirst, terminalReply } from "../intelligence/commanderReply";
 import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../commander/session";
 import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchases, submitPurchase } from "../purchase/service";
 
@@ -22,6 +26,8 @@ const BRIEFING_AFTER_MS = 10 * 60_000;
 interface Deps {
   assertPlayerOwnership(req: Request, res: Response, playerId?: string): Promise<string | null>;
   markDirty(): void;
+  /** The shared world state (never older than the last write), so a question does not reload every plot. */
+  worldState(): Promise<GameState>;
 }
 
 const ids = { playerId: z.string().min(1), parcelId: z.string().min(1) };
@@ -95,7 +101,7 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   // ── Commander (the Tactical AI Terminal) ───────────────────────────────────
 
   const contextFor = async (playerId: string, parcelId: string | null | undefined, lastSeenAt: number | null, now: number) =>
-    gatherContext(store, playerId, { selectedParcelId: parcelId, lastSeenAt, now, starterEnabled: starterEnabled() });
+    gatherContext(store, playerId, { selectedParcelId: parcelId, lastSeenAt, now, starterEnabled: starterEnabled(), loadWorld: deps.worldState });
 
   app.get("/api/commander/:playerId", as(
     z.object({ playerId: z.string(), parcelId: z.string().optional() }),
@@ -123,7 +129,13 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
     const now = Date.now();
     const { player } = await store.snapshot(playerId);
     const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
-    const reply = respond(context, text);
+    // The six intelligence questions are answered from the shared service; everything else goes to the rules engine.
+    const question = questionFromText(text);
+    const reply = question && shouldAnswerFirst(text)
+      ? terminalReply(answerCommanderQuestion({
+          state: await deps.worldState(), viewerId: playerId, question, now, since: now - DEFAULT_SINCE_MS,
+        }))
+      : respond(context, text);
     await addMessage(playerId, { ts: now, role: "player", lines: [text], actions: [] });
     const message = await addMessage(playerId, { ts: now + 1, role: "commander", lines: reply.lines, actions: reply.actions });
     await store.touch(playerId, now);

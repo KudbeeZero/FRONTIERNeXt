@@ -130,7 +130,7 @@ replace it:
   parallel work. The "10 active" ceiling is per chat.
 - A00 ends with `/closeout`: commit, green tests, **exactly one** PR into `main`
   with an Audit checklist, and a rewritten baton (`AWAITING_AUDIT`).
-- **One open PR at a time** remains the top invariant. AU-A00's overnight queue
+- **At most two open PRs** (owner, 2026-12-21) remains the top invariant. AU-A00's overnight queue
   (Night Shift, F7) must still funnel through this — overnight work produces
   reviewable PRs/reports, never unreviewed merges to `main`.
 

@@ -2,10 +2,12 @@
  * The buttons that open the territory, commander and development windows, and
  * the one place a commander's suggested action turns into a game request.
  */
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Factory, TerminalSquare, Wrench } from "lucide-react";
 import type { CommanderAction } from "@shared/commander";
 import { errorText, useTerritory, useTerritoryActions } from "@/hooks/useTerritory";
+import { collectSummary } from "@/lib/collectSummary";
 import { territoryUi, useTerritoryUi } from "@/lib/territoryUi";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -24,6 +26,17 @@ interface Props {
 export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: Props) {
   const ui = useTerritoryUi();
   const overview = useTerritory(playerId).data;
+
+  // Escape closes the Commander terminal (it had no keyboard dismissal). Another handler that already
+  // consumed Escape (a dialog, a menu) wins, so this never closes the terminal underneath an open dialog.
+  useEffect(() => {
+    if (!ui.terminal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) territoryUi.closeTerminal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ui.terminal]);
   const dev = useDevTools();
   const { claimStarter, build, collect } = useTerritoryActions(playerId);
   const { toast } = useToast();
@@ -56,13 +69,20 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
           toast({ title: "Construction started", description: action.label });
           break;
         case "collect": {
-          const { moved } = await collect.mutateAsync(action.parcelId);
-          const got = Object.entries(moved).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`);
-          toast({ title: got.length ? "Collected" : "Nothing to collect yet", description: got.join(", ") || undefined });
+          const { moved, rewards } = await collect.mutateAsync(action.parcelId);
+          toast(collectSummary(moved, rewards));
           break;
         }
         case "open_base":
           territoryUi.openBase(action.parcelId);
+          break;
+        case "view_defenses":
+          // The territory's base, opened at its defences.
+          territoryUi.openBase(action.parcelId, "defenses");
+          break;
+        case "review_resources":
+          // The player's stores, in their first base.
+          territoryUi.openBase(null, "resources");
           break;
         case "focus":
           showOnMap(action.parcelId);
@@ -118,6 +138,8 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
         <TerritoryPanel
           playerId={playerId}
           parcelId={ui.base.parcelId}
+          section={ui.base.section}
+          request={ui.base.request}
           selectedUnclaimed={selected && !selected.ownerId ? selected : null}
           onShowOnMap={showOnMap}
         />

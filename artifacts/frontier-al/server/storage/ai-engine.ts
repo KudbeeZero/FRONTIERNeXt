@@ -11,13 +11,23 @@ import {
   UPGRADE_COSTS,
   ATTACK_BASE_COST,
 } from "@shared/schema";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, like, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
   gameMeta,
   players as playersTable,
   parcels as parcelsTable,
+  gameEvents as gameEventsTable,
+  battles as battlesTable,
 } from "../db-schema";
+import {
+  aiMayAttackHuman,
+  buildHumanRecords,
+  humanProtectionPolicy,
+  type HumanProtectionPolicy,
+  type HumanRecord,
+  type HumanShield,
+} from "../engine/ai/humanProtection";
 import { sphereDistance } from "../sphereUtils";
 import {
   evaluateReconquest,
@@ -27,6 +37,21 @@ import {
 } from "../engine/ai/reconquest.js";
 import { rowToPlayer } from "./game-rules";
 import { withFactionVoice } from "../engine/narrative/factionVoice.js";
+import { PlotGrid } from "./ai-spatial";
+import { AiOutcomeLog, attempt, chooseExpansionTarget, expansionTargets, type AiPlot, type Behavior } from "./ai-expansion";
+import * as civ from "./ai-civilization";
+
+/** Failures are no longer swallowed: one throttled line per (faction, action, reason), counts kept for diagnostics. */
+const aiLog = new AiOutcomeLog();
+let buildLedger = new civ.BuildLedger();
+/** Recovery timestamps per AI id, read back from world history once per process, then kept in memory. */
+let recoveryMemory: Map<string, number[]> | null = null;
+let lastSummaryAt = 0;
+/** What each faction did lately: investors alternate build and expand; growers build after a run of expansions. */
+const rhythm = new Map<string, civ.Rhythm>();
+export const aiOutcomeSummary = () => aiLog.summary();
+/** Test hook: forget recovery history, refused builds and logged outcomes. */
+export function resetAiMemory(): void { recoveryMemory = null; lastSummaryAt = 0; rhythm.clear(); buildLedger = new civ.BuildLedger(); aiLog.counts.clear(); humanFirstSeen.clear(); humanShieldCounts.clear(); }
 
 type DB = typeof db;
 type Player = ReturnType<typeof rowToPlayer>;
@@ -86,6 +111,13 @@ export const SPECTRE_ATTACK_RESOURCE_MIN = 120;
 export const AI_ATTACK_RANGE = 0.11;
 /** How close a NEXUS-7 plot must be to a KRONOS parcel to trigger a counterattack. */
 export const KRONOS_THREAT_RANGE = 0.12;
+/**
+ * Cooldown after an expedition (a long-range strike on the nearest rival AI faction).
+ * Rival homelands are 0.68–1.99 rad apart in the live world while AI_ATTACK_RANGE is
+ * 0.11 rad, so without expeditions AI factions never fight each other. Expeditions cost
+ * the same as any AI attack but are throttled harder, and never target human players.
+ */
+export const AI_EXPEDITION_COOLDOWN_MS = 10 * 60_000;
 
 /** Minimal shape of an active battle, as consumed by the AI loop. */
 export interface AiActiveBattle {
@@ -113,6 +145,72 @@ interface AiTurnContext {
   /** Target parcel ids already covered by an active battle this tick. */
   battleTargetIds: Set<string>;
   newEvents: GameEvent[];
+  /** Spatial index of every parcel, built once per turn. */
+  grid: PlotGrid;
+  /** Last-plot and recovery-shield protection between AI factions. */
+  protect: civ.ProtectionState;
+  /** Human-player protections (AI_HUMAN_PROTECTION); null when the policy is off. */
+  humans: { policy: HumanProtectionPolicy; records: Map<string, HumanRecord> | null } | null;
+}
+
+/** First recorded activity per human; it never changes, so keep it for the process. */
+const humanFirstSeen = new Map<string, number>();
+/** How often each human shield turned an AI attack away (diagnostics and simulations). */
+const humanShieldCounts = new Map<HumanShield | "RETALIATION" | "UNAVAILABLE", number>();
+export const humanShieldSummary = (): Record<string, number> => Object.fromEntries(humanShieldCounts);
+
+async function loadHumanProtection(
+  db: DB, now: number, aiIds: Set<string>, plotCount: Map<string, number>,
+): Promise<AiTurnContext["humans"]> {
+  const policy = humanProtectionPolicy();
+  if (!policy.enabled) return null;
+  try {
+  const humans = await db
+    .select({ id: playersTable.id, attacksWon: playersTable.attacksWon, attacksLost: playersTable.attacksLost })
+    .from(playersTable)
+    .where(eq(playersTable.isAi, false));
+  const missing = humans.map((h) => h.id).filter((id) => !humanFirstSeen.has(id));
+  if (missing.length) {
+    const rows = await db
+      .select({ playerId: gameEventsTable.playerId, first: sql<number>`min(${gameEventsTable.ts})` })
+      .from(gameEventsTable)
+      .where(inArray(gameEventsTable.playerId, missing))
+      .groupBy(gameEventsTable.playerId);
+    for (const r of rows) humanFirstSeen.set(r.playerId, Number(r.first));
+  }
+  const windowStart = now - Math.max(policy.cooldownMs, policy.lossRecoveryMs, policy.retaliationMs);
+  const battles = await db
+    .select({
+      attackerId: battlesTable.attackerId, defenderId: battlesTable.defenderId,
+      startTs: battlesTable.startTs, resolveTs: battlesTable.resolveTs,
+      status: battlesTable.status, outcome: battlesTable.outcome,
+    })
+    .from(battlesTable)
+    .where(or(eq(battlesTable.status, "pending"), gte(battlesTable.startTs, windowStart)));
+  return {
+    policy,
+    records: buildHumanRecords({ humans, plotCount, firstSeenAt: humanFirstSeen, aiIds, battles }),
+  };
+  } catch (e) {
+    // Fail closed: without the facts, no AI attacks a human this tick.
+    aiLog.record({ ok: false, action: "attack", faction: "world", reason: `human protection unavailable: ${errText(e)}` }, now);
+    return { policy, records: null };
+  }
+}
+
+/** Human-player shield check for one AI attacker; AI-owned plots pass through. */
+function humanShieldAllows(ctx: AiTurnContext, attackerId: string, target: { ownerId: string | null; ownerType: string | null }): boolean {
+  if (!ctx.humans || !target.ownerId || target.ownerType === "ai") return true;
+  if (!ctx.humans.records) {
+    humanShieldCounts.set("UNAVAILABLE", (humanShieldCounts.get("UNAVAILABLE") ?? 0) + 1);
+    return false;
+  }
+  const rec = ctx.humans.records.get(target.ownerId);
+  if (!rec) return true;
+  const v = aiMayAttackHuman(rec, attackerId, ctx.now, ctx.humans.policy);
+  const key = v.ok ? (v.retaliation ? "RETALIATION" : null) : v.reason;
+  if (key) humanShieldCounts.set(key, (humanShieldCounts.get(key) ?? 0) + 1);
+  return v.ok;
 }
 
 /**
@@ -150,7 +248,22 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
   const aiActiveBattleCount = activeBattles.filter((b) => aiIds.has(b.attackerId)).length;
   const battleTargetIds = new Set(activeBattles.map((b) => b.targetParcelId));
 
-  const ctx: AiTurnContext = { now, aiActiveBattleCount, battleTargetIds, newEvents };
+  // World history is the source of truth for recovery cooldowns; read it once per process, then keep it in memory.
+  if (!recoveryMemory) recoveryMemory = await loadRecoveries(db, now);
+  const recoveredAt = new Map<string, number>();
+  for (const [id, times] of recoveryMemory ?? []) if (times.length) recoveredAt.set(id, Math.max(...times));
+  // Plots already under attack do not count toward the last-plot shield: they may be lost.
+  const plotCount = new Map<string, number>([...ownerMap].map(([id, ids]) => [id, ids.length]));
+  for (const b of activeBattles) {
+    const owner = parcelById.get(b.targetParcelId)?.ownerId;
+    if (owner) plotCount.set(owner, (plotCount.get(owner) ?? 0) - 1);
+  }
+  const ctx: AiTurnContext = {
+    now, aiActiveBattleCount, battleTargetIds, newEvents,
+    grid: new PlotGrid(allParcels),
+    protect: { now, plotCount, recoveredAt },
+    humans: await loadHumanProtection(db, now, aiIds, plotCount),
+  };
 
   for (const aiRow of allAiPlayers) {
     if (Math.random() > 0.4) continue; // ~60% per-tick rate limit
@@ -163,13 +276,13 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
     // ── Passive resource upkeep (not a "turn action") ────────────────────────
     for (const parcel of ownedParcels) {
       if (now - parcel.lastMineTs >= MINE_COOLDOWN_MS) {
-        try { await ops.mineResources({ playerId: ai.id, parcelId: parcel.id }); } catch {}
+        await attempt(ai.name, "mine", async () => { await ops.mineResources({ playerId: ai.id, parcelId: parcel.id }); }, aiLog, now);
         break;
       }
     }
     for (const parcel of ownedParcels) {
       if (parcel.ironStored + parcel.fuelStored + parcel.crystalStored > 50) {
-        try { await ops.collectAll(ai.id); } catch {}
+        await attempt(ai.name, "collect", async () => { await ops.collectAll(ai.id); }, aiLog, now);
         break;
       }
     }
@@ -228,29 +341,40 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
       }
     }
 
-    // ── Behavior-driven primary action ────────────────────────────────────────
-    if (!acted && canAttack) {
-      switch (behavior) {
-        case "expansionist": // NEXUS-7: hammer the weakest enemy territory in range
-          acted = await actExpansionist(db, ops, ctx, ai, ownedParcels, allParcels);
+    // ── Personality turn plan: every faction can recover, attack, expand and build; the order is the personality ──
+    const previousRhythm = rhythm.get(ai.id);
+    for (const step of civ.turnPlan(behavior as Behavior, ownedParcels.length, previousRhythm)) {
+      if (acted) break;
+      try {
+      switch (step) {
+        case "recover":
+          acted = await stepRecover(db, ops, ctx, ai, allParcels);
           break;
-        case "raider": // VANGUARD: strike the most valuable / vulnerable enemy plot
-          acted = await actRaider(db, ops, ctx, ai, ownedParcels, allParcels, allAiPlayers);
+        case "attack":
+          if (!canAttack) break;
+          switch (behavior) {
+            case "raider":    acted = await actRaider(db, ops, ctx, ai, ownedParcels, allAiPlayers); break;
+            case "defensive": acted = await actDefensive(db, ops, ctx, ai, ownedParcels, allAiPlayers); break;
+            case "economic":  acted = await actEconomic(db, ops, ctx, ai, ownedParcels); break;
+            default:          acted = await actExpansionist(db, ops, ctx, ai, ownedParcels);
+          }
+          // Nothing to fight nearby: mount an expedition against the nearest rival AI faction.
+          // SPECTRE keeps its stockpile rule for every strike.
+          if (!acted && !(behavior === "economic" && ai.iron + ai.fuel < SPECTRE_ATTACK_RESOURCE_MIN)) {
+            acted = await actExpedition(db, ops, ctx, ai, ownedParcels, allParcels);
+          }
           break;
-        case "defensive": // KRONOS: fortify, counterattack NEXUS-7 when threatened
-          acted = await actDefensive(db, ops, ctx, ai, ownedParcels, allParcels, allAiPlayers);
+        case "expand":
+          acted = await stepExpand(db, ops, ctx, ai, behavior as Behavior, ownedParcels, allParcels);
           break;
-        case "economic": // SPECTRE: build resources, then hit strategic/high-yield plots
-          acted = await actEconomic(db, ops, ctx, ai, ownedParcels, allParcels);
+        case "build":
+          acted = await stepBuild(ops, ctx, ai, behavior as Behavior, ownedParcels);
           break;
-        default:
-          acted = await actExpansionist(db, ops, ctx, ai, ownedParcels, allParcels);
       }
-    }
-
-    // ── Expansion fallback (only if no attack happened this turn) ──────────────
-    if (!acted && (behavior === "expansionist" || behavior === "economic")) {
-      acted = await tryExpand(db, ops, ctx, ai, ownedParcels, allParcels);
+      if (acted) rhythm.set(ai.id, civ.advance(previousRhythm, step));
+      } catch (e) { // one faction's failure must never abort the turn for the others
+        aiLog.record({ ok: false, action: step === "recover" ? "respawn" : step === "build" ? "fortify" : step === "expand" ? "expand" : "attack", faction: ai.name, reason: errText(e) }, now);
+      }
     }
 
     // ── VANGUARD raid release: abandon freshly-raided plots ────────────────────
@@ -270,7 +394,8 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
                 ownerType:            null,
                 purchasePriceAlgo:    0.5,
                 capturedFromFaction:  null,
-                capturedAt:           null,
+                // capturedAt is kept: it is this plot's ownership history, so
+                // faction recovery never treats it as never-owned land.
               } as any)
               .where(eq(parcelsTable.id, raidPlot.id));
 
@@ -288,6 +413,12 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
         }
       }
     }
+  }
+
+  if (now - lastSummaryAt > 10 * 60_000) { // one line every 10 minutes: what the AI did and what it could not do
+    lastSummaryAt = now;
+    const summary = aiLog.summary();
+    if (Object.keys(summary).length) console.log("[ai] outcome counts", JSON.stringify(summary));
   }
 
   // Bump turn counter
@@ -308,9 +439,11 @@ async function launchAttack(
   kind: string,
   reason: string,
   troops: number,
+  cooldownMs: number = AI_ATTACK_COOLDOWN_MS,
 ): Promise<boolean> {
   if (!target || !target.ownerId || target.ownerId === ai.id) return false; // no self-attacks
   if (ctx.battleTargetIds.has(target.id)) return false;                     // no duplicate coverage
+  if (!humanShieldAllows(ctx, ai.id, target)) return false;                // every attack path, reconquest included
   if (ctx.aiActiveBattleCount >= AI_MAX_ACTIVE_BATTLES) return false;       // global cap
   if (process.env.AI_ENABLED !== 'true') return false;
 
@@ -335,43 +468,75 @@ async function launchAttack(
 
     // Apply a reasonable cooldown so a faction does not attack every tick.
     await db.update(playersTable)
-      .set({ attackCooldownUntil: ctx.now + AI_ATTACK_COOLDOWN_MS } as any)
+      .set({ attackCooldownUntil: ctx.now + cooldownMs } as any)
       .where(eq(playersTable.id, ai.id));
 
     ctx.aiActiveBattleCount += 1;
     ctx.battleTargetIds.add(target.id);
+    // A second faction must not take the same owner's other plot this turn.
+    const pc = ctx.protect.plotCount as Map<string, number>;
+    pc.set(target.ownerId, (pc.get(target.ownerId) ?? 0) - 1);
+    // ...and the human now has a pending AI attack: no other faction piles on this tick.
+    const rec = ctx.humans?.records?.get(target.ownerId);
+    if (rec) { rec.pendingAiAttack = true; rec.lastAiAttackAt = ctx.now; }
+    aiLog.record({ ok: true, action: "attack", faction: ai.name, plotId: target.plotId }, ctx.now);
     return true;
-  } catch {
+  } catch (e) {
+    aiLog.record({ ok: false, action: "attack", faction: ai.name, reason: e instanceof Error ? e.message.slice(0, 120) : String(e).slice(0, 120), plotId: target.plotId }, ctx.now);
     return false;
   }
 }
 
-/** Enemy-owned parcels within range of any owned parcel, excluding already-battling targets. */
-function enemyPlotsInRange(
-  ai: Player,
-  ownedParcels: AiParcelRow[],
-  allParcels: AiParcelRow[],
-  range: number,
-  battleTargetIds: Set<string>,
-): AiParcelRow[] {
+/**
+ * Enemy-owned parcels within range of any owned parcel, excluding already-battling targets and AI plots under protection
+ * (an AI faction's last plot, or a faction inside its recovery shield). Uses the per-turn spatial grid: same results, in the
+ * same order, as scanning every parcel for every owned parcel.
+ */
+function enemyPlotsInRange(ai: Player, ownedParcels: AiParcelRow[], ctx: AiTurnContext, range: number): AiParcelRow[] {
   const out: AiParcelRow[] = [];
+  const seen = new Set<string>();
   for (const owned of ownedParcels) {
-    for (const p of allParcels) {
-      if (!p.ownerId || p.ownerId === ai.id) continue;
-      if (p.biome === "water") continue;
-      if (battleTargetIds.has(p.id)) continue;
-      if (sphereDistance(owned.lat, owned.lng, p.lat, p.lng) <= range) out.push(p);
+    for (const p of ctx.grid.near(owned.lat, owned.lng, range) as AiParcelRow[]) {
+      if (!p.ownerId || p.ownerId === ai.id || p.biome === "water" || ctx.battleTargetIds.has(p.id) || seen.has(p.id)) continue;
+      if (!civ.aiMayAttack(p, ctx.protect).ok) continue;
+      if (!humanShieldAllows(ctx, ai.id, p)) continue;
+      seen.add(p.id);
+      out.push(p);
     }
   }
   return out;
 }
 
-/** NEXUS-7 (expansionist): attack the weakest enemy territory within range. */
-async function actExpansionist(
+/**
+ * Expedition: strike the nearest rival AI plot at any distance. Only AI-owned land is a
+ * valid expedition target (human players are never hit from across the planet), and
+ * the usual protections apply (last plot, recovery shield, already under attack).
+ */
+async function actExpedition(
   db: DB, ops: AiOps, ctx: AiTurnContext,
   ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
 ): Promise<boolean> {
-  const targets = enemyPlotsInRange(ai, ownedParcels, allParcels, AI_ATTACK_RANGE, ctx.battleTargetIds);
+  if (!ownedParcels.length) return false;
+  let best: AiParcelRow | null = null;
+  let bestD = Infinity;
+  for (const p of allParcels) {
+    if (!p.ownerId || p.ownerId === ai.id || p.ownerType !== "ai" || p.biome === "water") continue;
+    if (ctx.battleTargetIds.has(p.id) || !civ.aiMayAttack(p, ctx.protect).ok) continue;
+    for (const o of ownedParcels) {
+      const d = sphereDistance(o.lat, o.lng, p.lat, p.lng);
+      if (d < bestD || (d === bestD && best && p.plotId < best.plotId)) { bestD = d; best = p; }
+    }
+  }
+  if (!best) return false;
+  return launchAttack(db, ops, ctx, ai, best, "assault", `${ai.name} launches an expedition against a rival frontier`, 2, AI_EXPEDITION_COOLDOWN_MS);
+}
+
+/** NEXUS-7 (expansionist): attack the weakest enemy territory within range. */
+async function actExpansionist(
+  db: DB, ops: AiOps, ctx: AiTurnContext,
+  ai: Player, ownedParcels: AiParcelRow[],
+): Promise<boolean> {
+  const targets = enemyPlotsInRange(ai, ownedParcels, ctx, AI_ATTACK_RANGE);
   if (targets.length === 0) return false;
   targets.sort((a, b) => a.defenseLevel - b.defenseLevel); // weakest first
   return launchAttack(db, ops, ctx, ai, targets[0], "assault", `${ai.name} strikes a weak enemy outpost`, 1);
@@ -380,10 +545,10 @@ async function actExpansionist(
 /** VANGUARD (raider): strike the most valuable / vulnerable enemy plot in range. */
 async function actRaider(
   db: DB, ops: AiOps, ctx: AiTurnContext,
-  ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[], allAiPlayers: any[],
+  ai: Player, ownedParcels: AiParcelRow[], allAiPlayers: any[],
 ): Promise<boolean> {
   const range = AI_ATTACK_RANGE * 1.4; // raiders roam wider
-  const targets = enemyPlotsInRange(ai, ownedParcels, allParcels, range, ctx.battleTargetIds);
+  const targets = enemyPlotsInRange(ai, ownedParcels, ctx, range);
   if (targets.length === 0) return false;
   const nexus = allAiPlayers.find((p) => p.name === "NEXUS-7");
   const nexusTargets = nexus ? targets.filter((p) => p.ownerId === nexus.id) : [];
@@ -396,14 +561,13 @@ async function actRaider(
 /** KRONOS (defensive): fortify home, then counterattack NEXUS-7 when it gets close. */
 async function actDefensive(
   db: DB, ops: AiOps, ctx: AiTurnContext,
-  ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[], allAiPlayers: any[],
+  ai: Player, ownedParcels: AiParcelRow[], allAiPlayers: any[],
 ): Promise<boolean> {
   const nexus = allAiPlayers.find((p) => p.name === "NEXUS-7");
   if (nexus) {
-    const nexusPlots = allParcels.filter((p) => p.ownerId === nexus.id && !ctx.battleTargetIds.has(p.id));
     for (const owned of ownedParcels) {
-      const near = nexusPlots.find(
-        (p) => sphereDistance(owned.lat, owned.lng, p.lat, p.lng) <= KRONOS_THREAT_RANGE,
+      const near = (ctx.grid.near(owned.lat, owned.lng, KRONOS_THREAT_RANGE) as AiParcelRow[]).find(
+        (p) => p.ownerId === nexus.id && !ctx.battleTargetIds.has(p.id) && civ.aiMayAttack(p, ctx.protect).ok,
       );
       if (near) {
         const hit = await launchAttack(db, ops, ctx, ai, near, "assault", `${ai.name} counterattacks NEXUS-7`, 1);
@@ -416,7 +580,8 @@ async function actDefensive(
   const weak = ownedParcels
     .filter((p) => p.defenseLevel < 5)
     .sort((a, b) => a.defenseLevel - b.defenseLevel)[0];
-  if (weak && ai.iron >= UPGRADE_COSTS.defense.iron && ai.fuel >= UPGRADE_COSTS.defense.fuel) {
+  // Reserve rule: never fortify below the cost of one counterattack (a fortifying faction used to drain itself to 0 and never strike).
+  if (weak && ai.iron >= UPGRADE_COSTS.defense.iron + civ.POLICY.attackReserve.iron && ai.fuel >= UPGRADE_COSTS.defense.fuel + civ.POLICY.attackReserve.fuel) {
     if (process.env.AI_ENABLED === 'true') {
       try {
         await ops.upgradeBase({ playerId: ai.id, parcelId: weak.id, upgradeType: "defense" });
@@ -428,7 +593,9 @@ async function actDefensive(
         await ops.addEvent(evt);
         ctx.newEvents.push(evt);
         return true;
-      } catch {}
+      } catch (e) {
+        aiLog.record({ ok: false, action: "fortify", faction: ai.name, reason: e instanceof Error ? e.message.slice(0, 120) : String(e).slice(0, 120), plotId: weak.plotId }, ctx.now);
+      }
     }
   }
   return false;
@@ -437,41 +604,156 @@ async function actDefensive(
 /** SPECTRE (economic): only attack once stockpiled, targeting the richest enemy plot. */
 async function actEconomic(
   db: DB, ops: AiOps, ctx: AiTurnContext,
-  ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
+  ai: Player, ownedParcels: AiParcelRow[],
 ): Promise<boolean> {
   if (ai.iron + ai.fuel < SPECTRE_ATTACK_RESOURCE_MIN) return false; // build first
-  const targets = enemyPlotsInRange(ai, ownedParcels, allParcels, AI_ATTACK_RANGE, ctx.battleTargetIds);
+  const targets = enemyPlotsInRange(ai, ownedParcels, ctx, AI_ATTACK_RANGE);
   if (targets.length === 0) return false;
   targets.sort((a, b) => b.richness - a.richness); // strategic / high-yield first
   return launchAttack(db, ops, ctx, ai, targets[0], "assault", `${ai.name} strikes a high-yield territory`, 1);
 }
 
-/** Expand into the cheapest unowned plot within range (non-combat growth). */
-async function tryExpand(
-  db: DB, ops: AiOps, ctx: AiTurnContext,
-  ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
-): Promise<boolean> {
-  for (const owned of ownedParcels) {
-    const nearby = allParcels.filter((p) => {
-      if (p.ownerId || p.purchasePriceAlgo == null || p.biome === "water") return false;
-      return sphereDistance(owned.lat, owned.lng, p.lat, p.lng) < 0.08;
-    });
-    if (nearby.length === 0) continue;
-    const target = nearby[Math.floor(Math.random() * nearby.length)];
-    if (process.env.AI_ENABLED === 'true') {
-      try {
-        await ops.purchaseLand({ playerId: ai.id, parcelId: target.id });
-        const evt: GameEvent = {
-          id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: target.id,
-          description: withFactionVoice(ai.name, "expand", target.plotId ?? ctx.now, `${ai.name} expanded its territory`),
-          timestamp: ctx.now,
-        };
-        await ops.addEvent(evt);
-        ctx.newEvents.push(evt);
-        return true;
-      } catch {}
-    }
+// ── Personality steps: recover, expand, build ────────────────────────────────
+
+/** Pay a resource cost; the SQL guard makes it impossible to go below zero. False when the faction cannot afford it. */
+async function charge(db: DB, aiId: string, cost: civ.Resources): Promise<boolean> {
+  const rows = await db.update(playersTable)
+    .set({ iron: sql`${playersTable.iron} - ${cost.iron}`, fuel: sql`${playersTable.fuel} - ${cost.fuel}` } as any)
+    .where(and(eq(playersTable.id, aiId), gte(playersTable.iron, cost.iron), gte(playersTable.fuel, cost.fuel)))
+    .returning({ id: playersTable.id });
+  return rows.length > 0;
+}
+async function refund(db: DB, aiId: string, cost: civ.Resources): Promise<void> {
+  await db.update(playersTable)
+    .set({ iron: sql`${playersTable.iron} + ${cost.iron}`, fuel: sql`${playersTable.fuel} + ${cost.fuel}` } as any)
+    .where(eq(playersTable.id, aiId));
+}
+
+const errText = (e: unknown) => (e instanceof Error ? e.message.slice(0, 120) : String(e).slice(0, 120));
+
+/** Recovery timestamps from world history (events written by stepRecover), so cooldowns survive a restart. */
+/** Null when history cannot be read: the next turn retries, and no faction recovers meanwhile. */
+async function loadRecoveries(db: DB, now: number): Promise<Map<string, number[]> | null> {
+  const out = new Map<string, number[]>();
+  try {
+    const rows = await db
+      .select({ playerId: gameEventsTable.playerId, ts: gameEventsTable.ts })
+      .from(gameEventsTable)
+      .where(and(
+        eq(gameEventsTable.type, "ai_action"),
+        like(gameEventsTable.description, `${civ.RECOVERY_EVENT_PREFIX}%`),
+        gte(gameEventsTable.ts, now - civ.POLICY.recovery.windowMs),
+      ));
+    for (const r of rows) out.set(r.playerId, [...(out.get(r.playerId) ?? []), Number(r.ts)]);
+  } catch (e) {
+    aiLog.record({ ok: false, action: "respawn", faction: "world", reason: `could not read recovery history: ${errText(e)}` }, now);
+    return null;
+  }
+  return out;
+}
+
+/**
+ * A faction with no territory re-founds itself on suitable never-owned land near its homeland, subject to a cooldown,
+ * a daily limit and a shield. purchaseLand's own conditional claim guarantees nothing owned can be overwritten.
+ */
+async function stepRecover(db: DB, ops: AiOps, ctx: AiTurnContext, ai: Player, allParcels: AiParcelRow[]): Promise<boolean> {
+  const homelandPlotId = civ.HOMELAND_PLOT_ID[ai.name];
+  const homeland = homelandPlotId == null ? null : (allParcels.find((p) => p.plotId === homelandPlotId) as AiPlot | undefined) ?? null;
+  if (!recoveryMemory) { aiLog.record({ ok: false, action: "respawn", faction: ai.name, reason: "recovery history unavailable" }, ctx.now); return false; }
+  const plan = civ.planRecovery({
+    faction: ai.name, ownedCount: 0, now: ctx.now, pastRecoveries: recoveryMemory?.get(ai.id) ?? [], homeland, grid: ctx.grid,
+  });
+  if (!plan.ok) { aiLog.record({ ok: false, action: "respawn", faction: ai.name, reason: plan.reason }, ctx.now); return false; }
+  try {
+    await ops.purchaseLand({ playerId: ai.id, parcelId: plan.plot.id });
+  } catch (e) {
+    aiLog.record({ ok: false, action: "respawn", faction: ai.name, reason: errText(e), plotId: plan.plot.plotId }, ctx.now);
     return false;
   }
-  return false;
+  // The land is ours now: record the cooldown and shield before anything else can fail.
+  recoveryMemory.set(ai.id, [...(recoveryMemory.get(ai.id) ?? []), ctx.now]);
+  (ctx.protect.recoveredAt as Map<string, number>).set(ai.id, ctx.now);
+  const evt: GameEvent = {
+    id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: plan.plot.id,
+    description: civ.recoveryEventText(ai.name, plan), timestamp: ctx.now,
+  };
+  await recordEvent(ops, ctx, evt, ai.name);
+  aiLog.record({ ok: true, action: "respawn", faction: ai.name, plotId: plan.plot.plotId }, ctx.now);
+  return true;
+}
+
+/** Nearest plot owned by anyone else to this faction's first plot (a raider pushes toward the frontier). */
+function nearestOther(ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[]): { lat: number; lng: number } | null {
+  if (!ownedParcels.length) return null;
+  const from = ownedParcels[0];
+  let best: AiParcelRow | null = null;
+  let bestD = Infinity;
+  for (const p of allParcels) {
+    if (!p.ownerId || p.ownerId === ai.id) continue;
+    const d = sphereDistance(from.lat, from.lng, p.lat, p.lng);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best ? { lat: best.lat, lng: best.lng } : null;
+}
+
+/** Every personality expands; its behaviour decides WHERE (economic: richest, defensive: compact, raider: toward the front). It costs resources and is capped by land share. */
+async function stepExpand(
+  db: DB, ops: AiOps, ctx: AiTurnContext, ai: Player, behavior: Behavior, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
+): Promise<boolean> {
+  const gate = civ.mayExpand({ iron: ai.iron, fuel: ai.fuel }, ownedParcels.length);
+  if (!gate.ok) { aiLog.record({ ok: false, action: "expand", faction: ai.name, reason: gate.reason }, ctx.now); return false; }
+  const targets = expansionTargets(ownedParcels, ctx.grid);
+  if (!targets.length) { aiLog.record({ ok: false, action: "expand", faction: ai.name, reason: "no free land in range" }, ctx.now); return false; }
+  const enemy = behavior === "raider" ? nearestOther(ai, ownedParcels, allParcels) : null;
+  const target = chooseExpansionTarget(behavior, targets, ownedParcels, enemy, Math.random());
+  if (!target) return false;
+  if (!(await charge(db, ai.id, civ.POLICY.expansionCost))) {
+    aiLog.record({ ok: false, action: "expand", faction: ai.name, reason: "cannot afford the expansion cost" }, ctx.now);
+    return false;
+  }
+  try {
+    await ops.purchaseLand({ playerId: ai.id, parcelId: target.id });
+  } catch (e) {
+    await refund(db, ai.id, civ.POLICY.expansionCost);
+    aiLog.record({ ok: false, action: "expand", faction: ai.name, reason: errText(e), plotId: target.plotId }, ctx.now);
+    return false;
+  }
+  const evt: GameEvent = {
+    id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: target.id,
+    description: withFactionVoice(ai.name, "expand", target.plotId ?? ctx.now, `${ai.name} expanded its territory`), timestamp: ctx.now,
+  };
+  await recordEvent(ops, ctx, evt, ai.name);
+  aiLog.record({ ok: true, action: "expand", faction: ai.name, plotId: target.plotId }, ctx.now);
+  return true;
+}
+
+/** History is best effort once the action itself succeeded: a failed write is logged, not treated as a failed action. */
+async function recordEvent(ops: AiOps, ctx: AiTurnContext, evt: GameEvent, faction: string): Promise<void> {
+  try {
+    await ops.addEvent(evt);
+    ctx.newEvents.push(evt);
+  } catch (e) {
+    aiLog.record({ ok: false, action: "expand", faction, reason: `history write failed: ${errText(e)}` }, ctx.now);
+  }
+}
+
+/** Construction for every personality (KRONOS fortifies, SPECTRE invests in yield, ...), always leaving one attack in reserve. */
+async function stepBuild(ops: AiOps, ctx: AiTurnContext, ai: Player, behavior: Behavior, ownedParcels: AiParcelRow[]): Promise<boolean> {
+  const choice = civ.chooseBuild(behavior, ownedParcels, { iron: ai.iron, fuel: ai.fuel }, buildLedger, ctx.now);
+  if (!choice) return false;
+  try {
+    await ops.upgradeBase({ playerId: ai.id, parcelId: choice.parcelId, upgradeType: choice.type });
+  } catch (e) {
+    buildLedger.refuse(choice.parcelId, choice.type, ctx.now); // e.g. already at its maximum: do not retry every turn
+    aiLog.record({ ok: false, action: "fortify", faction: ai.name, reason: errText(e), plotId: choice.plotId }, ctx.now);
+    return false;
+  }
+  buildLedger.recordBuild(choice.parcelId, choice.type);
+  const evt: GameEvent = {
+    id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: choice.parcelId,
+    description: withFactionVoice(ai.name, "expand", choice.plotId ?? ctx.now, `${ai.name} invests in ${choice.type} at plot #${choice.plotId}`), timestamp: ctx.now,
+  };
+  await recordEvent(ops, ctx, evt, ai.name);
+  aiLog.record({ ok: true, action: "fortify", faction: ai.name, plotId: choice.plotId }, ctx.now);
+  return true;
 }

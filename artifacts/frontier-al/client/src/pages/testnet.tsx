@@ -580,7 +580,7 @@ ${completedList}`;
               <textarea
                 value={steps}
                 onChange={(e) => setSteps(e.target.value)}
-                placeholder={`1. Connect wallet\n2. Purchase parcel #412\n3. Click Mine\n4. See error`}
+                placeholder={`1. Connect wallet\n2. Purchase parcel #412\n3. Build a Mine and click Collect production\n4. See error`}
                 rows={4}
                 className="w-full bg-muted/20 border border-border rounded px-3 py-2 text-sm font-mono placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/50 transition-colors resize-none"
               />

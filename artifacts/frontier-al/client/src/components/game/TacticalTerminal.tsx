@@ -11,6 +11,7 @@ import type { CommanderAction, CommanderMessage, CommanderSession } from "@share
 import { errorText, useAskCommander, useCommander, useTerminalPrefs } from "@/hooks/useTerritory";
 import { territoryUi } from "@/lib/territoryUi";
 import { resolveApiUrl } from "@/lib/queryClient";
+import { actionDisabled } from "./commander/actionDisabled";
 import { PlotTerminalReadout } from "./PlotTerminalReadout";
 import { cn } from "@/lib/utils";
 
@@ -75,14 +76,16 @@ function Entry({
   accent,
   onAction,
   showActions,
-  busy,
+  acting,
+  askPending,
 }: {
   message: CommanderMessage;
   animate: boolean;
   accent: string;
   onAction: (action: CommanderAction) => void;
   showActions: boolean;
-  busy: boolean;
+  acting: boolean;
+  askPending: boolean;
 }) {
   const full = message.lines.join("\n");
   const shown = useTyped(full, animate);
@@ -103,7 +106,7 @@ function Entry({
             <button
               key={i}
               type="button"
-              disabled={busy}
+              disabled={actionDisabled(a, { acting, askPending })}
               onClick={() => onAction(a)}
               className="rounded border px-2 py-1 text-[10px] uppercase tracking-wide hover:bg-cyan-500/15 disabled:opacity-40"
               style={{ borderColor: `${accent}88`, color: accent }}
@@ -248,11 +251,12 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
             animate={fresh && m.id === last?.id && prefs.typing && !reducedMotion}
             showActions={m.id === lastFromCommander?.id}
             onAction={run}
-            busy={acting || ask.isPending}
+            acting={acting}
+            askPending={ask.isPending}
           />
         ))}
         {ask.isPending && <p className="animate-pulse text-cyan-500/60">&gt; …</p>}
-        {ask.isError && <p className="text-destructive">&gt; {errorText(ask.error)}</p>}
+        {ask.isError && <p role="alert" className="text-destructive">&gt; {errorText(ask.error)}</p>}
         <div ref={bottom} />
       </div>
 

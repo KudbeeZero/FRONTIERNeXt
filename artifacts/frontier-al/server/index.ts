@@ -2,6 +2,7 @@ import "dotenv/config";
 import express, { type Request, Response, NextFunction } from "express";
 import { createSecurityHeaders } from "./securityHeaders";
 import { registerRoutes, pruneActionNonces, ACTION_NONCE_PRUNE_INTERVAL_MS } from "./routes";
+import { registerIntelligenceRoutes } from "./intelligence/routes";
 import { initSeasonManager } from "./engine/season/manager";
 import { hydrateWorldEventsFromRedis } from "./worldEventStore";
 import { db, warmUpDb, logPoolStats } from "./db";
@@ -226,6 +227,7 @@ app.use((req, res, next) => {
   setMintOperationStore(createDbMintOperationStore(db));
   console.log("[startup] Plot mint operations: database-backed ✓");
   await registerRoutes(httpServer, app);
+  registerIntelligenceRoutes(app);
   // ID-004: periodically reap expired action_nonces (completed rows now carry
   // response_json + crash-orphaned in-flight rows). Best-effort and `unref`'d so it
   // never holds the process open or surfaces errors on the request path.

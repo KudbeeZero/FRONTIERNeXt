@@ -770,8 +770,6 @@ export const MAX_DRONES = 5;
 // ── Battle-loss penalty constants ────────────────────────────────────────────
 /** How long (ms) a morale debuff lasts after losing territory (scales with consecutive losses). */
 export const MORALE_DEBUFF_BASE_MS = 5 * 60 * 1000; // 5 minutes base
-/** Attack power multiplier reduction while morale-debuffed (0.25 = 25% weaker). */
-export const MORALE_ATTACK_PENALTY = 0.25;
 /** Base attack cooldown (ms) per consecutive loss. Stacks additively. */
 export const ATTACK_COOLDOWN_PER_LOSS_MS = 2 * 60 * 1000; // 2 minutes per loss
 /** Fraction of stored resources stolen by the attacker on a successful conquest. */
@@ -789,6 +787,9 @@ export interface OrbitalSatellite {
 export const SATELLITE_DEPLOY_COST_ASCEND = 50;
 export const SATELLITE_ORBIT_DURATION_MS = 60 * 60 * 1000; // 1 hour
 export const MAX_SATELLITES = 2;
+/** Attack-power reduction while morale-debuffed (0.15 = 15%). The single source: the engine's
+ *  tuning.ts re-exports this, and the client derives its labels from it. */
+export const MORALE_ATTACK_PENALTY = 0.15;
 export const SATELLITE_YIELD_BONUS = 0.25; // +25% mining yield
 
 export const mintAvatarActionSchema = z.object({

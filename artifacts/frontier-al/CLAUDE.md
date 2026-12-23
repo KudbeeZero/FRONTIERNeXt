@@ -212,15 +212,9 @@ security audit (see `docs/audit/` + `session-notes/`).
 
 **Document** (same commit): update `ENV_VARS.md` + `docs/DEPLOYMENT_ENV_CHECKLIST.md`, the audit report in `docs/audit/`, and a dated `session-notes/` file.
 
-**Merge to main (no-ff, from the real remote head):**
-```
-git fetch origin main
-git checkout main && git reset --hard origin/main   # local main ref is often stale
-git merge --no-ff <feature-branch> -m "Merge …"
-git push origin main                                  # retry w/ backoff on network errors
-git fetch origin main && verify local==origin
-```
-Always `reset --hard origin/main` first — skipping it produces a messy first-parent history.
+**Merge to main: superseded.** Pull requests are the only route to `main`. Open a
+draft PR, meet [docs/PR_RULES.md](../../docs/PR_RULES.md), and the owner approves the
+merge. Squash merge. Do not push to `main` directly and do not use `--no-ff` merges.
 
 **When to close out**
 - Only after the three checks are green AND the merge is verified (`local main == origin/main`). Never merge on red.

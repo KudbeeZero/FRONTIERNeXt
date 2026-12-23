@@ -23,6 +23,7 @@ import { settleDueImpacts } from "./weapons/settlement";
 import { factionImagePath, weaponImagePath } from "./nftImages";
 import { mintWeaponNft, attemptWeaponDelivery } from "./services/chain/weapon";
 import { ascendMetadataHandler } from "./routes/ascendMetadata";
+import { mineRetiredHandler } from "./routes/miningRetired";
 import {
   buildWeaponProfileActionSchema,
   unlockWeaponActionSchema,
@@ -66,6 +67,9 @@ import { fromMicroASCEND } from "./storage/game-rules";
 import { computePlayerBattleStats } from "./storage/battle-stats";
 import { computeAllCommanderStats, topCommanders } from "./storage/commander-stats";
 import { verifyBattleProof } from "./engine/battle/verify";
+import { forecastAttack } from "./engine/battle/forecast";
+import { validateCommitment, commitmentMessage } from "./engine/battle/commitment";
+import { forecastSubParcelAttack, parseSubParcelPlan } from "./engine/battle/subParcelForecast";
 import { isDevLoginEnabled, devLoginAddress } from "./devLogin";
 import { generateWhisper } from "./engine/narrative/whispers";
 import { synthesizeWhisper, isVoiceConfigured } from "./services/voice/elevenlabs";
@@ -540,6 +544,7 @@ export async function registerRoutes(
   // faction operations. These routes previously relied only on the coarse
   // apiReadLimiter (1000/min). strictLimiter adds a dedicated spam/abuse ceiling.
   for (const p of [
+    "/api/battle/forecast",
     "/api/trade",
     "/api/markets",
     "/api/weapons",
@@ -1959,38 +1964,8 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/actions/mine", async (req, res) => {
-    try {
-      const verifiedId = await assertPlayerOwnership(req, res);
-      if (!verifiedId) return;
-      const action = mineActionSchema.parse(req.body);
-      const result = await storage.mineResources(action);
-      res.json({ success: true, yield: result });
-      markDirty();
-      try {
-        const minedParcel = await storage.getParcel(action.parcelId);
-        if (minedParcel) {
-          appendWorldEvent({
-            type: "resource_pulse",
-            timestamp: Date.now(),
-            lat: minedParcel.lat,
-            lng: minedParcel.lng,
-            plotId: minedParcel.plotId,
-            playerId: action.playerId,
-            severity: "low",
-            metadata: {
-              iron: result.iron,
-              fuel: result.fuel,
-              crystal: result.crystal,
-              biome: minedParcel.biome,
-            }
-          });
-        }
-      } catch { /* non-critical */ }
-    } catch (error) {
-      sendActionError(res, error, "Mining failed");
-    }
-  });
+  // Retired for humans (see routes/miningRetired.ts): the base is the one place to mine.
+  app.post("/api/actions/mine", mineRetiredHandler);
 
   app.post("/api/actions/upgrade", async (req, res) => {
     try {
@@ -2036,11 +2011,47 @@ export async function registerRoutes(
     }
   });
 
+  // POST /api/battle/forecast — exact, read-only odds for a planned attack.
+  // Builds the same launch profile deployAttack() would and counts the winning
+  // randFactor rolls. No writes: nothing is reserved, locked or charged.
+  app.post("/api/battle/forecast", async (req, res) => {
+    try {
+      const verifiedId = await assertPlayerOwnership(req, res, req.body?.attackerId);
+      if (!verifiedId) return;
+      const action = attackActionSchema.parse(req.body);
+      const [attacker, target] = await Promise.all([
+        storage.getPlayer(verifiedId),
+        storage.getParcel(action.targetParcelId),
+      ]);
+      if (!attacker || !target) return res.status(404).json({ error: "Attacker or target not found" });
+      const pendingAttacks = (await storage.getActiveBattles())
+        .filter((b) => b.attackerId === verifiedId && b.status === "pending").length;
+      const forecast = forecastAttack(attacker, target, {
+        pendingAttacks,
+        troopsCommitted: action.troopsCommitted,
+        iron: action.resourcesBurned.iron,
+        fuel: action.resourcesBurned.fuel,
+        crystal: action.crystalBurned ?? 0,
+        commanderId: action.commanderId ?? null,
+        sourceParcelId: action.sourceParcelId ?? null,
+      }, Date.now());
+      res.json(forecast);
+    } catch (error) {
+      sendActionError(res, error, "Forecast failed");
+    }
+  });
+
   app.post("/api/actions/attack", async (req, res) => {
     try {
       const verifiedId = await assertPlayerOwnership(req, res, req.body?.attackerId);
       if (!verifiedId) return;
       const action = attackActionSchema.parse(req.body);
+      const commitmentError = validateCommitment({
+        troops: action.troopsCommitted,
+        iron: action.resourcesBurned.iron,
+        fuel: action.resourcesBurned.fuel,
+      });
+      if (commitmentError) return res.status(400).json({ error: commitmentMessage(commitmentError), code: commitmentError });
       // Idempotency (Phase 4A): key on the auth-verified actor ONLY
       // (`attack:${playerId}:${nonce}`), with a canonical payload fingerprint
       // carrying the target + all committed parameters. A duplicate with the SAME
@@ -3979,21 +3990,41 @@ export async function registerRoutes(
 
   // ── Sub-Parcel Battle ──────────────────────────────────────────────────────
 
+  /** POST /api/sub-parcels/:subParcelId/forecast — exact, read-only strike odds. */
+  app.post("/api/sub-parcels/:subParcelId/forecast", async (req, res) => {
+    try {
+      const verifiedId = await assertPlayerOwnership(req, res, req.body?.attackerId);
+      if (!verifiedId) return;
+      const [attacker, sp] = await Promise.all([
+        storage.getPlayer(verifiedId),
+        storage.getSubParcel(req.params.subParcelId),
+      ]);
+      if (!attacker || !sp) return res.status(404).json({ error: "Attacker or sub-parcel not found" });
+      const biome = await storage.getParcelBiomeByPlotId(sp.parentPlotId);
+      const commanderId = typeof req.body?.commanderId === "string" ? req.body.commanderId : null;
+      res.json(forecastSubParcelAttack(attacker, sp, biome ?? "plains", parseSubParcelPlan(req.body), commanderId, Date.now()));
+    } catch (err) {
+      sendActionError(res, err, "Forecast failed");
+    }
+  });
+
   /** POST /api/sub-parcels/:subParcelId/attack — immediate sub-parcel battle */
   app.post("/api/sub-parcels/:subParcelId/attack", async (req, res) => {
     const { subParcelId } = req.params;
-    const { attackerParcelId, commanderId, troops, iron, fuel, crystal, attackerId } = req.body;
+    const { attackerParcelId, commanderId } = req.body;
     if (!subParcelId)     return res.status(400).json({ error: "subParcelId required" });
-    if (!attackerId)      return res.status(400).json({ error: "attackerId required" });
+    if (!req.body?.attackerId) return res.status(400).json({ error: "attackerId required" });
+    const attackerId = await assertPlayerOwnership(req, res, req.body.attackerId);
+    if (!attackerId) return;
     if (!attackerParcelId) return res.status(400).json({ error: "attackerParcelId required" });
+    const plan = parseSubParcelPlan(req.body);
+    const commitmentError = validateCommitment(plan);
+    if (commitmentError) return res.status(400).json({ error: commitmentMessage(commitmentError), code: commitmentError });
     try {
       const result = await storage.attackSubParcel(subParcelId, attackerId, {
         attackerParcelId,
         commanderId: commanderId ?? undefined,
-        troops: Math.max(1, parseInt(troops ?? "1") || 1),
-        iron:    Math.max(0, parseInt(iron ?? "0") || 0),
-        fuel:    Math.max(0, parseInt(fuel ?? "0") || 0),
-        crystal: Math.max(0, parseInt(crystal ?? "0") || 0),
+        ...plan,
       });
       if (result.error) return res.status(400).json({ error: result.error });
       markDirty();
@@ -4526,7 +4557,7 @@ export async function registerRoutes(
     });
   });
 
-  registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty });
+  registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldState: () => stateFeed.refresh() });
   registerDevRoutes(app, { markDirty });
 
   return httpServer;

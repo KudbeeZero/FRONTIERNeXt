@@ -68,6 +68,6 @@ If red, **say so plainly** — never report a clean stop on red.
 
 ## Invariants this preserves
 - **Nothing lost:** committed + pushed before stopping (ephemeral container).
-- **One open PR at a time:** never opens a duplicate; finishes the current relay.
+- **At most two open PRs** (drafts count; see docs/PR_RULES.md): never opens a duplicate or a third without owner approval; finishes the current relay.
 - **Nothing lands on `main` unreviewed**, and the baton is left **truthful** —
   never over-claim; mark untested work as untested.

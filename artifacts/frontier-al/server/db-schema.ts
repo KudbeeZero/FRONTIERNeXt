@@ -11,6 +11,7 @@ import {
   varchar,
   integer,
   real,
+  doublePrecision,
   bigint,
   numeric,
   boolean,
@@ -833,7 +834,28 @@ export const territoryBases = pgTable("territory_bases", {
   construction: jsonb("construction").$type<object>(),
   stock:        jsonb("stock").$type<object>().notNull().default({}),
   accruedAt:    bigint("accrued_at", { mode: "number" }).notNull(),
+  /** Rare-drop progress in rolls (see shared/baseRewards.ts); fractions are kept. */
+  rewardProgress: doublePrecision("reward_progress").notNull().default(0),
 });
+
+/** What each paid rare-drop collection was based on and granted. One row per paying collection. */
+export const territoryRewards = pgTable(
+  "territory_rewards",
+  {
+    id:          varchar("id", { length: 36 }).primaryKey(),
+    playerId:    varchar("player_id", { length: 36 }).notNull(),
+    parcelId:    varchar("parcel_id", { length: 36 }).notNull(),
+    collectedAt: bigint("collected_at", { mode: "number" }).notNull(),
+    rolls:       integer("rolls").notNull(),
+    minerals:    jsonb("minerals").$type<object>().notNull().default({}),
+    lootBoxes:   integer("loot_boxes").notNull().default(0),
+    lootBoxTier: varchar("loot_box_tier", { length: 10 }).notNull().default("common"),
+    moved:       jsonb("moved").$type<object>().notNull().default({}),
+  },
+  (t) => ({
+    playerIdx: index("territory_rewards_player_idx").on(t.playerId, t.collectedAt),
+  }),
+);
 
 /** Per-player territory resources and progress (iron/fuel/crystal stay on `players`). */
 export const territoryPlayers = pgTable("territory_players", {

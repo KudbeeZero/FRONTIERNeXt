@@ -100,14 +100,22 @@ export function BattleTargetSelector({
     return PLAYER_FACTIONS.some(f => f.id === id) ? id : null;
   }, [playerFactionId]);
 
+  // One pass over the world: owner → faction of the first parcel they hold.
+  // (A per-parcel allParcels.find() made this O(n²) over 21,000 plots.)
+  const ownerFaction = useMemo(() => {
+    const m = new Map<string, EffectiveFaction>();
+    for (const p of allParcels) {
+      if (p.ownerId && !m.has(p.ownerId)) m.set(p.ownerId, (p.effectiveFaction ?? null) as EffectiveFaction);
+    }
+    return m;
+  }, [allParcels]);
+
   const isEnemy = useCallback((parcel: LandParcel): boolean => {
     if (!parcel.ownerId || !playerFactionEffective) return false;
-    const ownerParcel = allParcels.find(p => p.ownerId === parcel.ownerId);
-    if (!ownerParcel) return false;
-    const ownerFaction = (ownerParcel.effectiveFaction ?? null) as EffectiveFaction;
-    const rel = classifyRelationship(playerFactionEffective, ownerFaction);
+    if (!ownerFaction.has(parcel.ownerId)) return false;
+    const rel = classifyRelationship(playerFactionEffective, ownerFaction.get(parcel.ownerId) ?? null);
     return rel === "enemy";
-  }, [playerFactionEffective, allParcels]);
+  }, [playerFactionEffective, ownerFaction]);
 
   const enemyParcels = useMemo(() => {
     return allParcels.filter(isEnemy);

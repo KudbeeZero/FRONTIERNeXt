@@ -50,6 +50,8 @@ export type CommanderAction =
   | { kind: "focus"; parcelId: string; label: string }
   | { kind: "plan_attack"; parcelId: string; label: string }
   | { kind: "set_focus"; focus: Focus; label: string }
+  | { kind: "view_defenses"; parcelId: string; label: string }
+  | { kind: "review_resources"; label: string }
   | { kind: "ask"; text: string; label: string };
 
 export interface SelectedPlotIntel {
