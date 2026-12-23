@@ -38,11 +38,15 @@
           var message = reason && reason.message ? reason.message : String(reason);
           record("promise rejection", message, "");
         });
-        window.setTimeout(function () {
+        function rendered() {
           var root = document.getElementById("root");
           // Something other than the loading screen means the app rendered.
-          if (root && root.firstChild && !document.getElementById("boot-loading")) return;
+          return !!(root && root.firstChild && !document.getElementById("boot-loading"));
+        }
+        window.setTimeout(function () {
+          if (rendered()) return;
           var box = document.createElement("div");
+          box.id = "boot-failure";
           box.setAttribute(
             "style",
             "position:fixed;top:0;left:0;width:100vw;height:100vh;background:#0a0a0f;" +
@@ -77,7 +81,14 @@
           };
           box.appendChild(reload);
           document.documentElement.appendChild(box);
-        }, 6000);
+          // A slow first load (cold dev server, bad connection) can finish after the overlay
+          // appeared: step aside as soon as the app renders instead of covering a running game.
+          var watch = window.setInterval(function () {
+            if (!rendered()) return;
+            window.clearInterval(watch);
+            if (box.parentNode) box.parentNode.removeChild(box);
+          }, 500);
+        }, 12000);
       })();
     </script>
     <!-- maximum-scale + user-scalable=no prevent browser-level pinch zoom from
