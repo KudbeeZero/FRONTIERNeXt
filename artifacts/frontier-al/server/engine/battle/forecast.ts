@@ -13,6 +13,7 @@
  * commander.
  */
 import type { LandParcel, Player } from "@shared/schema";
+import { validateCommitment } from "./commitment";
 import { buildLaunchProfile } from "./profileAdapter";
 import { resolveBattle } from "./resolve";
 import {
@@ -66,6 +67,7 @@ export type ForecastBlocker =
   | "commander_locked"
   | "insufficient_resources"
   | "insufficient_crystal"
+  | "invalid_commitment"
   | "invalid_plan";
 
 export interface AttackForecast extends WinOdds {
@@ -110,6 +112,9 @@ export function forecastAttack(
   if (!attacker.isAI && commanders.length === 0) blockers.push("no_commander");
   if (attacker.iron < plan.iron || attacker.fuel < plan.fuel) blockers.push("insufficient_resources");
   if (attacker.crystal < plan.crystal) blockers.push("insufficient_crystal");
+  if (!attacker.isAI && validateCommitment({ troops: plan.troopsCommitted, iron: plan.iron, fuel: plan.fuel })) {
+    blockers.push("invalid_commitment");
+  }
 
   let commanderBonus = 0;
   let commanderId: string | null = null;
@@ -177,7 +182,7 @@ export function forecastAttack(
   return {
     ...odds,
     // An invalid plan cannot be launched, so it cannot win.
-    ...(blockers.includes("invalid_plan") ? { wins: 0, winChance: 0, minWinningRoll: null } : {}),
+    ...(blockers.includes("invalid_plan") || blockers.includes("invalid_commitment") ? { wins: 0, winChance: 0, minWinningRoll: null } : {}),
     attackerPower,
     defenderPower,
     breakdown: {

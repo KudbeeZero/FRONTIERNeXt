@@ -63,7 +63,29 @@ const BLOCKER_LABEL: Record<string, string> = {
   insufficient_resources: "not enough iron/fuel",
   insufficient_crystal: "not enough crystal",
   invalid_plan: "invalid plan",
+  invalid_commitment: "troops not paid for",
+  unowned: "unowned — buy it instead",
+  own_sub_parcel: "your own sub-parcel",
 };
+
+export interface SubParcelForecastRequestInput {
+  attackerId: string;
+  troops: number;
+  cost: { iron: number; fuel: number; crystal: number };
+  commanderId?: string;
+}
+
+/** Body for POST /api/sub-parcels/:id/forecast — same fields the strike sends. */
+export function buildSubParcelForecastRequest(input: SubParcelForecastRequestInput) {
+  return {
+    attackerId: input.attackerId,
+    troops: input.troops,
+    iron: input.cost.iron,
+    fuel: input.cost.fuel,
+    crystal: input.cost.crystal,
+    ...(input.commanderId ? { commanderId: input.commanderId } : {}),
+  };
+}
 
 export function forecastSummary(f: BattleForecast): string {
   const pct = `${Math.round(f.winChance * 100)}%`;

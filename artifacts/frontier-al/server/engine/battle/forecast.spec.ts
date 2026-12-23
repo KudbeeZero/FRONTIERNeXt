@@ -59,12 +59,12 @@ function parcel(over: Partial<LandParcel> = {}): LandParcel {
 
 describe("forecastAttack", () => {
   const now = 1_700_000_000_000;
-  const plan = { troopsCommitted: 3, iron: 60, fuel: 45, crystal: 0, commanderId: "c1" };
+  const plan = { troopsCommitted: 3, iron: 90, fuel: 60, crystal: 0, commanderId: "c1" };
 
   it("uses the full committed iron/fuel (not only the extras) like deployAttack", () => {
     const f = forecastAttack(player(), parcel(), plan, now);
-    // 3*10 + 60*0.5 + 45*0.8 + 12 = 30 + 30 + 36 + 12 = 108
-    expect(f.attackerPower).toBeCloseTo(108, 6);
+    // 3*10 + 90*0.5 + 60*0.8 + 12 = 30 + 45 + 48 + 12 = 135
+    expect(f.attackerPower).toBeCloseTo(135, 6);
     // plains defenseMod comes from BIOME_DEFENSE_MOD; defense 4 * 15 = 60 × mod
     expect(f.defenderPower).toBeGreaterThan(0);
     expect(f.rolls).toBe(21);
@@ -102,5 +102,13 @@ describe("forecastAttack", () => {
     ]));
     expect(forecastAttack(player(), parcel({ ownerId: "p1" }), plan, now).blockers).toContain("own_territory");
     expect(forecastAttack(player(), parcel(), { ...plan, commanderId: "missing" }, now).blockers).toContain("commander_not_found");
+  });
+});
+
+describe("forecastAttack commitment", () => {
+  it("blocks troops that were not paid for, so the forecast never shows free power", () => {
+    const f = forecastAttack(player(), parcel(), { troopsCommitted: 10, iron: 0, fuel: 0, crystal: 0, commanderId: "c1" }, 0);
+    expect(f.blockers).toContain("invalid_commitment");
+    expect(f.winChance).toBe(0);
   });
 });
