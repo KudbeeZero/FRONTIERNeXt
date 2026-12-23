@@ -50,3 +50,25 @@ describe("CommandCenterPanel mine cooldown", () => {
     expect(html).not.toContain("Mine Cooldown Active");
   });
 });
+
+// Upgrades are bought in one place (the plot upgrade panel). The Command Center
+// shows each ladder's real state and a shortcut, and never sells an upgrade itself.
+describe("CommandCenterPanel upgrade summary", () => {
+  it("shows the shared-rule ladder, marks capped upgrades and offers no buy buttons", () => {
+    const owned = { ...parcel, ownerId: "me", defenseLevel: 10, richness: 100, yieldMultiplier: 1.4 } as unknown as LandParcel;
+    const rich = { ...player, iron: 10_000, fuel: 10_000, ownedParcels: [owned.id] } as Player;
+    const html = renderToStaticMarkup(
+      createElement(CommandCenterPanel, {
+        player: rich, parcels: [owned], selectedParcel: owned, claimLabel: "",
+        onClaim: noop, onSelectParcel: noop, onCollectAll: noop, onMine: noop, onAttack: noop,
+        onManageUpgrades: noop, isMining: false, isCollecting: false,
+      }),
+    );
+    expect(html).toContain('data-testid="cc-upgrade-summary"');
+    expect(html).toMatch(/data-testid="cc-upgrade-defense"[\s\S]*?10 \/ 10[\s\S]*?max/);
+    expect(html).toMatch(/data-testid="cc-upgrade-mine"[\s\S]*?max/);
+    expect(html).toMatch(/data-testid="cc-upgrade-yield"[\s\S]*?ready/);
+    expect(html).toContain('data-testid="button-manage-upgrades"');
+    expect(html).not.toContain("Upgrade Base");
+  });
+});
