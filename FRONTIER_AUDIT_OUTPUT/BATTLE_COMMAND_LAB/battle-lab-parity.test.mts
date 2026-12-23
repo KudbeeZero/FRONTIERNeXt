@@ -1,5 +1,5 @@
-// Parity: the Battle Command Lab engine (standalone JS AND the inline copy inside the HTML)
-// must resolve exactly like the live server resolver.
+// Parity: the Battle Command Lab engine must resolve exactly like the live server resolver.
+// FRONTIER_BATTLE_COMMAND.html loads this same file (<script src>), so one engine is tested.
 //
 //   cd artifacts/frontier-al && node --import tsx ../../FRONTIER_AUDIT_OUTPUT/BATTLE_COMMAND_LAB/battle-lab-parity.test.mts
 //
@@ -10,9 +10,7 @@
 // and orbitalHazardActive is always false (no live caller sets it).
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const labDir = path.dirname(fileURLToPath(import.meta.url));
@@ -21,14 +19,6 @@ const require = createRequire(import.meta.url);
 const live = await import(pathToFileURL(path.join(appDir, "server/engine/battle/resolve.ts")).href);
 
 const standalone = require(path.join(labDir, "BATTLE_COMMAND_ENGINE.js"));
-const html = readFileSync(path.join(labDir, "FRONTIER_BATTLE_COMMAND.html"), "utf8");
-const start = html.indexOf("// ━━━ Engine (inline copy");
-const end = html.indexOf("// ━━━ Application ━━━");
-assert.ok(start > 0 && end > start, "inline engine block found in the HTML");
-const sandbox: any = { window: {} };
-vm.runInNewContext(html.slice(start, end), sandbox);
-const inline = sandbox.window.__ENGINE__;
-assert.ok(inline, "inline engine exported as window.__ENGINE__");
 
 const BIOMES = ["plains", "desert", "forest", "swamp", "tundra", "volcanic", "mountain", "water"];
 const TYPES = ["turret", "shield_gen", "fortress", "storage_depot", "radar"];
@@ -75,7 +65,7 @@ function labResolve(E: any, c: any) {
   });
 }
 
-for (const [label, E] of [["standalone", standalone], ["html-inline", inline]] as const) {
+for (const [label, E] of [["engine", standalone]] as const) {
   check(`${label}: morale −15% applied exactly once (Codex repro case)`, () => {
     const r = E.resolveBattle({ troopsCommitted: 0, resourcesBurned: { iron: 0, fuel: 0, crystal: 0 }, commanderBonus: 100,
       moraleDebuffActive: true, defenseLevel: 0, biome: "plains", improvements: [], orbitalHazardActive: false, randomSeed: 7 });

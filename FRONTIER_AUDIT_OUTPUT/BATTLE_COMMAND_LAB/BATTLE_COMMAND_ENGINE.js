@@ -261,6 +261,11 @@
     MULBERRY32: mulberry32,
     HASH_SEED: hashSeed,
     RAND_INT: randInt,
+    // the page and the parity test use these names
+    mulberry32,
+    hashSeed,
+    generateBattleName,
+    generateCommanderDNA,
     FACTIONS,
     FACTION_COLORS,
     FACTION_ARCHETYPE,
@@ -347,7 +352,9 @@
     commanderRecommendation(archetype, context) {
       const arch = COMMANDER_ARCHETYPES[archetype];
       if (!arch) return ["No doctrine on file for this commander."];
-      return arch.recommendation(context);
+      // Callers may not know the target or intel yet (e.g. the sidebar card): never crash on a missing fact.
+      const c = context || {};
+      return arch.recommendation({ ...c, self: c.self || {}, target: c.target || {}, intel: c.intel || {}, resources: c.resources || {}, factionReputation: c.factionReputation ?? 0 });
     },
 
     // ━━━ Tactical forecast with uncertainty ━━━

@@ -15,7 +15,7 @@
 | `BATTLE_COMMANDER_INTEGRATION.md` | Commander Genesis integration, doctrine recommendations, presence across battle phases | Documentation |
 | `BATTLE_BALANCE_RESULTS.csv` | Deterministic seeded balance simulation across biomes and scenarios (sampled and exact win rates) | SIMULATED data |
 | `generate-balance-csv.cjs` | Regenerates the balance CSV from the engine | Tooling |
-| `battle-lab-parity.test.mts` | Parity test: both lab engines vs the live server resolver, 5,000 battles + exact forecast | Test |
+| `battle-lab-parity.test.mts` | Parity test: the lab engine (also loaded by the page) vs the live server resolver, 5,000 battles + exact forecast | Test |
 | `BATTLE_SUBPLOT_WARFARE.md` | Center-plus-eight subplot model, facility effects, occupation vs ownership boundary | Documentation |
 | `BATTLE_NOTIFICATION_DESIGN.md` | Notification preferences, types, quiet hours, limits, deep links, returning player | Documentation |
 
@@ -45,7 +45,7 @@
 
 ## Proposed implementation sequence (not committed)
 
-1. **Phase A — Foundation** (no app changes): ~~Validate `BATTLE_COMMAND_ENGINE.js` against `server/engine/battle/resolve.ts`~~ — done 2026-12-23 (`battle-lab-parity.test.mts`, 7/7). Remaining: unit tests for subplot effects.
+1. **Phase A — Foundation** (no app changes): ~~Validate `BATTLE_COMMAND_ENGINE.js` against `server/engine/battle/resolve.ts`~~ — done 2026-12-23 (`battle-lab-parity.test.mts`, 4/4; the page now loads the same engine file). Remaining: unit tests for subplot effects.
 2. **Phase B — Commander experience**: Wire Commander Genesis into battle planner step 3; add doctrine recommendations to forecast; surface commander in sidebar. Requires architect/diplomat portraits in live client.
 3. **Phase C — Attack planning**: Add Step 2 (objective) to planner; replace the clamped A/(A+D) win-chance % with the exact k/21 forecast from shared server math; add final-authorization cinematic briefing.
 4. **Phase D — Defense experience**: Add incoming-threat alert, defense response panel, standing orders with bounded allowance, no autonomous wallet spend.
