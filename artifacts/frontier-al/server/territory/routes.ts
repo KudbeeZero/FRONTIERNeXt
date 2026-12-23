@@ -101,7 +101,7 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   // ── Commander (the Tactical AI Terminal) ───────────────────────────────────
 
   const contextFor = async (playerId: string, parcelId: string | null | undefined, lastSeenAt: number | null, now: number) =>
-    gatherContext(store, playerId, { selectedParcelId: parcelId, lastSeenAt, now, starterEnabled: starterEnabled() });
+    gatherContext(store, playerId, { selectedParcelId: parcelId, lastSeenAt, now, starterEnabled: starterEnabled(), loadWorld: deps.worldState });
 
   app.get("/api/commander/:playerId", as(
     z.object({ playerId: z.string(), parcelId: z.string().optional() }),
