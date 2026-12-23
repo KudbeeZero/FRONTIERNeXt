@@ -73,7 +73,8 @@ export interface IStorage {
   updatePlayerAddress(playerId: string, address: string): Promise<void>;
   claimAscend(playerId: string): Promise<{ amount: number }>;
   restoreAscend(playerId: string, amount: number): Promise<void>;
-  mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar>;
+  /** `waiveAscendCost` is honoured only when FREE_COMMANDER_MINT is on (LocalNet dev). */
+  mintAvatar(action: MintAvatarAction, opts?: { waiveAscendCost?: boolean }): Promise<CommanderAvatar>;
   /** Return an owned Commander's persisted DNA profile, or null while it remains legacy/unseeded. */
   getCommanderGenesis(playerId: string, commanderId: string): Promise<CommanderDnaProfileV1 | null>;
   /** Begin Genesis once for an owned Commander. Later requests return the first profile unchanged. */

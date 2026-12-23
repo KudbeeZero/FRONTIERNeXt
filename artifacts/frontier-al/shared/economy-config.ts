@@ -66,6 +66,38 @@ export const FREE_PURCHASES: boolean = computeFreePurchases({
       : undefined,
 });
 
+// ─── Free Commander mint (LocalNet development only) ─────────────────────────
+
+/**
+ * Owner decision (2026-12-23): Commander mints are free ONLY in explicit
+ * LocalNet development with FREE_PURCHASES. Stricter than
+ * {@link computeFreePurchases}: TestNet keeps its ASCEND mint cost, and any
+ * ambiguous network configuration fails closed.
+ *  - the server network must be exactly "localnet" (a missing value is not
+ *    LocalNet, even though the app defaults to TestNet elsewhere);
+ *  - a client network that is set and disagrees makes it ambiguous → off;
+ *  - production economy mode → off.
+ */
+export function computeFreeCommanderMint(opts: {
+  requested: boolean;
+  economyMode: "testing" | "production";
+  serverNetwork: string | undefined;
+  clientNetwork?: string | undefined;
+}): boolean {
+  const norm = (v: string | undefined) => (v ?? "").trim().toLowerCase();
+  if (!opts.requested || opts.economyMode !== "testing") return false;
+  if (norm(opts.serverNetwork) !== "localnet") return false;
+  const client = norm(opts.clientNetwork);
+  return client === "" || client === "localnet";
+}
+
+export const FREE_COMMANDER_MINT: boolean = computeFreeCommanderMint({
+  requested: typeof process !== "undefined" && process?.env?.FREE_PURCHASES === "true",
+  economyMode: ECONOMY_MODE,
+  serverNetwork: typeof process !== "undefined" ? process?.env?.ALGORAND_NETWORK : undefined,
+  clientNetwork: typeof process !== "undefined" ? process?.env?.VITE_ALGORAND_NETWORK : undefined,
+});
+
 // ─── Land Emission Rates (ASCEND / day per parcel) ────────────────────────────
 
 /** Base ASCEND/day per owned parcel during testing phase. */

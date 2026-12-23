@@ -162,6 +162,7 @@ import { buildBattleNote } from "../services/chain/battleNotes";
 import { buildNarrative, detectMilestone } from "../engine/narrative/commentator";
 import type { IStorage } from "./interface";
 import { addStats, createDefaultProfile, recomputeDerived, type PlayerWeaponProfile, type WeaponStats } from "@shared/weapons";
+import { FREE_COMMANDER_MINT } from "@shared/economy-config";
 
 type DB = typeof db;
 
@@ -1734,8 +1735,9 @@ export class DbStorage implements IStorage {
     });
   }
 
-  async mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar> {
+  async mintAvatar(action: MintAvatarAction, opts?: { waiveAscendCost?: boolean }): Promise<CommanderAvatar> {
     await this.initialize();
+    const waive = !!opts?.waiveAscendCost && FREE_COMMANDER_MINT;
     return this.db.transaction(async (tx) => {
       await this.lockPlayers(tx, action.playerId);
       const [row] = await tx.select().from(playersTable).where(eq(playersTable.id, action.playerId));
@@ -1743,7 +1745,8 @@ export class DbStorage implements IStorage {
 
       const info = COMMANDER_INFO[action.tier];
       if (!info) throw new Error("Invalid commander tier");
-      const microCost = toMicroASCEND(info.mintCostAscend);
+      const costAscend = waive ? 0 : info.mintCostAscend;
+      const microCost = toMicroASCEND(costAscend);
       if (row.ascendBalanceMicro < microCost)
         throw new Error(`Insufficient ASCEND. Need ${info.mintCostAscend}, have ${fromMicroASCEND(row.ascendBalanceMicro).toFixed(2)}`);
 
@@ -1767,7 +1770,7 @@ export class DbStorage implements IStorage {
       await tx.update(playersTable)
         .set({
           ascendBalanceMicro:    row.ascendBalanceMicro   - microCost,
-          totalAscendBurned:  row.totalAscendBurned + info.mintCostAscend,
+          totalAscendBurned:  row.totalAscendBurned + costAscend,
           commanders:           newCommanders,
           activeCommanderIndex: newActiveIndex,
         })
@@ -1776,7 +1779,7 @@ export class DbStorage implements IStorage {
       await this.addEvent({
         type:        "mint_avatar",
         playerId:    action.playerId,
-        description: `${row.name} minted a ${info.name} Commander (${action.tier.toUpperCase()}) for ${info.mintCostAscend} FRONTIER`,
+        description: `${row.name} minted a ${info.name} Commander (${action.tier.toUpperCase()}) ${waive ? "free (LocalNet development)" : `for ${info.mintCostAscend} FRONTIER`}`,
         timestamp:   now,
       }, tx);
       await this.bumpLastTs(now, tx);

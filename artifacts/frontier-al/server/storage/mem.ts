@@ -88,6 +88,7 @@ import type { BeginCommanderGenesisResult, CommanderDnaProfileV1 } from "@shared
 import { createPrivateCommanderGenesisMaterial } from "../services/commanderGenesis";
 import { resolveParcelFaction, type FactionOwnerLike } from "@shared/factionIdentity";
 import { addStats, createDefaultProfile, recomputeDerived, type PlayerWeaponProfile, type WeaponStats } from "@shared/weapons";
+import { FREE_COMMANDER_MINT } from "@shared/economy-config";
 
 const AI_NAMES = ["NEXUS-7", "KRONOS", "VANGUARD", "SPECTRE"];
 const AI_BEHAVIORS: Player["aiBehavior"][] = ["expansionist", "defensive", "raider", "economic"];
@@ -959,18 +960,19 @@ export class MemStorage implements IStorage {
     return battle;
   }
 
-  async mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar> {
+  async mintAvatar(action: MintAvatarAction, opts?: { waiveAscendCost?: boolean }): Promise<CommanderAvatar> {
     await this.initialize();
     const player = this.players.get(action.playerId);
     if (!player) throw new Error("Player not found");
 
     const info = COMMANDER_INFO[action.tier];
     if (!info) throw new Error("Invalid commander tier");
-    if (player.ascend < info.mintCostAscend) throw new Error(`Insufficient ASCEND. Need ${info.mintCostAscend}, have ${player.ascend.toFixed(2)}`);
+    const cost = opts?.waiveAscendCost && FREE_COMMANDER_MINT ? 0 : info.mintCostAscend;
+    if (player.ascend < cost) throw new Error(`Insufficient ASCEND. Need ${cost}, have ${player.ascend.toFixed(2)}`);
 
-    player.ascend -= info.mintCostAscend;
-    player.totalAscendBurned += info.mintCostAscend;
-    this.ascendCirculating -= info.mintCostAscend;
+    player.ascend -= cost;
+    player.totalAscendBurned += cost;
+    this.ascendCirculating -= cost;
 
     const bonusRoll = Math.random() * 0.3;
     const avatar: CommanderAvatar = {

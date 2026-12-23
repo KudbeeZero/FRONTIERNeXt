@@ -87,6 +87,7 @@ import {
   LAND_PURCHASE_ALGO_ACTIVE,
   TESTING_ECONOMY_SUMMARY,
   FREE_PURCHASES,
+  FREE_COMMANDER_MINT,
 } from "../shared/economy-config";
 import { getAlgoUsdPrice, usdToMicroAlgo } from "./services/priceOracle";
 import { requireAdminKey, isAdminRequest, enumerationLimiter, authLimiter, adviceLimiter, waitlistLimiter, strictLimiter, clampLimit, evaluateNftDeliveryClaim, createPaymentReplayGuard, isRealWallet, isRealVerifiedWallet, type PaymentRedemption } from "./security";
@@ -2567,7 +2568,9 @@ export async function registerRoutes(
       // ── Mint in-game avatar ────────────────────────────────────────────────
       let avatar;
       try {
-        avatar = await storage.mintAvatar(action);
+        // Free only in explicit LocalNet development (FREE_COMMANDER_MINT); the
+        // storage layer re-checks the flag, so TestNet keeps its ASCEND cost.
+        avatar = await storage.mintAvatar(action, { waiveAscendCost: FREE_COMMANDER_MINT });
       } catch (mintErr) {
         // The mint did not happen — release the claim so the buyer's payment
         // is not burned by a failed mint.
