@@ -1342,6 +1342,7 @@ export function GameLayout() {
           battles={gameState.battles}
           events={gameState.events}
           players={gameState.players}
+          equippedCommander={player?.commander ?? null}
           onWatchBattle={setWatchingBattleId}
           onViewOnGlobe={handleViewOnGlobe}
           onPlotSelect={setSelectedParcelId}
@@ -1519,6 +1520,7 @@ export function GameLayout() {
               battles={gameState.battles}
               events={gameState.events}
               players={gameState.players}
+              equippedCommander={player?.commander ?? null}
               onWatchBattle={setWatchingBattleId}
               onViewOnGlobe={handleViewOnGlobe}
               onPlotSelect={setSelectedParcelId}

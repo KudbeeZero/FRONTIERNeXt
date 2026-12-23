@@ -35,6 +35,7 @@ import type {
 import type { TradeOrder, InsertTradeOrder } from "../db-schema";
 import type { PlayerWeaponProfile, WeaponStats } from "@shared/weapons";
 import type { BattleReplayRecord } from "../services/redis";
+import type { BeginCommanderGenesisResult, CommanderDnaProfileV1 } from "@shared/commanderGenesis";
 
 export interface IStorage {
   /** Initialize storage (run seeder if needed). */
@@ -73,6 +74,10 @@ export interface IStorage {
   claimAscend(playerId: string): Promise<{ amount: number }>;
   restoreAscend(playerId: string, amount: number): Promise<void>;
   mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar>;
+  /** Return an owned Commander's persisted DNA profile, or null while it remains legacy/unseeded. */
+  getCommanderGenesis(playerId: string, commanderId: string): Promise<CommanderDnaProfileV1 | null>;
+  /** Begin Genesis once for an owned Commander. Later requests return the first profile unchanged. */
+  beginCommanderGenesis(playerId: string, commanderId: string, archetype: string): Promise<BeginCommanderGenesisResult>;
   executeSpecialAttack(action: SpecialAttackAction): Promise<{ damage: number; effect: string }>;
   deployDrone(action: DeployDroneAction): Promise<ReconDrone>;
   deploySatellite(action: DeploySatelliteAction): Promise<OrbitalSatellite>;

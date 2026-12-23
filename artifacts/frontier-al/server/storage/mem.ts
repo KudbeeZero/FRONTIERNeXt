@@ -84,6 +84,8 @@ import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
 import type { IStorage } from "./interface";
+import type { BeginCommanderGenesisResult, CommanderDnaProfileV1 } from "@shared/commanderGenesis";
+import { createPrivateCommanderGenesisMaterial } from "../services/commanderGenesis";
 import { resolveParcelFaction, type FactionOwnerLike } from "@shared/factionIdentity";
 import { addStats, createDefaultProfile, recomputeDerived, type PlayerWeaponProfile, type WeaponStats } from "@shared/weapons";
 
@@ -96,6 +98,13 @@ export class MemStorage implements IStorage {
   private players: Map<string, Player>;
   /** Persisted weapon-system progression, keyed by playerId (the "memory layer"). */
   private weaponProfiles: Map<string, PlayerWeaponProfile> = new Map();
+  /** Private, owner-scoped Genesis records. Never attached to Player/Commander JSON. */
+  private commanderGenesisProfiles = new Map<string, {
+    playerId: string;
+    privateSeed: Buffer;
+    profile: CommanderDnaProfileV1;
+    createdAt: number;
+  }>();
   private universityPassed: Map<string, string[]> = new Map();
   private battles: Map<string, Battle>;
   private events: GameEvent[];
@@ -989,6 +998,49 @@ export class MemStorage implements IStorage {
 
     this.lastUpdateTs = Date.now();
     return avatar;
+  }
+
+  async getCommanderGenesis(playerId: string, commanderId: string): Promise<CommanderDnaProfileV1 | null> {
+    await this.initialize();
+    const player = this.players.get(playerId);
+    if (!player || !player.commanders.some((commander) => commander.id === commanderId)) {
+      throw new Error("Commander not found");
+    }
+    const record = this.commanderGenesisProfiles.get(commanderId);
+    if (!record) return null;
+    if (record.playerId !== playerId) throw new Error("Commander not found");
+    return { ...record.profile, dna: [...record.profile.dna] as CommanderDnaProfileV1["dna"], createdAt: record.createdAt };
+  }
+
+  async beginCommanderGenesis(playerId: string, commanderId: string, archetype: string): Promise<BeginCommanderGenesisResult> {
+    await this.initialize();
+    const player = this.players.get(playerId);
+    if (!player || !player.commanders.some((commander) => commander.id === commanderId)) {
+      throw new Error("Commander not found");
+    }
+    const existing = this.commanderGenesisProfiles.get(commanderId);
+    if (existing) {
+      if (existing.playerId !== playerId) throw new Error("Commander not found");
+      return {
+        profile: { ...existing.profile, dna: [...existing.profile.dna] as CommanderDnaProfileV1["dna"], createdAt: existing.createdAt },
+        created: false,
+      };
+    }
+
+    const material = createPrivateCommanderGenesisMaterial(archetype);
+    try {
+      const profile = { ...material.profile, dna: [...material.profile.dna] as CommanderDnaProfileV1["dna"] };
+      const createdAt = Date.now();
+      this.commanderGenesisProfiles.set(commanderId, {
+        playerId,
+        privateSeed: Buffer.from(material.seed),
+        profile,
+        createdAt,
+      });
+      return { profile: { ...profile, dna: [...profile.dna] as CommanderDnaProfileV1["dna"], createdAt }, created: true };
+    } finally {
+      material.seed.fill(0);
+    }
   }
 
   async executeSpecialAttack(action: SpecialAttackAction): Promise<{ damage: number; effect: string }> {

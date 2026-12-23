@@ -3,12 +3,13 @@ import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { appEnv, environmentErrors, publicChainError } from "./environment";
 import { getAlgodClient } from "../services/chain/client";
+import { shouldInitializeChainClients } from "../services/chain/workerPolicy";
 
 export async function assertEnvironment(): Promise<void> {
   const errors = environmentErrors();
   if (errors.length) throw new Error(`[environment] ${errors.join("; ")}`);
 
-  if (process.env.ALGORAND_NETWORK === "localnet") {
+  if (process.env.ALGORAND_NETWORK === "localnet" && shouldInitializeChainClients()) {
     const params = await getAlgodClient().getTransactionParams().do();
     const refused = publicChainError(params.genesisID ?? "");
     if (refused) throw new Error(`[environment] ${refused}`);

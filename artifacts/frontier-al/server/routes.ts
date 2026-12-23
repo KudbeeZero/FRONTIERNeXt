@@ -45,6 +45,7 @@ import { recordWaitlistSignup } from "./waitlistStore";
 import { getAscendAsaId, getOrCreateAscendAsa, isAddressOptedIn, setAscendAsaId, batchedTransferAscendAsa, clawbackAscendAsa } from "./services/chain/asa";
 import { enqueueAscendTransfer } from "./services/chain/transferQueue";
 import { getAdminAddress, getAdminBalance, getAlgodClient, lookupAssetParams } from "./services/chain/client";
+import { shouldInitializeChainClients } from "./services/chain/workerPolicy";
 import { mintLandNft, transferLandNft, attemptDelivery } from "./services/chain/land";
 import { enqueuePlotMintRetry } from "./services/chain/mintRetryQueue";
 import { recordUpgradeOnChain } from "./services/chain/upgrades";
@@ -52,6 +53,7 @@ import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAl
 import { reconcileStaleCommanderMint } from "./services/chain/commanderAsaLookup";
 import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plotMintStatus";
 import { registerTerritoryRoutes } from "./territory/routes";
+import { registerCommanderGenesisRoutes } from "./commander/genesisRoutes";
 import { registerDevRoutes } from "./dev/routes";
 import { atomicPurchaseEnabled } from "./purchase/service";
 import { refuseWhenAtomic } from "./purchase/guard";
@@ -369,7 +371,7 @@ setInterval(guardInterval(() => {
   logApiRouteStats();
 }), 120_000);
 
-const algodClient    = getAlgodClient();
+const algodClient = shouldInitializeChainClients() ? getAlgodClient() : null;
 
 /**
  * Fire-and-forget on-chain FRONTIER burn via clawback.
@@ -729,7 +731,7 @@ export async function registerRoutes(
       const ASA_DECIMALS = 6;
       const divisor = Math.pow(10, ASA_DECIMALS);
 
-      if (!asaId || !adminAddr) {
+      if (!asaId || !adminAddr || !algodClient) {
         return res.status(503).json({ error: "Blockchain not initialized yet" });
       }
 
@@ -4520,6 +4522,10 @@ export async function registerRoutes(
     });
   });
 
+  registerCommanderGenesisRoutes(app, {
+    storage,
+    playerIdForRequest: (req) => getAuth(req)?.playerId ?? null,
+  });
   registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldState: () => stateFeed.refresh() });
   registerDevRoutes(app, { markDirty });
 

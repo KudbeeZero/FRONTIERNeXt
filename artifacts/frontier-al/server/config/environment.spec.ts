@@ -16,6 +16,10 @@ describe("environment separation", () => {
     expect(devToolsEnabled(local)).toBe(true);
   });
 
+  it("keeps admin dev tools off in the isolated Genesis preview safe mode", () => {
+    expect(devToolsEnabled({ ...local, FRONTIER_GENESIS_PREVIEW_SAFE_MODE: "true" })).toBe(false);
+  });
+
   it.each([
     ["production build", { NODE_ENV: "production" }],
     ["no APP_ENV", { APP_ENV: undefined }],

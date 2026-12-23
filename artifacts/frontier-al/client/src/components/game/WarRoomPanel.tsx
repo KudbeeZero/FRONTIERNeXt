@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { serverNow } from "@/lib/serverClock";
 import { MORALE_ATTACK_PENALTY } from "@shared/schema";
-import type { Battle, GameEvent, Player } from "@shared/schema";
+import type { Battle, CommanderAvatar, GameEvent, Player } from "@shared/schema";
+import { CommanderIdentityMark } from "./commander/CommanderIdentityMark";
 
 interface WarRoomPanelProps {
   battles: Battle[];
@@ -22,6 +23,7 @@ interface WarRoomPanelProps {
   onPlotSelect?: (parcelId: string) => void;
   /** Start an attack on a target: selects it AND opens the Commander Battlefront. */
   onAttackTarget?: (parcelId: string) => void;
+  equippedCommander?: CommanderAvatar | null;
   className?: string;
 }
 
@@ -228,7 +230,7 @@ const BIOMES = [
   "water", "tundra", "volcanic", "swamp",
 ];
 
-export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOnGlobe, onPlotSelect, onAttackTarget, className }: WarRoomPanelProps) {
+export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOnGlobe, onPlotSelect, onAttackTarget, equippedCommander, className }: WarRoomPanelProps) {
   const activeBattles = battles.filter((b) => b.status === "pending");
   const recentBattles = battles.filter((b) => b.status === "resolved").slice(0, 5);
   const recentEvents = events.slice(0, 15);
@@ -278,6 +280,11 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
             </Badge>
           )}
         </div>
+        {equippedCommander && (
+          <div className="mt-3 max-w-sm rounded-lg border border-cyan-300/15 bg-cyan-300/[.035] px-2.5 py-2">
+            <CommanderIdentityMark commander={equippedCommander} equipped />
+          </div>
+        )}
       </div>
 
       <Tabs defaultValue="battles" className="flex-1 flex flex-col">

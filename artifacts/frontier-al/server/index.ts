@@ -22,6 +22,7 @@ import fs from "fs";
 import { storage } from "./storage";
 import { apiReadLimiter, actionsLimiter } from "./security";
 import { isRedisEnabled } from "./services/redis";
+import { shouldRunBackgroundFinancialWorkers } from "./services/chain/workerPolicy";
 
 const app = express();
 const httpServer = createServer(app);
@@ -235,34 +236,42 @@ app.use((req, res, next) => {
   // admin funnel reflects reality. Off-chain telemetry only — never touches funds.
   // Best-effort and `unref`'d like the action_nonce reaper above: it never holds
   // the process open, never throws on the interval, and no-ops without a DB.
-  const _purchaseIntentReapInterval = setInterval(() => {
-    timeoutStalePurchaseIntents()
-      .then((n) => { if (n > 0) console.log(`[purchase_intents] timed out ${n} stale intent(s)`); })
-      .catch(() => {});
-  }, PURCHASE_INTENT_REAP_INTERVAL_MS);
-  _purchaseIntentReapInterval.unref();
+  if (shouldRunBackgroundFinancialWorkers()) {
+    const _purchaseIntentReapInterval = setInterval(() => {
+      timeoutStalePurchaseIntents()
+        .then((n) => { if (n > 0) console.log(`[purchase_intents] timed out ${n} stale intent(s)`); })
+        .catch(() => {});
+    }, PURCHASE_INTENT_REAP_INTERVAL_MS);
+    _purchaseIntentReapInterval.unref();
+  }
   // Unit D3: hourly economics-history sample for the real supply-flow chart
   // (docs/BATTLE_MAP_CINEMATICS_AND_DATAVIZ_PLAN.md). Ticks every 5 minutes
   // but only actually samples once the hourly interval has elapsed
   // (sampleEconomicsSnapshotOnce's own internal gate) — never throws, never
   // holds the process open, no-ops without chain config or a DB table.
-  const _economicsSnapshotInterval = setInterval(() => {
-    sampleEconomicsSnapshotOnce().catch(() => {});
-  }, 5 * 60 * 1000);
-  _economicsSnapshotInterval.unref();
-  // Take the first sample shortly after boot rather than waiting up to 5 minutes.
-  setTimeout(() => { sampleEconomicsSnapshotOnce().catch(() => {}); }, 30_000).unref();
+  if (shouldRunBackgroundFinancialWorkers()) {
+    const _economicsSnapshotInterval = setInterval(() => {
+      sampleEconomicsSnapshotOnce().catch(() => {});
+    }, 5 * 60 * 1000);
+    _economicsSnapshotInterval.unref();
+    // Take the first sample shortly after boot rather than waiting up to 5 minutes.
+    setTimeout(() => { sampleEconomicsSnapshotOnce().catch(() => {}); }, 30_000).unref();
+  } else {
+    console.log("[startup] Genesis preview safe mode: chain and financial workers disabled");
+  }
   // Start season lifecycle manager (auto-expiry + countdown broadcasts)
   initSeasonManager(storage);
   console.log("[startup] Season manager initialised ✓");
   // Start persistent FRONTIER transfer retry worker (SEV2 #6 + #7 fix)
-  const { startAscendTransferWorker } = await import("./services/chain/transferQueue");
-  startAscendTransferWorker();
-  console.log("[startup] FRONTIER transfer retry worker started ✓");
-  // Start persistent Plot NFT mint retry worker (M1-5)
-  const { startPlotMintRetryWorker } = await import("./services/chain/mintRetryQueue");
-  startPlotMintRetryWorker();
-  console.log("[startup] Plot NFT mint retry worker started ✓");
+  if (shouldRunBackgroundFinancialWorkers()) {
+    const { startAscendTransferWorker } = await import("./services/chain/transferQueue");
+    startAscendTransferWorker();
+    console.log("[startup] FRONTIER transfer retry worker started ✓");
+    // Start persistent Plot NFT mint retry worker (M1-5)
+    const { startPlotMintRetryWorker } = await import("./services/chain/mintRetryQueue");
+    startPlotMintRetryWorker();
+    console.log("[startup] Plot NFT mint retry worker started ✓");
+  }
 
   // Surface whether security state (auth nonces + enumeration/auth rate limits)
   // is shared across instances (Redis) or per-instance (memory). The latter is
