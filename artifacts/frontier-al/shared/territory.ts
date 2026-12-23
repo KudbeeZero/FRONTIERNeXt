@@ -4,6 +4,7 @@
  * these with its own clock; the client uses them to label costs and timers.
  */
 import { biomeBonuses, type BiomeType } from "./schema";
+import { accrueRewardProgress } from "./baseRewards";
 
 export const BUILDING_TYPES = [
   "headquarters",
@@ -74,6 +75,12 @@ export interface BaseState {
   /** Produced but not yet collected. Fractions are kept between collections. */
   stock: Stock;
   accruedAt: number;
+  /**
+   * Rare-drop progress in whole-and-fractional rolls (see shared/baseRewards.ts).
+   * It grows only with productive Mine time and is spent only by a collection
+   * that moves resources. Missing on rows saved before this existed (read as 0).
+   */
+  rewardProgress?: number;
 }
 
 export function emptyStock(): Stock {
@@ -81,7 +88,7 @@ export function emptyStock(): Stock {
 }
 
 export function newBase(now: number): BaseState {
-  return { buildings: {}, construction: null, stock: emptyStock(), accruedAt: now };
+  return { buildings: {}, construction: null, stock: emptyStock(), accruedAt: now, rewardProgress: 0 };
 }
 
 const level = (b: Buildings, t: BuildingType) => b[t] ?? 0;
@@ -111,17 +118,30 @@ export function ratesPerMinute(b: Buildings, terrain: Terrain): Stock {
   };
 }
 
+/**
+ * Minutes of `minutes` in which a Mine actually produced: it exists, it is powered
+ * (rate above zero) and its iron or crystal store still had room. A Mine that sits
+ * full or unpowered earns no reward progress.
+ */
+export function productiveMineMinutes(stock: Stock, rates: Stock, cap: number, minutes: number, hasMine: boolean): number {
+  if (!hasMine || !(minutes > 0)) return 0;
+  const untilFull = (r: "iron" | "crystal") => (rates[r] > 0 ? Math.max(0, (cap - stock[r]) / rates[r]) : 0);
+  const room = Math.max(untilFull("iron"), untilFull("crystal"));
+  return Math.min(minutes, room);
+}
+
 function produce(state: BaseState, terrain: Terrain, until: number): BaseState {
   const minutes = (until - state.accruedAt) / 60_000;
   if (minutes <= 0) return state;
   const cap = capacityOf(state.buildings);
   const rates = ratesPerMinute(state.buildings, terrain);
   const stock = { ...state.stock };
+  const productive = productiveMineMinutes(state.stock, rates, cap, minutes, level(state.buildings, "mine") > 0);
   for (const r of TERRITORY_RESOURCES) {
     // Never shrink what is already stored, even if it sits above the cap.
     stock[r] = Math.max(stock[r], Math.min(cap, stock[r] + rates[r] * minutes));
   }
-  return { ...state, stock, accruedAt: until };
+  return { ...state, stock, accruedAt: until, rewardProgress: accrueRewardProgress(state.rewardProgress ?? 0, productive) };
 }
 
 /**

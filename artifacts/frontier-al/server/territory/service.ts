@@ -22,7 +22,28 @@ import {
   type TerritoryOverview,
   type TerritoryView,
 } from "@shared/territory";
-import { TerritoryError, type BaseRow, type PlotRow, type TerritoryStore } from "./store";
+import { NO_GRANT, rollBaseRewards, type RewardGrant } from "@shared/baseRewards";
+import { RARE_MINERAL_DROP_RATES, type BiomeType, type RareMineralType } from "@shared/schema";
+import { TerritoryError, type BaseRow, type PlotRow, type RewardRoom, type TerritoryStore } from "./store";
+
+/**
+ * Keep only what the player has room for, so the reported grant is exactly what is
+ * stored. (Progress is spent either way: a full vault does not bank the roll.)
+ */
+/** True when the player has room for at least one thing this biome can drop. */
+export function canStoreAnyDrop(room: RewardRoom, biome: BiomeType): boolean {
+  if (room.lootBoxSlots > 0) return true;
+  return Object.keys(RARE_MINERAL_DROP_RATES[biome] ?? {}).some((m) => (room.vaultRoom[m as RareMineralType] ?? 0) > 0);
+}
+
+export function clampGrant(grant: RewardGrant, room: RewardRoom): RewardGrant {
+  const minerals: RewardGrant["minerals"] = {};
+  for (const [m, n] of Object.entries(grant.minerals) as [RareMineralType, number][]) {
+    const kept = Math.min(n, room.vaultRoom[m] ?? 0);
+    if (kept > 0) minerals[m] = kept;
+  }
+  return { ...grant, minerals, lootBoxes: Math.min(grant.lootBoxes, room.lootBoxSlots) };
+}
 
 /**
  * The base as this owner sees it. A captured base keeps its buildings, but the
@@ -123,17 +144,32 @@ export async function collect(
   playerId: string,
   parcelId: string,
   now: number,
-): Promise<{ moved: Stock; territory: TerritoryView }> {
-  return store.mutate(playerId, parcelId, ({ inventory, plot, base }) => {
+  /** The server's random source (a test can pass its own). */
+  rng: () => number = Math.random,
+): Promise<{ moved: Stock; territory: TerritoryView; rewards: RewardGrant }> {
+  return store.mutate(playerId, parcelId, ({ inventory, plot, base, rewardRoom }) => {
     const terrain = terrainOf(plot.biome, plot.richness, plot.yieldMultiplier);
-    const { state, moved } = collectStock(settle(stateFor(base, playerId, now), terrain, now));
+    const settled = settle(stateFor(base, playerId, now), terrain, now);
+    const { state: collectedState, moved } = collectStock(settled);
     const after = { ...inventory };
     for (const r of TERRITORY_RESOURCES) after[r] += moved[r];
+    // Rare drops come only from this base's own production (a Mine must exist, and
+    // the collection must have moved something); see shared/baseRewards.ts.
+    // If the player could not store any drop at all (vaults and loot boxes full), the
+    // banked progress is kept instead of being rolled into nothing.
+    const hasMine = (settled.buildings.mine ?? 0) > 0 && canStoreAnyDrop(rewardRoom, plot.biome);
+    const rolled = hasMine
+      ? rollBaseRewards({ progress: collectedState.rewardProgress ?? 0, biome: plot.biome, moved, rng })
+      : { grant: NO_GRANT, progressLeft: collectedState.rewardProgress ?? 0 };
+    const grant = clampGrant(rolled.grant, rewardRoom);
+    const state = { ...collectedState, rewardProgress: rolled.progressLeft };
+    const paid = rolled.grant.rolls > 0;
     return {
       base: state,
       delta: moved,
       collected: TERRITORY_RESOURCES.some((r) => moved[r] > 0),
-      result: { moved, territory: viewOf(plot, state, after, now) },
+      rewards: paid ? { ...grant, collectedAt: now, moved } : undefined,
+      result: { moved, territory: viewOf(plot, state, after, now), rewards: grant },
     };
   });
 }

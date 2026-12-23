@@ -62,7 +62,7 @@ export function useTerritoryActions(playerId: string | undefined) {
     }),
     collect: useMutation({
       mutationFn: (parcelId: string) =>
-        post<{ moved: Record<string, number> }>("/api/actions/territory/collect", { playerId, parcelId }),
+        post<{ moved: Record<string, number>; rewards?: { minerals?: Record<string, number>; lootBoxes?: number } }>("/api/actions/territory/collect", { playerId, parcelId }),
       onSuccess,
     }),
   };
