@@ -3,7 +3,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { TopBar } from "./TopBar";
 import PlanetGlobe from "./PlanetGlobe";
 import { readPanels, savePanels, type Side } from "@/lib/sidePanels";
-import { territoryUi } from "@/lib/territoryUi";
+import { territoryUi, useTerritoryUi } from "@/lib/territoryUi";
+import { panelToClose, shouldHandleEscape } from "@/lib/panelStack";
 import { claimedAscendAmount, pendingAscendTotal } from "@/lib/ascendPending";
 import type { LivePulse } from "@/components/game/PlanetGlobe";
 import { BattleWatchModal } from "./BattleWatchModal";
@@ -48,7 +49,8 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest, resolveApiUrl } from "@/lib/queryClient";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Coins, Shield, Globe, Trophy, ArrowLeftRight, AlertTriangle, Clock, Flag, Swords, Crosshair, GraduationCap, BarChart3, Radar, Package } from "lucide-react";
+import { Coins, Shield, Globe, Trophy, ArrowLeftRight, AlertTriangle, Clock, Flag, Swords, Crosshair, GraduationCap, BarChart3, Radar, Package, PictureInPicture2, LayoutDashboard } from "lucide-react";
+import { DetachedPlaceholder, FloatingPanel, useFloatingPanels } from "./FloatingPanel";
 import { cn } from "@/lib/utils";
 import { safeUuid } from "@/lib/safeUuid";
 import { serverNow } from "@/lib/serverClock";
@@ -68,6 +70,11 @@ import algosdk from "algosdk";
 import { ActivityFeed } from "./ActivityFeed";
 import { RAIL_TABS } from "@/lib/railTabs";
 import { isRailTab, resolveRailTab, type RailTab } from "@/lib/panelNav";
+
+/** Panels that can be detached into floating desktop windows: the Command Center and every right-rail tab. */
+const COMMAND_CENTER_ID = "command-center";
+const FLOATABLE_IDS: readonly string[] = [COMMAND_CENTER_ID, ...RAIL_TABS.map((t) => t.id)];
+const panelTitle = (id: string) => (id === COMMAND_CENTER_ID ? "Command Center" : RAIL_TABS.find((t) => t.id === id)?.label ?? id);
 
 const RAIL_ICONS: Record<RailTab, React.ElementType> = {
   battles: Swords, armory: Crosshair, university: GraduationCap, commander: Shield,
@@ -182,6 +189,14 @@ export function GameLayout() {
   // Set by "Manage upgrades" shortcuts: the plot sheet opens on its upgrade panel.
   const [landSheetFocusUpgrades, setLandSheetFocusUpgrades] = useState(false);
   const [panels, setPanels] = useState(readPanels);
+  const floating = useFloatingPanels(FLOATABLE_IDS);
+  const layoutCustomized = floating.windows.length > 0 || !panels.left || !panels.right;
+  const restoreDefaultLayout = () => {
+    floating.reset();
+    const next = { left: true, right: true };
+    savePanels(next);
+    setPanels(next);
+  };
   const togglePanel = (side: Side) =>
     setPanels((current) => {
       const next = { ...current, [side]: !current[side] };
@@ -1119,6 +1134,37 @@ export function GameLayout() {
     if (tab === "map") setSelectedParcelId(selectedParcelId);
   };
 
+  // ── Panel framework: one territory panel at a time, and Escape/back steps toward the globe ──
+  const territoryWindows = useTerritoryUi();
+  useEffect(() => {
+    // Opening the base window replaces the plot sheet instead of stacking on it.
+    if (territoryWindows.base) {
+      setShowFullLandSheet(false);
+      setLandSheetFocusUpgrades(false);
+    }
+  }, [territoryWindows.base]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!shouldHandleEscape({ key: e.key, defaultPrevented: e.defaultPrevented, target: e.target as HTMLElement | null })) return;
+      const target = panelToClose({
+        plotSheet: showFullLandSheet,
+        base: !!territoryWindows.base,
+        terminal: territoryWindows.terminal,
+        fullscreenTab: isMobile && activeTab !== "map",
+      });
+      if (!target) return; // nothing open: the globe keeps its own Escape
+      e.preventDefault();
+      e.stopPropagation();
+      if (target === "plotSheet") { setShowFullLandSheet(false); setLandSheetFocusUpgrades(false); }
+      else if (target === "base") territoryUi.closeBase();
+      else if (target === "terminal") territoryUi.closeTerminal();
+      else setActiveTab("map");
+    };
+    // Capture phase so an open panel closes before the globe leaves planet view.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [showFullLandSheet, territoryWindows.base, territoryWindows.terminal, isMobile, activeTab]);
+
   /** Navigate to a parcel on the globe, forcing a camera fly-to and showing a brief transition overlay. */
   const flyToParcelOnMap = (parcelId: string) => {
     setSelectedParcelId(parcelId);
@@ -1389,6 +1435,107 @@ export function GameLayout() {
     dashboardPanelRegistry.map(({ id, title, content }) => [id, { title, content }])
   );
 
+  /** One builder for every right-rail panel: the docked rail and its floating window render the same thing. */
+  const renderRailPanel = (tab: RailTab): React.ReactNode => (
+    tab === "armory" ? (
+          <div className="flex-1 overflow-y-auto">
+            {player ? (
+              <ArmoryPanel playerId={player.id} />
+            ) : (
+              <div className="p-8 text-center text-muted-foreground">
+                Connect your wallet to access the Armory.
+              </div>
+            )}
+          </div>
+        ) : tab === "university" ? (
+          <div className="flex-1 overflow-y-auto">
+            <UniversityPanel playerId={player?.id} />
+          </div>
+        ) : tab === "trade" ? (
+          <TradeStationPanel
+            currentPlayerId={player?.id ?? ""}
+            currentPlayerName={player?.name ?? ""}
+            className="flex-1 border-0 rounded-none overflow-hidden"
+          />
+        ) : tab === "factions" ? (
+          <FactionPanel
+            player={player}
+            className="flex-1 border-0 rounded-none overflow-hidden"
+          />
+        ) : tab === "markets" ? (
+          <PredictionMarketsPanel
+            currentPlayerId={player?.id ?? ""}
+            currentPlayerAscend={player?.ascend ?? 0}
+            className="flex-1 border-0 rounded-none overflow-hidden"
+          />
+        ) : tab === "commander" ? (
+          <CommanderPanel
+            player={player}
+            onMintAvatar={handleMintAvatar}
+            onDeployDrone={handleDeployDrone}
+            onDeploySatellite={handleDeploySatellite}
+            onSwitchCommander={handleSwitchCommander}
+            onClaimCommanderNft={handleClaimCommanderNft}
+          onDeliverPlotNft={handleDeliverPlotNft}
+          isDeliveringPlotNftId={isDeliveringPlotNftId}
+          onClaimAllPlotNfts={handleClaimAllPlotNfts}
+          isClaimingAllPlotNfts={isClaimingAllPlotNfts}
+            onAttack={handleAttackConfirm}
+            isMinting={mintAvatarMutation.isPending || isSigningBusy}
+            isDeployingDrone={deployDroneMutation.isPending}
+            isDeployingSatellite={deploySatelliteMutation.isPending}
+            isClaimingCommanderNft={isClaimingCommanderNft}
+            isAttacking={attackMutation.isPending}
+            openBattlefrontSignal={attackIntent}
+            selectedParcel={selectedParcel}
+            ownedParcels={gameState?.parcels.filter(p => p.ownerId === player?.id) ?? []}
+            allParcels={gameState?.parcels ?? []}
+              battles={gameState?.battles ?? []}
+              onSelectTarget={setSelectedParcelId}
+              onOpenMap={() => setActiveTab("map")}
+              wallet={{ isConnected: wallet.isConnected, address: wallet.address }}
+              className="flex-1 border-0 rounded-none overflow-auto"
+          />
+        ) : tab === "inventory" && gameState ? (
+          <InventoryPanel
+            player={player}
+            parcels={gameState.parcels}
+            onCollectAll={handleCollectAll}
+            onSelectParcel={handleParcelSelectFromInventory}
+            onMineParcel={handleMineParcel}
+            isMiningParcel={isMiningParcel}
+            isCollecting={collectMutation.isPending}
+            onOpenLootBox={handleOpenLootBox}
+            openingLootBoxId={openingLootBoxId}
+          />
+        ) : tab === "economics" ? (
+          <EconomicsPanel className="flex-1 border-0 rounded-none overflow-auto" />
+        ) : tab === "intel" ? (
+          <div className="flex-1 overflow-y-auto">
+            <WorldIntelPanel className="h-full" onReplayStateChange={handleReplayStateChange} />
+          </div>
+        ) : gameState ? (
+          tab === "battles" ? (
+            <WarRoomPanel
+              battles={gameState.battles}
+              events={gameState.events}
+              players={gameState.players}
+              onWatchBattle={setWatchingBattleId}
+              onViewOnGlobe={handleViewOnGlobe}
+              onPlotSelect={setSelectedParcelId}
+              onAttackTarget={handleRequestAttack}
+              className="flex-1 border-0 rounded-none overflow-auto"
+            />
+          ) : (
+            <LeaderboardPanel
+              entries={gameState.leaderboard}
+              currentPlayerId={player?.id || null}
+              className="flex-1 border-0 rounded-none overflow-auto"
+            />
+          )
+        ) : null
+  );
+
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black" data-testid="game-layout">
       {gameState ? (
@@ -1419,6 +1566,7 @@ export function GameLayout() {
               nftInfo={null}
               onDeliverNft={undefined}
               isDeliveringNft={false}
+              hideMobileParcelCard={showSelectedPlotPanel}
               plannerOriginParcel={plannerOriginParcel}
               plannerTargetParcel={plannerTargetParcel}
             />
@@ -1441,6 +1589,10 @@ export function GameLayout() {
           isConnected={isConnected}
           mobileMenuContent={mobileMenuContent}
           playerFactionId={player?.playerFactionId ?? null}
+          mobileResources={player ? {
+            iron: Math.floor(player.iron), fuel: Math.floor(player.fuel),
+            crystal: Math.floor(player.crystal), ascend: player.ascend ?? 0,
+          } : null}
           dashboardOn={dashboardOn}
           onToggleDashboard={toggleDashboard}
           claimableAscend={totalClaimableAscend}
@@ -1558,8 +1710,22 @@ export function GameLayout() {
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-48 w-full" />
           </div>
+        ) : floating.isDetached(COMMAND_CENTER_ID) ? (
+          <DetachedPlaceholder title="Command Center" onShow={() => floating.focus(COMMAND_CENTER_ID)} onDock={() => floating.dock(COMMAND_CENTER_ID)} />
         ) : (
-          <CommandCenterPanel {...commandCenterProps} className="h-full" />
+          <div className="relative h-full flex flex-col">
+            <button
+              type="button"
+              onClick={() => floating.detach(COMMAND_CENTER_ID)}
+              className="absolute top-1.5 right-1.5 z-10 p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10"
+              title="Open the Command Center in its own window"
+              aria-label="Open the Command Center in its own window"
+              data-testid="detach-command-center"
+            >
+              <PictureInPicture2 className="w-3.5 h-3.5" />
+            </button>
+            <CommandCenterPanel {...commandCenterProps} className="h-full" />
+          </div>
         )}
       </aside>
       )}
@@ -1593,110 +1759,49 @@ export function GameLayout() {
             </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => floating.detach(desktopRightTab)}
+            disabled={floating.isDetached(desktopRightTab)}
+            title={`Open ${panelTitle(desktopRightTab)} in its own window`}
+            aria-label={`Open ${panelTitle(desktopRightTab)} in its own window`}
+            className="flex flex-col items-center justify-center gap-0.5 py-2 px-0.5 min-w-0 border-b-2 border-transparent text-muted-foreground hover:text-primary hover:bg-white/[0.03] disabled:opacity-40"
+            data-testid="detach-rail-panel"
+          >
+            <PictureInPicture2 className="w-4 h-4 shrink-0" />
+            <span className="text-[8px] font-display uppercase tracking-wide leading-none">Pop out</span>
+          </button>
         </div>
         {isLoading ? (
           <div className="p-4 space-y-4">
             <Skeleton className="h-12 w-full" />
             <Skeleton className="h-48 w-full" />
           </div>
-        ) : desktopRightTab === "armory" ? (
-          <div className="flex-1 overflow-y-auto">
-            {player ? (
-              <ArmoryPanel playerId={player.id} />
-            ) : (
-              <div className="p-8 text-center text-muted-foreground">
-                Connect your wallet to access the Armory.
-              </div>
-            )}
-          </div>
-        ) : desktopRightTab === "university" ? (
-          <div className="flex-1 overflow-y-auto">
-            <UniversityPanel playerId={player?.id} />
-          </div>
-        ) : desktopRightTab === "trade" ? (
-          <TradeStationPanel
-            currentPlayerId={player?.id ?? ""}
-            currentPlayerName={player?.name ?? ""}
-            className="flex-1 border-0 rounded-none overflow-hidden"
-          />
-        ) : desktopRightTab === "factions" ? (
-          <FactionPanel
-            player={player}
-            className="flex-1 border-0 rounded-none overflow-hidden"
-          />
-        ) : desktopRightTab === "markets" ? (
-          <PredictionMarketsPanel
-            currentPlayerId={player?.id ?? ""}
-            currentPlayerAscend={player?.ascend ?? 0}
-            className="flex-1 border-0 rounded-none overflow-hidden"
-          />
-        ) : desktopRightTab === "commander" ? (
-          <CommanderPanel
-            player={player}
-            onMintAvatar={handleMintAvatar}
-            onDeployDrone={handleDeployDrone}
-            onDeploySatellite={handleDeploySatellite}
-            onSwitchCommander={handleSwitchCommander}
-            onClaimCommanderNft={handleClaimCommanderNft}
-          onDeliverPlotNft={handleDeliverPlotNft}
-          isDeliveringPlotNftId={isDeliveringPlotNftId}
-          onClaimAllPlotNfts={handleClaimAllPlotNfts}
-          isClaimingAllPlotNfts={isClaimingAllPlotNfts}
-            onAttack={handleAttackConfirm}
-            isMinting={mintAvatarMutation.isPending || isSigningBusy}
-            isDeployingDrone={deployDroneMutation.isPending}
-            isDeployingSatellite={deploySatelliteMutation.isPending}
-            isClaimingCommanderNft={isClaimingCommanderNft}
-            isAttacking={attackMutation.isPending}
-            openBattlefrontSignal={attackIntent}
-            selectedParcel={selectedParcel}
-            ownedParcels={gameState?.parcels.filter(p => p.ownerId === player?.id) ?? []}
-            allParcels={gameState?.parcels ?? []}
-              battles={gameState?.battles ?? []}
-              onSelectTarget={setSelectedParcelId}
-              onOpenMap={() => setActiveTab("map")}
-              wallet={{ isConnected: wallet.isConnected, address: wallet.address }}
-              className="flex-1 border-0 rounded-none overflow-auto"
-          />
-        ) : desktopRightTab === "inventory" && gameState ? (
-          <InventoryPanel
-            player={player}
-            parcels={gameState.parcels}
-            onCollectAll={handleCollectAll}
-            onSelectParcel={handleParcelSelectFromInventory}
-            onMineParcel={handleMineParcel}
-            isMiningParcel={isMiningParcel}
-            isCollecting={collectMutation.isPending}
-            onOpenLootBox={handleOpenLootBox}
-            openingLootBoxId={openingLootBoxId}
-          />
-        ) : desktopRightTab === "economics" ? (
-          <EconomicsPanel className="flex-1 border-0 rounded-none overflow-auto" />
-        ) : desktopRightTab === "intel" ? (
-          <div className="flex-1 overflow-y-auto">
-            <WorldIntelPanel className="h-full" onReplayStateChange={handleReplayStateChange} />
-          </div>
-        ) : gameState ? (
-          desktopRightTab === "battles" ? (
-            <WarRoomPanel
-              battles={gameState.battles}
-              events={gameState.events}
-              players={gameState.players}
-              onWatchBattle={setWatchingBattleId}
-              onViewOnGlobe={handleViewOnGlobe}
-              onPlotSelect={setSelectedParcelId}
-              onAttackTarget={handleRequestAttack}
-              className="flex-1 border-0 rounded-none overflow-auto"
-            />
-          ) : (
-            <LeaderboardPanel
-              entries={gameState.leaderboard}
-              currentPlayerId={player?.id || null}
-              className="flex-1 border-0 rounded-none overflow-auto"
-            />
-          )
-        ) : null}
+        ) : floating.isDetached(desktopRightTab) ? (
+          <DetachedPlaceholder title={panelTitle(desktopRightTab)} onShow={() => floating.focus(desktopRightTab)} onDock={() => floating.dock(desktopRightTab)} />
+        ) : (
+          renderRailPanel(desktopRightTab)
+        )}
       </aside>
+      )}
+
+      {!dashboardOn && !isLoading && floating.windows.map((win) => (
+        <FloatingPanel key={win.id} win={win} title={panelTitle(win.id)} controller={floating}>
+          {win.id === COMMAND_CENTER_ID
+            ? <CommandCenterPanel {...commandCenterProps} className="h-full" />
+            : isRailTab(win.id as NavTab) ? renderRailPanel(win.id as RailTab) : null}
+        </FloatingPanel>
+      ))}
+      {!dashboardOn && layoutCustomized && (
+        <button
+          type="button"
+          onClick={restoreDefaultLayout}
+          className="hidden md:flex items-center gap-1.5 absolute bottom-4 left-4 z-30 rounded-md border border-border bg-background/80 px-2.5 py-1.5 text-[10px] font-display uppercase tracking-wider text-muted-foreground backdrop-blur-md hover:text-primary"
+          style={panels.left ? { left: "calc(18rem + 1rem)" } : undefined}
+          data-testid="restore-default-layout"
+        >
+          <LayoutDashboard className="w-3.5 h-3.5" /> Restore layout
+        </button>
       )}
 
       {/* Draggable snap-grid dashboard — desktop, flag-gated. Hosts the same

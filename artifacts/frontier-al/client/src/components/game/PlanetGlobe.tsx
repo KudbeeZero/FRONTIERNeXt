@@ -273,6 +273,8 @@ interface PlanetGlobeProps {
   nftInfo?: { assetId: number; inCustody: boolean } | null;
   onDeliverNft?: () => void;
   isDeliveringNft?: boolean;
+  /** Phone only: the bottom sheet is already showing this plot, so the peek card must not repeat it. */
+  hideMobileParcelCard?: boolean;
   /** Battle Planner attack path preview */
   plannerOriginParcel?: LandParcel | null;
   plannerTargetParcel?: LandParcel | null;
@@ -303,6 +305,7 @@ export default function PlanetGlobe({
   nftInfo,
   onDeliverNft,
   isDeliveringNft,
+  hideMobileParcelCard = false,
   plannerOriginParcel,
   plannerTargetParcel,
 }: PlanetGlobeProps) {
@@ -469,7 +472,7 @@ export default function PlanetGlobe({
 
       {/* Mobile only. On desktop this card sat underneath the right menu, so
           SelectedPlotPanel is the one plot card there. */}
-      {selectedParcel && (
+      {selectedParcel && !hideMobileParcelCard && (
         <div className="md:hidden" data-chrome>
         <ParcelHUD
           parcel={selectedParcel}
