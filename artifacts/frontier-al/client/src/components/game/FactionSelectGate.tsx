@@ -18,8 +18,8 @@ import { Mail, Wallet, ChevronsRight, ChevronsLeft } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { PLAYER_FACTIONS, chosenFaction, chooseFaction, nextFactionSync, asPlayerFactionId, shouldShowFactionGate } from "@/lib/factions";
 import { FACTION_EMBLEMS } from "@/lib/factionEmblems";
-import { DEV_MODE, startDevSession } from "@/lib/devSession";
-import { getAuthToken, setAuthToken } from "@/lib/authToken";
+import { ensureDevSession } from "@/lib/devSessionRecovery";
+import { browserRecoveryDeps } from "@/lib/devSessionRecoveryBrowser";
 import { goToGame } from "@/lib/gameUrl";
 import { validateWaitlistSignup, type PlayerFactionId } from "@shared/waitlist";
 import { missionBriefing } from "@shared/battleObjective";
@@ -100,20 +100,10 @@ export function FactionSelectGate() {
     // DEV_LOGIN_ENABLED; on a normal deploy quick-auth 403s and we just continue to
     // the usual wallet flow (no crash). On success we reload /game so the app picks
     // up the fresh session instead of falling through to the wallet gate.
-    let establishedDevSession = false;
-    if (DEV_MODE && !getAuthToken()) {
-      try {
-        const res = await apiRequest("POST", "/api/dev/quick-auth", {});
-        const data = await res.json().catch(() => ({}));
-        if (data?.token && data?.address) {
-          setAuthToken(data.token);
-          startDevSession(data.address);
-          establishedDevSession = true;
-        }
-      } catch {
-        /* dev login disabled on this server — fall through to the wallet flow */
-      }
-    }
+    // Verifies a stored token instead of trusting it: a stale or expired one is replaced, a valid one kept,
+    // and nothing is discarded when the server cannot be reached (devSessionRecovery).
+    const recovery = await ensureDevSession(browserRecoveryDeps());
+    const establishedDevSession = recovery === "recovered";
 
     // Persist the alignment to the player's record (best-effort) so the faction is
     // attached to the wallet/DB, not just localStorage. Never blocks entry.
