@@ -66,6 +66,7 @@ import { fromMicroASCEND } from "./storage/game-rules";
 import { computePlayerBattleStats } from "./storage/battle-stats";
 import { computeAllCommanderStats, topCommanders } from "./storage/commander-stats";
 import { verifyBattleProof } from "./engine/battle/verify";
+import { forecastAttack } from "./engine/battle/forecast";
 import { isDevLoginEnabled, devLoginAddress } from "./devLogin";
 import { generateWhisper } from "./engine/narrative/whispers";
 import { synthesizeWhisper, isVoiceConfigured } from "./services/voice/elevenlabs";
@@ -2027,6 +2028,33 @@ export async function registerRoutes(
       });
     } catch (error) {
       sendActionError(res, error, "Open failed");
+    }
+  });
+
+  // POST /api/battle/forecast — exact, read-only odds for a planned attack.
+  // Builds the same launch profile deployAttack() would and counts the winning
+  // randFactor rolls. No writes: nothing is reserved, locked or charged.
+  app.post("/api/battle/forecast", async (req, res) => {
+    try {
+      const verifiedId = await assertPlayerOwnership(req, res, req.body?.attackerId);
+      if (!verifiedId) return;
+      const action = attackActionSchema.parse(req.body);
+      const [attacker, target] = await Promise.all([
+        storage.getPlayer(verifiedId),
+        storage.getParcel(action.targetParcelId),
+      ]);
+      if (!attacker || !target) return res.status(404).json({ error: "Attacker or target not found" });
+      const forecast = forecastAttack(attacker, target, {
+        troopsCommitted: action.troopsCommitted,
+        iron: action.resourcesBurned.iron,
+        fuel: action.resourcesBurned.fuel,
+        crystal: action.crystalBurned ?? 0,
+        commanderId: action.commanderId ?? null,
+        sourceParcelId: action.sourceParcelId ?? null,
+      }, Date.now());
+      res.json(forecast);
+    } catch (error) {
+      sendActionError(res, error, "Forecast failed");
     }
   });
 
