@@ -13,6 +13,7 @@
  * commander.
  */
 import { COMMANDER_INFO, type CommanderTier, type LandParcel, type Player } from "@shared/schema";
+import { validateCommitment } from "./commitment";
 import { buildLaunchProfile } from "./profileAdapter";
 import { resolveBattle } from "./resolve";
 import {
@@ -68,6 +69,7 @@ export type ForecastBlocker =
   | "commander_locked"
   | "insufficient_resources"
   | "insufficient_crystal"
+  | "invalid_commitment"
   | "attack_limit"
   | "invalid_plan";
 
@@ -119,6 +121,9 @@ export function forecastAttack(
     const top = commanders.reduce((best, c) => ((rank[c.tier] ?? 0) > (rank[best] ?? 0) ? c.tier : best), "sentinel" as string);
     const cap = COMMANDER_INFO[top as CommanderTier]?.maxConcurrentAttacks ?? 1;
     if (plan.pendingAttacks >= cap) blockers.push("attack_limit");
+  }
+  if (!attacker.isAI && validateCommitment({ troops: plan.troopsCommitted, iron: plan.iron, fuel: plan.fuel })) {
+    blockers.push("invalid_commitment");
   }
 
   let commanderBonus = 0;
@@ -187,7 +192,7 @@ export function forecastAttack(
   return {
     ...odds,
     // An invalid plan cannot be launched, so it cannot win.
-    ...(blockers.includes("invalid_plan") ? { wins: 0, winChance: 0, minWinningRoll: null } : {}),
+    ...(blockers.includes("invalid_plan") || blockers.includes("invalid_commitment") ? { wins: 0, winChance: 0, minWinningRoll: null } : {}),
     attackerPower,
     defenderPower,
     breakdown: {

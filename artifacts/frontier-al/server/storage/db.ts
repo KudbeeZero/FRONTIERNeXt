@@ -2798,48 +2798,40 @@ export class DbStorage implements IStorage {
       if (attackerRow.fuel < params.fuel) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Insufficient fuel" };
       if (attackerRow.crystal < params.crystal) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Insufficient crystal" };
 
-      // Validate & lock commander
-      let commanderBonus = 0;
-      let commanderIdx = -1;
-      if (params.commanderId) {
-        const cmds: CommanderAvatar[] = Array.isArray(attackerRow.commanders) ? (attackerRow.commanders as CommanderAvatar[]) : [];
-        commanderIdx = cmds.findIndex(c => c.id === params.commanderId);
-        if (commanderIdx >= 0) {
-          const cmd = cmds[commanderIdx];
-          if (cmd.lockedUntil && Date.now() < cmd.lockedUntil) {
-            return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Commander is locked (on cooldown)" };
-          }
-          commanderBonus = cmd.attackBonus;
-        }
+      // Validate & lock commander. A strike needs a Commander, exactly like a
+      // territory attack; the client never offered one without, but the API did.
+      const cmds: CommanderAvatar[] = Array.isArray(attackerRow.commanders) ? (attackerRow.commanders as CommanderAvatar[]) : [];
+      const commanderIdx = params.commanderId ? cmds.findIndex(c => c.id === params.commanderId) : -1;
+      if (commanderIdx < 0) {
+        return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "A Commander is required to launch a strike" };
       }
+      const cmd = cmds[commanderIdx];
+      if (cmd.lockedUntil && Date.now() < cmd.lockedUntil) {
+        return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Commander is locked (on cooldown)" };
+      }
+      const commanderBonus = cmd.attackBonus;
 
       // Fetch parent plot biome
       const [parcelRow] = await tx.select({ biome: parcelsTable.biome }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1);
-      const biome = (parcelRow?.biome ?? "plains") as import("../engine/battle/types.js").BiomeType;
+      const biome = parcelRow?.biome ?? "plains";
 
-      // Build BattleInput — sub-parcels use defenseLevel=1 as base; improvements from sub-parcel
+      // Same input builder as the read-only forecast (engine/battle/subParcelForecast).
       const { resolveBattle } = await import("../engine/battle/resolve.js");
+      const { buildSubParcelBattleInput, subParcelDefenceImprovements } = await import("../engine/battle/subParcelForecast.js");
       const battleId = randomUUID();
       const now = Date.now();
-      const improvementsForEngine = (Array.isArray(spRow.improvements) ? (spRow.improvements as { type: string; level: number }[]) : [])
-        .filter(i => ["turret", "shield_gen", "fortress"].includes(i.type))
-        .map(i => ({ type: i.type as import("../engine/battle/types.js").ImprovementType, level: i.level }));
-
-      const input = {
+      const input = buildSubParcelBattleInput({
         battleId,
         attackerId,
         defenderId: spRow.ownerId,
-        plotId: spRow.parentPlotId,
-        troopsCommitted: params.troops,
-        resourcesBurned: { iron: params.iron, fuel: params.fuel },
+        parentPlotId: spRow.parentPlotId,
+        plan: { troops: params.troops, iron: params.iron, fuel: params.fuel, crystal: params.crystal },
         commanderBonus,
-        moraleDebuffActive: false,
-        defenseLevel: 1, // sub-parcels have a base defense of 1
+        moraleActive: !!(attackerRow.moraleDebuffUntil && now < attackerRow.moraleDebuffUntil),
         biome,
-        improvements: improvementsForEngine,
-        orbitalHazardActive: false,
+        improvements: subParcelDefenceImprovements({ improvements: (spRow.improvements ?? []) as SubParcel["improvements"] }),
         randomSeed: now % 2147483647,
-      };
+      });
 
       const result = resolveBattle(input);
       const attackerWins = result.outcome === "attacker_wins";

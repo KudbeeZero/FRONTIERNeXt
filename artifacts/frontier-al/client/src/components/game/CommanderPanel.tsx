@@ -12,6 +12,8 @@ import { Card } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
 import { useQuery, useMutation, useQueryClient, useQueries } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { buildSubParcelForecastRequest, forecastFactors, forecastSummary, type BattleForecast } from "@/lib/battleForecast";
 import { cn } from "@/lib/utils";
 import { ATTACK_ICONS } from "@/lib/attackIcons";
 import { serverNow } from "@/lib/serverClock";
@@ -191,12 +193,9 @@ export function CommanderPanel({
   // Sub-parcel attack mutation
   const subParcelAttackMutation = useMutation({
     mutationFn: async (params: { subParcelId: string; attackerId: string; attackerParcelId: string; commanderId?: string; troops: number; iron: number; fuel: number; crystal: number }) => {
-      const r = await fetch(resolveApiUrl(`/api/sub-parcels/${params.subParcelId}/attack`), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(params),
-      });
-      if (!r.ok) { const e = await r.json(); throw new Error(e.error || "Attack failed"); }
+      // apiRequest carries the session token; a bare fetch would be refused
+      // whenever wallet auth is required.
+      const r = await apiRequest("POST", `/api/sub-parcels/${params.subParcelId}/attack`, params);
       return r.json();
     },
     onSuccess: (data, variables) => {
@@ -211,6 +210,30 @@ export function CommanderPanel({
       queryClient.invalidateQueries({ queryKey: ["/api/plots", targetPlotId, "sub-parcels"] });
     },
   });
+
+  // Exact strike odds from the server (same battle input as the real strike).
+  const strikeForecastBody = player && selectedSubParcelId
+    ? buildSubParcelForecastRequest({
+        attackerId: player.id,
+        troops,
+        cost: {
+          iron: ATTACK_BASE_COST.iron * troops + extraIron,
+          fuel: ATTACK_BASE_COST.fuel * troops + extraFuel,
+          crystal: extraCrystal,
+        },
+        commanderId: player.commander?.id,
+      })
+    : null;
+  const strikeForecastQuery = useQuery<BattleForecast>({
+    queryKey: ["/api/sub-parcels/forecast", selectedSubParcelId, strikeForecastBody],
+    queryFn: async () => {
+      const r = await apiRequest("POST", `/api/sub-parcels/${selectedSubParcelId}/forecast`, strikeForecastBody);
+      return r.json();
+    },
+    enabled: !!strikeForecastBody,
+    staleTime: 5_000,
+  });
+  const strikeForecast = strikeForecastBody ? strikeForecastQuery.data : undefined;
 
   if (!player) {
     return (
@@ -234,11 +257,6 @@ export function CommanderPanel({
   const baseCostFuel = ATTACK_BASE_COST.fuel * troops;
   const totalIron = baseCostIron + extraIron;
   const totalFuel = baseCostFuel + extraFuel;
-  const cmdBonus = activeCommander?.attackBonus ?? 0;
-  const attackerPower = troops * 10 + extraIron * 0.5 + extraFuel * 0.8 + extraCrystal * 1.2 + cmdBonus;
-  const targetForCalc = selectedParcel?.id === targetParcelId ? selectedParcel : null;
-  const defenderPower = targetForCalc ? targetForCalc.defenseLevel * 15 * (biomeBonuses[targetForCalc.biome]?.defenseMod ?? 1) : 0;
-  const winChance = defenderPower > 0 ? Math.min(95, Math.max(5, (attackerPower / (attackerPower + defenderPower)) * 100)) : 75;
   const canAfford = player.iron >= totalIron && player.fuel >= totalFuel && player.crystal >= extraCrystal;
   const maxTroops = Math.min(10, Math.floor(player.iron / ATTACK_BASE_COST.iron), Math.floor(player.fuel / ATTACK_BASE_COST.fuel));
   const isOnCooldown = player.attackCooldownUntil && serverNow() < player.attackCooldownUntil;
@@ -763,17 +781,30 @@ export function CommanderPanel({
                       )}
                     </div>
 
-                    {/* Power display */}
-                    <div className="grid grid-cols-2 gap-2 p-2.5 bg-card border border-border rounded-md">
-                      <div><p className="text-[9px] text-muted-foreground uppercase font-display">Your Power</p><p className="font-mono text-lg font-bold text-primary">{Math.round(attackerPower)}</p></div>
-                      <div><p className="text-[9px] text-muted-foreground uppercase font-display">Defender</p><p className="font-mono text-lg font-bold text-destructive">{defenderPower > 0 ? Math.round(defenderPower) : "?"}</p></div>
+                    {/* Strike forecast — exact server calculation (same input as the strike). */}
+                    <div className="p-2.5 bg-card border border-border rounded-md space-y-1" data-testid="strike-forecast">
+                      {!selectedSubParcelId ? (
+                        <p className="text-[9px] text-muted-foreground">Select a sub-parcel to see exact odds</p>
+                      ) : strikeForecastQuery.isError ? (
+                        <p className="text-[9px] text-destructive">Forecast unavailable</p>
+                      ) : !strikeForecast ? (
+                        <p className="text-[9px] text-muted-foreground">Calculating…</p>
+                      ) : (
+                        <>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div><p className="text-[9px] text-muted-foreground uppercase font-display">Your Power</p><p className="font-mono text-lg font-bold text-primary">{strikeForecast.attackerPower.toFixed(1)}</p></div>
+                            <div><p className="text-[9px] text-muted-foreground uppercase font-display">Defender</p><p className="font-mono text-lg font-bold text-destructive">{strikeForecast.defenderPower.toFixed(1)}</p></div>
+                          </div>
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-muted-foreground font-display uppercase">Win Chance</span>
+                            <span className="font-mono text-[10px] text-right" data-testid="strike-forecast-summary">{forecastSummary(strikeForecast)}</span>
+                          </div>
+                          {forecastFactors(strikeForecast).length > 0 && (
+                            <p className="text-[9px] text-muted-foreground font-mono">{forecastFactors(strikeForecast).join(" · ")}</p>
+                          )}
+                        </>
+                      )}
                     </div>
-                    {defenderPower > 0 && (
-                      <div className="flex items-center justify-between text-xs px-1">
-                        <span className="text-muted-foreground font-display uppercase">Win Chance</span>
-                        <Badge variant={winChance > 60 ? "default" : winChance > 40 ? "secondary" : "destructive"} className="font-mono">{Math.round(winChance)}%</Badge>
-                      </div>
-                    )}
 
                     {/* Battle status */}
                     <div className="flex items-center justify-between text-[9px] font-mono px-1">

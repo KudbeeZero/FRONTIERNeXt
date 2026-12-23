@@ -56,3 +56,17 @@ describe("forecastFactors", () => {
     expect(all).toEqual(["Commander +12", "Morale −15%", "Enemy radar −10%", "Mountain terrain ×1.4", "Defences +10"]);
   });
 });
+
+describe("sub-parcel strike forecast", () => {
+  it("sends the same fields the strike sends, totals included", async () => {
+    const { buildSubParcelForecastRequest } = await import("./battleForecast");
+    expect(buildSubParcelForecastRequest({ attackerId: "p1", troops: 2, cost: { iron: 70, fuel: 40, crystal: 3 }, commanderId: "c1" }))
+      .toEqual({ attackerId: "p1", troops: 2, iron: 70, fuel: 40, crystal: 3, commanderId: "c1" });
+  });
+  it("labels the strike blockers", async () => {
+    const { forecastSummary } = await import("./battleForecast");
+    const f = { wins: 0, rolls: 21, winChance: 0, minWinningRoll: null, attackerPower: 0, defenderPower: 0,
+      breakdown: {} as any, blockers: ["invalid_commitment", "own_sub_parcel"], rule: "" };
+    expect(forecastSummary(f)).toBe("0% · no roll wins · blocked: troops not paid for, your own sub-parcel");
+  });
+});
