@@ -1,5 +1,60 @@
 # FRONTIER Master Roadmap
 
+> **The one authoritative plan** (owner-approved direction, 2026-12-23). Companions:
+> [FRONTIER_IMPLEMENTATION_STATUS.md](./FRONTIER_IMPLEMENTATION_STATUS.md) (what is where, classified) and
+> [FRONTIER_TECHNICAL_DEBT.md](./FRONTIER_TECHNICAL_DEBT.md) (debt with owners). The per-session baton is
+> [HANDOFF.md](./HANDOFF.md). Older plans (`artifacts/frontier-al/ROADMAP.md`, `docs/ROADMAP_90DAY.md`,
+> `docs/V2_ROADMAP.md`, and the July phases archived at the bottom of this file) are superseded.
+
+## Milestone: playable alpha
+
+Someone can establish a civilization, develop their territory, evolve their Commander, fight, and come
+back the next day to a world that kept developing. Every phase below is judged against that.
+
+## Roles
+
+| Owner | Responsibility |
+|---|---|
+| Claude | Application integration, gameplay, PRs and merges within the standing authorization |
+| Kilo | TypeScript 7, independent QA, balance and performance verification |
+| Owner | Creative direction, playtesting, economic and financial decisions |
+| ChatGPT | Product strategy, architecture and oversight |
+
+## Rules for every phase
+
+- Local-first: `pnpm verify:full` PASS on the exact head with a clean tree before a routine merge. Financial,
+  auth, infrastructure and migration PRs also need a green manual CI run and their gates.
+- At most two open PRs; existing checkout; no worktrees; #302 stays isolated; no production deploys.
+- PLAY, SEE and RELIABILITY in every report, plus FRESHNESS (what is actually on `main`).
+- A feature is done when it is **VERIFIED ON MAIN** (see the status file), never because a prototype,
+  document or unit test exists.
+
+## Execution order
+
+| # | Phase | Priority | Lead | Depends on | Acceptance |
+|---|---|---|---|---|---|
+| 1 | **Engineering consolidation**: merge local-first verification (#329); port integration-only units (TD-4); rewrite `snapshot.db.spec.ts` (TD-1) | P0 | Claude | — | #329 merged; each ported unit verified on `main`; status file has no INTEGRATION ONLY rows except Genesis |
+| 2 | **TypeScript 7** with Kilo | P0 | Kilo | 1 | Lockfile and tsconfig updated together; `verify:full` passes on TS7; shared install matches the lockfile (TD-3) |
+| 3 | **Retire the mission banner** | P0 | Claude | 1 | Branch `feat/retire-objective-banner`: no banner, header visible, rivalry wording honest; desktop + phone screenshots |
+| 4 | **Dashboard**: five primary destinations (War Room · Commander · Civilization · Economy · Faction, with a Command Center overview), retractable menus, actionable notifications, tablet/mobile layouts, consistent styling | P1 | Claude | 3 | Every destination reachable in ≤2 taps; no duplicate windows; layouts remembered; acceptance journeys on desktop, tablet, phone |
+| 5 | **Unified economy and civilization**: base-only mining finished, legacy stock collectible, rare-drop duplicate protection, same balances in every menu, production modifiers, electricity and storage limits, subplot bonuses, Extraction Complex branches, resource history | P1 | Claude | 4 | Each advertised benefit matches the server (test per benefit); one balance figure everywhere |
+| 6 | **Commander Genesis**: reconcile the two lines (TD-5), five portraits, ceremony, persistent DNA, equipped Commander everywhere, progression, memories from real events, service record | P1 | Claude + Kilo | 1 | Genesis VERIFIED ON MAIN with Postgres and browser evidence; DNA modifiers activated only after a balance run |
+| 7 | **Interactive cinematic warfare**: offensive and defensive planning, forecasts everywhere, incoming-threat countdowns, Commander advice, reinforcements, standing orders, cinematic trajectories, visible defenses, subplot attacks, temporary occupation, replays and after-action reports, recovery, AI faction Commanders | P1 | Claude (Kilo for balance) | 4, 6 | Forecast equals stored battle powers; no fake controls; no NFT ownership transfer through combat |
+| 8 | **Living planet**: close-range terrain, orbit-to-settlement transitions, lighting, weather, day/night, visible extraction, construction animation, roads, nine-subplot development, progressive terraforming, history timeline | P2 | Claude (Kilo for performance) | 5 | Frame budget held on the reference machine; simulated visuals labelled |
+| 9 | **Returning-player intelligence** (Personal Reality Engine): returning briefing, world history, ambitions, overlays, personal feeds, Commander objectives, campaigns | P2 | Claude | 6, 7 | Briefing built only from persisted events |
+| 10 | **Mobile and engagement**: installable web app, companion, push, quiet hours, daily briefing; Telegram/email later | P3 | Claude | 4, 9 | No external messaging until the owner approves it |
+| F | **Financial milestone** (independent of the order above): #302, ASA identity, separate mint/treasury/custody credentials, delivery queues, Commander NFT ownership, subplot rights, royalties, treasury accounting, supply model, TestNet acceptance, transfer-queue test environment (TD-2) | Owner decision | Claude + independent auditor | owner | `/mainnet-gate` PASS and `algo-auditor` pass; owner approval for each step |
+| R | **Release readiness**: infrastructure, load tests, backups, monitoring, abuse prevention, onboarding, closed alpha, public TestNet beta, MainNet review | After alpha | Owner + Claude | 1–9, F | Owner go-ahead |
+
+## Not reconciled yet
+
+Todoist tasks were not read (no Todoist connector in the 2026-12-23 session). Reconcile them against the
+status file before changing them, and propose changes to the owner first.
+
+---
+
+# Archive — July 2026 roadmap (superseded 2026-12-23)
+
 > The updated master plan, derived from the 2026-07-06 repo audit — not assumptions.
 > Companions: [`FRONTIER_ARCHITECTURE_TRUTH.md`](./FRONTIER_ARCHITECTURE_TRUTH.md) (facts),
 > [`FRONTIER_AGENT_REGISTRY.md`](./FRONTIER_AGENT_REGISTRY.md) (agents),
