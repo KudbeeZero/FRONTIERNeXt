@@ -23,10 +23,9 @@ function formatCooldown(ms: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-/** Live accumulated ASCEND = stored amount + time-based earnings since last claim. */
-function liveAscendAccumulated(parcel: LandParcel, now: number): number {
-  const days = Math.max(0, (now - parcel.lastAscendClaimTs) / (1000 * 60 * 60 * 24));
-  return parcel.ascendAccumulated + days * parcel.ascendPerDay;
+/** ASCEND ready to claim on this plot. The server state already includes accrual since the last claim. */
+function liveAscendAccumulated(parcel: LandParcel, _now: number): number {
+  return parcel.ascendAccumulated ?? 0;
 }
 
 // ─── PlotRow ─────────────────────────────────────────────────────────────────
@@ -353,6 +352,7 @@ interface CommandCenterPanelProps {
   onClaim: () => void;
   claimLabel: string;
   isMining: boolean;
+  /** Unused: upgrades are bought in the plot upgrade panel. Kept optional for callers. */
   isUpgrading?: boolean;
   isCollecting: boolean;
   className?: string;
