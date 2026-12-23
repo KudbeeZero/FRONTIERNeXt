@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #320
-- **PR Title:** feat(ai): expeditions and configurable human-player protections
-- **Merge SHA:** efe432fe7929e2fb644c46f9eb50e37a055cb3e1
-- **Date/Time (UTC):** 2026-12-23T19:42:42Z
-- **Files Changed:** artifacts/frontier-al/ENV_VARS.md,artifacts/frontier-al/server/engine/ai/humanProtection.spec.ts,artifacts/frontier-al/server/engine/ai/humanProtection.ts,artifacts/frontier-al/server/storage/ai-engine.spec.ts,artifacts/frontier-al/server/storage/ai-engine.ts
+- **PR Number:** #321
+- **PR Title:** perf(commander): answer from the shared world state, not a 21,000-parcel read
+- **Merge SHA:** 3bf713598ac5f0553a941ba0ea9d67f79815ffaf
+- **Date/Time (UTC):** 2026-12-23T19:47:50Z
+- **Files Changed:** artifacts/frontier-al/server/commander/session.ts,artifacts/frontier-al/server/commander/session.world.spec.ts,artifacts/frontier-al/server/routes.ts,artifacts/frontier-al/server/stateRoutes.spec.ts,artifacts/frontier-al/server/stateRoutes.ts,artifacts/frontier-al/server/territory/routes.ts
