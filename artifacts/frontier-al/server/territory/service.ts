@@ -23,13 +23,19 @@ import {
   type TerritoryView,
 } from "@shared/territory";
 import { NO_GRANT, rollBaseRewards, type RewardGrant } from "@shared/baseRewards";
-import type { RareMineralType } from "@shared/schema";
+import { RARE_MINERAL_DROP_RATES, type BiomeType, type RareMineralType } from "@shared/schema";
 import { TerritoryError, type BaseRow, type PlotRow, type RewardRoom, type TerritoryStore } from "./store";
 
 /**
  * Keep only what the player has room for, so the reported grant is exactly what is
  * stored. (Progress is spent either way: a full vault does not bank the roll.)
  */
+/** True when the player has room for at least one thing this biome can drop. */
+export function canStoreAnyDrop(room: RewardRoom, biome: BiomeType): boolean {
+  if (room.lootBoxSlots > 0) return true;
+  return Object.keys(RARE_MINERAL_DROP_RATES[biome] ?? {}).some((m) => (room.vaultRoom[m as RareMineralType] ?? 0) > 0);
+}
+
 export function clampGrant(grant: RewardGrant, room: RewardRoom): RewardGrant {
   const minerals: RewardGrant["minerals"] = {};
   for (const [m, n] of Object.entries(grant.minerals) as [RareMineralType, number][]) {
@@ -149,7 +155,9 @@ export async function collect(
     for (const r of TERRITORY_RESOURCES) after[r] += moved[r];
     // Rare drops come only from this base's own production (a Mine must exist, and
     // the collection must have moved something); see shared/baseRewards.ts.
-    const hasMine = (settled.buildings.mine ?? 0) > 0;
+    // If the player could not store any drop at all (vaults and loot boxes full), the
+    // banked progress is kept instead of being rolled into nothing.
+    const hasMine = (settled.buildings.mine ?? 0) > 0 && canStoreAnyDrop(rewardRoom, plot.biome);
     const rolled = hasMine
       ? rollBaseRewards({ progress: collectedState.rewardProgress ?? 0, biome: plot.biome, moved, rng })
       : { grant: NO_GRANT, progressLeft: collectedState.rewardProgress ?? 0 };

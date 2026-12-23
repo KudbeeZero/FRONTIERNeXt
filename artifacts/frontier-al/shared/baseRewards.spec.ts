@@ -88,3 +88,16 @@ describe("issuance is not higher than the old per-plot mining", () => {
     }
   });
 });
+
+import { productiveMineMinutes } from "./territory";
+describe("productive Mine time", () => {
+  const empty = { iron: 0, fuel: 0, crystal: 0, food: 0, research: 0 };
+  it("is zero without a Mine or when the Mine produces nothing (unpowered)", () => {
+    expect(productiveMineMinutes(empty, { ...empty, iron: 8 }, 300, 60, false)).toBe(0);
+    expect(productiveMineMinutes(empty, empty, 300, 60, true)).toBe(0);
+  });
+  it("stops counting once the store is full", () => {
+    expect(productiveMineMinutes(empty, { ...empty, iron: 30 }, 300, 60, true)).toBeCloseTo(10);
+    expect(productiveMineMinutes({ ...empty, iron: 300 }, { ...empty, iron: 30 }, 300, 60, true)).toBe(0);
+  });
+});

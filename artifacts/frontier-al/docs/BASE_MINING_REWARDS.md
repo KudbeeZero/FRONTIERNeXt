@@ -11,6 +11,8 @@ Rare minerals (Xenorite, Void Shard, Plasma Core, Dark Matter) and loot boxes us
 - **Server-authoritative:** the server rolls (its own random source); the client only displays the result.
 - **History:** `territory_rewards` (one row per paying collection: rolls, minerals, loot boxes, and what the collection moved). Memory store has the same log.
 - **Limits:** the unopened loot-box cap (20) and the per-mineral vault cap (50) apply; the reported grant is clamped to the room the player has, so what is shown is what is stored.
+- **Full vault and loot-box inventory never burn progress:** if the player can store no drop at all, nothing is rolled and the banked progress (max 6 rolls) is kept for the next collection.
+- **Storage matters:** progress only accrues while the iron or crystal store has room. A level-1 base holds about 5 minutes of Mine output, so collect regularly (or build a Warehouse / upgrade the Headquarters) to earn rolls; collecting less often wastes production time, never the reward cap.
 - A captured base starts at zero progress for its new owner.
 
 ## Issuance: before and after (per plot, per hour)

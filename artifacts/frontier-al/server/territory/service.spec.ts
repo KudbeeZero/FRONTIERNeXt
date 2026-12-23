@@ -153,12 +153,27 @@ describe("territory service", () => {
 
     it("a collection that moves nothing pays nothing and keeps its progress", async () => {
       const t0 = await mined(0);
-      await collect(store, "p1", "a", t0 + 100 * MIN, () => 0.999); // drain the cap
-      w.players.get("p1")!.lootBoxes.length = 0;
-      const none = await collect(store, "p1", "a", t0 + 100 * MIN, always);
+      await collect(store, "p1", "a", t0 + 5 * MIN, () => 0.999); // 0.5 roll banked, stock drained
+      const banked = (await getOverview(store, "p1", t0 + 5 * MIN, true)).territories[0].base.rewardProgress;
+      expect(banked).toBeGreaterThan(0.4);
+      const none = await collect(store, "p1", "a", t0 + 5 * MIN, always); // same instant: nothing to move
       expect(none.moved.iron + none.moved.fuel + none.moved.crystal).toBe(0);
       expect(none.rewards.rolls).toBe(0);
       expect(boxes()).toBe(0);
+      expect((await getOverview(store, "p1", t0 + 5 * MIN, true)).territories[0].base.rewardProgress).toBeCloseTo(banked!, 9);
+    });
+
+    it("keeps banked progress when the player has no room for any drop (nothing is burned)", async () => {
+      const t = await mined(60);
+      w.players.get("p1")!.vaults.xenorite = 50;
+      w.players.get("p1")!.lootBoxes.push(...Array.from({ length: 20 }, () => ({ tier: "common" as const, awardedAt: 1 })));
+      const full = await collect(store, "p1", "a", t, always);
+      expect(full.rewards.rolls).toBe(0);
+      expect(await store.rewardHistory("p1")).toHaveLength(0);
+      // Room appears: the banked rolls are still there (6 cap), paid on the next collection.
+      w.players.get("p1")!.lootBoxes.length = 0;
+      const later = await collect(store, "p1", "a", t + 60 * MIN, always);
+      expect(later.rewards.rolls).toBe(6);
     });
 
     it("progress is capped at one hour of productive mining", async () => {
@@ -182,7 +197,10 @@ describe("territory service", () => {
       const t = await mined(60);
       w.plots.get("a")!.ownerId = "p2";
       const o = await getOverview(store, "p2", t, true);
-      expect(o.territories[0].base.rewardProgress ?? 0).toBe(0);
+      expect(o.territories[0].base.rewardProgress).toBe(0);
+      const r = await collect(store, "p2", "a", t, always);
+      expect(r.rewards.rolls).toBe(0);
+      expect(w.players.get("p2")!.vaults.xenorite ?? 0).toBe(0);
     });
   });
 
