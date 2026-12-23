@@ -63,6 +63,7 @@ const BLOCKER_LABEL: Record<string, string> = {
   insufficient_resources: "not enough iron/fuel",
   insufficient_crystal: "not enough crystal",
   invalid_plan: "invalid plan",
+  attack_limit: "attack limit reached",
 };
 
 export function forecastSummary(f: BattleForecast): string {

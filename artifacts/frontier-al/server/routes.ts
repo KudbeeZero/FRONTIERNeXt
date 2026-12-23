@@ -541,6 +541,7 @@ export async function registerRoutes(
   // faction operations. These routes previously relied only on the coarse
   // apiReadLimiter (1000/min). strictLimiter adds a dedicated spam/abuse ceiling.
   for (const p of [
+    "/api/battle/forecast",
     "/api/trade",
     "/api/markets",
     "/api/weapons",
@@ -2044,7 +2045,10 @@ export async function registerRoutes(
         storage.getParcel(action.targetParcelId),
       ]);
       if (!attacker || !target) return res.status(404).json({ error: "Attacker or target not found" });
+      const pendingAttacks = (await storage.getActiveBattles())
+        .filter((b) => b.attackerId === verifiedId && b.status === "pending").length;
       const forecast = forecastAttack(attacker, target, {
+        pendingAttacks,
         troopsCommitted: action.troopsCommitted,
         iron: action.resourcesBurned.iron,
         fuel: action.resourcesBurned.fuel,

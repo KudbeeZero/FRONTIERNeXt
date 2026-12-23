@@ -104,3 +104,12 @@ describe("forecastAttack", () => {
     expect(forecastAttack(player(), parcel(), { ...plan, commanderId: "missing" }, now).blockers).toContain("commander_not_found");
   });
 });
+
+describe("forecastAttack attack limit", () => {
+  const plan = { troopsCommitted: 1, iron: 30, fuel: 20, crystal: 0, commanderId: "c1" };
+  it("blocks a launch the concurrent-attack cap would refuse", () => {
+    // sentinel allows 1 simultaneous attack
+    expect(forecastAttack(player(), parcel(), { ...plan, pendingAttacks: 1 }, 0).blockers).toContain("attack_limit");
+    expect(forecastAttack(player(), parcel(), { ...plan, pendingAttacks: 0 }, 0).blockers).not.toContain("attack_limit");
+  });
+});

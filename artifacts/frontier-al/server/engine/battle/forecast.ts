@@ -12,7 +12,7 @@
  * attacker and target, and nothing here reserves resources or locks a
  * commander.
  */
-import type { LandParcel, Player } from "@shared/schema";
+import { COMMANDER_INFO, type CommanderTier, type LandParcel, type Player } from "@shared/schema";
 import { buildLaunchProfile } from "./profileAdapter";
 import { resolveBattle } from "./resolve";
 import {
@@ -55,6 +55,8 @@ export interface AttackPlan {
   crystal: number;
   commanderId?: string | null;
   sourceParcelId?: string | null;
+  /** Attacker's pending battles, for the concurrent-attack cap (human attackers). */
+  pendingAttacks?: number;
 }
 
 export type ForecastBlocker =
@@ -66,6 +68,7 @@ export type ForecastBlocker =
   | "commander_locked"
   | "insufficient_resources"
   | "insufficient_crystal"
+  | "attack_limit"
   | "invalid_plan";
 
 export interface AttackForecast extends WinOdds {
@@ -110,6 +113,13 @@ export function forecastAttack(
   if (!attacker.isAI && commanders.length === 0) blockers.push("no_commander");
   if (attacker.iron < plan.iron || attacker.fuel < plan.fuel) blockers.push("insufficient_resources");
   if (attacker.crystal < plan.crystal) blockers.push("insufficient_crystal");
+  if (!attacker.isAI && commanders.length > 0 && plan.pendingAttacks !== undefined) {
+    // Same cap as deployAttack: the highest tier held sets the limit.
+    const rank: Record<string, number> = { sentinel: 1, phantom: 2, reaper: 3 };
+    const top = commanders.reduce((best, c) => ((rank[c.tier] ?? 0) > (rank[best] ?? 0) ? c.tier : best), "sentinel" as string);
+    const cap = COMMANDER_INFO[top as CommanderTier]?.maxConcurrentAttacks ?? 1;
+    if (plan.pendingAttacks >= cap) blockers.push("attack_limit");
+  }
 
   let commanderBonus = 0;
   let commanderId: string | null = null;
