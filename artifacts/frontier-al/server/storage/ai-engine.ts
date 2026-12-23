@@ -102,6 +102,13 @@ export const SPECTRE_ATTACK_RESOURCE_MIN = 120;
 export const AI_ATTACK_RANGE = 0.11;
 /** How close a NEXUS-7 plot must be to a KRONOS parcel to trigger a counterattack. */
 export const KRONOS_THREAT_RANGE = 0.12;
+/**
+ * Cooldown after an expedition (a long-range strike on the nearest rival AI faction).
+ * Rival homelands are 0.68–1.99 rad apart in the live world while AI_ATTACK_RANGE is
+ * 0.11 rad, so without expeditions AI factions never fight each other. Expeditions cost
+ * the same as any AI attack but are throttled harder, and never target human players.
+ */
+export const AI_EXPEDITION_COOLDOWN_MS = 10 * 60_000;
 
 /** Minimal shape of an active battle, as consumed by the AI loop. */
 export interface AiActiveBattle {
@@ -274,6 +281,11 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
             case "economic":  acted = await actEconomic(db, ops, ctx, ai, ownedParcels); break;
             default:          acted = await actExpansionist(db, ops, ctx, ai, ownedParcels);
           }
+          // Nothing to fight nearby: mount an expedition against the nearest rival AI faction.
+          // SPECTRE keeps its stockpile rule for every strike.
+          if (!acted && !(behavior === "economic" && ai.iron + ai.fuel < SPECTRE_ATTACK_RESOURCE_MIN)) {
+            acted = await actExpedition(db, ops, ctx, ai, ownedParcels, allParcels);
+          }
           break;
         case "expand":
           acted = await stepExpand(db, ops, ctx, ai, behavior as Behavior, ownedParcels, allParcels);
@@ -349,6 +361,7 @@ async function launchAttack(
   kind: string,
   reason: string,
   troops: number,
+  cooldownMs: number = AI_ATTACK_COOLDOWN_MS,
 ): Promise<boolean> {
   if (!target || !target.ownerId || target.ownerId === ai.id) return false; // no self-attacks
   if (ctx.battleTargetIds.has(target.id)) return false;                     // no duplicate coverage
@@ -376,11 +389,12 @@ async function launchAttack(
 
     // Apply a reasonable cooldown so a faction does not attack every tick.
     await db.update(playersTable)
-      .set({ attackCooldownUntil: ctx.now + AI_ATTACK_COOLDOWN_MS } as any)
+      .set({ attackCooldownUntil: ctx.now + cooldownMs } as any)
       .where(eq(playersTable.id, ai.id));
 
     ctx.aiActiveBattleCount += 1;
     ctx.battleTargetIds.add(target.id);
+    aiLog.record({ ok: true, action: "attack", faction: ai.name, plotId: target.plotId }, ctx.now);
     return true;
   } catch (e) {
     aiLog.record({ ok: false, action: "attack", faction: ai.name, reason: e instanceof Error ? e.message.slice(0, 120) : String(e).slice(0, 120), plotId: target.plotId }, ctx.now);
@@ -405,6 +419,30 @@ function enemyPlotsInRange(ai: Player, ownedParcels: AiParcelRow[], ctx: AiTurnC
     }
   }
   return out;
+}
+
+/**
+ * Expedition: strike the nearest rival AI plot at any distance. Only AI-owned land is a
+ * valid expedition target (human players are never hit from across the planet), and
+ * the usual protections apply (last plot, recovery shield, already under attack).
+ */
+async function actExpedition(
+  db: DB, ops: AiOps, ctx: AiTurnContext,
+  ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
+): Promise<boolean> {
+  if (!ownedParcels.length) return false;
+  let best: AiParcelRow | null = null;
+  let bestD = Infinity;
+  for (const p of allParcels) {
+    if (!p.ownerId || p.ownerId === ai.id || p.ownerType !== "ai" || p.biome === "water") continue;
+    if (ctx.battleTargetIds.has(p.id) || !civ.aiMayAttack(p, ctx.protect).ok) continue;
+    for (const o of ownedParcels) {
+      const d = sphereDistance(o.lat, o.lng, p.lat, p.lng);
+      if (d < bestD || (d === bestD && best && p.plotId < best.plotId)) { bestD = d; best = p; }
+    }
+  }
+  if (!best) return false;
+  return launchAttack(db, ops, ctx, ai, best, "assault", `${ai.name} launches an expedition against a rival frontier`, 2, AI_EXPEDITION_COOLDOWN_MS);
 }
 
 /** NEXUS-7 (expansionist): attack the weakest enemy territory within range. */
