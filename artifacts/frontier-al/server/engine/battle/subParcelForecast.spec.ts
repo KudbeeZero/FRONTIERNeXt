@@ -77,6 +77,8 @@ describe("forecastSubParcelAttack", () => {
     expect(forecastSubParcelAttack(player(), sub(), "plains", { troops: 10, iron: 0, fuel: 0, crystal: 0 }, "c1", 0))
       .toMatchObject({ winChance: 0, blockers: expect.arrayContaining(["invalid_commitment"]) });
     expect(forecastSubParcelAttack(player({ commanders: [] }), sub(), "plains", plan, null, 0).blockers).toContain("no_commander");
+    // Owning commanders is not enough: the strike needs one named.
+    expect(forecastSubParcelAttack(player(), sub(), "plains", plan, null, 0).blockers).toContain("no_commander");
     expect(forecastSubParcelAttack(player({ commanders: [{ id: "c1", attackBonus: 5, lockedUntil: 50 } as any] }), sub(), "plains", plan, "c1", 10).blockers).toContain("commander_locked");
     expect(forecastSubParcelAttack(player(), sub({ ownerId: "p1" }), "plains", plan, "c1", 0).blockers).toContain("own_sub_parcel");
   });
@@ -92,6 +94,8 @@ describe("forecastSubParcelAttack", () => {
 describe("parseSubParcelPlan", () => {
   it("parses numbers and strings and clamps negative amounts", () => {
     expect(parseSubParcelPlan({ troops: "3", iron: "90", fuel: 60, crystal: -5 })).toEqual({ troops: 3, iron: 90, fuel: 60, crystal: 0 });
+    // Balances are integer columns: fractions round down instead of failing the write.
+    expect(parseSubParcelPlan({ troops: 1, iron: 30.5, fuel: 20.9, crystal: 1.2 })).toEqual({ troops: 1, iron: 30, fuel: 20, crystal: 1 });
     expect(parseSubParcelPlan(undefined)).toEqual({ troops: 1, iron: 0, fuel: 0, crystal: 0 });
   });
 });

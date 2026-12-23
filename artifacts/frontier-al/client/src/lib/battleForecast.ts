@@ -111,3 +111,18 @@ export function forecastFactors(f: BattleForecast): string[] {
   if (b.improvementBonus) out.push(`Defences +${b.improvementBonus}`);
   return out;
 }
+
+/**
+ * apiRequest throws "400: {\"error\":\"…\"}". Show players the server's
+ * sentence, not the status line and JSON.
+ */
+export function serverErrorText(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  const m = /^\d{3}: ([\s\S]*)$/.exec(msg);
+  if (!m) return msg;
+  try {
+    const body = JSON.parse(m[1]);
+    if (body && typeof body.error === "string") return body.error;
+  } catch { /* not JSON */ }
+  return m[1];
+}

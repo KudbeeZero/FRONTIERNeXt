@@ -4039,9 +4039,11 @@ export async function registerRoutes(
   /** POST /api/sub-parcels/:subParcelId/attack — immediate sub-parcel battle */
   app.post("/api/sub-parcels/:subParcelId/attack", async (req, res) => {
     const { subParcelId } = req.params;
-    const { attackerParcelId, commanderId, attackerId } = req.body;
+    const { attackerParcelId, commanderId } = req.body;
     if (!subParcelId)     return res.status(400).json({ error: "subParcelId required" });
-    if (!attackerId)      return res.status(400).json({ error: "attackerId required" });
+    if (!req.body?.attackerId) return res.status(400).json({ error: "attackerId required" });
+    const attackerId = await assertPlayerOwnership(req, res, req.body.attackerId);
+    if (!attackerId) return;
     if (!attackerParcelId) return res.status(400).json({ error: "attackerParcelId required" });
     const plan = parseSubParcelPlan(req.body);
     const commitmentError = validateCommitment(plan);

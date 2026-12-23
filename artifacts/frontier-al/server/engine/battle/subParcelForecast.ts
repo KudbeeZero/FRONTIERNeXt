@@ -36,14 +36,19 @@ function num(v: unknown, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-/** Parse the request body into a plan. Negative amounts clamp to 0. */
+/**
+ * Parse the request body into a plan. Resource amounts are whole numbers
+ * (the balance columns are integers): fractions round down, negatives clamp
+ * to 0. Troops are left as sent so validateCommitment can reject fractions.
+ */
 export function parseSubParcelPlan(body: Record<string, unknown> | undefined): SubParcelPlan {
   const b = body ?? {};
+  const whole = (v: unknown) => Math.max(0, Math.floor(num(v, 0)));
   return {
     troops: num(b.troops, 1),
-    iron: Math.max(0, num(b.iron, 0)),
-    fuel: Math.max(0, num(b.fuel, 0)),
-    crystal: Math.max(0, num(b.crystal, 0)),
+    iron: whole(b.iron),
+    fuel: whole(b.fuel),
+    crystal: whole(b.crystal),
   };
 }
 
@@ -135,6 +140,8 @@ export function forecastSubParcelAttack(
   if (attacker.crystal < plan.crystal) blockers.push("insufficient_crystal");
 
   let commanderBonus = 0;
+  // The strike requires a named Commander (attackSubParcel refuses without one).
+  if (!commanderId && commanders.length > 0) blockers.push("no_commander");
   if (commanderId) {
     const cmd = commanders.find((c) => c.id === commanderId);
     if (!cmd) blockers.push("commander_not_found");
