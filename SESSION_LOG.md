@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #324
-- **PR Title:** feat(panels): one shared panel system - detachable windows, Escape stack, mobile resource strip
-- **Merge SHA:** 8d1905f11f3725f64a59e35053a296b3dc53513a
-- **Date/Time (UTC):** 2026-12-23T20:26:13Z
-- **Files Changed:** artifacts/frontier-al/client/src/components/game/FloatingPanel.tsx,artifacts/frontier-al/client/src/components/game/GameLayout.tsx,artifacts/frontier-al/client/src/components/game/PlanetGlobe.tsx,artifacts/frontier-al/client/src/components/game/territory/TerritoryHud.tsx,artifacts/frontier-al/client/src/lib/floatingPanels.test.ts,artifacts/frontier-al/client/src/lib/floatingPanels.ts,artifacts/frontier-al/client/src/lib/panelStack.test.ts,artifacts/frontier-al/client/src/lib/panelStack.ts
+- **PR Number:** #325
+- **PR Title:** fix(base): base production honours the plot yield upgrade
+- **Merge SHA:** 1b029724e6f3f6b36b80fe03b8552f8115a26125
+- **Date/Time (UTC):** 2026-12-23T20:34:43Z
+- **Files Changed:** artifacts/frontier-al/server/commander/session.ts,artifacts/frontier-al/server/commander/session.world.spec.ts,artifacts/frontier-al/server/territory/dbStore.ts,artifacts/frontier-al/server/territory/service.spec.ts,artifacts/frontier-al/server/territory/service.ts,artifacts/frontier-al/server/territory/store.ts,artifacts/frontier-al/shared/territory.ts
