@@ -10,6 +10,7 @@ declare global {
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import "./fonts.css";
 import "./index.css";
 import "./components/game/hud/hud.css";
 
