@@ -35,6 +35,15 @@ describe("missionBriefing", () => {
   it("is null for an unknown faction", () => {
     expect(missionBriefing("BOGUS")).toBeNull();
   });
+
+  // AI factions expand and respawn, so wiping out every rival outpost is not
+  // achievable. The briefing frames a rivalry; it must not promise elimination.
+  it("does not promise wiping out every rival outpost", () => {
+    for (const f of PLAYER_FACTION_IDS) {
+      const text = `${missionBriefing(f)!.headline} ${missionBriefing(f)!.objective}`;
+      expect(text).not.toMatch(/\bevery\b|\ball\b|dismantle|eliminat|wipe out/i);
+    }
+  });
 });
 
 describe("evaluateObjective", () => {

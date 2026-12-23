@@ -5,6 +5,7 @@ import viteConfig from "../vite.config";
 import fs from "fs";
 import path from "path";
 import { nanoid } from "nanoid";
+import { hmrClientOptions } from "./viteHmr";
 
 const viteLogger = createLogger();
 
@@ -14,8 +15,7 @@ export async function setupVite(server: Server, app: Express) {
     hmr: {
       server,
       path: "/vite-hmr",
-      clientPort: process.env.VITE_HMR_CLIENT_PORT ? parseInt(process.env.VITE_HMR_CLIENT_PORT) : 443,
-      protocol: (process.env.VITE_HMR_PROTOCOL as "ws" | "wss" | undefined) ?? "wss",
+      ...hmrClientOptions(process.env),
     },
     allowedHosts: true as const,
   };

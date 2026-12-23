@@ -66,6 +66,12 @@ describe("page loading screen", () => {
   });
 
   it("does not let the safety net mistake the loading screen for a rendered app", () => {
-    expect(page).toContain('if (root && root.firstChild && !document.getElementById("boot-loading")) return;');
+    expect(page).toContain('return !!(root && root.firstChild && !document.getElementById("boot-loading"));');
+    expect(page).toContain("if (rendered()) return;");
+  });
+
+  it("removes the failure overlay if the app renders after it appeared (slow first load)", () => {
+    expect(page).toMatch(/var watch = window\.setInterval\(function \(\) \{\s*if \(!rendered\(\)\) return;/);
+    expect(page).toContain("box.parentNode.removeChild(box)");
   });
 });

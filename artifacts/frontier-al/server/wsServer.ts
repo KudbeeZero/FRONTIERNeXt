@@ -22,6 +22,7 @@
  */
 
 import { WebSocketServer, WebSocket } from "ws";
+import { attachSocketPath } from "./wsUpgrade";
 import type { Server, IncomingMessage } from "http";
 import type { StateFeed } from "./stateFeed";
 import { getPoolStats } from "./db";
@@ -98,7 +99,8 @@ export function useStateFeed(feed: StateFeed): void {
 }
 
 export function initWsServer(httpServer: Server): WebSocketServer {
-  _wss = new WebSocketServer({ server: httpServer, path: "/ws", maxPayload: WS_MAX_PAYLOAD_BYTES });
+  // noServer + explicit routing: answer only /ws and leave /vite-hmr (dev hot reload) alone.
+  _wss = attachSocketPath(httpServer, new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES }), "/ws");
 
   _wss.on("connection", (ws, req: IncomingMessage) => {
     const ip = clientIpFromReq(req);
