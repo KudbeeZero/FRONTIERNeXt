@@ -8,7 +8,7 @@
  * battle cap) hold.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { runAITurn, AI_MAX_ACTIVE_BATTLES, resetAiMemory, aiOutcomeSummary } from "./ai-engine.js";
+import { runAITurn, AI_MAX_ACTIVE_BATTLES, AI_EXPEDITION_COOLDOWN_MS, resetAiMemory, aiOutcomeSummary, humanShieldSummary } from "./ai-engine.js";
 import { players as playersTable, parcels as parcelsTable, gameEvents as gameEventsTable } from "../db-schema";
 import * as civ from "./ai-civilization";
 
@@ -543,6 +543,115 @@ describe("runAITurn — every faction can expand, build, recover and fight", () 
     await runAITurn(s.db, s.ops);
     expect(aiOutcomeSummary()["KRONOS|expand|Territory is already owned"]).toBe(1);
     expect(s.attacks.some((a) => a.attackerId === "vanguard"), "VANGUARD still acted").toBe(true);
+  });
+});
+
+describe("runAITurn — expeditions: distant AI factions still go to war", () => {
+  // In the live world the nearest rival AI territories are 0.68–1.99 rad apart while the
+  // attack range is 0.11 rad, so without expeditions no AI-vs-AI battle ever happens.
+  const far = (id: string, owner: string, lat: number, extra: any = {}) =>
+    parcelRow({ id, ownerId: owner, ownerType: "ai", lat, lng: 0, purchasePriceAlgo: null, ...extra });
+
+  it("a faction with no enemy in range strikes the nearest rival AI plot, however far", async () => {
+    const nexus = playerRow({ id: "nexus", name: "NEXUS-7", aiBehavior: "expansionist", ownedParcels: ["n1", "n2"] });
+    const spectre = playerRow({ id: "spectre", name: "SPECTRE", aiBehavior: "economic", iron: 0, fuel: 0, ownedParcels: ["s1", "s2", "s3"] });
+    const s = makeScenario([nexus, spectre], [
+      far("n1", "nexus", 0), far("n2", "nexus", 0.5),
+      far("s1", "spectre", 40), far("s2", "spectre", 45), far("s3", "spectre", 60),
+    ]);
+    await runAITurn(s.db, s.ops);
+    const n = s.attacks.filter((a) => a.attackerId === "nexus");
+    expect(n).toHaveLength(1);
+    expect(n[0].targetParcelId).toBe("s1"); // nearest rival plot
+    expect(s.events.some((e) => /expedition/i.test(e.description))).toBe(true);
+    expect(s.updates.some((u) => u.attackCooldownUntil && u.attackCooldownUntil - Date.now() > AI_EXPEDITION_COOLDOWN_MS - 5_000)).toBe(true);
+  });
+
+  it("expeditions never target human players", async () => {
+    const nexus = playerRow({ id: "nexus", name: "NEXUS-7", aiBehavior: "expansionist", ownedParcels: ["n1", "n2"] });
+    const s = makeScenario([nexus], [
+      far("n1", "nexus", 0), far("n2", "nexus", 0.5),
+      parcelRow({ id: "human_far", ownerId: "h1", ownerType: "player", lat: 30, lng: 0, purchasePriceAlgo: null }),
+    ]);
+    await runAITurn(s.db, s.ops);
+    expect(s.attacks).toHaveLength(0);
+  });
+
+  it("expeditions respect the last-plot protection", async () => {
+    const nexus = playerRow({ id: "nexus", name: "NEXUS-7", aiBehavior: "expansionist", ownedParcels: ["n1", "n2"] });
+    const vanguard = playerRow({ id: "vanguard", name: "VANGUARD", aiBehavior: "raider", iron: 0, fuel: 0, ownedParcels: ["v_only"] });
+    const s = makeScenario([nexus, vanguard], [far("n1", "nexus", 0), far("n2", "nexus", 0.5), far("v_only", "vanguard", 40)]);
+    await runAITurn(s.db, s.ops);
+    expect(s.attacks.filter((a) => a.attackerId === "nexus")).toHaveLength(0);
+  });
+
+  it("SPECTRE still waits for its stockpile floor before any strike, expeditions included", async () => {
+    const spectre = playerRow({ id: "spectre", name: "SPECTRE", aiBehavior: "economic", iron: 40, fuel: 30, ownedParcels: ["s1", "s2"] });
+    const nexus = playerRow({ id: "nexus", name: "NEXUS-7", aiBehavior: "expansionist", iron: 0, fuel: 0, ownedParcels: ["n1", "n2"] });
+    const s = makeScenario([spectre, nexus], [far("s1", "spectre", 0), far("s2", "spectre", 0.5), far("n1", "nexus", 40), far("n2", "nexus", 41)]);
+    await runAITurn(s.db, s.ops);
+    expect(s.attacks.filter((a) => a.attackerId === "spectre")).toHaveLength(0);
+  });
+});
+
+describe("human protections (AI_HUMAN_PROTECTION)", () => {
+  afterEach(() => { delete process.env.AI_HUMAN_PROTECTION; });
+  it("fails closed: if protection facts cannot be loaded, no AI attacks a human that tick", async () => {
+    process.env.AI_HUMAN_PROTECTION = "true";
+    const vanguard = playerRow({ id: "vanguard", name: "VANGUARD", aiBehavior: "raider", iron: 100, fuel: 100, ownedParcels: ["v_own", "v2"] });
+    const s = makeScenario([vanguard], [
+      parcelRow({ id: "v_own", ownerId: "vanguard", ownerType: "ai", lat: 30, lng: 30 }),
+      parcelRow({ id: "v2", ownerId: "vanguard", ownerType: "ai", lat: 30.01, lng: 30 }),
+      parcelRow({ id: "human_p", ownerId: "h1", ownerType: "player", lat: 30.1, lng: 30, richness: 10, defenseLevel: 1 }),
+    ]);
+    // The scenario's fake db has no groupBy(), so loading the human facts throws.
+    await runAITurn(s.db as any, s.ops as any);
+    expect(s.attacks.some((a) => a.targetParcelId === "human_p")).toBe(false);
+    expect(humanShieldSummary().UNAVAILABLE).toBeGreaterThan(0);
+  });
+  it("two factions cannot pile onto the same human in one tick", async () => {
+    process.env.AI_HUMAN_PROTECTION = "true";
+    const vanguard = playerRow({ id: "vanguard", name: "VANGUARD", aiBehavior: "expansionist", iron: 100, fuel: 100, ownedParcels: ["v_own", "v2"] });
+    const nexus = playerRow({ id: "nexus", name: "NEXUS-7", aiBehavior: "expansionist", iron: 100, fuel: 100, ownedParcels: ["n_own", "n2"] });
+    const s = makeScenario([vanguard, nexus], [
+      parcelRow({ id: "v_own", ownerId: "vanguard", ownerType: "ai", lat: 30, lng: 30 }),
+      parcelRow({ id: "v2", ownerId: "vanguard", ownerType: "ai", lat: 30.01, lng: 30 }),
+      parcelRow({ id: "n_own", ownerId: "nexus", ownerType: "ai", lat: 38, lng: 30 }),
+      parcelRow({ id: "n2", ownerId: "nexus", ownerType: "ai", lat: 38.01, lng: 30 }),
+      parcelRow({ id: "h_a", ownerId: "h1", ownerType: "player", lat: 34, lng: 30, richness: 90, defenseLevel: 1 }),
+      parcelRow({ id: "h_b", ownerId: "h1", ownerType: "player", lat: 34.01, lng: 30, richness: 10, defenseLevel: 1 }),
+      parcelRow({ id: "h_c", ownerId: "h1", ownerType: "player", lat: 34.02, lng: 30, richness: 10, defenseLevel: 1 }),
+    ]);
+    // Each faction reaches the human (4° away) but not the other faction (8° away).
+    // A db that can answer the human-protection queries: one human, no history, no battles.
+    const human = { id: "h1", attacksWon: 0, attacksLost: 0 };
+    const db = {
+      ...s.db,
+      select: (projection?: any) => ({
+        from: (table: any) => {
+          const rows =
+            table === playersTable ? (projection && "attacksWon" in projection ? [human] : [vanguard, nexus]) :
+            table === parcelsTable ? s.db.select().from(parcelsTable) : [];
+          const promise: any = Promise.resolve(rows);
+          promise.where = () => promise;
+          promise.groupBy = () => Promise.resolve([]);
+          return promise;
+        },
+      }),
+    };
+    await runAITurn(db as any, s.ops as any);
+    expect(s.attacks.filter((a) => ["h_a", "h_b", "h_c"].includes(a.targetParcelId))).toHaveLength(1);
+    expect(humanShieldSummary().PILE_ON).toBeGreaterThan(0);
+  });
+  it("with the policy off (default), human land is attackable as before", async () => {
+    const vanguard = playerRow({ id: "vanguard", name: "VANGUARD", aiBehavior: "raider", iron: 100, fuel: 100, ownedParcels: ["v_own", "v2"] });
+    const s = makeScenario([vanguard], [
+      parcelRow({ id: "v_own", ownerId: "vanguard", ownerType: "ai", lat: 30, lng: 30 }),
+      parcelRow({ id: "v2", ownerId: "vanguard", ownerType: "ai", lat: 30.01, lng: 30 }),
+      parcelRow({ id: "human_p", ownerId: "h1", ownerType: "player", lat: 30.1, lng: 30, richness: 10, defenseLevel: 1 }),
+    ]);
+    await runAITurn(s.db as any, s.ops as any);
+    expect(s.attacks.some((a) => a.targetParcelId === "human_p")).toBe(true);
   });
 });
 

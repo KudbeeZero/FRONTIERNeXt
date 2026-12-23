@@ -11,14 +11,23 @@ import {
   UPGRADE_COSTS,
   ATTACK_BASE_COST,
 } from "@shared/schema";
-import { and, eq, gte, like, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, like, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
   gameMeta,
   players as playersTable,
   parcels as parcelsTable,
   gameEvents as gameEventsTable,
+  battles as battlesTable,
 } from "../db-schema";
+import {
+  aiMayAttackHuman,
+  buildHumanRecords,
+  humanProtectionPolicy,
+  type HumanProtectionPolicy,
+  type HumanRecord,
+  type HumanShield,
+} from "../engine/ai/humanProtection";
 import { sphereDistance } from "../sphereUtils";
 import {
   evaluateReconquest,
@@ -42,7 +51,7 @@ let lastSummaryAt = 0;
 const rhythm = new Map<string, civ.Rhythm>();
 export const aiOutcomeSummary = () => aiLog.summary();
 /** Test hook: forget recovery history, refused builds and logged outcomes. */
-export function resetAiMemory(): void { recoveryMemory = null; lastSummaryAt = 0; rhythm.clear(); buildLedger = new civ.BuildLedger(); aiLog.counts.clear(); }
+export function resetAiMemory(): void { recoveryMemory = null; lastSummaryAt = 0; rhythm.clear(); buildLedger = new civ.BuildLedger(); aiLog.counts.clear(); humanFirstSeen.clear(); humanShieldCounts.clear(); }
 
 type DB = typeof db;
 type Player = ReturnType<typeof rowToPlayer>;
@@ -102,6 +111,13 @@ export const SPECTRE_ATTACK_RESOURCE_MIN = 120;
 export const AI_ATTACK_RANGE = 0.11;
 /** How close a NEXUS-7 plot must be to a KRONOS parcel to trigger a counterattack. */
 export const KRONOS_THREAT_RANGE = 0.12;
+/**
+ * Cooldown after an expedition (a long-range strike on the nearest rival AI faction).
+ * Rival homelands are 0.68–1.99 rad apart in the live world while AI_ATTACK_RANGE is
+ * 0.11 rad, so without expeditions AI factions never fight each other. Expeditions cost
+ * the same as any AI attack but are throttled harder, and never target human players.
+ */
+export const AI_EXPEDITION_COOLDOWN_MS = 10 * 60_000;
 
 /** Minimal shape of an active battle, as consumed by the AI loop. */
 export interface AiActiveBattle {
@@ -133,6 +149,68 @@ interface AiTurnContext {
   grid: PlotGrid;
   /** Last-plot and recovery-shield protection between AI factions. */
   protect: civ.ProtectionState;
+  /** Human-player protections (AI_HUMAN_PROTECTION); null when the policy is off. */
+  humans: { policy: HumanProtectionPolicy; records: Map<string, HumanRecord> | null } | null;
+}
+
+/** First recorded activity per human; it never changes, so keep it for the process. */
+const humanFirstSeen = new Map<string, number>();
+/** How often each human shield turned an AI attack away (diagnostics and simulations). */
+const humanShieldCounts = new Map<HumanShield | "RETALIATION" | "UNAVAILABLE", number>();
+export const humanShieldSummary = (): Record<string, number> => Object.fromEntries(humanShieldCounts);
+
+async function loadHumanProtection(
+  db: DB, now: number, aiIds: Set<string>, plotCount: Map<string, number>,
+): Promise<AiTurnContext["humans"]> {
+  const policy = humanProtectionPolicy();
+  if (!policy.enabled) return null;
+  try {
+  const humans = await db
+    .select({ id: playersTable.id, attacksWon: playersTable.attacksWon, attacksLost: playersTable.attacksLost })
+    .from(playersTable)
+    .where(eq(playersTable.isAi, false));
+  const missing = humans.map((h) => h.id).filter((id) => !humanFirstSeen.has(id));
+  if (missing.length) {
+    const rows = await db
+      .select({ playerId: gameEventsTable.playerId, first: sql<number>`min(${gameEventsTable.ts})` })
+      .from(gameEventsTable)
+      .where(inArray(gameEventsTable.playerId, missing))
+      .groupBy(gameEventsTable.playerId);
+    for (const r of rows) humanFirstSeen.set(r.playerId, Number(r.first));
+  }
+  const windowStart = now - Math.max(policy.cooldownMs, policy.lossRecoveryMs, policy.retaliationMs);
+  const battles = await db
+    .select({
+      attackerId: battlesTable.attackerId, defenderId: battlesTable.defenderId,
+      startTs: battlesTable.startTs, resolveTs: battlesTable.resolveTs,
+      status: battlesTable.status, outcome: battlesTable.outcome,
+    })
+    .from(battlesTable)
+    .where(or(eq(battlesTable.status, "pending"), gte(battlesTable.startTs, windowStart)));
+  return {
+    policy,
+    records: buildHumanRecords({ humans, plotCount, firstSeenAt: humanFirstSeen, aiIds, battles }),
+  };
+  } catch (e) {
+    // Fail closed: without the facts, no AI attacks a human this tick.
+    aiLog.record({ ok: false, action: "attack", faction: "world", reason: `human protection unavailable: ${errText(e)}` }, now);
+    return { policy, records: null };
+  }
+}
+
+/** Human-player shield check for one AI attacker; AI-owned plots pass through. */
+function humanShieldAllows(ctx: AiTurnContext, attackerId: string, target: { ownerId: string | null; ownerType: string | null }): boolean {
+  if (!ctx.humans || !target.ownerId || target.ownerType === "ai") return true;
+  if (!ctx.humans.records) {
+    humanShieldCounts.set("UNAVAILABLE", (humanShieldCounts.get("UNAVAILABLE") ?? 0) + 1);
+    return false;
+  }
+  const rec = ctx.humans.records.get(target.ownerId);
+  if (!rec) return true;
+  const v = aiMayAttackHuman(rec, attackerId, ctx.now, ctx.humans.policy);
+  const key = v.ok ? (v.retaliation ? "RETALIATION" : null) : v.reason;
+  if (key) humanShieldCounts.set(key, (humanShieldCounts.get(key) ?? 0) + 1);
+  return v.ok;
 }
 
 /**
@@ -184,6 +262,7 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
     now, aiActiveBattleCount, battleTargetIds, newEvents,
     grid: new PlotGrid(allParcels),
     protect: { now, plotCount, recoveredAt },
+    humans: await loadHumanProtection(db, now, aiIds, plotCount),
   };
 
   for (const aiRow of allAiPlayers) {
@@ -279,6 +358,11 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
             case "economic":  acted = await actEconomic(db, ops, ctx, ai, ownedParcels); break;
             default:          acted = await actExpansionist(db, ops, ctx, ai, ownedParcels);
           }
+          // Nothing to fight nearby: mount an expedition against the nearest rival AI faction.
+          // SPECTRE keeps its stockpile rule for every strike.
+          if (!acted && !(behavior === "economic" && ai.iron + ai.fuel < SPECTRE_ATTACK_RESOURCE_MIN)) {
+            acted = await actExpedition(db, ops, ctx, ai, ownedParcels, allParcels);
+          }
           break;
         case "expand":
           acted = await stepExpand(db, ops, ctx, ai, behavior as Behavior, ownedParcels, allParcels);
@@ -355,9 +439,11 @@ async function launchAttack(
   kind: string,
   reason: string,
   troops: number,
+  cooldownMs: number = AI_ATTACK_COOLDOWN_MS,
 ): Promise<boolean> {
   if (!target || !target.ownerId || target.ownerId === ai.id) return false; // no self-attacks
   if (ctx.battleTargetIds.has(target.id)) return false;                     // no duplicate coverage
+  if (!humanShieldAllows(ctx, ai.id, target)) return false;                // every attack path, reconquest included
   if (ctx.aiActiveBattleCount >= AI_MAX_ACTIVE_BATTLES) return false;       // global cap
   if (process.env.AI_ENABLED !== 'true') return false;
 
@@ -382,7 +468,7 @@ async function launchAttack(
 
     // Apply a reasonable cooldown so a faction does not attack every tick.
     await db.update(playersTable)
-      .set({ attackCooldownUntil: ctx.now + AI_ATTACK_COOLDOWN_MS } as any)
+      .set({ attackCooldownUntil: ctx.now + cooldownMs } as any)
       .where(eq(playersTable.id, ai.id));
 
     ctx.aiActiveBattleCount += 1;
@@ -390,6 +476,10 @@ async function launchAttack(
     // A second faction must not take the same owner's other plot this turn.
     const pc = ctx.protect.plotCount as Map<string, number>;
     pc.set(target.ownerId, (pc.get(target.ownerId) ?? 0) - 1);
+    // ...and the human now has a pending AI attack: no other faction piles on this tick.
+    const rec = ctx.humans?.records?.get(target.ownerId);
+    if (rec) { rec.pendingAiAttack = true; rec.lastAiAttackAt = ctx.now; }
+    aiLog.record({ ok: true, action: "attack", faction: ai.name, plotId: target.plotId }, ctx.now);
     return true;
   } catch (e) {
     aiLog.record({ ok: false, action: "attack", faction: ai.name, reason: e instanceof Error ? e.message.slice(0, 120) : String(e).slice(0, 120), plotId: target.plotId }, ctx.now);
@@ -409,11 +499,36 @@ function enemyPlotsInRange(ai: Player, ownedParcels: AiParcelRow[], ctx: AiTurnC
     for (const p of ctx.grid.near(owned.lat, owned.lng, range) as AiParcelRow[]) {
       if (!p.ownerId || p.ownerId === ai.id || p.biome === "water" || ctx.battleTargetIds.has(p.id) || seen.has(p.id)) continue;
       if (!civ.aiMayAttack(p, ctx.protect).ok) continue;
+      if (!humanShieldAllows(ctx, ai.id, p)) continue;
       seen.add(p.id);
       out.push(p);
     }
   }
   return out;
+}
+
+/**
+ * Expedition: strike the nearest rival AI plot at any distance. Only AI-owned land is a
+ * valid expedition target (human players are never hit from across the planet), and
+ * the usual protections apply (last plot, recovery shield, already under attack).
+ */
+async function actExpedition(
+  db: DB, ops: AiOps, ctx: AiTurnContext,
+  ai: Player, ownedParcels: AiParcelRow[], allParcels: AiParcelRow[],
+): Promise<boolean> {
+  if (!ownedParcels.length) return false;
+  let best: AiParcelRow | null = null;
+  let bestD = Infinity;
+  for (const p of allParcels) {
+    if (!p.ownerId || p.ownerId === ai.id || p.ownerType !== "ai" || p.biome === "water") continue;
+    if (ctx.battleTargetIds.has(p.id) || !civ.aiMayAttack(p, ctx.protect).ok) continue;
+    for (const o of ownedParcels) {
+      const d = sphereDistance(o.lat, o.lng, p.lat, p.lng);
+      if (d < bestD || (d === bestD && best && p.plotId < best.plotId)) { bestD = d; best = p; }
+    }
+  }
+  if (!best) return false;
+  return launchAttack(db, ops, ctx, ai, best, "assault", `${ai.name} launches an expedition against a rival frontier`, 2, AI_EXPEDITION_COOLDOWN_MS);
 }
 
 /** NEXUS-7 (expansionist): attack the weakest enemy territory within range. */
