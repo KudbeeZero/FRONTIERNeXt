@@ -1,7 +1,9 @@
 // Parity: the Battle Command Lab engine (standalone JS AND the inline copy inside the HTML)
 // must resolve exactly like the live server resolver.
 //
-//   cd artifacts/frontier-al && node --import tsx ../../FRONTIER_AUDIT_OUTPUT/BATTLE_COMMAND_LAB/battle-lab-parity.test.mts ../../FRONTIER_AUDIT_OUTPUT/BATTLE_COMMAND_LAB .
+//   cd artifacts/frontier-al && node --import tsx ../../FRONTIER_AUDIT_OUTPUT/BATTLE_COMMAND_LAB/battle-lab-parity.test.mts
+//
+// No arguments: both locations are fixed relative to this file, so nothing outside the repo is read or run.
 //
 // The live side is fed inputs the way profileAdapter.buildLegacyBattleInput builds them:
 // defender radar scales every attacker input by 0.9, crystal × 1.2 is folded into commanderBonus,
@@ -11,9 +13,10 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const [labDir, appDir] = process.argv.slice(2);
+const labDir = path.dirname(fileURLToPath(import.meta.url));
+const appDir = path.resolve(labDir, "../../artifacts/frontier-al");
 const require = createRequire(import.meta.url);
 const live = await import(pathToFileURL(path.join(appDir, "server/engine/battle/resolve.ts")).href);
 
