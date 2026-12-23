@@ -2,6 +2,7 @@
  * The buttons that open the territory, commander and development windows, and
  * the one place a commander's suggested action turns into a game request.
  */
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Factory, TerminalSquare, Wrench } from "lucide-react";
 import type { CommanderAction } from "@shared/commander";
@@ -24,6 +25,17 @@ interface Props {
 export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: Props) {
   const ui = useTerritoryUi();
   const overview = useTerritory(playerId).data;
+
+  // Escape closes the Commander terminal (it had no keyboard dismissal). Another handler that already
+  // consumed Escape (a dialog, a menu) wins, so this never closes the terminal underneath an open dialog.
+  useEffect(() => {
+    if (!ui.terminal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) territoryUi.closeTerminal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ui.terminal]);
   const dev = useDevTools();
   const { claimStarter, build, collect } = useTerritoryActions(playerId);
   const { toast } = useToast();
