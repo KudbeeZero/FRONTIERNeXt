@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import {
   FLIGHT_SECONDS, MAX_FRAME_ADVANCE_S, MIN_DISTANCE, TERRITORY_DISTANCE,
-  advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight,
+  advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, viewForReturn, RETURN_MIN_DISTANCE, INTERRUPT_GRACE_MS,
 } from "./flight";
 import { GLOBE_RADIUS } from "./globeConstants";
 import { latLngToVec3 } from "./globeUtils";
@@ -100,5 +100,38 @@ describe("flight clock", () => {
 
   it("arrives on the first frame under reduced motion", () => {
     expect(advanceFlight({ elapsed: flightStartElapsed(true), lastMs: null }, 7_000).t).toBe(1);
+  });
+});
+
+describe("the view Return goes back to", () => {
+  const orbit = new THREE.Vector3(0, 0, 8);
+  const close = new THREE.Vector3(0, 1, 3);
+  const base = { saved: null as THREE.Vector3 | null, returningTo: null as THREE.Vector3 | null, interrupted: null as { to: THREE.Vector3; atMs: number } | null, nowMs: 10_000 };
+
+  it("remembers an orbital view when a flight starts there", () => {
+    const v = viewForReturn({ ...base, current: orbit });
+    expect(v?.toArray()).toEqual([0, 0, 8]);
+    expect(v).not.toBe(orbit); // a copy: later camera moves must not change it
+  });
+
+  it("never remembers a close-up, whatever was selected before", () => {
+    expect(viewForReturn({ ...base, current: close })).toBeNull();
+    expect(viewForReturn({ ...base, current: new THREE.Vector3(0, 0, RETURN_MIN_DISTANCE * 0.9) })).toBeNull();
+  });
+
+  it("keeps the first view across hops between territories", () => {
+    const saved = orbit.clone();
+    expect(viewForReturn({ ...base, saved, current: close })).toBe(saved);
+  });
+
+  it("uses a Return flight's destination when a new target starts during it", () => {
+    expect(viewForReturn({ ...base, current: close, returningTo: orbit })?.toArray()).toEqual([0, 0, 8]);
+  });
+
+  it("uses an interrupted Return's destination only within the same click", () => {
+    const interrupted = { to: orbit, atMs: 10_000 - INTERRUPT_GRACE_MS / 2 };
+    expect(viewForReturn({ ...base, current: close, interrupted })?.toArray()).toEqual([0, 0, 8]);
+    const stale = { to: orbit, atMs: 10_000 - INTERRUPT_GRACE_MS * 5 };
+    expect(viewForReturn({ ...base, current: close, interrupted: stale })).toBeNull();
   });
 });

@@ -77,12 +77,12 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
           territoryUi.openBase(action.parcelId);
           break;
         case "view_defenses":
-          // The base panel shows the territory's defences.
-          territoryUi.openBase(action.parcelId);
+          // The territory's base, opened at its defences.
+          territoryUi.openBase(action.parcelId, "defenses");
           break;
         case "review_resources":
-          // The base panel carries the player's stores; the Commander has already stated them.
-          territoryUi.openBase(null);
+          // The player's stores, in their first base.
+          territoryUi.openBase(null, "resources");
           break;
         case "focus":
           showOnMap(action.parcelId);
@@ -138,6 +138,8 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
         <TerritoryPanel
           playerId={playerId}
           parcelId={ui.base.parcelId}
+          section={ui.base.section}
+          request={ui.base.request}
           selectedUnclaimed={selected && !selected.ownerId ? selected : null}
           onShowOnMap={showOnMap}
         />
