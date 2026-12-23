@@ -11,14 +11,23 @@ import {
   UPGRADE_COSTS,
   ATTACK_BASE_COST,
 } from "@shared/schema";
-import { and, eq, gte, like, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, like, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
   gameMeta,
   players as playersTable,
   parcels as parcelsTable,
   gameEvents as gameEventsTable,
+  battles as battlesTable,
 } from "../db-schema";
+import {
+  aiMayAttackHuman,
+  buildHumanRecords,
+  humanProtectionPolicy,
+  type HumanProtectionPolicy,
+  type HumanRecord,
+  type HumanShield,
+} from "../engine/ai/humanProtection";
 import { sphereDistance } from "../sphereUtils";
 import {
   evaluateReconquest,
@@ -42,7 +51,7 @@ let lastSummaryAt = 0;
 const rhythm = new Map<string, civ.Rhythm>();
 export const aiOutcomeSummary = () => aiLog.summary();
 /** Test hook: forget recovery history, refused builds and logged outcomes. */
-export function resetAiMemory(): void { recoveryMemory = null; lastSummaryAt = 0; rhythm.clear(); buildLedger = new civ.BuildLedger(); aiLog.counts.clear(); }
+export function resetAiMemory(): void { recoveryMemory = null; lastSummaryAt = 0; rhythm.clear(); buildLedger = new civ.BuildLedger(); aiLog.counts.clear(); humanFirstSeen.clear(); humanShieldCounts.clear(); }
 
 type DB = typeof db;
 type Player = ReturnType<typeof rowToPlayer>;
@@ -140,6 +149,68 @@ interface AiTurnContext {
   grid: PlotGrid;
   /** Last-plot and recovery-shield protection between AI factions. */
   protect: civ.ProtectionState;
+  /** Human-player protections (AI_HUMAN_PROTECTION); null when the policy is off. */
+  humans: { policy: HumanProtectionPolicy; records: Map<string, HumanRecord> | null } | null;
+}
+
+/** First recorded activity per human; it never changes, so keep it for the process. */
+const humanFirstSeen = new Map<string, number>();
+/** How often each human shield turned an AI attack away (diagnostics and simulations). */
+const humanShieldCounts = new Map<HumanShield | "RETALIATION" | "UNAVAILABLE", number>();
+export const humanShieldSummary = (): Record<string, number> => Object.fromEntries(humanShieldCounts);
+
+async function loadHumanProtection(
+  db: DB, now: number, aiIds: Set<string>, plotCount: Map<string, number>,
+): Promise<AiTurnContext["humans"]> {
+  const policy = humanProtectionPolicy();
+  if (!policy.enabled) return null;
+  try {
+  const humans = await db
+    .select({ id: playersTable.id, attacksWon: playersTable.attacksWon, attacksLost: playersTable.attacksLost })
+    .from(playersTable)
+    .where(eq(playersTable.isAi, false));
+  const missing = humans.map((h) => h.id).filter((id) => !humanFirstSeen.has(id));
+  if (missing.length) {
+    const rows = await db
+      .select({ playerId: gameEventsTable.playerId, first: sql<number>`min(${gameEventsTable.ts})` })
+      .from(gameEventsTable)
+      .where(inArray(gameEventsTable.playerId, missing))
+      .groupBy(gameEventsTable.playerId);
+    for (const r of rows) humanFirstSeen.set(r.playerId, Number(r.first));
+  }
+  const windowStart = now - Math.max(policy.cooldownMs, policy.lossRecoveryMs, policy.retaliationMs);
+  const battles = await db
+    .select({
+      attackerId: battlesTable.attackerId, defenderId: battlesTable.defenderId,
+      startTs: battlesTable.startTs, resolveTs: battlesTable.resolveTs,
+      status: battlesTable.status, outcome: battlesTable.outcome,
+    })
+    .from(battlesTable)
+    .where(or(eq(battlesTable.status, "pending"), gte(battlesTable.startTs, windowStart)));
+  return {
+    policy,
+    records: buildHumanRecords({ humans, plotCount, firstSeenAt: humanFirstSeen, aiIds, battles }),
+  };
+  } catch (e) {
+    // Fail closed: without the facts, no AI attacks a human this tick.
+    aiLog.record({ ok: false, action: "attack", faction: "world", reason: `human protection unavailable: ${errText(e)}` }, now);
+    return { policy, records: null };
+  }
+}
+
+/** Human-player shield check for one AI attacker; AI-owned plots pass through. */
+function humanShieldAllows(ctx: AiTurnContext, attackerId: string, target: { ownerId: string | null; ownerType: string | null }): boolean {
+  if (!ctx.humans || !target.ownerId || target.ownerType === "ai") return true;
+  if (!ctx.humans.records) {
+    humanShieldCounts.set("UNAVAILABLE", (humanShieldCounts.get("UNAVAILABLE") ?? 0) + 1);
+    return false;
+  }
+  const rec = ctx.humans.records.get(target.ownerId);
+  if (!rec) return true;
+  const v = aiMayAttackHuman(rec, attackerId, ctx.now, ctx.humans.policy);
+  const key = v.ok ? (v.retaliation ? "RETALIATION" : null) : v.reason;
+  if (key) humanShieldCounts.set(key, (humanShieldCounts.get(key) ?? 0) + 1);
+  return v.ok;
 }
 
 /**
@@ -186,6 +257,7 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
     now, aiActiveBattleCount, battleTargetIds, newEvents,
     grid: new PlotGrid(allParcels),
     protect: { now, plotCount, recoveredAt },
+    humans: await loadHumanProtection(db, now, aiIds, plotCount),
   };
 
   for (const aiRow of allAiPlayers) {
@@ -414,6 +486,7 @@ function enemyPlotsInRange(ai: Player, ownedParcels: AiParcelRow[], ctx: AiTurnC
     for (const p of ctx.grid.near(owned.lat, owned.lng, range) as AiParcelRow[]) {
       if (!p.ownerId || p.ownerId === ai.id || p.biome === "water" || ctx.battleTargetIds.has(p.id) || seen.has(p.id)) continue;
       if (!civ.aiMayAttack(p, ctx.protect).ok) continue;
+      if (!humanShieldAllows(ctx, ai.id, p)) continue;
       seen.add(p.id);
       out.push(p);
     }

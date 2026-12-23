@@ -8,7 +8,7 @@
  * battle cap) hold.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { runAITurn, AI_MAX_ACTIVE_BATTLES, AI_EXPEDITION_COOLDOWN_MS, resetAiMemory, aiOutcomeSummary } from "./ai-engine.js";
+import { runAITurn, AI_MAX_ACTIVE_BATTLES, AI_EXPEDITION_COOLDOWN_MS, resetAiMemory, aiOutcomeSummary, humanShieldSummary } from "./ai-engine.js";
 import { players as playersTable, parcels as parcelsTable, gameEvents as gameEventsTable } from "../db-schema";
 
 // ── Builders ──────────────────────────────────────────────────────────────────
@@ -590,5 +590,32 @@ describe("runAITurn — expeditions: distant AI factions still go to war", () =>
     const s = makeScenario([spectre, nexus], [far("s1", "spectre", 0), far("s2", "spectre", 0.5), far("n1", "nexus", 40), far("n2", "nexus", 41)]);
     await runAITurn(s.db, s.ops);
     expect(s.attacks.filter((a) => a.attackerId === "spectre")).toHaveLength(0);
+  });
+});
+
+describe("human protections (AI_HUMAN_PROTECTION)", () => {
+  afterEach(() => { delete process.env.AI_HUMAN_PROTECTION; });
+  it("fails closed: if protection facts cannot be loaded, no AI attacks a human that tick", async () => {
+    process.env.AI_HUMAN_PROTECTION = "true";
+    const vanguard = playerRow({ id: "vanguard", name: "VANGUARD", aiBehavior: "raider", iron: 100, fuel: 100, ownedParcels: ["v_own", "v2"] });
+    const s = makeScenario([vanguard], [
+      parcelRow({ id: "v_own", ownerId: "vanguard", ownerType: "ai", lat: 30, lng: 30 }),
+      parcelRow({ id: "v2", ownerId: "vanguard", ownerType: "ai", lat: 30.01, lng: 30 }),
+      parcelRow({ id: "human_p", ownerId: "h1", ownerType: "player", lat: 30.1, lng: 30, richness: 10, defenseLevel: 1 }),
+    ]);
+    // The scenario's fake db has no groupBy(), so loading the human facts throws.
+    await runAITurn(s.db as any, s.ops as any);
+    expect(s.attacks.some((a) => a.targetParcelId === "human_p")).toBe(false);
+    expect(humanShieldSummary().UNAVAILABLE).toBeGreaterThan(0);
+  });
+  it("with the policy off (default), human land is attackable as before", async () => {
+    const vanguard = playerRow({ id: "vanguard", name: "VANGUARD", aiBehavior: "raider", iron: 100, fuel: 100, ownedParcels: ["v_own", "v2"] });
+    const s = makeScenario([vanguard], [
+      parcelRow({ id: "v_own", ownerId: "vanguard", ownerType: "ai", lat: 30, lng: 30 }),
+      parcelRow({ id: "v2", ownerId: "vanguard", ownerType: "ai", lat: 30.01, lng: 30 }),
+      parcelRow({ id: "human_p", ownerId: "h1", ownerType: "player", lat: 30.1, lng: 30, richness: 10, defenseLevel: 1 }),
+    ]);
+    await runAITurn(s.db as any, s.ops as any);
+    expect(s.attacks.some((a) => a.targetParcelId === "human_p")).toBe(true);
   });
 });
