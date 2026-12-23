@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import type { Player, LandParcel } from "@shared/schema";
 import { biomeColors } from "@shared/schema";
 import { mineCooldownRemainingMs } from "@/lib/mining";
+import { ascendRatePerDay, pendingAscendTotal } from "@/lib/ascendPending";
 
 function formatCooldown(ms: number): string {
   const m = Math.floor(ms / 60000);
@@ -48,10 +49,8 @@ function LandCard({
   isMiningThisParcel: boolean;
   now: number;
 }) {
-  const liveAccum =
-    parcel.ascendAccumulated +
-    Math.max(0, (now - parcel.lastAscendClaimTs) / (1000 * 60 * 60 * 24)) *
-      parcel.ascendPerDay;
+  // Server state already includes accrual since the last claim.
+  const liveAccum = parcel.ascendAccumulated ?? 0;
   const totalStored = parcel.ironStored + parcel.fuelStored + parcel.crystalStored;
   const storagePercent = (totalStored / parcel.storageCapacity) * 100;
 
@@ -106,7 +105,7 @@ function LandCard({
             <Gem className="w-3 h-3" /> {parcel.crystalStored}
           </span>
           <span className="flex items-center gap-1 text-primary ml-auto">
-            <Zap className="w-3 h-3" /> {parcel.ascendPerDay.toFixed(1)}/day
+            <Zap className="w-3 h-3" /> {ascendRatePerDay(parcel).toFixed(1)}/day
           </span>
         </div>
 
@@ -163,7 +162,31 @@ export function InventoryPanel({
       </div>
     );
   }
+  // The body owns all hooks, so signing in (player null -> set) never changes the hook order.
+  return (
+    <InventoryPanelBody
+      player={player} parcels={parcels} onCollectAll={onCollectAll} onClaimAscend={onClaimAscend}
+      onSelectParcel={onSelectParcel} onMineParcel={onMineParcel} isMiningParcel={isMiningParcel}
+      isCollecting={isCollecting} isClaimingAscend={isClaimingAscend} className={className}
+      onOpenLootBox={onOpenLootBox} openingLootBoxId={openingLootBoxId}
+    />
+  );
+}
 
+function InventoryPanelBody({
+  player,
+  parcels,
+  onCollectAll,
+  onClaimAscend,
+  onSelectParcel,
+  onMineParcel,
+  isMiningParcel,
+  isCollecting,
+  isClaimingAscend,
+  className,
+  onOpenLootBox,
+  openingLootBoxId,
+}: InventoryPanelProps & { player: Player }) {
   const [now, setNow] = useState(() => Date.now());
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -188,10 +211,7 @@ export function InventoryPanel({
   const totalStoredCrystal = ownedParcels.reduce((s, p) => s + p.crystalStored, 0);
   const hasStored = totalStoredIron > 0 || totalStoredFuel > 0 || totalStoredCrystal > 0;
 
-  const totalAscendPending = ownedParcels.reduce((s, p) => {
-    const days = Math.max(0, (now - p.lastAscendClaimTs) / (1000 * 60 * 60 * 24));
-    return s + p.ascendAccumulated + days * p.ascendPerDay;
-  }, 0);
+  const totalAscendPending = pendingAscendTotal(ownedParcels, player.id);
   const hasPending = totalAscendPending > 0.01;
 
   return (

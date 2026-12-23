@@ -15,6 +15,7 @@ import { GameTerminal } from "./GameTerminal";
 import type { TerminalCommand } from "@/lib/terminalCommands";
 import type { LandParcel, Player, ImprovementType, SpecialAttackType, DefenseImprovementType, FacilityType, BiomeType } from "@shared/schema";
 import { checkPlotUpgrade } from "@shared/upgradeRules";
+import { ascendRatePerDay } from "@/lib/ascendPending";
 import { biomeColors, biomeBonuses, UPGRADE_COSTS, DEFENSE_IMPROVEMENT_INFO, FACILITY_INFO, IMPROVEMENT_INFO, SPECIAL_ATTACK_INFO, BASE_YIELD, TERRAFORM_COSTS, TERRAFORM_BIOME_MAP } from "@shared/schema";
 import { effectiveMineCooldownMs, mineCooldownRemainingMs } from "@/lib/mining";
 import { ZClass } from "@/lib/uiLayers";
@@ -160,7 +161,7 @@ export function LandSheet({
                   {isOwned && <span className="text-primary font-display uppercase font-semibold">Your Territory</span>}
                   {isEnemyOwned && <span className="text-destructive font-display uppercase font-semibold">Enemy Territory</span>}
                   {isUnclaimed && <span className="font-display uppercase">Unclaimed</span>}
-                  <span className="text-primary font-mono font-semibold">{parcel.ascendPerDay.toFixed(1)} ASCEND/day</span>
+                  <span className="text-primary font-mono font-semibold">{ascendRatePerDay(parcel).toFixed(1)} ASCEND/day</span>
                 </div>
               </div>
             </div>

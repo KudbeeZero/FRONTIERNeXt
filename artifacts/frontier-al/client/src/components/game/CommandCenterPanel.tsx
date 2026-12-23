@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import type { LandParcel, Player } from "@shared/schema";
 import { biomeColors, biomeBonuses, UPGRADE_COSTS } from "@shared/schema";
 import { checkPlotUpgrade } from "@shared/upgradeRules";
+import { ascendRatePerDay } from "@/lib/ascendPending";
 import { effectiveMineCooldownMs, mineCooldownRemainingMs } from "@/lib/mining";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -23,10 +24,9 @@ function formatCooldown(ms: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-/** Live accumulated ASCEND = stored amount + time-based earnings since last claim. */
-function liveAscendAccumulated(parcel: LandParcel, now: number): number {
-  const days = Math.max(0, (now - parcel.lastAscendClaimTs) / (1000 * 60 * 60 * 24));
-  return parcel.ascendAccumulated + days * parcel.ascendPerDay;
+/** ASCEND ready to claim on this plot. The server state already includes accrual since the last claim. */
+function liveAscendAccumulated(parcel: LandParcel, _now: number): number {
+  return parcel.ascendAccumulated ?? 0;
 }
 
 // ─── PlotRow ─────────────────────────────────────────────────────────────────
@@ -107,7 +107,7 @@ function PlotRow({
           </span>
           <span className="flex items-center gap-0.5 text-primary ml-auto">
             <Zap className="w-2.5 h-2.5" />
-            {parcel.ascendPerDay.toFixed(1)}/day
+            {ascendRatePerDay(parcel).toFixed(1)}/day
           </span>
           <span className="flex items-center gap-0.5 text-muted-foreground">
             <Shield className="w-2.5 h-2.5" /> Lv{parcel.defenseLevel}
@@ -353,6 +353,7 @@ interface CommandCenterPanelProps {
   onClaim: () => void;
   claimLabel: string;
   isMining: boolean;
+  /** Unused: upgrades are bought in the plot upgrade panel. Kept optional for callers. */
   isUpgrading?: boolean;
   isCollecting: boolean;
   className?: string;
@@ -398,7 +399,7 @@ export function CommandCenterPanel({
   }, [ownedParcels, searchQuery]);
 
   const totalAscendRate = useMemo(
-    () => ownedParcels.reduce((s, p) => s + p.ascendPerDay, 0),
+    () => ownedParcels.reduce((s, p) => s + ascendRatePerDay(p), 0),
     [ownedParcels]
   );
   const totalAscendPending = useMemo(

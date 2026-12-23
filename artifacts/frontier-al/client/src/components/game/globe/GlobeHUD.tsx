@@ -14,6 +14,7 @@ import { useChainHealth } from "@/hooks/useGameSocket";
 import { effectiveInCustody } from "@/lib/devSession";
 import { StrikePanel } from "./StrikePanel";
 import { purchaseButtonLabel, type PurchaseMode } from "@/lib/purchaseMode";
+import { ascendRatePerDay } from "@/lib/ascendPending";
 
 // ── GlobeHUD ──────────────────────────────────────────────────────────────────
 
@@ -285,7 +286,7 @@ export function ParcelHUD({ purchaseMode, parcel, currentPlayerId, playerMap, on
           {[
             { label: "Defense",  value: parcel.defenseLevel },
             { label: "Richness", value: parcel.richness },
-            { label: "ASCEND/d",  value: parcel.ascendPerDay?.toFixed(1) ?? "—" },
+            { label: "ASCEND/d",  value: ascendRatePerDay(parcel).toFixed(1) },
           ].map(({ label, value }) => (
             <div key={label} className="rounded-lg py-1.5"
               style={{ background: `${accentColor}0a`, border: `1px solid ${accentColor}18` }}>

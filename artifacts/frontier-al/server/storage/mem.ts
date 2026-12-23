@@ -77,9 +77,9 @@ import {
   RARE_MINERAL_VAULT_CAP,
 } from "@shared/schema";
 import type { FacilityType, DefenseImprovementType } from "@shared/schema";
-import { MORALE_ATTACK_PENALTY } from "../engine/battle/tuning.js";
+import { MORALE_ATTACK_PENALTY, INFLUENCE_YIELD_THRESHOLD } from "../engine/battle/tuning.js";
 import { generateFibonacciSphere, sphereDistance, type PlotCoord } from "../sphereUtils";
-import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit, weaponHitDescription, withWeaponHits, WEAPON_HIT_HISTORY, assertMineStorageAvailable } from "./game-rules";
+import { biomeFromLatitude, passiveRepairPoints, PASSIVE_REPAIR_SWEEP_MS, influenceAfterWeaponHit, weaponHitDescription, withWeaponHits, WEAPON_HIT_HISTORY, assertMineStorageAvailable, computeLiveAscendAccrued } from "./game-rules";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
@@ -283,9 +283,12 @@ export class MemStorage implements IStorage {
       playerFactionMap.set(p.id, { isAi: p.isAI, name: p.name, playerFactionId: p.playerFactionId });
     }
 
+    const now = Date.now();
     return {
       parcels: Array.from(this.parcels.values()).map((p) => ({
         ...p,
+        // Same overlay as DbStorage: what a claim would pay right now.
+        ascendAccumulated: computeLiveAscendAccrued(p, now),
         effectiveFaction: resolveParcelFaction(p, p.ownerId ? (playerFactionMap.get(p.ownerId) ?? null) : null),
       })),
       players: Array.from(this.players.values()),
@@ -655,6 +658,9 @@ export class MemStorage implements IStorage {
       const parcel = this.parcels.get(parcelId);
       if (!parcel) continue;
 
+      // Same rule as DbStorage.claimAscend: a plot below the influence threshold
+      // defers its ASCEND until repaired (kept, not paid, not lost).
+      if ((parcel.influence ?? 100) < INFLUENCE_YIELD_THRESHOLD) continue;
       this.updateAscendAccumulation(parcel);
       totalClaimed += parcel.ascendAccumulated;
       parcel.ascendAccumulated = 0;
