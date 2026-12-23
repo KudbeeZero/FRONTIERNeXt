@@ -1565,6 +1565,7 @@ export function GameLayout() {
               nftInfo={null}
               onDeliverNft={undefined}
               isDeliveringNft={false}
+              hideMobileParcelCard={showSelectedPlotPanel}
               plannerOriginParcel={plannerOriginParcel}
               plannerTargetParcel={plannerTargetParcel}
             />
