@@ -238,7 +238,8 @@ export function ParcelHUD({ purchaseMode, parcel, currentPlayerId, playerMap, on
     <div
       className="absolute z-30 pointer-events-none"
       style={{
-        // Below the mission banner (ObjectiveHud), which covered the header.
+        // Clears the top bar and the top-centre event cards. (This offset once cleared the
+        // retired ObjectiveHud banner; kept so the plot card does not jump for players.)
         top: 130,
         right: 16,
         width: "min(300px, calc(100vw - 32px))",

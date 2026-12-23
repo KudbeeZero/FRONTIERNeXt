@@ -1,11 +1,14 @@
 /**
  * shared/battleObjective.ts
  *
- * The "AI Battle Test" framing: when you pick a faction you get a designated
- * RIVAL and a clear objective — dismantle their outposts. Pure + deterministic so
- * the mission briefing (shown on the faction-select gate) and any future live
- * progress HUD compute identically. No I/O, no funds — just the rivalry map +
- * objective state math.
+ * Faction rivalries: when you pick a faction you get a designated RIVAL, shown on
+ * the faction-select gate. Pure + deterministic. No I/O, no funds.
+ *
+ * The old "AI Battle Test" banner that tracked "dismantle every rival outpost" was
+ * retired (2026-12-23): AI factions keep expanding, so the rival never reaches zero
+ * territories and the goal could not be completed. The briefing therefore frames a
+ * rivalry, not an elimination mission. evaluateObjective/rivalStanding are kept for
+ * a future War Room campaign that uses an achievable, server-tracked goal.
  */
 import { isValidFactionId, type PlayerFactionId } from "./waitlist";
 
@@ -41,7 +44,7 @@ export function missionBriefing(faction: string): MissionBriefing | null {
     faction,
     rival,
     headline: `${faction} vs ${rival}`,
-    objective: `Dismantle every ${rival} outpost. Take the frontier.`,
+    objective: `${rival} is your rival faction. Capture their territory to push them back.`,
   };
 }
 

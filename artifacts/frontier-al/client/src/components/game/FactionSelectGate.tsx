@@ -287,7 +287,7 @@ export function FactionSelectGate() {
           })}
         </div>
 
-        {/* Mission briefing — your rival + objective, the moment you pick a side */}
+        {/* Rivalry briefing — your rival faction, the moment you pick a side */}
         {selected && (() => {
           const b = missionBriefing(selected);
           if (!b) return null;
@@ -298,7 +298,7 @@ export function FactionSelectGate() {
               borderRadius: 10,
             }}>
               <div style={{ fontSize: 10, letterSpacing: "0.18em", textTransform: "uppercase", color: "rgba(255,150,150,0.8)", marginBottom: 4, fontFamily: "var(--font-mono)" }}>
-                ⚔ Mission · {b.headline}
+                ⚔ Rivalry · {b.headline}
               </div>
               <div style={{ fontSize: 12, color: "rgba(220,225,255,0.85)" }}>{b.objective}</div>
             </div>

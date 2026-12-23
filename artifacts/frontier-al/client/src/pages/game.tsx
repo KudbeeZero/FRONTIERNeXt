@@ -1,7 +1,6 @@
 import { GameLayout } from "@/components/game/GameLayout";
 import { IntroCinematic } from "@/components/game/IntroCinematic";
 import { FactionSelectGate } from "@/components/game/FactionSelectGate";
-import { ObjectiveHud } from "@/components/game/ObjectiveHud";
 
 export default function GamePage() {
   return (
@@ -12,9 +11,10 @@ export default function GamePage() {
       <IntroCinematic />
       <FactionSelectGate />
       <GameLayout />
-      {/* Live AI Battle Test objective — top-center, pointer-events:none, so it
-          overlays without intercepting input or touching the canvas. */}
-      <ObjectiveHud />
+      {/* The "AI Battle Test" banner (ObjectiveHud) was retired 2026-12-23: its goal,
+          clearing every rival outpost, cannot be reached while AI factions expand,
+          and it polled /api/factions every 30 s. The rivalry math stays in
+          shared/battleObjective.ts for War Room campaigns (docs/OBJECTIVE_BANNER_RETIREMENT.md). */}
     </>
   );
 }
