@@ -70,3 +70,12 @@ describe("sub-parcel strike forecast", () => {
     expect(forecastSummary(f)).toBe("0% · no roll wins · blocked: troops not paid for, your own sub-parcel");
   });
 });
+
+describe("serverErrorText", () => {
+  it("shows the server's sentence, not the status line and JSON", async () => {
+    const { serverErrorText } = await import("./battleForecast");
+    expect(serverErrorText(new Error('400: {"error":"Each troop needs 20 fuel","code":"fuel_below_troop_cost"}'))).toBe("Each troop needs 20 fuel");
+    expect(serverErrorText(new Error("500: Internal Server Error"))).toBe("Internal Server Error");
+    expect(serverErrorText(new Error("network down"))).toBe("network down");
+  });
+});

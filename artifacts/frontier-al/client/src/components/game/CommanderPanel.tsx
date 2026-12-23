@@ -13,7 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
 import { useQuery, useMutation, useQueryClient, useQueries } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { buildSubParcelForecastRequest, forecastFactors, forecastSummary, type BattleForecast } from "@/lib/battleForecast";
+import { serverErrorText, buildSubParcelForecastRequest, forecastFactors, forecastSummary, type BattleForecast } from "@/lib/battleForecast";
 import { cn } from "@/lib/utils";
 import { ATTACK_ICONS } from "@/lib/attackIcons";
 import { serverNow } from "@/lib/serverClock";
@@ -195,8 +195,12 @@ export function CommanderPanel({
     mutationFn: async (params: { subParcelId: string; attackerId: string; attackerParcelId: string; commanderId?: string; troops: number; iron: number; fuel: number; crystal: number }) => {
       // apiRequest carries the session token; a bare fetch would be refused
       // whenever wallet auth is required.
-      const r = await apiRequest("POST", `/api/sub-parcels/${params.subParcelId}/attack`, params);
-      return r.json();
+      try {
+        const r = await apiRequest("POST", `/api/sub-parcels/${params.subParcelId}/attack`, params);
+        return r.json();
+      } catch (e) {
+        throw new Error(serverErrorText(e));
+      }
     },
     onSuccess: (data, variables) => {
       const cmd = player?.commanders?.find(c => c.id === variables.commanderId);
