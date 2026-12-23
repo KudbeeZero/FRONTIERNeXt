@@ -13,7 +13,11 @@
 import { PlotGrid, sphereDistance, type Plot as GridPlot } from "./ai-spatial";
 
 export type Behavior = "expansionist" | "raider" | "defensive" | "economic";
-export interface AiPlot extends GridPlot { plotId: number; purchasePriceAlgo: number | null; richness: number; defenseLevel: number }
+export interface AiPlot extends GridPlot {
+  plotId: number; purchasePriceAlgo: number | null; richness: number; defenseLevel: number;
+  /** Ownership history markers; either one set means the plot has been owned before. */
+  capturedAt?: number | null; handoverCount?: number | null;
+}
 
 export const EXPANSION_RANGE = 0.08; // ai-engine.ts:455 (radians)
 

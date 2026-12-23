@@ -251,8 +251,13 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
   // World history is the source of truth for recovery cooldowns; read it once per process, then keep it in memory.
   if (!recoveryMemory) recoveryMemory = await loadRecoveries(db, now);
   const recoveredAt = new Map<string, number>();
-  for (const [id, times] of recoveryMemory) if (times.length) recoveredAt.set(id, Math.max(...times));
+  for (const [id, times] of recoveryMemory ?? []) if (times.length) recoveredAt.set(id, Math.max(...times));
+  // Plots already under attack do not count toward the last-plot shield: they may be lost.
   const plotCount = new Map<string, number>([...ownerMap].map(([id, ids]) => [id, ids.length]));
+  for (const b of activeBattles) {
+    const owner = parcelById.get(b.targetParcelId)?.ownerId;
+    if (owner) plotCount.set(owner, (plotCount.get(owner) ?? 0) - 1);
+  }
   const ctx: AiTurnContext = {
     now, aiActiveBattleCount, battleTargetIds, newEvents,
     grid: new PlotGrid(allParcels),
@@ -389,7 +394,8 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
                 ownerType:            null,
                 purchasePriceAlgo:    0.5,
                 capturedFromFaction:  null,
-                capturedAt:           null,
+                // capturedAt is kept: it is this plot's ownership history, so
+                // faction recovery never treats it as never-owned land.
               } as any)
               .where(eq(parcelsTable.id, raidPlot.id));
 
@@ -466,6 +472,9 @@ async function launchAttack(
 
     ctx.aiActiveBattleCount += 1;
     ctx.battleTargetIds.add(target.id);
+    // A second faction must not take the same owner's other plot this turn.
+    const pc = ctx.protect.plotCount as Map<string, number>;
+    pc.set(target.ownerId, (pc.get(target.ownerId) ?? 0) - 1);
     aiLog.record({ ok: true, action: "attack", faction: ai.name, plotId: target.plotId }, ctx.now);
     return true;
   } catch (e) {
@@ -619,7 +628,8 @@ async function refund(db: DB, aiId: string, cost: civ.Resources): Promise<void> 
 const errText = (e: unknown) => (e instanceof Error ? e.message.slice(0, 120) : String(e).slice(0, 120));
 
 /** Recovery timestamps from world history (events written by stepRecover), so cooldowns survive a restart. */
-async function loadRecoveries(db: DB, now: number): Promise<Map<string, number[]>> {
+/** Null when history cannot be read: the next turn retries, and no faction recovers meanwhile. */
+async function loadRecoveries(db: DB, now: number): Promise<Map<string, number[]> | null> {
   const out = new Map<string, number[]>();
   try {
     const rows = await db
@@ -633,6 +643,7 @@ async function loadRecoveries(db: DB, now: number): Promise<Map<string, number[]
     for (const r of rows) out.set(r.playerId, [...(out.get(r.playerId) ?? []), Number(r.ts)]);
   } catch (e) {
     aiLog.record({ ok: false, action: "respawn", faction: "world", reason: `could not read recovery history: ${errText(e)}` }, now);
+    return null;
   }
   return out;
 }
@@ -644,6 +655,7 @@ async function loadRecoveries(db: DB, now: number): Promise<Map<string, number[]
 async function stepRecover(db: DB, ops: AiOps, ctx: AiTurnContext, ai: Player, allParcels: AiParcelRow[]): Promise<boolean> {
   const homelandPlotId = civ.HOMELAND_PLOT_ID[ai.name];
   const homeland = homelandPlotId == null ? null : (allParcels.find((p) => p.plotId === homelandPlotId) as AiPlot | undefined) ?? null;
+  if (!recoveryMemory) { aiLog.record({ ok: false, action: "respawn", faction: ai.name, reason: "recovery history unavailable" }, ctx.now); return false; }
   const plan = civ.planRecovery({
     faction: ai.name, ownedCount: 0, now: ctx.now, pastRecoveries: recoveryMemory?.get(ai.id) ?? [], homeland, grid: ctx.grid,
   });
@@ -654,14 +666,14 @@ async function stepRecover(db: DB, ops: AiOps, ctx: AiTurnContext, ai: Player, a
     aiLog.record({ ok: false, action: "respawn", faction: ai.name, reason: errText(e), plotId: plan.plot.plotId }, ctx.now);
     return false;
   }
+  // The land is ours now: record the cooldown and shield before anything else can fail.
+  recoveryMemory.set(ai.id, [...(recoveryMemory.get(ai.id) ?? []), ctx.now]);
+  (ctx.protect.recoveredAt as Map<string, number>).set(ai.id, ctx.now);
   const evt: GameEvent = {
     id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: plan.plot.id,
     description: civ.recoveryEventText(ai.name, plan), timestamp: ctx.now,
   };
-  await ops.addEvent(evt);
-  ctx.newEvents.push(evt);
-  recoveryMemory!.set(ai.id, [...(recoveryMemory!.get(ai.id) ?? []), ctx.now]);
-  (ctx.protect.recoveredAt as Map<string, number>).set(ai.id, ctx.now);
+  await recordEvent(ops, ctx, evt, ai.name);
   aiLog.record({ ok: true, action: "respawn", faction: ai.name, plotId: plan.plot.plotId }, ctx.now);
   return true;
 }
@@ -706,10 +718,19 @@ async function stepExpand(
     id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: target.id,
     description: withFactionVoice(ai.name, "expand", target.plotId ?? ctx.now, `${ai.name} expanded its territory`), timestamp: ctx.now,
   };
-  await ops.addEvent(evt);
-  ctx.newEvents.push(evt);
+  await recordEvent(ops, ctx, evt, ai.name);
   aiLog.record({ ok: true, action: "expand", faction: ai.name, plotId: target.plotId }, ctx.now);
   return true;
+}
+
+/** History is best effort once the action itself succeeded: a failed write is logged, not treated as a failed action. */
+async function recordEvent(ops: AiOps, ctx: AiTurnContext, evt: GameEvent, faction: string): Promise<void> {
+  try {
+    await ops.addEvent(evt);
+    ctx.newEvents.push(evt);
+  } catch (e) {
+    aiLog.record({ ok: false, action: "expand", faction, reason: `history write failed: ${errText(e)}` }, ctx.now);
+  }
 }
 
 /** Construction for every personality (KRONOS fortifies, SPECTRE invests in yield, ...), always leaving one attack in reserve. */
@@ -723,12 +744,12 @@ async function stepBuild(ops: AiOps, ctx: AiTurnContext, ai: Player, behavior: B
     aiLog.record({ ok: false, action: "fortify", faction: ai.name, reason: errText(e), plotId: choice.plotId }, ctx.now);
     return false;
   }
+  buildLedger.recordBuild(choice.parcelId, choice.type);
   const evt: GameEvent = {
     id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: choice.parcelId,
     description: withFactionVoice(ai.name, "expand", choice.plotId ?? ctx.now, `${ai.name} invests in ${choice.type} at plot #${choice.plotId}`), timestamp: ctx.now,
   };
-  await ops.addEvent(evt);
-  ctx.newEvents.push(evt);
+  await recordEvent(ops, ctx, evt, ai.name);
   aiLog.record({ ok: true, action: "fortify", faction: ai.name, plotId: choice.plotId }, ctx.now);
   return true;
 }
