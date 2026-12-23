@@ -24,6 +24,8 @@ export interface PlotRow {
   purchasePriceAlgo: number | null;
   influence: number;
   defenseLevel: number;
+  /** Purchased plot yield upgrade (1 = none); the base production honours it. */
+  yieldMultiplier: number;
 }
 
 export interface BaseRow {

@@ -18,7 +18,7 @@ vi.doMock("../db", () => ({ db: { select: () => emptyQuery } }));
 const { gatherContext } = await import("./session");
 
 const row = (id: string, plotId: number, lat: number, lng: number, ownerId: string | null): PlotRow => ({
-  id, plotId, lat, lng, biome: "plains", richness: 100, ownerId, activeBattleId: null, purchasePriceAlgo: 0.1, influence: 100, defenseLevel: 1,
+  id, plotId, lat, lng, biome: "plains", richness: 100, ownerId, activeBattleId: null, purchasePriceAlgo: 0.1, influence: 100, defenseLevel: 1, yieldMultiplier: 1,
 });
 
 async function territory() {

@@ -104,7 +104,7 @@ export async function gatherContext(
       selected = {
         parcelId: p.id,
         plotId: p.plotId,
-        terrain: terrainOf(p.biome, p.richness),
+        terrain: terrainOf(p.biome, p.richness, p.yieldMultiplier),
         owner: !p.ownerId ? "unclaimed" : p.ownerId === playerId ? "you" : "other",
         ownerName: p.ownerId ? (names.get(p.ownerId) ?? "Unknown") : null,
         defenseLevel: p.defenseLevel,

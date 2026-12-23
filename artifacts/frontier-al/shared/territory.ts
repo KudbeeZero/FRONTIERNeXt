@@ -50,11 +50,13 @@ export interface Terrain {
   fuel: number;
   crystal: number;
   fertility: number;
+  /** The plot's purchased yield upgrade (1 = none). Scales iron, fuel and crystal, never food or research. */
+  yield: number;
 }
 
-export function terrainOf(biome: BiomeType, richness: number): Terrain {
+export function terrainOf(biome: BiomeType, richness: number, yieldMultiplier = 1): Terrain {
   const b = biomeBonuses[biome];
-  return { biome, richness, ore: b.ironMod, fuel: b.fuelMod, crystal: b.crystalMod, fertility: FERTILITY[biome] };
+  return { biome, richness, ore: b.ironMod, fuel: b.fuelMod, crystal: b.crystalMod, fertility: FERTILITY[biome], yield: yieldMultiplier > 0 ? yieldMultiplier : 1 };
 }
 
 export interface Construction {
@@ -99,10 +101,11 @@ export function powerOf(b: Buildings): { supply: number; demand: number; efficie
 export function ratesPerMinute(b: Buildings, terrain: Terrain): Stock {
   const rich = terrain.richness / 100;
   const { efficiency } = powerOf(b);
+  const y = terrain.yield ?? 1; // older clients/snapshots without the field
   return {
-    iron: 8 * level(b, "mine") * terrain.ore * rich * efficiency,
-    crystal: 1 * level(b, "mine") * terrain.crystal * rich * efficiency,
-    fuel: 4 * level(b, "power_plant") * terrain.fuel,
+    iron: 8 * level(b, "mine") * terrain.ore * rich * efficiency * y,
+    crystal: 1 * level(b, "mine") * terrain.crystal * rich * efficiency * y,
+    fuel: 4 * level(b, "power_plant") * terrain.fuel * y,
     food: 5 * level(b, "farm") * terrain.fertility * efficiency,
     research: 2 * level(b, "research_facility") * efficiency,
   };
