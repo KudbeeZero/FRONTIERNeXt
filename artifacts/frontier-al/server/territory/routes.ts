@@ -14,10 +14,13 @@ import { starterEnabled } from "../config/environment";
 import { build, collect, getMapBases, getOverview } from "./service";
 import { briefing, respond, starterClaimedReply, threatStatus } from "../commander/engine";
 import type { GameState } from "@shared/schema";
+import { storage } from "../storage";
 import { answerCommanderQuestion, questionFromText } from "../intelligence/commanderAnswers";
 import { DEFAULT_SINCE_MS } from "../intelligence/commanderBriefing";
 import { shouldAnswerFirst, terminalReply } from "../intelligence/commanderReply";
 import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../commander/session";
+import { applyDoctrineVoice } from "../commander/genesisVoice";
+import { resolveEquippedCommanderIdentity } from "../commander/equippedIdentity";
 import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchases, submitPurchase } from "../purchase/service";
 
 /** A returning player gets a fresh briefing after this long away. */
@@ -107,21 +110,24 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   const contextFor = async (playerId: string, parcelId: string | null | undefined, lastSeenAt: number | null, now: number) =>
     gatherContext(store, playerId, { selectedParcelId: parcelId, lastSeenAt, now, starterEnabled: starterEnabled(), loadWorld: deps.worldState });
 
+  const equippedCommanderFor = (playerId: string) => resolveEquippedCommanderIdentity(playerId, storage);
+
   app.get("/api/commander/:playerId", as(
     z.object({ playerId: z.string(), parcelId: z.string().optional() }),
     params,
     async ({ playerId, parcelId }): Promise<CommanderSession> => {
       const now = Date.now();
       const { player } = await store.snapshot(playerId);
+      const equipped = await equippedCommanderFor(playerId);
       const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
       // Mark the visit first so a second request cannot write a second briefing.
       await store.touch(playerId, now);
       if (player.lastSeenAt === null || now - player.lastSeenAt > BRIEFING_AFTER_MS) {
         const b = briefing(context);
-        await addMessage(playerId, { ts: now, role: "briefing", lines: b.lines, actions: b.actions });
+        await addMessage(playerId, { ts: now, role: "briefing", lines: applyDoctrineVoice(b.lines, equipped.archetype), actions: b.actions });
       }
       return {
-        persona: personaFor(context.faction),
+        persona: { ...personaFor(context.faction), equippedCommander: equipped.identity },
         history: await history(playerId),
         status: threatStatus(context),
         prefs: await getPrefs(playerId),
@@ -132,6 +138,7 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   app.post("/api/actions/commander/ask", as(askSchema, body, async ({ playerId, text, parcelId }) => {
     const now = Date.now();
     const { player } = await store.snapshot(playerId);
+    const equipped = await equippedCommanderFor(playerId);
     const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
     // The six intelligence questions are answered from the shared service; everything else goes to the rules engine.
     const question = questionFromText(text);
@@ -140,8 +147,9 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
           state: await deps.worldState(), viewerId: playerId, question, now, since: now - DEFAULT_SINCE_MS,
         }))
       : respond(context, text);
+    const voicedReply = { ...reply, lines: applyDoctrineVoice(reply.lines, equipped.archetype) };
     await addMessage(playerId, { ts: now, role: "player", lines: [text], actions: [] });
-    const message = await addMessage(playerId, { ts: now + 1, role: "commander", lines: reply.lines, actions: reply.actions });
+    const message = await addMessage(playerId, { ts: now + 1, role: "commander", lines: voicedReply.lines, actions: voicedReply.actions });
     await store.touch(playerId, now);
     return { message, status: threatStatus(context) };
   }));
