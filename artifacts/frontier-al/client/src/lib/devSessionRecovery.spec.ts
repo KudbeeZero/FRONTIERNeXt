@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { __resetForTests, ensureDevSession, ensureWithRetry, MAX_ATTEMPTS, type RecoveryDeps } from "./devSessionRecovery";
+import { __resetForTests, ensureDevSession, ensureWithRetry, entryBlocked, MAX_ATTEMPTS, type RecoveryDeps } from "./devSessionRecovery";
 
 type Route = (token: string | null) => { status: number; body?: unknown } | "network" | "hang";
 function harness(opts: { devMode?: boolean; token?: string | null; me: Route; quick: Route }) {
@@ -106,5 +106,20 @@ describe("wallet-free entry recovery", () => {
     const [a, b, c] = await Promise.all([ensureDevSession(h.deps), ensureDevSession(h.deps), ensureDevSession(h.deps)]);
     expect([a, b, c]).toEqual(["recovered", "recovered", "recovered"]);
     expect(h.calls.filter((c) => c.includes("quick-auth"))).toHaveLength(1);
+  });
+});
+
+describe("the faction gate after sign-in", () => {
+  it("stays open when the server could not be reached or the sign-in failed", () => {
+    expect(entryBlocked("unreachable")).toBe(true); expect(entryBlocked("failed")).toBe(true);
+  });
+  it("continues when signed in, already valid, disabled (production wallet flow) or off", () => {
+    for (const r of ["recovered", "valid", "disabled", "off"] as const) expect(entryBlocked(r)).toBe(false);
+  });
+  it("a slow first sign-in that times out is retried before the gate gives up", async () => {
+    let n = 0;
+    const h = harness({ me: ME_VALID_FOR("fresh-token"), quick: () => (++n === 1 ? "hang" : QUICK_OK({} as never)) });
+    const result = await ensureWithRetry(h.deps, async () => {});
+    expect(result).toBe("recovered"); expect(entryBlocked(result)).toBe(false);
   });
 });

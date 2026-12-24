@@ -108,5 +108,8 @@ export async function ensureWithRetry(
   return result;
 }
 
+/** The faction gate must not dismiss itself on these: the player would be left on the wallet gate with a chosen faction and no session. */
+export function entryBlocked(result: RecoveryResult): boolean { return result === "unreachable" || result === "failed"; }
+
 /** Test hook. */
 export function __resetForTests(): void { inflight = null; }

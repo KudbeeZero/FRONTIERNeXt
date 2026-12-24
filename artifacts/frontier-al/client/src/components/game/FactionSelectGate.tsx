@@ -18,7 +18,7 @@ import { Mail, Wallet, ChevronsRight, ChevronsLeft } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { PLAYER_FACTIONS, chosenFaction, chooseFaction, nextFactionSync, asPlayerFactionId, shouldShowFactionGate } from "@/lib/factions";
 import { FACTION_EMBLEMS } from "@/lib/factionEmblems";
-import { ensureDevSession } from "@/lib/devSessionRecovery";
+import { ensureWithRetry, entryBlocked } from "@/lib/devSessionRecovery";
 import { browserRecoveryDeps } from "@/lib/devSessionRecoveryBrowser";
 import { goToGame } from "@/lib/gameUrl";
 import { validateWaitlistSignup, type PlayerFactionId } from "@shared/waitlist";
@@ -102,7 +102,14 @@ export function FactionSelectGate() {
     // up the fresh session instead of falling through to the wallet gate.
     // Verifies a stored token instead of trusting it: a stale or expired one is replaced, a valid one kept,
     // and nothing is discarded when the server cannot be reached (devSessionRecovery).
-    const recovery = await ensureDevSession(browserRecoveryDeps());
+    // Quiet retries for a slow first request. If the sign-in still cannot be made, stay on the picker (the faction is saved)
+    // instead of dismissing it, which used to leave a wallet gate with no session and no retry.
+    const recovery = await ensureWithRetry(browserRecoveryDeps());
+    if (entryBlocked(recovery)) {
+      setNote("Can't reach the game server yet. Your faction is saved. Press Enter again to retry.");
+      setBusy(false);
+      return;
+    }
     const establishedDevSession = recovery === "recovered";
 
     // Persist the alignment to the player's record (best-effort) so the faction is
