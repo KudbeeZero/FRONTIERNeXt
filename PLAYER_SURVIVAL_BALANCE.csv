@@ -1,0 +1,21 @@
+protection,player_category,scenario,survival_rate_pct,recovery_time_hours,losses_per_100_attacks,resource_depletion_pct,abuse_risk,notes
+new_player_protection,free_starter,no protection (baseline),5,72,80,95,low,OwnerTest: 0 wins / 80 losses / 14 territories lost; NEXUS-7 pile-on
+new_player_protection,free_starter,7-day protection window,85,24,5,10,medium,Attackers may wait out window; needs grace period + soft ramp
+new_player_protection,commander,7-day protection window,90,12,3,5,medium,Commander DNA improves defense; still needs ramp
+new_player_protection,defensive_officer,7-day protection window,92,8,2,3,medium,Defensive Officer adds mitigation
+new_player_protection,experienced,7-day protection window,95,4,1,2,low,Experienced players already resilient
+per_territory_cooldown,free_starter,24h cooldown per parcel,60,48,20,30,low,Prevents single-parcel pile-on; NEXUS-7 would diversify
+per_territory_cooldown,experienced,24h cooldown per parcel,80,24,5,10,low,Minor friction for legitimate repeat attacks
+per_player_attack_limit,free_starter,5 attacks/day per attacker,75,36,15,25,medium,Slows pile-on; attacker may rotate accounts
+per_player_attack_limit,ai_faction,5 attacks/day per AI,70,48,10,20,low,AI already dominates; cap limits farm rate
+recovery_protection,free_starter,24h post-defeat shield,65,24,25,40,medium,Prevents immediate re-attack; may be gamed
+repeat_attacker_penalty,free_starter,escalating penalty per repeat,70,36,18,30,low,Deters pile-on; complex to tune
+ai_target_diversification,free_starter,spread AI targets across parcels,85,24,5,10,low,Directly addresses single-parcel pile-on; recommended
+max_simultaneous_incoming,free_starter,max 3 concurrent,60,48,25,35,low,Reduces overwhelm; queue-based
+standing_defensive_orders,free_starter,auto-defend on,75,36,15,25,low,Reduces response burden; needs setup UX
+coordinated_pileon_protection,free_starter,limit faction pile-on,80,24,10,15,medium,Prevents coordinated abuse; complex detection
+offline_protection,free_starter,shield while offline,70,24,20,30,low,Protects returning players; may reduce engagement
+baseline_no_protection,free_starter,current engine,5,72,80,95,high,Observed: 0 wins / 80 losses
+baseline_no_protection,ai_vs_ai,n/a,50,0,50,0,low,AI factions fight each other; NEXUS-7/SPECTRE dominate
+baseline_no_protection,experienced,current engine,40,24,40,60,medium,Experienced players still lose to AI dominance
+baseline_no_protection,offline,current engine,2,96,90,98,high,Offline players cannot respond

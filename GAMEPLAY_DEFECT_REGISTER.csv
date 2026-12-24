@@ -1,0 +1,19 @@
+id,severity,category,feature,defect,evidence,reproducible,player_impact,effort
+D-001,High,Balance,AI factions,NEXUS-7 dominates (80 wins, 935 territories) while free players have 0 wins; NEXUS-7 holds 12k iron vs starter 200 iron,db state: NEXUS-7 won=80 captured=935 iron=12144; OwnerTest won=0 lost=80 captured=14,High,High
+D-002,High,Balance,AI factions,SPECTRE captures 1026 territories with 0 wins (territory inflation without combat),db state: SPECTRE captured=1026 won=0,High,Medium
+D-003,High,UX,Returning player,No personalized "welcome back" briefing despite last_seen_at tracked,server/routes has no returning-player summary endpoint; territory_players.last_seen_at exists but unused in UI,High,Medium
+D-004,High,Feature,NFT Officers,Weapon NFTs lack opt-in/delivery UI (roadmap M2-5),docs/HANDOFF NEXT item 2; /api/nft/deliver/:plotId exists for plots but no weapon delivery endpoint in routes.ts,High,Medium
+D-005,Medium,UX,Mobile,Main action (mine/collect) requires 2-3 taps; floating panels overlap on 390x844,frontier-ui skill: test 390x844; MobilePlotSheet exists but friction remains,Medium,Medium
+D-006,Medium,UX,Construction,Build requires selecting plot + type; not one-tap from mobile,code: /api/actions/build requires plotId + type; no quick-build shortcut,Medium,Low
+D-007,Medium,UX,Defense,Defensive decisions not surfaced prominently on mobile,deploy-defense endpoint exists; no dedicated mobile defense panel,Medium,Medium
+D-008,Medium,Information,Faction panel,Faction member counts low (0-1) making factions feel empty,db: NEXUS-7 memberCount=0 KRONOS=1 VANGUARD=0 SPECTRE=0,Medium,Low
+D-009,Medium,Balance,Recovery,No explicit recovery mechanic after defeat beyond re-mining,/api/actions/mine + collect only; no "rebuild" or "insurance" flow,Medium,Medium
+D-010,Medium,Feature,Notifications,No returning-player or event notifications system,CommTerminal exists but no push/notification centre,Medium,Medium
+D-011,Low,UX,Inventory,InventoryPanel exists but loot box opening flow unclear,73 loot_box_inventory rows; /api/actions/open-loot-box endpoint exists,Low,Low
+D-012,Low,UX,Leaderboard,Leaderboard shows faction names not player names; Eve1620/OwnerTest indistinguishable,api/game/leaderboard returns faction names; player identity hidden,Low,Low
+D-013,Low,Performance,Globe,21k parcels instanced; mobile zoom may lag on low-end devices,frontier-globe skill: mobile zoom verification needed,Low,High
+D-014,Low,Feature,History,No player-facing civilization history view despite 8089 game_events,game_events table exists; no history panel in client,Low,Medium
+D-015,Low,Feature,Objectives,ObjectiveHud exists but dynamic generation thin,client/src/components/game/ObjectiveHud.tsx; needs richer objectives,Low,Medium
+D-016,Low,UX,Battle,In-flight shots lost on restart (Handoff open item),docs/HANDOFF: weapon follow-ups,Low,High
+D-017,Low,Feature,Cinematic,IntroCinematic exists; battle replay 8 phases; but no planetary storytelling loop,IntroCinematic.tsx, GlobeEventOverlays.tsx present,Low,High
+D-018,Low,Info,Commander memory,Commander has DNA/XP/level but no persistent narrative memory,commander-genesis skill: one persistent Commander per player; no memory field in commander_nfts,Low,High
