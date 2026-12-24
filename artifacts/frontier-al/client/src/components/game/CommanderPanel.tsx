@@ -355,7 +355,7 @@ export function CommanderPanel({
             { icon: <CheckCircle2 className="w-3.5 h-3.5" />, value: player.attacksWon ?? 0, label: "Victories", color: "#4ade80" },
             { icon: <Activity className="w-3.5 h-3.5" />, value: `${winRate}%`, label: "Win Rate", color: "#a78bfa" },
             { icon: <Star className="w-3.5 h-3.5" />, value: player.ascend.toFixed(0), label: "ASCEND Balance", color: "#fbbf24" },
-            { icon: <Shield className="w-3.5 h-3.5" />, value: commanders.length, label: "Commanders", color: "#60a5fa" },
+            { icon: <Shield className="w-3.5 h-3.5" />, value: commanders.length, label: "Officers", color: "#60a5fa" },
             { icon: <Clock className="w-3.5 h-3.5" />, value: player.totalAscendBurned.toFixed(0), label: "ASCEND Burned", color: "#f472b6" },
           ].map(({ icon, value, label, color }) => (
             <div key={label} className="flex items-center gap-2">
@@ -589,13 +589,7 @@ export function CommanderPanel({
                 </div>
               )}
             </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-8 text-center">
-              <Shield className="w-10 h-10 mb-3 opacity-20" />
-              <p className="text-[10px] text-white/40 font-display uppercase">No Officers yet</p>
-              <p className="text-[9px] text-white/25 mt-1">Officers are optional. Use Get Officer above to add one.</p>
-            </div>
-          )}
+          ) : null /* the Command Network above already explains an empty Officer roster */}
 
           {personalCommander && <CommanderGenesisProfile personal={personalCommander} playerId={player.id} factionId={player.playerFactionId} />}
           {activeCommander && <CommanderGenesisProfile commander={activeCommander} playerId={player.id} factionId={player.playerFactionId} />}
