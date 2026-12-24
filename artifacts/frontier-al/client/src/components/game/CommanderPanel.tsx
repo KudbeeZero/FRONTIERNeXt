@@ -22,6 +22,8 @@ import { CommanderCombatRecord } from "./CommanderCombatRecord";
 import { SatelliteCard } from "./commander/SatelliteCard";
 import { DroneCard } from "./commander/DroneCard";
 import { AvatarCard } from "./commander/AvatarCard";
+import { CommanderGenesisProfile } from "./CommanderGenesisProfile";
+import { CommanderIdentityMark } from "./commander/CommanderIdentityMark";
 import { SubParcelGridPicker } from "./commander/SubParcelGridPicker";
 import { BattleResultCard, type BattleResult } from "./commander/BattleResultCard";
 import { GameTerminal } from "./GameTerminal";
@@ -379,9 +381,10 @@ export function CommanderPanel({
             >
               {player.id.slice(0, 14)}…
             </p>
+            {activeCommander && <CommanderIdentityMark commander={activeCommander} equipped />}
             {activeCommander && (
               <div
-                className="mt-1 px-2 py-1 rounded-md text-[9px] font-display uppercase tracking-wide truncate"
+                className="sr-only"
                 style={{
                   background: "linear-gradient(90deg, rgba(180,120,20,0.2) 0%, rgba(120,80,10,0.1) 100%)",
                   border: "1px solid rgba(251,191,36,0.35)",
@@ -577,6 +580,8 @@ export function CommanderPanel({
               <p className="text-[9px] text-white/25 mt-1">Use the Mint button above to enlist your first Commander</p>
             </div>
           )}
+
+          {activeCommander && <CommanderGenesisProfile commander={activeCommander} playerId={player.id} factionId={player.playerFactionId} />}
 
           {/* ── Mint Section ── */}
           {(!hasCommander || showMintSection) && (

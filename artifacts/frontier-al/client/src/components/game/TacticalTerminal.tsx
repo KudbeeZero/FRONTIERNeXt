@@ -13,6 +13,7 @@ import { territoryUi } from "@/lib/territoryUi";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { actionDisabled } from "./commander/actionDisabled";
 import { PlotTerminalReadout } from "./PlotTerminalReadout";
+import { CommanderPortrait } from "./commander/CommanderIdentityMark";
 import { cn } from "@/lib/utils";
 
 const STATUS: Record<CommanderSession["status"], { label: string; color: string }> = {
@@ -142,6 +143,7 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
   const history = data?.history ?? [];
   const last = history[history.length - 1];
   const persona = data?.persona;
+  const equippedCommander = persona?.equippedCommander;
   const accent = persona?.accent ?? "#22d3ee";
   const prefs = data?.prefs ?? { typing: true, sound: false, focus: "balanced" as const };
   const reducedMotion = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -204,7 +206,9 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
           className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border text-sm font-bold"
           style={{ borderColor: `${accent}88`, color: accent }}
         >
-          {persona?.portrait ? (
+          {equippedCommander ? (
+            <CommanderPortrait commander={equippedCommander} archetype={equippedCommander.archetype} featured />
+          ) : persona?.portrait ? (
             <img src={resolveApiUrl(persona.portrait)} alt="" className="h-full w-full object-cover" />
           ) : (
             "CMD"
@@ -212,10 +216,14 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate font-display text-sm font-semibold uppercase tracking-wider" style={{ color: accent }}>
-            {persona?.name ?? "Tactical AI Terminal"}
+            {equippedCommander?.name ?? persona?.name ?? "Tactical AI Terminal"}
           </p>
           <p className="truncate text-[10px] text-muted-foreground">
-            {persona?.title ?? "Connecting…"}
+            {equippedCommander
+              ? equippedCommander.archetype
+                ? `${equippedCommander.archetype.toUpperCase()} · ${equippedCommander.specialization}`
+                : `${equippedCommander.tier} · Legacy Commander`
+              : persona?.title ?? "Connecting…"}
             {prefs.focus !== "balanced" && <span data-testid="commander-focus"> · {prefs.focus} focus</span>}
           </p>
           <p className="flex items-center gap-1.5 text-[9px] uppercase tracking-widest text-muted-foreground" data-testid="commander-status">
