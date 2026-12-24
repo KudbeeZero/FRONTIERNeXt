@@ -54,7 +54,12 @@ export function useFireWeapon() {
   return useMutation({
     mutationFn: async (args: FireWeaponArgs) =>
       (await apiRequest("POST", "/api/weapons/fire", args)).json(),
-    onSuccess: (_data, args) => {
+    onSuccess: (data, args) => {
+      // The socket broadcast is best-effort. Only the FX layer consumes this
+      // fallback, so an HTTP echo cannot apply damage or double notifications.
+      if (data?.engagement && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("frontier:launch-fx", { detail: data.engagement }));
+      }
       queryClient.invalidateQueries({ queryKey: ["weapons-catalog", args.playerId] });
       queryClient.invalidateQueries({ queryKey: ["/api/game/state"] });
     },
