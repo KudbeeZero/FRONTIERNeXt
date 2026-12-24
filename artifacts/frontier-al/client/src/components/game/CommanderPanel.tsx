@@ -24,6 +24,9 @@ import { DroneCard } from "./commander/DroneCard";
 import { AvatarCard } from "./commander/AvatarCard";
 import { CommanderGenesisProfile } from "./CommanderGenesisProfile";
 import { CommanderIdentityMark } from "./commander/CommanderIdentityMark";
+import { CommandNetworkPanel } from "./commander/CommandNetworkPanel";
+import { requestCommanderNaming, usePersonalCommander } from "@/lib/personalCommander";
+import { BASELINE_CONCURRENT_ATTACKS } from "@shared/personalCommander";
 import { SubParcelGridPicker } from "./commander/SubParcelGridPicker";
 import { BattleResultCard, type BattleResult } from "./commander/BattleResultCard";
 import { GameTerminal } from "./GameTerminal";
@@ -100,6 +103,9 @@ export function CommanderPanel({
   const [showMintSection, setShowMintSection] = useState(false);
   const [rosterPage, setRosterPage] = useState(0);
   const ROSTER_PER_PAGE = 4;
+  // The free personal Commander (undefined while loading, null until the player names one).
+  const personalQuery = usePersonalCommander(!!player);
+  const personalCommander = personalQuery.isPending ? undefined : personalQuery.data?.commander ?? null;
 
   // Battlefront state
   const [battlefrontOpen, setBattlefrontOpen] = useState(false);
@@ -252,6 +258,8 @@ export function CommanderPanel({
 
   const commanders = player.commanders || [];
   const hasCommander = commanders.length > 0;
+  // An Officer (Commander NFT) OR a named personal Commander is enough to attack.
+  const canCommand = hasCommander || !!personalCommander;
   const activeCommander = player.commander;
   const activeDrones = player.drones.filter(d => d.status !== "scouting" || serverNow() - d.deployedAt < DRONE_SCOUT_DURATION_MS + 300000);
   const activeSatellites = (player.satellites ?? []).filter(s => s.status === "active" && s.expiresAt > serverNow());
@@ -266,11 +274,11 @@ export function CommanderPanel({
   const canAfford = player.iron >= totalIron && player.fuel >= totalFuel && player.crystal >= extraCrystal;
   const maxTroops = Math.min(10, Math.floor(player.iron / ATTACK_BASE_COST.iron), Math.floor(player.fuel / ATTACK_BASE_COST.fuel));
   const isOnCooldown = player.attackCooldownUntil && serverNow() < player.attackCooldownUntil;
-  const allCommandersLocked = commanders.every(c => c.lockedUntil && serverNow() < c.lockedUntil);
+  const allCommandersLocked = hasCommander && commanders.every(c => c.lockedUntil && serverNow() < c.lockedUntil);
 
   const pendingBattles = battles.filter(b => b.attackerId === player?.id && b.status === "pending");
   const activeBattleCount = pendingBattles.length;
-  const maxConcurrent = activeCommander ? (COMMANDER_INFO[activeCommander.tier]?.maxConcurrentAttacks ?? 1) : 0;
+  const maxConcurrent = activeCommander ? (COMMANDER_INFO[activeCommander.tier]?.maxConcurrentAttacks ?? 1) : personalCommander ? BASELINE_CONCURRENT_ATTACKS : 0;
   const atMaxCapacity = activeBattleCount >= maxConcurrent;
   const targetEngaged = selectedParcel?.activeBattleId != null;
 
@@ -337,7 +345,7 @@ export function CommanderPanel({
             WebkitTextFillColor: "transparent",
           }}
         >
-          COMMANDERS
+          COMMAND
         </h2>
 
         {/* Stats grid */}
@@ -410,7 +418,7 @@ export function CommanderPanel({
                 minWidth: 76,
               }}
             >
-              MINT<br />
+              GET OFFICER<br />
               <span className="font-mono text-[9px] opacity-80">{COMMANDER_INFO[selectedTier]?.mintCostAscend ?? 10} ASCEND</span>
             </button>
           )}
@@ -425,6 +433,14 @@ export function CommanderPanel({
 
       <ScrollArea className="flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="p-3 space-y-4">
+
+          <CommandNetworkPanel
+            personalCommander={personalCommander}
+            officers={commanders}
+            territoryCount={ownedParcels.length}
+            activeBattles={activeBattleCount}
+            onGetOfficer={isDevPlayer ? undefined : () => setShowMintSection(true)}
+          />
 
           {/* ── Pending NFT Claims (terminal console — type or click to claim) ── */}
           {pendingNftPlots.length > 0 && (() => {
@@ -576,18 +592,19 @@ export function CommanderPanel({
           ) : (
             <div className="flex flex-col items-center justify-center py-8 text-center">
               <Shield className="w-10 h-10 mb-3 opacity-20" />
-              <p className="text-[10px] text-white/40 font-display uppercase">No commanders yet</p>
-              <p className="text-[9px] text-white/25 mt-1">Use the Mint button above to enlist your first Commander</p>
+              <p className="text-[10px] text-white/40 font-display uppercase">No Officers yet</p>
+              <p className="text-[9px] text-white/25 mt-1">Officers are optional. Use Get Officer above to add one.</p>
             </div>
           )}
 
+          {personalCommander && <CommanderGenesisProfile personal={personalCommander} playerId={player.id} factionId={player.playerFactionId} />}
           {activeCommander && <CommanderGenesisProfile commander={activeCommander} playerId={player.id} factionId={player.playerFactionId} />}
 
           {/* ── Mint Section ── */}
-          {(!hasCommander || showMintSection) && (
+          {showMintSection && (
             <div data-testid="mint-section">
               <h3 className="text-[10px] font-display uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
-                <Swords className="w-3 h-3" /> {hasCommander ? "Mint Another" : "Mint Your First Commander"}
+                <Swords className="w-3 h-3" /> {hasCommander ? "Mint Another Officer" : "Get Your First Officer"}
               </h3>
               <div className="grid grid-cols-3 gap-2 mb-3">
                 {(Object.entries(COMMANDER_INFO) as [CommanderTier, (typeof COMMANDER_INFO)[CommanderTier]][]).map(([tier, info]) => {
@@ -630,7 +647,7 @@ export function CommanderPanel({
               </Card>
             </div>
           )}
-          {hasCommander && showMintSection && (
+          {showMintSection && (
             <Button variant="outline" size="sm" onClick={() => setShowMintSection(false)} className="w-full font-display uppercase tracking-wide text-xs border-red-500/40 text-red-400 hover:bg-red-500/10" data-testid="button-toggle-mint">
               <ChevronUp className="w-3 h-3 mr-1.5" /> Hide Mint
             </Button>
@@ -829,10 +846,10 @@ export function CommanderPanel({
                     </div>
 
                     {/* Warnings */}
-                    {(!canAfford || !hasCommander || allCommandersLocked || isOnCooldown || atMaxCapacity || targetEngaged) && (
+                    {(!canAfford || !canCommand || allCommandersLocked || isOnCooldown || atMaxCapacity || targetEngaged) && (
                       <div className="p-2 bg-yellow-500/10 border border-yellow-500/30 rounded-md space-y-1 text-[9px] text-yellow-400">
                         {!canAfford && <p className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Insufficient resources</p>}
-                        {!hasCommander && <p className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Mint a Commander to attack</p>}
+                        {!canCommand && <p className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Name your Commander to attack — it is free. <button type="button" className="underline" onClick={requestCommanderNaming}>Name them</button></p>}
                         {allCommandersLocked && hasCommander && <p className="flex items-center gap-1"><Clock className="w-3 h-3" /> All commanders on cooldown</p>}
                         {isOnCooldown && <p className="flex items-center gap-1"><Clock className="w-3 h-3" /> Attack cooldown active</p>}
                         {atMaxCapacity && <p className="flex items-center gap-1"><Clock className="w-3 h-3" /> Maximum active battles reached</p>}
@@ -851,7 +868,7 @@ export function CommanderPanel({
                       variant="destructive"
                       className="w-full font-display uppercase tracking-wide bg-orange-600 hover:bg-orange-700 border-orange-500"
                       onClick={handleLaunchSubParcelAttack}
-                      disabled={!canAfford || !hasCommander || allCommandersLocked || !selectedSubParcelId || subParcelAttackMutation.isPending}
+                      disabled={!canAfford || !canCommand || allCommandersLocked || !selectedSubParcelId || subParcelAttackMutation.isPending}
                     >
                       <Target className="w-4 h-4 mr-2" />
                       {subParcelAttackMutation.isPending ? "Attacking…" : "Launch Sub-Parcel Strike"}

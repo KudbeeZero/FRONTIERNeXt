@@ -5,6 +5,8 @@ import { apiRequest, resolveApiUrl } from "@/lib/queryClient";
 import type { CommanderRecord } from "@/lib/battle/combatRecordFormat";
 import type { Archetype, CommanderDnaProfileV1, Trait } from "@shared/commanderGenesisCatalog";
 import type { CommanderAvatar } from "@shared/schema";
+import type { PersonalCommander } from "@shared/personalCommander";
+import { personalCommanderQueryKey } from "@/lib/personalCommander";
 import { CommanderPortrait, commanderGenesisQueryKey } from "./commander/CommanderIdentityMark";
 
 interface GenesisResponse {
@@ -223,8 +225,15 @@ function DnaRadar({ dna, accent }: { dna: CommanderDnaProfileV1["dna"]; accent: 
   );
 }
 
-export function CommanderGenesisProfile({ commander, playerId, factionId }: { commander: CommanderAvatar; playerId?: string; factionId?: string | null }) {
+/**
+ * Genesis for either the player's free personal Commander or one of their Officers (Commander NFTs).
+ * Same DNA engine and portraits; the server keeps the two kinds apart (personal DNA never transfers).
+ */
+export function CommanderGenesisProfile({ commander: officer, personal, playerId, factionId }: { commander?: CommanderAvatar; personal?: PersonalCommander; playerId?: string; factionId?: string | null }) {
   const queryClient = useQueryClient();
+  const isPersonal = !!personal;
+  const commander = personal ? { id: personal.id, name: personal.name, tier: "sentinel" as const } : officer!;
+  const subjectLabel = isPersonal ? "Personal Commander" : "Officer";
   const [selected, setSelected] = useState<Archetype>("sentinel");
   const [reviewing, setReviewing] = useState(false);
   const [openTrait, setOpenTrait] = useState<Trait | null>(null);
@@ -240,6 +249,8 @@ export function CommanderGenesisProfile({ commander, playerId, factionId }: { co
     mutationFn: async (archetype: Archetype) => await (await apiRequest("POST", `/api/commanders/${commander.id}/genesis`, { archetype })).json() as GenesisResponse,
     onSuccess: result => {
       queryClient.setQueryData(queryKey, result);
+      // The personal Commander's summary carries its doctrine; refresh it so every surface agrees.
+      if (isPersonal) void queryClient.invalidateQueries({ queryKey: personalCommanderQueryKey });
       setReviewing(false);
     },
   });
@@ -262,7 +273,7 @@ export function CommanderGenesisProfile({ commander, playerId, factionId }: { co
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-cyan-200/25 bg-cyan-300/10 text-cyan-200"><Dna className="h-4 w-4" /></span>
           <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-[.22em] text-cyan-100/70">Commander Genesis</p>
-            <p className="truncate text-sm font-semibold">Identity profile · {commander.name}</p>
+            <p className="truncate text-sm font-semibold">{subjectLabel} · {commander.name}</p>
           </div>
         </div>
         <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-[9px] uppercase tracking-wider text-white/55">{profile ? "DNA sealed" : "DNA not seeded"}</span>
@@ -299,7 +310,7 @@ export function CommanderGenesisProfile({ commander, playerId, factionId }: { co
           {!profile && !reviewing && (
             <div>
               <div className="mb-2 flex items-end justify-between gap-3">
-                <div><h3 className="text-xs font-semibold uppercase tracking-[.14em]">Choose a doctrine</h3><p className="mt-1 text-[10px] text-white/50">One private profile is created for this Commander.</p></div>
+                <div><h3 className="text-xs font-semibold uppercase tracking-[.14em]">Choose a doctrine</h3><p className="mt-1 text-[10px] text-white/50">{isPersonal ? "Your Commander's doctrine is chosen once and stays private to you." : "One private profile is created for this Officer."}</p></div>
                 <span className="shrink-0 text-[10px] text-white/45">5 paths</span>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -337,7 +348,7 @@ export function CommanderGenesisProfile({ commander, playerId, factionId }: { co
                 <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-cyan-100" />
                 <div className="min-w-0">
                   <h3 className="text-sm font-semibold">Confirm {DOCTRINES[selected].name}</h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-white/65">This one-time Genesis choice is saved to <strong className="text-white">{commander.name}</strong>. The existing identity and Commander tier are retained. Your private seed stays on the server.</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-white/65">This one-time Genesis choice is saved to <strong className="text-white">{commander.name}</strong>. {isPersonal ? "Their name is kept." : "The Officer's identity and combat tier are retained."} Your private seed stays on the server.</p>
                   <p className="mt-1.5 text-[10px] text-cyan-100/75">No battle, production, economy, or token modifiers will be activated.</p>
                 </div>
               </div>
@@ -383,8 +394,8 @@ export function CommanderGenesisProfile({ commander, playerId, factionId }: { co
             <div className="flex h-full min-h-[220px] flex-col justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 text-cyan-100/80"><Sparkles className="h-4 w-4" /><p className="text-[9px] font-semibold uppercase tracking-[.18em]">Genesis preview</p></div>
-                <h3 className="mt-3 text-lg font-semibold">A doctrine, not a new Commander.</h3>
-                <p className="mt-2 max-w-prose text-[11px] leading-relaxed text-white/55">Choose how this existing Commander is profiled. Genesis keeps the 500-point budget balanced across ten bounded traits.</p>
+                <h3 className="mt-3 text-lg font-semibold">{isPersonal ? "Choose how your Commander thinks." : "A doctrine, not a new Officer."}</h3>
+                <p className="mt-2 max-w-prose text-[11px] leading-relaxed text-white/55">{isPersonal ? "A doctrine describes your Commander's style of command." : "Choose how this existing Officer is profiled."} Genesis keeps the 500-point budget balanced across ten bounded traits.</p>
               </div>
               <div className="grid grid-cols-3 gap-2 border-y border-white/10 py-3 text-center">
                 <div><strong className="block text-sm text-white">500</strong><span className="text-[8px] text-white/45">DNA points</span></div>
@@ -396,7 +407,7 @@ export function CommanderGenesisProfile({ commander, playerId, factionId }: { co
           )}
         </div>
       </div>
-      <CommanderServiceRecord commander={commander} playerId={playerId} factionId={factionId} archetype={profile?.archetype ?? null} createdAt={profile?.createdAt} />
+      {officer && !isPersonal && <CommanderServiceRecord commander={officer} playerId={playerId} factionId={factionId} archetype={profile?.archetype ?? null} createdAt={profile?.createdAt} />}
     </section>
   );
 }

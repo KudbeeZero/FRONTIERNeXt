@@ -33,13 +33,13 @@ describe("equipped Commander identity mark", () => {
     expect(html).toContain("Architect");
     expect(html).toContain("Worldshaper");
     expect(html).toContain("commander-architect-768.webp");
-    expect(html).toContain("Equipped Commander");
+    expect(html).toContain("Lead Officer");
   });
 
   it("keeps existing commanders visible as legacy identities until Genesis is seeded", () => {
     const html = render({ status: "unseeded", profile: null });
     expect(html).toContain("Aegis-4");
-    expect(html).toContain("Legacy Commander");
+    expect(html).toContain("Officer · ");
     expect(html).toContain("sentinel");
     expect(html).not.toContain("Worldshaper");
   });

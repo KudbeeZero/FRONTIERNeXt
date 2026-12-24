@@ -92,8 +92,8 @@ export function CommanderIdentityMark({ commander, equipped = false }: { command
       <div className="min-w-0">
         <p className="truncate text-[10px] font-semibold text-white/90">{commander.name}</p>
         <p className="truncate text-[9px] text-cyan-100/65">
-          {equipped && "Equipped Commander · "}
-          {doctrineName ? `${doctrineName} · ${specialization}` : `Legacy Commander · ${commander.tier}`}
+          {equipped && "Lead Officer · "}
+          {doctrineName ? `${doctrineName} · ${specialization}` : `Officer · ${commander.tier}`}
         </p>
       </div>
     </div>

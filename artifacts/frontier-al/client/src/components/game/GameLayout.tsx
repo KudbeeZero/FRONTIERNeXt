@@ -20,6 +20,8 @@ import { TradeStationPanel } from "./TradeStation";
 import { CommanderPanel } from "./CommanderPanel";
 import { EconomicsPanel } from "./EconomicsPanel";
 import { GamerTagModal } from "./GamerTagModal";
+import { PersonalCommanderCeremony } from "./commander/PersonalCommanderCeremony";
+import { NAME_COMMANDER_EVENT, deferCeremony, isCeremonyDeferred, usePersonalCommander } from "@/lib/personalCommander";
 import { CommandCenterPanel } from "./CommandCenterPanel";
 import { WarRoomPanel } from "./WarRoomPanel";
 import { ArmoryPanel } from "./armory/ArmoryPanel";
@@ -267,6 +269,25 @@ export function GameLayout() {
   // full page reload, allowing the prompt to return on a future authenticated
   // visit until a valid gamertag is actually saved.
   const [gamerTagDismissed, setGamerTagDismissed] = useState(false);
+
+  // ── Personal Commander: the free, account-bound Commander every player names once ──
+  const personalCommanderQuery = usePersonalCommander(!!player && !player.isAI);
+  const [ceremonyOpen, setCeremonyOpen] = useState(false);
+  const ceremonyMode: "new" | "returning" =
+    player && ((player.ownedParcels?.length ?? 0) > 0 || (player.attacksWon ?? 0) + (player.attacksLost ?? 0) > 0) ? "returning" : "new";
+  useEffect(() => {
+    const open = () => setCeremonyOpen(true);
+    window.addEventListener(NAME_COMMANDER_EVENT, open);
+    return () => window.removeEventListener(NAME_COMMANDER_EVENT, open);
+  }, []);
+  // Offer the ceremony once, shortly after arriving, to a player who has not named a Commander and has not said "Later".
+  useEffect(() => {
+    if (!player || showGamerTag || ceremonyOpen) return;
+    if (personalCommanderQuery.data?.status !== "none" || isCeremonyDeferred(player.id)) return;
+    const timer = setTimeout(() => setCeremonyOpen(true), 2500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player?.id, showGamerTag, personalCommanderQuery.data?.status]);
   const [now, setNow] = useState(() => Date.now());
   const [livePulses, setLivePulses] = useState<LivePulse[]>([]);
   const [flyRequestId, setFlyRequestId] = useState(0);
@@ -1997,6 +2018,18 @@ export function GameLayout() {
           }
         />
       </ErrorBoundary>
+
+      {player && (
+        <PersonalCommanderCeremony
+          open={ceremonyOpen}
+          mode={ceremonyMode}
+          onClose={(named) => {
+            setCeremonyOpen(false);
+            if (!named) deferCeremony(player.id);
+          }}
+          onChooseDoctrine={() => setActiveTab("commander")}
+        />
+      )}
 
       {/* Comm Terminal — purchasable whisper widget; self-hides for non-owners */}
       <CommTerminal playerId={player?.id} />
