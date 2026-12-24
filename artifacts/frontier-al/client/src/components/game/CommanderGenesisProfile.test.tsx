@@ -144,3 +144,11 @@ describe("Commander Genesis profile in the existing Commander surface", () => {
     client.clear();
   });
 });
+
+describe("Genesis profile in the narrow side panel", () => {
+  it("never switches layout by viewport width: the panel is about 290px wide on a desktop screen", () => {
+    const html = renderProfile({ status: "unseeded", profile: null });
+    expect(html).not.toMatch(/(?:^|[\s"])(?:sm|md|lg|xl):(?:grid-cols|p-|px-|mx-)/);
+  });
+});
+
