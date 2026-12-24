@@ -863,13 +863,13 @@ export function GameLayout() {
       const res = await apiRequest("POST", `/api/nft/retry-commander/${commanderId}`, { playerId: player.id });
       const data = await res.json();
       if (data.success) {
-        toast({ title: "Mint Restarted", description: "Your Commander NFT is being minted. The badge will update when it's ready to claim." });
+        toast({ title: "Mint Restarted", description: "Your Officer NFT is being minted. The badge will update when it's ready to claim." });
         queryClient.invalidateQueries({ queryKey: ["/api/nft/commander", commanderId] });
       } else if (data.reason === "already_minted") {
         toast({ title: "Already Minted", description: `ASA ${data.assetId} — check your badge to claim.` });
         queryClient.invalidateQueries({ queryKey: ["/api/nft/commander"] });
       } else if (data.reason === "already_minting") {
-        toast({ title: "Mint In Progress", description: "Your Commander NFT is already minting — the badge will update when it's ready." });
+        toast({ title: "Mint In Progress", description: "Your Officer NFT is already minting — the badge will update when it's ready." });
         queryClient.invalidateQueries({ queryKey: ["/api/nft/commander", commanderId] });
       } else {
         toast({ title: "Retry Failed", description: data.error || "Could not restart mint.", variant: "destructive" });
@@ -881,7 +881,7 @@ export function GameLayout() {
         ? "Session expired — reconnect your wallet and try again."
         : raw.includes("chain_unverified")
           ? "Couldn't check the chain for an earlier mint, so nothing was started. Try again shortly."
-          : "Commander NFT retry failed. The badge will keep polling for updates.";
+          : "Officer NFT retry failed. The badge will keep polling for updates.";
       toast({ title: "Retry Failed", description: clean, variant: "destructive" });
     } finally {
       retryingCommanderRef.current.delete(commanderId);
@@ -939,7 +939,7 @@ export function GameLayout() {
     // Step 1: Open wallet for confirmation BEFORE touching the server.
     // This matches the land purchase flow (wallet → confirm → success popup).
     if (!wallet.address) {
-      toast({ title: "Wallet Required", description: "Connect your wallet to mint a Commander.", variant: "destructive" });
+      toast({ title: "Wallet Required", description: "Connect your wallet to mint an Officer.", variant: "destructive" });
       return;
     }
     // FREE_PURCHASES (TestNet testing toggle): skip the wallet ALGO payment for
@@ -959,12 +959,12 @@ export function GameLayout() {
           const nft = data.nft;
           if (nft?.assetId) {
             toast({
-              title: "Commander Minted + NFT Created!",
+              title: "Officer Minted + NFT Created!",
               description: `${data.avatar?.name || tier} Commander is ready. ${ascendCost} ASCEND spent. NFT ASA ${nft.assetId} held in custody — open Commander Panel to claim.`,
             });
           } else {
             toast({
-              title: "Commander Minted!",
+              title: "Officer Minted!",
               description: `${data.avatar?.name || tier} — NFT claim coming to bottom-left panel.`,
             });
           }
@@ -982,7 +982,7 @@ export function GameLayout() {
             ? "Authentication required — reconnect your wallet and try again."
             : raw.includes("Insufficient ASCEND")
               ? raw
-              : "Commander mint could not start. The badge will keep polling, or use Retry Mint.";
+              : "Officer mint could not start. The badge will keep polling, or use Retry Mint.";
           toast({ title: "Mint Failed", description: clean, variant: "destructive" });
         },
       }
@@ -1002,7 +1002,7 @@ export function GameLayout() {
         const data = await res.json();
 
         if (data.success) {
-          toast({ title: "Commander NFT Delivered!", description: `Your Commander NFT is now in your wallet. TX: ${data.txId?.slice(0, 8)}...` });
+          toast({ title: "Officer NFT Delivered!", description: `Your Officer NFT is now in your wallet. TX: ${data.txId?.slice(0, 8)}...` });
           queryClient.invalidateQueries({ queryKey: ["/api/nft/commander"] });
           return true;
         }
@@ -1029,7 +1029,7 @@ export function GameLayout() {
             });
             const retryData = await retryRes.json();
             if (retryData.success) {
-              toast({ title: "Commander NFT Delivered!", description: `Your Commander NFT is now in your wallet. TX: ${retryData.txId?.slice(0, 8)}...` });
+              toast({ title: "Officer NFT Delivered!", description: `Your Officer NFT is now in your wallet. TX: ${retryData.txId?.slice(0, 8)}...` });
               queryClient.invalidateQueries({ queryKey: ["/api/nft/commander"] });
               return true;
             }

@@ -220,9 +220,11 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
           </p>
           <p className="truncate text-[10px] text-muted-foreground">
             {equippedCommander
-              ? equippedCommander.archetype
+              ? equippedCommander.kind === "personal" && !equippedCommander.archetype
+                ? "Personal Commander · choose a doctrine"
+                : equippedCommander.archetype
                 ? `${equippedCommander.archetype.toUpperCase()} · ${equippedCommander.specialization}`
-                : `${equippedCommander.tier} · Legacy Commander`
+                : `${equippedCommander.tier} · Officer`
               : persona?.title ?? "Connecting…"}
             {prefs.focus !== "balanced" && <span data-testid="commander-focus"> · {prefs.focus} focus</span>}
           </p>

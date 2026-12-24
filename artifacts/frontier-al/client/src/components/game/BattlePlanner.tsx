@@ -165,8 +165,8 @@ export function BattlePlanner({
   const personalQuery = usePersonalCommander(true);
   const personalCommander = personalQuery.data?.commander ?? null;
   const readiness = useMemo(
-    () => attackReadiness({ officerCount: commanders.length, personalCommander, playerId: player.id, battles }),
-    [commanders.length, personalCommander, player.id, battles],
+    () => attackReadiness({ officerCount: commanders.length, personalCommander, playerId: player.id, battles, now }),
+    [commanders.length, personalCommander, player.id, battles, now],
   );
   const personalLead = readiness.kind === "personal" ? readiness.lead : null;
   const selectedCommanderEval = useMemo(
@@ -488,7 +488,9 @@ export function BattlePlanner({
                     <p className="text-[9px] font-mono font-bold">Battles · {readiness.lead.activeBattles}/{readiness.lead.maxConcurrent}</p>
                     {readiness.lead.state === "maxed"
                       ? <p className="text-[8px] font-display uppercase text-red-400">Maxed</p>
-                      : <p className="text-[8px] font-display uppercase text-green-400">Available</p>}
+                      : readiness.lead.state === "locked"
+                        ? <p className="text-[8px] font-display uppercase text-amber-400" data-testid="planner-personal-lock">Regrouping · {formatCountdown(readiness.lead.lockRemainingMs)}</p>
+                        : <p className="text-[8px] font-display uppercase text-green-400">Available</p>}
                   </div>
                 </div>
                 <p className="mt-1.5 text-[8px] text-muted-foreground">One attack at a time. Officers add attack bonuses and more simultaneous attacks.</p>
@@ -648,6 +650,7 @@ export function BattlePlanner({
                 <>
                   <Row k="Name" v={personalCommander.name} />
                   <Row k="Active" v={`${personalLead.activeBattles}/${personalLead.maxConcurrent}`} />
+                  <Row k="Lock" v={personalLead.lockRemainingMs > 0 ? formatCountdown(personalLead.lockRemainingMs) : "Ready"} />
                   <Row k="Bonus" v="None (personal Commander)" />
                 </>
               ) : <span className="text-[9px] text-muted-foreground">No Commander named yet</span>}

@@ -1854,7 +1854,7 @@ export class DbStorage implements IStorage {
       const player  = rowToPlayer(playerRow, []);
       const target  = targetRow ? rowToParcel(targetRow) : null;
 
-      if (!player.commander) throw new Error("You need a Commander to use special attacks. Mint one first.");
+      if (!player.commander) throw new Error("Special attacks need an Officer. Your free Commander leads standard attacks.");
       if (!target) throw new Error("Target plot not found");
       if (target.ownerId === player.id) throw new Error("Cannot attack your own territory");
 

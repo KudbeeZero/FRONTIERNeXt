@@ -96,19 +96,24 @@ export interface PersonalLead {
   /** Pending attacks this player has launched. A free player has no Officer, so every one of them counts. */
   activeBattles: number;
   maxConcurrent: number;
-  state: "available" | "maxed";
+  /** "locked": still on the 12-hour deployment lock an Officer would have (server: personal_commanders.locked_until). */
+  state: "available" | "maxed" | "locked";
+  /** Time left on the deployment lock; 0 when ready. */
+  lockRemainingMs: number;
 }
 
 /**
  * The personal Commander as the leader of an attack. It exists for a player who owns no Officer; the server
  * enforces the same single concurrent attack (BASELINE_CONCURRENT_ATTACKS), this only tells the player first.
  */
-export function evaluatePersonalLead(playerId: string, battles: Battle[]): PersonalLead {
+export function evaluatePersonalLead(playerId: string, battles: Battle[], lockedUntil?: number | null, now: number = Date.now()): PersonalLead {
   const activeBattles = battles.filter((battle) => battle.attackerId === playerId && battle.status === "pending").length;
+  const lockRemainingMs = lockedUntil && lockedUntil > now ? lockedUntil - now : 0;
   return {
     activeBattles,
     maxConcurrent: BASELINE_CONCURRENT_ATTACKS,
-    state: activeBattles >= BASELINE_CONCURRENT_ATTACKS ? "maxed" : "available",
+    state: activeBattles >= BASELINE_CONCURRENT_ATTACKS ? "maxed" : lockRemainingMs > 0 ? "locked" : "available",
+    lockRemainingMs,
   };
 }
 
@@ -123,8 +128,11 @@ export function attackReadiness(input: {
   personalCommander: PersonalCommander | null | undefined;
   playerId: string;
   battles: Battle[];
+  now?: number;
 }): AttackReadiness {
   if (input.officerCount > 0) return { kind: "officer" };
-  if (input.personalCommander) return { kind: "personal", lead: evaluatePersonalLead(input.playerId, input.battles) };
+  if (input.personalCommander) {
+    return { kind: "personal", lead: evaluatePersonalLead(input.playerId, input.battles, input.personalCommander.lockedUntil, input.now) };
+  }
   return { kind: "needs_naming" };
 }

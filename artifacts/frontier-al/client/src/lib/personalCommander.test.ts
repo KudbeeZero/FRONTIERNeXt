@@ -21,7 +21,7 @@ describe("who leads an attack", () => {
 
   it("a free player with a named Commander leads with it, one attack at a time", () => {
     const ready = attackReadiness({ officerCount: 0, personalCommander: commander, playerId: me, battles: [] });
-    expect(ready).toEqual({ kind: "personal", lead: { activeBattles: 0, maxConcurrent: 1, state: "available" } });
+    expect(ready).toEqual({ kind: "personal", lead: { activeBattles: 0, maxConcurrent: 1, state: "available", lockRemainingMs: 0 } });
   });
 
   it("a free player without a Commander is asked to name one (not to mint)", () => {
@@ -32,7 +32,15 @@ describe("who leads an attack", () => {
   it("counts only this player's pending attacks toward the single slot", () => {
     const battles = [battle(me, "resolved"), battle("someone-else", "pending")];
     expect(evaluatePersonalLead(me, battles).state).toBe("available");
-    expect(evaluatePersonalLead(me, [...battles, battle(me, "pending")])).toEqual({ activeBattles: 1, maxConcurrent: 1, state: "maxed" });
+    expect(evaluatePersonalLead(me, [...battles, battle(me, "pending")])).toEqual({ activeBattles: 1, maxConcurrent: 1, state: "maxed", lockRemainingMs: 0 });
+  });
+
+  it("reports the 12-hour deployment lock after a battle resolves, and readiness once it passes", () => {
+    const now = 1_000_000;
+    expect(evaluatePersonalLead(me, [], now + 90_000, now)).toMatchObject({ state: "locked", lockRemainingMs: 90_000 });
+    expect(evaluatePersonalLead(me, [], now - 1, now)).toMatchObject({ state: "available", lockRemainingMs: 0 });
+    const ready = attackReadiness({ officerCount: 0, personalCommander: { ...commander, lockedUntil: now + 5_000 }, playerId: me, battles: [], now });
+    expect(ready).toMatchObject({ kind: "personal", lead: { state: "locked" } });
   });
 });
 
@@ -46,6 +54,7 @@ describe("launch state with a personal Commander", () => {
   });
   it("shows Maximum Active when the free slot is in use", () => {
     expect(resolveLaunchState({ ...base, personalLead: { state: "maxed" } })).toBe("MAXIMUM_ACTIVE");
+    expect(resolveLaunchState({ ...base, personalLead: { state: "locked" } })).toBe("COMMANDER_LOCKED");
   });
   it("still needs a leader when neither an Officer nor a personal Commander exists", () => {
     expect(resolveLaunchState({ ...base, personalLead: null })).toBe("REVIEW_ATTACK");

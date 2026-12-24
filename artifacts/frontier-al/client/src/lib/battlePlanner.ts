@@ -308,7 +308,7 @@ export interface LaunchResolutionInput {
    * The free personal Commander leading the attack. Used only when no Officer is selected, which is the case for
    * a player who owns none. Null when the player has not named a Commander yet.
    */
-  personalLead?: { state: "available" | "maxed" } | null;
+  personalLead?: { state: "available" | "maxed" | "locked" } | null;
   player: Player;
   cost: ResourceCost;
   attacking: boolean;
@@ -335,6 +335,8 @@ export function resolveLaunchState(input: LaunchResolutionInput): LaunchState {
     if (selectedCommander.state === "maxed") return "MAXIMUM_ACTIVE";
   } else if (personalLead?.state === "maxed") {
     return "MAXIMUM_ACTIVE";
+  } else if (personalLead?.state === "locked") {
+    return "COMMANDER_LOCKED";
   }
 
   if (!isAffordable(player, cost)) return "INSUFFICIENT_RESOURCES";

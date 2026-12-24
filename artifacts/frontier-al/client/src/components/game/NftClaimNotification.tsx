@@ -173,7 +173,7 @@ export function NftClaimNotification({
                 className="text-[9px] font-display font-bold uppercase tracking-widest"
                 style={{ color: item.type === "commander" ? "#c084fc" : "#fbbf24", letterSpacing: "0.18em" }}
               >
-                {item.type === "commander" ? "Commander NFT" : "Land NFT"}
+                {item.type === "commander" ? "Officer NFT" : "Land NFT"}
               </span>
             </div>
             <button

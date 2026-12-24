@@ -1101,7 +1101,7 @@ export class MemStorage implements IStorage {
     await this.initialize();
     const player = this.players.get(action.playerId);
     if (!player) throw new Error("Player not found");
-    if (!player.commander) throw new Error("You need a Commander to use special attacks. Mint one first.");
+    if (!player.commander) throw new Error("Special attacks need an Officer. Your free Commander leads standard attacks.");
 
     const attackInfo = SPECIAL_ATTACK_INFO[action.attackType];
     if (!attackInfo) throw new Error("Invalid attack type");
