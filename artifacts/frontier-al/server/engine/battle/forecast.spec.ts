@@ -105,6 +105,36 @@ describe("forecastAttack", () => {
   });
 });
 
+describe("forecastAttack for a free player (no Officers)", () => {
+  const now = 1_700_000_000_000;
+  const plan = { troopsCommitted: 3, iron: 90, fuel: 60, crystal: 0 };
+  const free = () => player({ commanders: [] as any });
+
+  it("is blocked until the player has named their personal Commander", () => {
+    expect(forecastAttack(free(), parcel(), plan, now).blockers).toContain("no_commander");
+    expect(forecastAttack(free(), parcel(), { ...plan, hasPersonalCommander: false }, now).blockers).toContain("no_commander");
+  });
+
+  it("can attack once named: no blocker, and no Officer bonus is invented", () => {
+    const f = forecastAttack(free(), parcel(), { ...plan, hasPersonalCommander: true }, now);
+    expect(f.blockers).not.toContain("no_commander");
+    expect(f.blockers).toEqual([]);
+    // 3*10 + 90*0.5 + 60*0.8 = 123, with zero Commander bonus
+    expect(f.attackerPower).toBeCloseTo(123, 6);
+  });
+
+  it("is limited to one concurrent attack, and an Officer owner keeps the tier cap", () => {
+    expect(forecastAttack(free(), parcel(), { ...plan, hasPersonalCommander: true, pendingAttacks: 1 }, now).blockers).toContain("attack_limit");
+    expect(forecastAttack(free(), parcel(), { ...plan, hasPersonalCommander: true, pendingAttacks: 0 }, now).blockers).not.toContain("attack_limit");
+    // sentinel Officers allow one, too; this is unchanged behaviour.
+    expect(forecastAttack(player(), parcel(), { ...plan, commanderId: "c1", pendingAttacks: 1 }, now).blockers).toContain("attack_limit");
+  });
+
+  it("an Officer owner needs no personal Commander", () => {
+    expect(forecastAttack(player(), parcel(), { ...plan, commanderId: "c1" }, now).blockers).not.toContain("no_commander");
+  });
+});
+
 describe("forecastAttack commitment", () => {
   it("blocks troops that were not paid for, so the forecast never shows free power", () => {
     const f = forecastAttack(player(), parcel(), { troopsCommitted: 10, iron: 0, fuel: 0, crystal: 0, commanderId: "c1" }, 0);

@@ -255,9 +255,18 @@ export const players = pgTable(
 
 // Private Commander Genesis records are keyed by the existing CommanderAvatar
 // identity, not embedded in players.commanders (which is serialized to clients).
+export const personalCommanders = pgTable("personal_commanders", {
+  id:        varchar("id", { length: 36 }).primaryKey(),
+  playerId:  varchar("player_id", { length: 36 }).notNull().unique().references(() => players.id, { onDelete: "cascade" }),
+  name:      varchar("name", { length: 24 }).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  renamedAt: bigint("renamed_at", { mode: "number" }),
+});
+
 export const commanderGenesisProfiles = pgTable("commander_genesis_profiles", {
   commanderId:      varchar("commander_id", { length: 36 }).primaryKey(),
   playerId:         varchar("player_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+  subjectKind:      varchar("subject_kind", { length: 8 }).notNull().default("officer"),
   archetype:        varchar("archetype", { length: 16 }).notNull(),
   generatorVersion: integer("generator_version").notNull(),
   dna:              jsonb("dna").$type<number[]>().notNull(),

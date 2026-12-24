@@ -36,11 +36,19 @@ function request(playerId?: string, body?: unknown): Request {
 describe("owner-only Commander Genesis API", () => {
   const getProfile = vi.fn(async () => null as CommanderDnaProfileV1 | null);
   const beginProfile = vi.fn(async () => ({ profile, created: true }));
-  const storage = { getCommanderGenesis: getProfile, beginCommanderGenesis: beginProfile } as unknown as IStorage;
+  const personal = { id: "5d0c4f0e-2f44-4a39-9a0e-3f6f9a1d1a11", name: "Ada Voss", createdAt: 1_735_000_000_000, renamedAt: null, archetype: null };
+  const getPersonal = vi.fn(async () => null as typeof personal | null);
+  const createPersonal = vi.fn(async (_id: string, name: string) => ({ commander: { ...personal, name }, created: true }));
+  const renamePersonal = vi.fn(async (_id: string, name: string) => ({ ...personal, name, renamedAt: 1_735_000_100_000 }));
+  const storage = {
+    getCommanderGenesis: getProfile, beginCommanderGenesis: beginProfile,
+    getPersonalCommander: getPersonal, createPersonalCommander: createPersonal, renamePersonalCommander: renamePersonal,
+  } as unknown as IStorage;
   const handlers = new Map<string, Handler>();
   const app = {
     get(path: string, handler: Handler) { handlers.set(`GET ${path}`, handler); return app; },
-    post(path: string, handler: Handler) { handlers.set(`POST ${path}`, handler); return app; },
+    post(path: string, ...fns: Handler[]) { handlers.set(`POST ${path}`, fns[fns.length - 1]); return app; },
+    patch(path: string, ...fns: Handler[]) { handlers.set(`PATCH ${path}`, fns[fns.length - 1]); return app; },
   } as unknown as Express;
   registerCommanderGenesisRoutes(app, {
     storage,
@@ -51,6 +59,58 @@ describe("owner-only Commander Genesis API", () => {
   });
   const read = handlers.get("GET /api/commanders/:commanderId/genesis")!;
   const begin = handlers.get("POST /api/commanders/:commanderId/genesis")!;
+
+  const personalRead = handlers.get("GET /api/personal-commander")!;
+  const personalCreate = handlers.get("POST /api/personal-commander")!;
+  const personalRename = handlers.get("PATCH /api/personal-commander")!;
+
+  it("the free personal Commander endpoints need a session and never read an owner from the request", async () => {
+    for (const handler of [personalRead, personalCreate, personalRename]) {
+      const r = reply();
+      await handler({ params: {}, body: { name: "Ada Voss", playerId: "someone-else" }, headers: {} } as unknown as Request, r.response);
+      expect(r.result.statusCode).toBe(401);
+    }
+    expect(createPersonal).not.toHaveBeenCalled();
+    expect(renamePersonal).not.toHaveBeenCalled();
+  });
+
+  it("reports an un-named account honestly, then names it once (201) and answers repeats with 200", async () => {
+    const none = reply();
+    await personalRead(request("p1"), none.response);
+    expect(none.result.body).toEqual({ status: "none", commander: null });
+    expect(none.result.headers["cache-control"]).toBe("no-store");
+
+    const made = reply();
+    await personalCreate(request("p1", { name: "  Ada   Voss " }), made.response);
+    expect(made.result.statusCode).toBe(201);
+    expect(createPersonal).toHaveBeenCalledWith("p1", "Ada Voss"); // the player id came from the session, the name was normalized
+
+    createPersonal.mockResolvedValueOnce({ commander: personal, created: false });
+    const again = reply();
+    await personalCreate(request("p1", { name: "Other" }), again.response);
+    expect(again.result.statusCode).toBe(200);
+  });
+
+  it("refuses unusable names and unknown body fields before touching storage", async () => {
+    createPersonal.mockClear();
+    for (const body of [{}, { name: "" }, { name: "A" }, { name: "x".repeat(25) }, { name: "<b>hi</b>" }, { name: 42 }, { name: "Ada Voss", playerId: "x" }, null]) {
+      const r = reply();
+      await personalCreate(request("p1", body), r.response);
+      expect(r.result.statusCode, JSON.stringify(body)).toBe(400);
+    }
+    expect(createPersonal).not.toHaveBeenCalled();
+  });
+
+  it("renames, or says to name the Commander first", async () => {
+    const ok = reply();
+    await personalRename(request("p1", { name: "Ada V." }), ok.response);
+    expect(ok.result.statusCode).toBe(200);
+    expect(renamePersonal).toHaveBeenCalledWith("p1", "Ada V.");
+    renamePersonal.mockRejectedValueOnce(new Error("Personal Commander not found"));
+    const missing = reply();
+    await personalRename(request("p2", { name: "Nobody" }), missing.response);
+    expect(missing.result.statusCode).toBe(404);
+  });
 
   it("requires an authenticated owner and returns an explicit unseeded state", async () => {
     const anonymous = reply();

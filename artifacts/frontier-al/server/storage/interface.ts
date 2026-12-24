@@ -36,6 +36,7 @@ import type { TradeOrder, InsertTradeOrder } from "../db-schema";
 import type { PlayerWeaponProfile, WeaponStats } from "@shared/weapons";
 import type { BattleReplayRecord } from "../services/redis";
 import type { BeginCommanderGenesisResult, CommanderDnaProfileV1 } from "@shared/commanderGenesis";
+import type { PersonalCommander } from "@shared/personalCommander";
 
 export interface IStorage {
   /** Initialize storage (run seeder if needed). */
@@ -74,7 +75,16 @@ export interface IStorage {
   claimAscend(playerId: string): Promise<{ amount: number }>;
   restoreAscend(playerId: string, amount: number): Promise<void>;
   mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar>;
-  /** Return an owned Commander's persisted DNA profile, or null while it remains legacy/unseeded. */
+  /** The player's free personal Commander, or null until they name one. Account-bound; never an NFT. */
+  getPersonalCommander(playerId: string): Promise<PersonalCommander | null>;
+  /** Create the personal Commander once. A second call returns the existing one unchanged (created: false). */
+  createPersonalCommander(playerId: string, name: string): Promise<{ commander: PersonalCommander; created: boolean }>;
+  /** Rename the personal Commander. Throws "Personal Commander not found" before one exists. */
+  renamePersonalCommander(playerId: string, name: string): Promise<PersonalCommander>;
+  /**
+   * Return a Commander's persisted DNA profile, or null while it is unseeded. `commanderId` is either the player's own
+   * personal Commander (account-bound) or an Officer they currently own (the DNA follows the asset).
+   */
   getCommanderGenesis(playerId: string, commanderId: string): Promise<CommanderDnaProfileV1 | null>;
   /** Begin Genesis once for an owned Commander. Later requests return the first profile unchanged. */
   beginCommanderGenesis(playerId: string, commanderId: string, archetype: string): Promise<BeginCommanderGenesisResult>;

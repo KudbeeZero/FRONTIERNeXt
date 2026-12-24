@@ -89,7 +89,7 @@ import {
   FREE_PURCHASES,
 } from "../shared/economy-config";
 import { getAlgoUsdPrice, usdToMicroAlgo } from "./services/priceOracle";
-import { requireAdminKey, isAdminRequest, enumerationLimiter, authLimiter, adviceLimiter, waitlistLimiter, strictLimiter, clampLimit, evaluateNftDeliveryClaim, createPaymentReplayGuard, isRealWallet, isRealVerifiedWallet, type PaymentRedemption } from "./security";
+import { actionsLimiter, requireAdminKey, isAdminRequest, enumerationLimiter, authLimiter, adviceLimiter, waitlistLimiter, strictLimiter, clampLimit, evaluateNftDeliveryClaim, createPaymentReplayGuard, isRealWallet, isRealVerifiedWallet, type PaymentRedemption } from "./security";
 import { redeemedPayments as redeemedPaymentsTable, actionNonces as actionNoncesTable } from "./db-schema";
 import { economicsSnapshots as economicsSnapshotsTable } from "./db-schema";
 import { evaluateOwnership } from "./routeOwnership";
@@ -2021,8 +2021,10 @@ export async function registerRoutes(
       if (!attacker || !target) return res.status(404).json({ error: "Attacker or target not found" });
       const pendingAttacks = (await storage.getActiveBattles())
         .filter((b) => b.attackerId === verifiedId && b.status === "pending").length;
+      const hasPersonalCommander = !!(await storage.getPersonalCommander(verifiedId));
       const forecast = forecastAttack(attacker, target, {
         pendingAttacks,
+        hasPersonalCommander,
         troopsCommitted: action.troopsCommitted,
         iron: action.resourcesBurned.iron,
         fuel: action.resourcesBurned.fuel,
@@ -3997,7 +3999,8 @@ export async function registerRoutes(
       if (!attacker || !sp) return res.status(404).json({ error: "Attacker or sub-parcel not found" });
       const biome = await storage.getParcelBiomeByPlotId(sp.parentPlotId);
       const commanderId = typeof req.body?.commanderId === "string" ? req.body.commanderId : null;
-      res.json(forecastSubParcelAttack(attacker, sp, biome ?? "plains", parseSubParcelPlan(req.body), commanderId, Date.now()));
+      const hasPersonalCommander = !!(await storage.getPersonalCommander(verifiedId));
+      res.json(forecastSubParcelAttack(attacker, sp, biome ?? "plains", parseSubParcelPlan(req.body), commanderId, Date.now(), { hasPersonalCommander }));
     } catch (err) {
       sendActionError(res, err, "Forecast failed");
     }
@@ -4555,6 +4558,7 @@ export async function registerRoutes(
   registerCommanderGenesisRoutes(app, {
     storage,
     playerIdForRequest: (req) => getAuth(req)?.playerId ?? null,
+    writeLimiter: actionsLimiter,
   });
   registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldState: () => stateFeed.refresh() });
   registerDevRoutes(app, { markDirty });

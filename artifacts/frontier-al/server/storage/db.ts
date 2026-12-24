@@ -108,6 +108,7 @@ import {
   marketPositions as marketPositionsTable,
   lootBoxInventory as lootBoxTable,
   commanderGenesisProfiles as commanderGenesisProfilesTable,
+  personalCommanders as personalCommandersTable,
   type CommanderGenesisProfileRow,
   type TradeOrder,
   type InsertTradeOrder,
@@ -149,6 +150,7 @@ import {
   type CommanderDnaProfileV1,
 } from "@shared/commanderGenesis";
 import { createPrivateCommanderGenesisMaterial } from "../services/commanderGenesis";
+import { NO_COMMANDER_MESSAGE, commandAuthority, type PersonalCommander } from "@shared/personalCommander";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
 import { deriveOutcome, isResolvable, hashResolution, type ResolutionFact } from "../engine/markets/resolve.js";
 import {
@@ -696,16 +698,59 @@ export class DbStorage implements IStorage {
     return row ? rowToPlayer(row, ownedRows.map((r) => r.id), lootRows.map(rowToLootBox)) : undefined;
   }
 
+  private async personalCommanderRow(db: DB, playerId: string) {
+    const [row] = await db.select().from(personalCommandersTable).where(eq(personalCommandersTable.playerId, playerId));
+    return row ?? null;
+  }
+
+  async getPersonalCommander(playerId: string): Promise<PersonalCommander | null> {
+    await this.initialize();
+    const row = await this.personalCommanderRow(this.db, playerId);
+    if (!row) return null;
+    const [genesis] = await this.db.select({ archetype: commanderGenesisProfilesTable.archetype })
+      .from(commanderGenesisProfilesTable).where(eq(commanderGenesisProfilesTable.commanderId, row.id));
+    return {
+      id: row.id, name: row.name, createdAt: row.createdAt, renamedAt: row.renamedAt,
+      archetype: genesis ? canonicalArchetype(genesis.archetype) : null,
+    };
+  }
+
+  async createPersonalCommander(playerId: string, name: string): Promise<{ commander: PersonalCommander; created: boolean }> {
+    await this.initialize();
+    const [player] = await this.db.select({ id: playersTable.id }).from(playersTable).where(eq(playersTable.id, playerId));
+    if (!player) throw new Error("Player not found");
+    // UNIQUE(player_id) makes the second of two simultaneous requests a no-op, not a second Commander.
+    const [inserted] = await this.db.insert(personalCommandersTable)
+      .values({ id: randomUUID(), playerId, name, createdAt: Date.now(), renamedAt: null })
+      .onConflictDoNothing().returning({ id: personalCommandersTable.id });
+    return { commander: (await this.getPersonalCommander(playerId))!, created: !!inserted };
+  }
+
+  async renamePersonalCommander(playerId: string, name: string): Promise<PersonalCommander> {
+    await this.initialize();
+    const [row] = await this.db.update(personalCommandersTable)
+      .set({ name, renamedAt: Date.now() }).where(eq(personalCommandersTable.playerId, playerId)).returning();
+    if (!row) throw new Error("Personal Commander not found");
+    return (await this.getPersonalCommander(playerId))!;
+  }
+
+  /** Whose DNA is this? The caller's own personal Commander, or an Officer they currently own. Anything else: not found. */
+  private async genesisSubject(db: DB, playerId: string, commanderId: string): Promise<"personal" | "officer"> {
+    const personal = await this.personalCommanderRow(db, playerId);
+    if (personal && personal.id === commanderId) return "personal";
+    const [player] = await db.select({ commanders: playersTable.commanders }).from(playersTable).where(eq(playersTable.id, playerId));
+    const commanders = Array.isArray(player?.commanders) ? player.commanders as CommanderAvatar[] : [];
+    if (player && commanders.some((commander) => commander.id === commanderId)) return "officer";
+    throw new Error("Commander not found");
+  }
+
   async getCommanderGenesis(playerId: string, commanderId: string): Promise<CommanderDnaProfileV1 | null> {
     await this.initialize();
-    const [player] = await this.db.select({ commanders: playersTable.commanders })
-      .from(playersTable).where(eq(playersTable.id, playerId));
-    const commanders = Array.isArray(player?.commanders) ? player.commanders as CommanderAvatar[] : [];
-    if (!player || !commanders.some((commander) => commander.id === commanderId)) throw new Error("Commander not found");
+    const subject = await this.genesisSubject(this.db, playerId, commanderId);
     const [record] = await this.db.select().from(commanderGenesisProfilesTable)
       .where(eq(commanderGenesisProfilesTable.commanderId, commanderId));
     if (!record) return null;
-    if (record.playerId !== playerId) throw new Error("Commander not found");
+    if (record.subjectKind !== subject) throw new Error("Commander not found");
     return commanderGenesisProfileFromRow(record);
   }
 
@@ -715,15 +760,12 @@ export class DbStorage implements IStorage {
       // Serialize same-player starts across server instances. The Commander id
       // primary key remains the final uniqueness guard if corrupt rows disagree.
       await this.lockPlayers(tx, playerId);
-      const [player] = await tx.select({ commanders: playersTable.commanders })
-        .from(playersTable).where(eq(playersTable.id, playerId));
-      const commanders = Array.isArray(player?.commanders) ? player.commanders as CommanderAvatar[] : [];
-      if (!player || !commanders.some((commander) => commander.id === commanderId)) throw new Error("Commander not found");
+      const subject = await this.genesisSubject(tx as unknown as DB, playerId, commanderId);
 
       const [existing] = await tx.select().from(commanderGenesisProfilesTable)
         .where(eq(commanderGenesisProfilesTable.commanderId, commanderId));
       if (existing) {
-        if (existing.playerId !== playerId) throw new Error("Commander not found");
+        if (existing.subjectKind !== subject) throw new Error("Commander not found");
         return { profile: commanderGenesisProfileFromRow(existing), created: false };
       }
 
@@ -732,6 +774,7 @@ export class DbStorage implements IStorage {
         const [inserted] = await tx.insert(commanderGenesisProfilesTable).values({
           commanderId,
           playerId,
+          subjectKind: subject,
           archetype: material.profile.archetype,
           generatorVersion: material.profile.generatorVersion,
           dna: [...material.profile.dna],
@@ -744,7 +787,7 @@ export class DbStorage implements IStorage {
 
         const [winner] = await tx.select().from(commanderGenesisProfilesTable)
           .where(eq(commanderGenesisProfilesTable.commanderId, commanderId));
-        if (!winner || winner.playerId !== playerId) throw new Error("Commander Genesis create conflicted");
+        if (!winner || winner.subjectKind !== subject) throw new Error("Commander Genesis create conflicted");
         return { profile: commanderGenesisProfileFromRow(winner), created: false };
       } finally {
         material.seed.fill(0);
@@ -1568,9 +1611,13 @@ export class DbStorage implements IStorage {
 
       // ── Commander gate ────────────────────────────────────────────────────
       const attackerCommanders = (attackerRow.commanders ?? []) as CommanderAvatar[];
-      if (!attackerRow.isAi && attackerCommanders.length === 0) {
-        throw new Error("A Commander is required to launch an attack. Mint one from the Commander panel.");
-      }
+      // A purchased Officer OR a named personal Commander authorises the attack. Nothing else about the gate changed.
+      const attackAuthority = commandAuthority({
+        isAI: !!attackerRow.isAi,
+        officerCount: attackerCommanders.length,
+        hasPersonalCommander: !!(await this.personalCommanderRow(tx as unknown as DB, attackerRow.id)),
+      });
+      if (!attackAuthority.canAttack) throw new Error(NO_COMMANDER_MESSAGE);
 
       // ── Concurrent attack cap ─────────────────────────────────────────────
       if (!attackerRow.isAi) {
@@ -2875,14 +2922,22 @@ export class DbStorage implements IStorage {
       // territory attack; the client never offered one without, but the API did.
       const cmds: CommanderAvatar[] = Array.isArray(attackerRow.commanders) ? (attackerRow.commanders as CommanderAvatar[]) : [];
       const commanderIdx = params.commanderId ? cmds.findIndex(c => c.id === params.commanderId) : -1;
-      if (commanderIdx < 0) {
-        return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "A Commander is required to launch a strike" };
+      // With no Officer at all, a named personal Commander may strike (no Officer bonus, nothing to lock).
+      // A player who owns Officers must still name one, exactly as before.
+      const strikeAuthority = commandAuthority({
+        isAI: false,
+        officerCount: cmds.length,
+        hasPersonalCommander: !!(await this.personalCommanderRow(tx as unknown as DB, attackerId)),
+      });
+      const strikeWithPersonalCommander = strikeAuthority.basedOnPersonalCommander && !params.commanderId;
+      if (commanderIdx < 0 && !strikeWithPersonalCommander) {
+        return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: cmds.length === 0 ? NO_COMMANDER_MESSAGE : "Choose an Officer to lead the strike" };
       }
-      const cmd = cmds[commanderIdx];
-      if (cmd.lockedUntil && Date.now() < cmd.lockedUntil) {
+      const cmd = commanderIdx >= 0 ? cmds[commanderIdx] : null;
+      if (cmd && cmd.lockedUntil && Date.now() < cmd.lockedUntil) {
         return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Commander is locked (on cooldown)" };
       }
-      const commanderBonus = cmd.attackBonus;
+      const commanderBonus = cmd ? cmd.attackBonus : 0;
 
       // Fetch parent plot biome
       const [parcelRow] = await tx.select({ biome: parcelsTable.biome }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1);

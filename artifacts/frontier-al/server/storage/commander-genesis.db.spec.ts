@@ -107,4 +107,65 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
       await client.query("DROP FUNCTION IF EXISTS reject_genesis_insert()");
     }
   });
+
+  describe("the free personal Commander", () => {
+    it("serializes 20 concurrent namings into exactly one row and keeps the first name", async () => {
+      const id = randomUUID();
+      await client.query("INSERT INTO players (id, commanders) VALUES ($1, '[]'::jsonb)", [id]);
+      const results = await Promise.all(Array.from({ length: 20 }, (_, i) => storage.createPersonalCommander(id, `Name ${i + 10}`)));
+      expect(results.filter(r => r.created)).toHaveLength(1);
+      expect(new Set(results.map(r => r.commander.id)).size).toBe(1);
+      expect(new Set(results.map(r => r.commander.name)).size).toBe(1);
+      expect((await client.query("SELECT count(*)::int AS n FROM personal_commanders WHERE player_id = $1", [id])).rows[0].n).toBe(1);
+    }, 20_000);
+
+    it("persists across a new connection, renames in place, and is private to its account", async () => {
+      const id = randomUUID(); const rival = randomUUID();
+      await client.query("INSERT INTO players (id, commanders) VALUES ($1, '[]'::jsonb), ($2, '[]'::jsonb)", [id, rival]);
+      const made = (await storage.createPersonalCommander(id, "Ada Voss")).commander;
+      const renamed = await storage.renamePersonalCommander(id, "Ada V.");
+      expect(renamed.id).toBe(made.id);
+      expect(renamed.renamedAt).not.toBeNull();
+      expect(await storage.getPersonalCommander(rival)).toBeNull();
+      await expect(storage.renamePersonalCommander(rival, "Nope")).rejects.toThrow(/not found/i);
+      const reconnect = new Client({ connectionString: databaseUrl });
+      await reconnect.connect();
+      try {
+        const row = (await reconnect.query("SELECT name FROM personal_commanders WHERE player_id = $1", [id])).rows[0];
+        expect(row.name).toBe("Ada V.");
+      } finally { await reconnect.end(); }
+    });
+
+    it("enforces name length in the database as well as the API", async () => {
+      const id = randomUUID();
+      await client.query("INSERT INTO players (id, commanders) VALUES ($1, '[]'::jsonb)", [id]);
+      await expect(client.query("INSERT INTO personal_commanders (id, player_id, name, created_at) VALUES ($1, $2, 'A', 1)", [randomUUID(), id])).rejects.toThrow();
+    });
+
+    it("keeps personal DNA and Officer DNA separate, and Officer DNA follows the asset on transfer", async () => {
+      const prev = randomUUID(); const next = randomUUID(); const officerId = randomUUID();
+      await client.query("INSERT INTO players (id, commanders) VALUES ($1, $2::jsonb), ($3, '[]'::jsonb)", [prev, JSON.stringify([{ ...legacyCommander, id: officerId }]), next]);
+      const prevPersonal = (await storage.createPersonalCommander(prev, "Mara Quinn")).commander;
+      const nextPersonal = (await storage.createPersonalCommander(next, "Noor Hale")).commander;
+      const personalDna = await storage.beginCommanderGenesis(prev, prevPersonal.id, "diplomat");
+      const officerDna = await storage.beginCommanderGenesis(prev, officerId, "reaper");
+      const kinds = (await client.query("SELECT commander_id, subject_kind FROM commander_genesis_profiles WHERE commander_id = ANY($1)", [[prevPersonal.id, officerId]])).rows;
+      expect(Object.fromEntries(kinds.map(r => [r.commander_id, r.subject_kind]))).toEqual({ [prevPersonal.id]: "personal", [officerId]: "officer" });
+      expect(personalDna.profile.dnaHash).not.toBe(officerDna.profile.dnaHash);
+      // Another account can never read the personal Commander's DNA.
+      await expect(storage.getCommanderGenesis(next, prevPersonal.id)).rejects.toThrow("Commander not found");
+
+      // Transfer the Officer: it leaves one account's list and joins the other's.
+      await client.query("UPDATE players SET commanders = '[]'::jsonb WHERE id = $1", [prev]);
+      await client.query("UPDATE players SET commanders = $2::jsonb WHERE id = $1", [next, JSON.stringify([{ ...legacyCommander, id: officerId }])]);
+      await expect(storage.getCommanderGenesis(prev, officerId)).rejects.toThrow("Commander not found");
+      expect(await storage.getCommanderGenesis(next, officerId)).toEqual(officerDna.profile);
+      // The personal Commanders never moved.
+      expect((await storage.getPersonalCommander(prev))?.id).toBe(prevPersonal.id);
+      expect((await storage.getPersonalCommander(next))?.id).toBe(nextPersonal.id);
+      expect((await storage.getPersonalCommander(prev))?.archetype).toBe("diplomat");
+      expect((await storage.getPersonalCommander(next))?.archetype).toBeNull();
+      await expect(storage.getCommanderGenesis(next, prevPersonal.id)).rejects.toThrow("Commander not found");
+    });
+  });
 });

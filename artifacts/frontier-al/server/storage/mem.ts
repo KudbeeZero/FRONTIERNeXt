@@ -85,6 +85,7 @@ import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
 import type { IStorage } from "./interface";
 import type { BeginCommanderGenesisResult, CommanderDnaProfileV1 } from "@shared/commanderGenesis";
+import { NO_COMMANDER_MESSAGE, commandAuthority, type PersonalCommander } from "@shared/personalCommander";
 import { createPrivateCommanderGenesisMaterial } from "../services/commanderGenesis";
 import { resolveParcelFaction, type FactionOwnerLike } from "@shared/factionIdentity";
 import { addStats, createDefaultProfile, recomputeDerived, type PlayerWeaponProfile, type WeaponStats } from "@shared/weapons";
@@ -99,7 +100,9 @@ export class MemStorage implements IStorage {
   /** Persisted weapon-system progression, keyed by playerId (the "memory layer"). */
   private weaponProfiles: Map<string, PlayerWeaponProfile> = new Map();
   /** Private, owner-scoped Genesis records. Never attached to Player/Commander JSON. */
+  private personalCommanders = new Map<string, { id: string; playerId: string; name: string; createdAt: number; renamedAt: number | null }>();
   private commanderGenesisProfiles = new Map<string, {
+    kind: "personal" | "officer";
     playerId: string;
     privateSeed: Buffer;
     profile: CommanderDnaProfileV1;
@@ -865,9 +868,13 @@ export class MemStorage implements IStorage {
     }
 
     // ── Commander gate ────────────────────────────────────────────────────
-    if (!attacker.isAI && attacker.commanders.length === 0) {
-      throw new Error("A Commander is required to launch an attack. Mint one from the Commander panel.");
-    }
+    // A purchased Officer OR a named personal Commander authorises the attack. Nothing else about the gate changed.
+    const attackAuthority = commandAuthority({
+      isAI: attacker.isAI,
+      officerCount: attacker.commanders.length,
+      hasPersonalCommander: this.personalCommanders.has(attacker.id),
+    });
+    if (!attackAuthority.canAttack) throw new Error(NO_COMMANDER_MESSAGE);
 
     // ── Concurrent attack cap ─────────────────────────────────────────────
     if (!attacker.isAI) {
@@ -1000,27 +1007,61 @@ export class MemStorage implements IStorage {
     return avatar;
   }
 
+  private personalCommanderView(playerId: string): PersonalCommander | null {
+    const record = this.personalCommanders.get(playerId);
+    if (!record) return null;
+    return {
+      id: record.id, name: record.name, createdAt: record.createdAt, renamedAt: record.renamedAt,
+      archetype: this.commanderGenesisProfiles.get(record.id)?.profile.archetype ?? null,
+    };
+  }
+
+  async getPersonalCommander(playerId: string): Promise<PersonalCommander | null> {
+    await this.initialize();
+    return this.personalCommanderView(playerId);
+  }
+
+  async createPersonalCommander(playerId: string, name: string): Promise<{ commander: PersonalCommander; created: boolean }> {
+    await this.initialize();
+    if (!this.players.has(playerId)) throw new Error("Player not found");
+    const existing = this.personalCommanderView(playerId);
+    if (existing) return { commander: existing, created: false };
+    this.personalCommanders.set(playerId, { id: randomUUID(), playerId, name, createdAt: Date.now(), renamedAt: null });
+    return { commander: this.personalCommanderView(playerId)!, created: true };
+  }
+
+  async renamePersonalCommander(playerId: string, name: string): Promise<PersonalCommander> {
+    await this.initialize();
+    const record = this.personalCommanders.get(playerId);
+    if (!record) throw new Error("Personal Commander not found");
+    record.name = name;
+    record.renamedAt = Date.now();
+    return this.personalCommanderView(playerId)!;
+  }
+
+  /** Whose DNA is this? The caller's own personal Commander, or an Officer they currently own. Anything else: not found. */
+  private genesisSubject(playerId: string, commanderId: string): "personal" | "officer" {
+    if (this.personalCommanders.get(playerId)?.id === commanderId) return "personal";
+    const player = this.players.get(playerId);
+    if (player && player.commanders.some((commander) => commander.id === commanderId)) return "officer";
+    throw new Error("Commander not found");
+  }
+
   async getCommanderGenesis(playerId: string, commanderId: string): Promise<CommanderDnaProfileV1 | null> {
     await this.initialize();
-    const player = this.players.get(playerId);
-    if (!player || !player.commanders.some((commander) => commander.id === commanderId)) {
-      throw new Error("Commander not found");
-    }
+    const subject = this.genesisSubject(playerId, commanderId);
     const record = this.commanderGenesisProfiles.get(commanderId);
     if (!record) return null;
-    if (record.playerId !== playerId) throw new Error("Commander not found");
+    if (record.kind !== subject) throw new Error("Commander not found");
     return { ...record.profile, dna: [...record.profile.dna] as CommanderDnaProfileV1["dna"], createdAt: record.createdAt };
   }
 
   async beginCommanderGenesis(playerId: string, commanderId: string, archetype: string): Promise<BeginCommanderGenesisResult> {
     await this.initialize();
-    const player = this.players.get(playerId);
-    if (!player || !player.commanders.some((commander) => commander.id === commanderId)) {
-      throw new Error("Commander not found");
-    }
+    const subject = this.genesisSubject(playerId, commanderId);
     const existing = this.commanderGenesisProfiles.get(commanderId);
     if (existing) {
-      if (existing.playerId !== playerId) throw new Error("Commander not found");
+      if (existing.kind !== subject) throw new Error("Commander not found");
       return {
         profile: { ...existing.profile, dna: [...existing.profile.dna] as CommanderDnaProfileV1["dna"], createdAt: existing.createdAt },
         created: false,
@@ -1032,6 +1073,7 @@ export class MemStorage implements IStorage {
       const profile = { ...material.profile, dna: [...material.profile.dna] as CommanderDnaProfileV1["dna"] };
       const createdAt = Date.now();
       this.commanderGenesisProfiles.set(commanderId, {
+        kind: subject,
         playerId,
         privateSeed: Buffer.from(material.seed),
         profile,
