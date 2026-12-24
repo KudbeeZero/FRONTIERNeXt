@@ -455,3 +455,19 @@ body.planet-view [data-testid="globe-hud-layer"],
 body.planet-view [data-chrome] {
   display: none !important;
 }
+
+/* ── Commander introduction (PersonalCommanderCeremony "transmission" stage) ── */
+@keyframes commander-line-in {
+  from { opacity: 0; transform: translateY(6px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes commander-emblem-ring {
+  0% { transform: scale(0.85); opacity: 0.7; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+.commander-line { opacity: 0; animation: commander-line-in 0.6s ease-out forwards; }
+.commander-emblem-ring { animation: commander-emblem-ring 2.4s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .commander-line { opacity: 1; animation: none; }
+  .commander-emblem-ring { animation: none; opacity: 0.25; }
+}

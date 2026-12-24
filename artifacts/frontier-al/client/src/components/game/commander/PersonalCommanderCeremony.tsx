@@ -17,6 +17,20 @@ export interface PersonalCommanderCeremonyProps {
   onChooseDoctrine?: () => void;
 }
 
+/** The transmission that opens the ceremony. Short, skippable, and static under reduced motion. */
+export const TRANSMISSION = {
+  new: [
+    "Incoming transmission from Frontier Command.",
+    "A new civilization has landed. Every civilization needs a Commander.",
+    "One is standing by for you: free, loyal to your account, and built to remember.",
+  ],
+  returning: [
+    "Incoming transmission from Frontier Command.",
+    "Your civilization has grown without a Commander of its own.",
+    "One has been assigned to you. They will remember every campaign from here on.",
+  ],
+} as const;
+
 const COPY = {
   new: {
     title: "Name your Commander",
@@ -32,11 +46,12 @@ export function PersonalCommanderCeremony({ open, mode, onClose, onChooseDoctrin
   const name = useNamePersonalCommander();
   const [value, setValue] = useState("");
   const [named, setNamed] = useState<PersonalCommander | null>(null);
+  const [stage, setStage] = useState<"transmission" | "naming">("transmission");
   const checked = validateCommanderName(value);
   const copy = COPY[mode];
 
   useEffect(() => {
-    if (open) { setValue(""); setNamed(null); name.reset(); }
+    if (open) { setValue(""); setNamed(null); setStage("transmission"); name.reset(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -49,7 +64,28 @@ export function PersonalCommanderCeremony({ open, mode, onClose, onChooseDoctrin
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(named); }}>
       <DialogContent className="max-w-md border-cyan-300/20 bg-slate-950 text-white" data-testid="commander-ceremony">
-        {named ? (
+        {!named && stage === "transmission" ? (
+          <div className="relative space-y-5 overflow-hidden py-2 text-center" data-testid="ceremony-transmission">
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(103,232,249,0.05)_0px,rgba(103,232,249,0.05)_1px,transparent_1px,transparent_3px)]" />
+            <div className="relative mx-auto h-20 w-20">
+              <span aria-hidden className="commander-emblem-ring absolute inset-0 rounded-full border border-amber-200/50" />
+              <span aria-hidden className="commander-emblem-ring absolute inset-0 rounded-full border border-cyan-200/40 [animation-delay:1.2s]" />
+              <span className="absolute inset-2 grid place-items-center rounded-full border border-amber-200/50 bg-gradient-to-b from-amber-200/20 to-slate-950 text-amber-100 shadow-[0_0_30px_rgba(251,191,36,0.25)]"><Crown className="h-8 w-8" /></span>
+            </div>
+            <DialogTitle className="relative font-mono text-[10px] uppercase tracking-[0.35em] text-cyan-200/80">Frontier Command · priority channel</DialogTitle>
+            <DialogDescription asChild>
+              <div className="relative space-y-2 text-sm leading-relaxed text-white/80">
+                {TRANSMISSION[mode].map((line, i) => (
+                  <p key={i} className="commander-line" style={{ animationDelay: `${0.3 + i * 0.9}s` }}>{line}</p>
+                ))}
+              </div>
+            </DialogDescription>
+            <div className="relative flex flex-col gap-2 sm:flex-row sm:justify-center">
+              <button type="button" autoFocus onClick={() => setStage("naming")} className="commander-line min-h-11 rounded-lg bg-amber-100 px-5 text-xs font-bold uppercase tracking-wider text-slate-950 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-100" style={{ animationDelay: `${0.3 + TRANSMISSION[mode].length * 0.9}s` }} data-testid="ceremony-begin">Answer the call</button>
+              <button type="button" onClick={() => onClose(null)} className="min-h-11 rounded-lg px-4 text-xs text-white/55 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50" data-testid="ceremony-later-intro">Later</button>
+            </div>
+          </div>
+        ) : named ? (
           <div className="space-y-4 text-center" data-testid="ceremony-named">
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-full border border-amber-200/40 bg-amber-200/10 text-amber-100 motion-safe:animate-pulse"><Crown className="h-6 w-6" /></span>
             <DialogTitle className="text-xl">Commander {named.name} reporting</DialogTitle>
