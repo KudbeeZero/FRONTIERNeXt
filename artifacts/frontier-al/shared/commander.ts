@@ -12,6 +12,8 @@ export interface EquippedCommanderIdentity {
   tier: CommanderTier;
   archetype: Archetype | null;
   specialization: string | null;
+  /** "officer" = an equipped Officer NFT; "personal" = the free personal Commander (tier is then the baseline, not a purchase). */
+  kind?: "officer" | "personal";
 }
 
 export interface CommanderPersona {

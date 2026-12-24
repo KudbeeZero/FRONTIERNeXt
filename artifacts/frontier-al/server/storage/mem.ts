@@ -85,7 +85,7 @@ import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
 import type { IStorage } from "./interface";
 import type { BeginCommanderGenesisResult, CommanderDnaProfileV1 } from "@shared/commanderGenesis";
-import { NO_COMMANDER_MESSAGE, commandAuthority, type PersonalCommander } from "@shared/personalCommander";
+import { NO_COMMANDER_MESSAGE, commandAuthority, personalCommanderLockedMessage, type PersonalCommander } from "@shared/personalCommander";
 import { createPrivateCommanderGenesisMaterial } from "../services/commanderGenesis";
 import { resolveParcelFaction, type FactionOwnerLike } from "@shared/factionIdentity";
 import { addStats, createDefaultProfile, recomputeDerived, type PlayerWeaponProfile, type WeaponStats } from "@shared/weapons";
@@ -100,7 +100,7 @@ export class MemStorage implements IStorage {
   /** Persisted weapon-system progression, keyed by playerId (the "memory layer"). */
   private weaponProfiles: Map<string, PlayerWeaponProfile> = new Map();
   /** Private, owner-scoped Genesis records. Never attached to Player/Commander JSON. */
-  private personalCommanders = new Map<string, { id: string; playerId: string; name: string; createdAt: number; renamedAt: number | null }>();
+  private personalCommanders = new Map<string, { id: string; playerId: string; name: string; createdAt: number; renamedAt: number | null; lockedUntil?: number | null }>();
   private commanderGenesisProfiles = new Map<string, {
     kind: "personal" | "officer";
     playerId: string;
@@ -888,11 +888,20 @@ export class MemStorage implements IStorage {
         (b) => b.attackerId === attacker.id && b.status === "pending"
       ).length;
 
+      if (activeAttacks >= maxConcurrent && attackAuthority.basedOnPersonalCommander) {
+        throw new Error(`Attack limit reached. Your Commander leads ${maxConcurrent} attack at a time. Wait for the battle to resolve.`);
+      }
       if (activeAttacks >= maxConcurrent) {
         throw new Error(
           `Attack limit reached. Your ${highestTier} Commander allows ${maxConcurrent} simultaneous attack${maxConcurrent > 1 ? "s" : ""}. Wait for a battle to resolve.`
         );
       }
+    }
+
+    // The personal Commander follows the Officer deployment rule (checked before anything is charged).
+    const personalRecord = !action.commanderId && attackAuthority.basedOnPersonalCommander ? this.personalCommanders.get(attacker.id) : undefined;
+    if (personalRecord?.lockedUntil && Date.now() < personalRecord.lockedUntil) {
+      throw new Error(personalCommanderLockedMessage(personalRecord.lockedUntil, Date.now()));
     }
 
     const totalIron = action.resourcesBurned.iron;
@@ -916,6 +925,8 @@ export class MemStorage implements IStorage {
       // Lock commander for 12 hours
       attacker.commanders[cmdIdx] = { ...cmd, lockedUntil: now + COMMANDER_LOCK_MS };
       cmd.totalKills; // no-op, just referencing for type safety
+    } else if (personalRecord) {
+      personalRecord.lockedUntil = now + COMMANDER_LOCK_MS;
     }
 
     const rawAttackerPower = action.troopsCommitted * 10 + totalIron * 0.5 + totalFuel * 0.8 + commanderBonus;
@@ -1013,6 +1024,7 @@ export class MemStorage implements IStorage {
     return {
       id: record.id, name: record.name, createdAt: record.createdAt, renamedAt: record.renamedAt,
       archetype: this.commanderGenesisProfiles.get(record.id)?.profile.archetype ?? null,
+      lockedUntil: record.lockedUntil ?? null,
     };
   }
 

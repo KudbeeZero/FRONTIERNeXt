@@ -192,6 +192,37 @@ describe.skipIf(!BASE)("free personal Commander attack authorization (DbStorage 
     expect(await state(attacker)).toMatchObject({ iron: 900, fuel: 950, commanders: [] });
   });
 
+  it("the personal Commander takes the Officer deployment lock: after a battle resolves the next attack waits, charging nothing", async () => {
+    const attacker = await newPlayer();
+    await storage.createPersonalCommander(attacker, "Sable");
+    const owner = await newPlayer();
+    const [t1, t2] = [await newParcel(owner), await newParcel(owner)];
+    const first = await attack(attacker, t1);
+    const lock = (await storage.getPersonalCommander(attacker)).lockedUntil;
+    expect(lock).toBeGreaterThan(Date.now() + COMMANDER_LOCK_MS - 60_000);
+    // The battle resolves; the cap is free again, but the Commander is still on its deployment lock.
+    await pool.query("UPDATE battles SET status = 'resolved' WHERE id = $1", [first.id]);
+    await pool.query("UPDATE parcels SET active_battle_id = NULL WHERE id = $1", [t1]);
+    await expect(attack(attacker, t2)).rejects.toThrow(/still leading the last deployment/);
+    expect(await state(attacker)).toMatchObject({ iron: 900, fuel: 950 });
+    expect(await battleCount(attacker)).toBe(1);
+    // Once the lock passes, the Commander leads again.
+    await pool.query("UPDATE personal_commanders SET locked_until = $2 WHERE player_id = $1", [attacker, Date.now() - 1]);
+    await attack(attacker, t2);
+    expect(await battleCount(attacker)).toBe(2);
+  });
+
+  it("sub-parcel strike: the personal Commander's deployment lock applies, so free strikes cannot repeat back to back", async () => {
+    const attacker = await newPlayer();
+    await storage.createPersonalCommander(attacker, "Lark");
+    const owner = await newPlayer();
+    const first = await strike(attacker, await newSubParcel(owner));
+    expect(first.error).toBeUndefined();
+    const second = await strike(attacker, await newSubParcel(owner));
+    expect(second.error).toMatch(/still leading the last deployment/);
+    expect(await state(attacker)).toMatchObject({ iron: 900, fuel: 950 });
+  });
+
   it("sub-parcel strike: an Officer owner must still choose an Officer", async () => {
     const attacker = await newPlayer({ commanders: [officer("sentinel")] });
     await storage.createPersonalCommander(attacker, "Dace");

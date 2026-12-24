@@ -26,7 +26,7 @@ describe("equipped Commander identity", () => {
   it("resolves the active legacy Commander and its owner's Genesis doctrine", async () => {
     const getPlayer = vi.fn(async () => ({ id: "player-1", commander } as Player));
     const getCommanderGenesis = vi.fn(async () => profile);
-    const storage = { getPlayer, getCommanderGenesis } as unknown as Pick<IStorage, "getPlayer" | "getCommanderGenesis">;
+    const storage = { getPlayer, getCommanderGenesis, getPersonalCommander: async () => null } as unknown as Pick<IStorage, "getPlayer" | "getCommanderGenesis" | "getPersonalCommander">;
 
     const result = await resolveEquippedCommanderIdentity("player-1", storage);
 
@@ -39,6 +39,7 @@ describe("equipped Commander identity", () => {
         tier: commander.tier,
         archetype: "sentinel",
         specialization: "Bastion Ward",
+        kind: "officer",
       },
       archetype: "sentinel",
     });
@@ -49,7 +50,8 @@ describe("equipped Commander identity", () => {
     const storage = {
       getPlayer: async () => ({ id: "player-1", commander } as Player),
       getCommanderGenesis,
-    } as unknown as Pick<IStorage, "getPlayer" | "getCommanderGenesis">;
+      getPersonalCommander: async () => null,
+    } as unknown as Pick<IStorage, "getPlayer" | "getCommanderGenesis" | "getPersonalCommander">;
 
     const result = await resolveEquippedCommanderIdentity("player-1", storage);
 
@@ -59,6 +61,7 @@ describe("equipped Commander identity", () => {
       tier: commander.tier,
       archetype: null,
       specialization: null,
+      kind: "officer",
     });
     expect(result.archetype).toBeNull();
   });
@@ -66,14 +69,30 @@ describe("equipped Commander identity", () => {
   it("returns an empty identity when the player has no active Commander", async () => {
     const getCommanderGenesis = vi.fn();
     const storage = {
-      getPlayer: async () => ({ commander: null } as unknown as Player),
+      getPlayer: async () => ({ id: "player-1", commander: null } as unknown as Player),
       getCommanderGenesis,
-    } as unknown as Pick<IStorage, "getPlayer" | "getCommanderGenesis">;
+      getPersonalCommander: async () => null,
+    } as unknown as Pick<IStorage, "getPlayer" | "getCommanderGenesis" | "getPersonalCommander">;
 
     await expect(resolveEquippedCommanderIdentity("player-1", storage)).resolves.toEqual({
       identity: null,
       archetype: null,
     });
     expect(getCommanderGenesis).not.toHaveBeenCalled();
+  });
+
+  it("speaks as the free personal Commander when no Officer is equipped, with its doctrine and only for its own player", async () => {
+    const getPersonalCommander = vi.fn(async () => ({ id: "pc-1", name: "Vesper Kade", createdAt: 1, renamedAt: null, archetype: "diplomat" as const }));
+    const storage = {
+      getPlayer: async () => ({ id: "player-1", commander: null } as unknown as Player),
+      getCommanderGenesis: vi.fn(),
+      getPersonalCommander,
+    } as unknown as Pick<IStorage, "getPlayer" | "getCommanderGenesis" | "getPersonalCommander">;
+
+    const result = await resolveEquippedCommanderIdentity("player-1", storage);
+
+    expect(getPersonalCommander).toHaveBeenCalledWith("player-1");
+    expect(result.identity).toMatchObject({ id: "pc-1", name: "Vesper Kade", archetype: "diplomat", kind: "personal" });
+    expect(result.archetype).toBe("diplomat");
   });
 });

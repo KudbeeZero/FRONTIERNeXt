@@ -261,6 +261,8 @@ export const personalCommanders = pgTable("personal_commanders", {
   name:      varchar("name", { length: 24 }).notNull(),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   renamedAt: bigint("renamed_at", { mode: "number" }),
+  /** Same deployment lock as an Officer's lockedUntil: the personal Commander leads one deployment at a time. */
+  lockedUntil: bigint("locked_until", { mode: "number" }),
 });
 
 export const commanderGenesisProfiles = pgTable("commander_genesis_profiles", {

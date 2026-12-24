@@ -27,6 +27,8 @@ export interface PersonalCommander {
   renamedAt: number | null;
   /** The player's chosen doctrine once the Genesis ceremony has been performed. Never the DNA or its seed. */
   archetype: Archetype | null;
+  /** While set and in the future, the Commander is leading a deployment and cannot lead another (Officer rule). */
+  lockedUntil?: number | null;
 }
 
 export type CommanderNameResult = { ok: true; name: string } | { ok: false; error: string };
@@ -65,6 +67,13 @@ export function commandAuthority(input: { isAI: boolean; officerCount: number; h
   if (input.officerCount > 0) return { canAttack: true, blocker: null, basedOnPersonalCommander: false };
   if (input.hasPersonalCommander) return { canAttack: true, blocker: null, basedOnPersonalCommander: true };
   return { canAttack: false, blocker: "no_commander", basedOnPersonalCommander: false };
+}
+
+/** Shown when the personal Commander is still on a deployment lock (the same 12-hour rule as an Officer). */
+export function personalCommanderLockedMessage(lockedUntil: number, now: number): string {
+  const mins = Math.max(1, Math.ceil((lockedUntil - now) / 60_000));
+  const wait = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+  return `Your Commander is still leading the last deployment. Ready again in ${wait}.`;
 }
 
 export const NO_COMMANDER_MESSAGE = "Name your Commander to launch an attack. It is free and takes a moment.";

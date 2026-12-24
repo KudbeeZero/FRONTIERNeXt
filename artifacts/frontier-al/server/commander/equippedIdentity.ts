@@ -7,16 +7,34 @@ export interface EquippedCommanderResolution {
   archetype: Archetype | null;
 }
 
-type CommanderIdentityStorage = Pick<IStorage, "getPlayer" | "getCommanderGenesis">;
+type CommanderIdentityStorage = Pick<IStorage, "getPlayer" | "getCommanderGenesis" | "getPersonalCommander">;
 
-/** Resolve the active legacy Commander and its private owner-scoped Genesis profile. */
+/**
+ * Who speaks in the terminal: the equipped Officer (with its owner-scoped Genesis doctrine), or, for a player with
+ * no Officer equipped, their free personal Commander once named. Never another player's Commander.
+ */
 export async function resolveEquippedCommanderIdentity(
   playerId: string,
   storage: CommanderIdentityStorage,
 ): Promise<EquippedCommanderResolution> {
   const player = await storage.getPlayer(playerId);
   const commander = player?.commander;
-  if (!player || !commander) return { identity: null, archetype: null };
+  if (!player) return { identity: null, archetype: null };
+  if (!commander) {
+    const personal = await storage.getPersonalCommander(player.id);
+    if (!personal) return { identity: null, archetype: null };
+    return {
+      identity: {
+        id: personal.id,
+        name: personal.name,
+        tier: "sentinel",
+        archetype: personal.archetype,
+        specialization: personal.archetype ? ARCHETYPE_SPECIALIZATIONS[personal.archetype] : null,
+        kind: "personal",
+      },
+      archetype: personal.archetype,
+    };
+  }
 
   const profile = await storage.getCommanderGenesis(player.id, commander.id);
   const archetype = profile?.archetype ?? null;
@@ -27,6 +45,7 @@ export async function resolveEquippedCommanderIdentity(
       tier: commander.tier,
       archetype,
       specialization: archetype ? ARCHETYPE_SPECIALIZATIONS[archetype] : null,
+      kind: "officer",
     },
     archetype,
   };

@@ -11,8 +11,12 @@ CREATE TABLE IF NOT EXISTS personal_commanders (
   player_id   VARCHAR(36) NOT NULL UNIQUE REFERENCES players(id) ON DELETE CASCADE,
   name        VARCHAR(24) NOT NULL CHECK (char_length(name) BETWEEN 2 AND 24),
   created_at  BIGINT NOT NULL,
-  renamed_at  BIGINT
+  renamed_at  BIGINT,
+  -- Deployment lock, the same rule as an Officer's lockedUntil (COMMANDER_LOCK_MS per deployment).
+  locked_until BIGINT
 );
+-- Databases that already created the table in a preview build get the column too.
+ALTER TABLE personal_commanders ADD COLUMN IF NOT EXISTS locked_until BIGINT;
 
 CREATE TABLE IF NOT EXISTS commander_genesis_profiles (
   commander_id       VARCHAR(36) PRIMARY KEY,

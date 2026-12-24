@@ -150,7 +150,7 @@ import {
   type CommanderDnaProfileV1,
 } from "@shared/commanderGenesis";
 import { createPrivateCommanderGenesisMaterial } from "../services/commanderGenesis";
-import { NO_COMMANDER_MESSAGE, commandAuthority, type PersonalCommander } from "@shared/personalCommander";
+import { NO_COMMANDER_MESSAGE, commandAuthority, personalCommanderLockedMessage, type PersonalCommander } from "@shared/personalCommander";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
 import { deriveOutcome, isResolvable, hashResolution, type ResolutionFact } from "../engine/markets/resolve.js";
 import {
@@ -712,6 +712,7 @@ export class DbStorage implements IStorage {
     return {
       id: row.id, name: row.name, createdAt: row.createdAt, renamedAt: row.renamedAt,
       archetype: genesis ? canonicalArchetype(genesis.archetype) : null,
+      lockedUntil: row.lockedUntil ?? null,
     };
   }
 
@@ -1612,10 +1613,11 @@ export class DbStorage implements IStorage {
       // ── Commander gate ────────────────────────────────────────────────────
       const attackerCommanders = (attackerRow.commanders ?? []) as CommanderAvatar[];
       // A purchased Officer OR a named personal Commander authorises the attack. Nothing else about the gate changed.
+      const personalRow = attackerRow.isAi ? null : await this.personalCommanderRow(tx as unknown as DB, attackerRow.id);
       const attackAuthority = commandAuthority({
         isAI: !!attackerRow.isAi,
         officerCount: attackerCommanders.length,
-        hasPersonalCommander: !!(await this.personalCommanderRow(tx as unknown as DB, attackerRow.id)),
+        hasPersonalCommander: !!personalRow,
       });
       if (!attackAuthority.canAttack) throw new Error(NO_COMMANDER_MESSAGE);
 
@@ -1637,6 +1639,9 @@ export class DbStorage implements IStorage {
             )
           );
 
+        if (count >= maxConcurrent && attackAuthority.basedOnPersonalCommander) {
+          throw new Error(`Attack limit reached. Your Commander leads ${maxConcurrent} attack at a time. Wait for the battle to resolve.`);
+        }
         if (count >= maxConcurrent) {
           throw new Error(
             `Attack limit reached. Your ${highestTier} Commander allows ${maxConcurrent} simultaneous attack${maxConcurrent > 1 ? "s" : ""}. Wait for a battle to resolve.`
@@ -1663,6 +1668,10 @@ export class DbStorage implements IStorage {
         commanderBonus = cmd.attackBonus;
         commanderId = cmd.id;
         commanders[cmdIdx] = { ...cmd, lockedUntil: now + COMMANDER_LOCK_MS };
+      } else if (attackAuthority.basedOnPersonalCommander && personalRow) {
+        // The personal Commander follows the Officer deployment rule: one deployment, then COMMANDER_LOCK_MS.
+        if (personalRow.lockedUntil && now < personalRow.lockedUntil) throw new Error(personalCommanderLockedMessage(personalRow.lockedUntil, now));
+        await tx.update(personalCommandersTable).set({ lockedUntil: now + COMMANDER_LOCK_MS }).where(eq(personalCommandersTable.id, personalRow.id));
       }
 
       const battleId = randomUUID();
@@ -2924,10 +2933,11 @@ export class DbStorage implements IStorage {
       const commanderIdx = params.commanderId ? cmds.findIndex(c => c.id === params.commanderId) : -1;
       // With no Officer at all, a named personal Commander may strike (no Officer bonus, nothing to lock).
       // A player who owns Officers must still name one, exactly as before.
+      const strikePersonalRow = await this.personalCommanderRow(tx as unknown as DB, attackerId);
       const strikeAuthority = commandAuthority({
         isAI: false,
         officerCount: cmds.length,
-        hasPersonalCommander: !!(await this.personalCommanderRow(tx as unknown as DB, attackerId)),
+        hasPersonalCommander: !!strikePersonalRow,
       });
       const strikeWithPersonalCommander = strikeAuthority.basedOnPersonalCommander && !params.commanderId;
       if (commanderIdx < 0 && !strikeWithPersonalCommander) {
@@ -2936,6 +2946,10 @@ export class DbStorage implements IStorage {
       const cmd = commanderIdx >= 0 ? cmds[commanderIdx] : null;
       if (cmd && cmd.lockedUntil && Date.now() < cmd.lockedUntil) {
         return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Commander is locked (on cooldown)" };
+      }
+      // A strike led by the personal Commander takes the same deployment lock an Officer would.
+      if (strikeWithPersonalCommander && strikePersonalRow?.lockedUntil && Date.now() < strikePersonalRow.lockedUntil) {
+        return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: personalCommanderLockedMessage(strikePersonalRow.lockedUntil, Date.now()) };
       }
       const commanderBonus = cmd ? cmd.attackBonus : 0;
 
@@ -2979,6 +2993,9 @@ export class DbStorage implements IStorage {
         crystal:    attackerRow.crystal - params.crystal,
         commanders: newCommanders,
       }).where(eq(playersTable.id, attackerId));
+      if (strikeWithPersonalCommander && strikePersonalRow) {
+        await tx.update(personalCommandersTable).set({ lockedUntil: now + COMMANDER_LOCK_MS }).where(eq(personalCommandersTable.id, strikePersonalRow.id));
+      }
 
       if (attackerWins) {
         // Transfer ownership

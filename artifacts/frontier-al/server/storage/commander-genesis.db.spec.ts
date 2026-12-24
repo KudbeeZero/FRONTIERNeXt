@@ -25,8 +25,17 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
   let rivalId: string;
   let commanderId: string;
 
+  // Its own throwaway database: the shared test database already holds the full schema (and a real players table).
+  const ownDatabase = `cgen_${randomUUID().slice(0, 8)}`;
+  const ownUrl = () => { const u = new URL(databaseUrl!); u.pathname = `/${ownDatabase}`; return u.toString(); };
+
   beforeAll(async () => {
-    client = new Client({ connectionString: databaseUrl });
+    const admin = new Client({ connectionString: databaseUrl });
+    await admin.connect();
+    await admin.query(`CREATE DATABASE ${ownDatabase}`);
+    await admin.end();
+    process.env.DATABASE_URL = ownUrl();
+    client = new Client({ connectionString: ownUrl() });
     await client.connect();
     await client.query("CREATE TABLE players (id varchar(36) PRIMARY KEY, commanders jsonb NOT NULL DEFAULT '[]'::jsonb)");
     await client.query(readFileSync(new URL("../../migrations/0020_commander_genesis_profiles.sql", import.meta.url), "utf8"));
@@ -44,6 +53,11 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
 
   afterAll(async () => {
     await client?.end();
+    process.env.DATABASE_URL = databaseUrl;
+    const admin = new Client({ connectionString: databaseUrl });
+    await admin.connect();
+    await admin.query(`DROP DATABASE IF EXISTS ${ownDatabase} WITH (FORCE)`);
+    await admin.end();
   });
 
   it("keeps a legacy Commander unseeded until an owner begins Genesis", async () => {
@@ -80,7 +94,7 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
     expect(JSON.stringify(profile)).not.toContain(stored.private_seed);
     expect(JSON.stringify(profile)).not.toMatch(/privateSeed|\"seed\"/i);
 
-    const reconnect = new Client({ connectionString: databaseUrl });
+    const reconnect = new Client({ connectionString: ownUrl() });
     await reconnect.connect();
     try {
       const row = (await reconnect.query("SELECT archetype, generator_version, dna, dna_hash FROM commander_genesis_profiles WHERE commander_id = $1", [commanderId])).rows[0];
@@ -128,7 +142,7 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
       expect(renamed.renamedAt).not.toBeNull();
       expect(await storage.getPersonalCommander(rival)).toBeNull();
       await expect(storage.renamePersonalCommander(rival, "Nope")).rejects.toThrow(/not found/i);
-      const reconnect = new Client({ connectionString: databaseUrl });
+      const reconnect = new Client({ connectionString: ownUrl() });
       await reconnect.connect();
       try {
         const row = (await reconnect.query("SELECT name FROM personal_commanders WHERE player_id = $1", [id])).rows[0];
