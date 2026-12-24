@@ -116,6 +116,17 @@ describe("buildWelcomeBriefing", () => {
     expect(b.actions.map((a) => a.kind)).toEqual(["view_defenses", "collect", "build"]);
   });
 
+  it("counts territories and those still building, and names the first one to open", () => {
+    const building = { base: { buildings: {}, construction: { type: "mine", level: 1, startedAt: NOW - 1, completesAt: NOW + 1 }, stock: {}, accruedAt: NOW } };
+    const b = buildWelcomeBriefing({
+      ...base,
+      context: { now: NOW, awayMs: 1, completed: [], battles: [], overview: { advice: { code: "done" }, territories: [territory(4), territory(5, building), territory(6, building)] } as any },
+    });
+    expect(b.territories).toEqual({ count: 3, constructing: 2, firstParcelId: "parcel-4" });
+    const none = buildWelcomeBriefing({ ...base, context: { now: NOW, awayMs: 1, completed: [], battles: [], overview: { advice: { code: "claim_starter" }, territories: [] } as any } });
+    expect(none.territories).toEqual({ count: 0, constructing: 0, firstParcelId: null });
+  });
+
   it("recalls an older memory instead of repeating what happened while the player was away", () => {
     const b = buildWelcomeBriefing({
       ...base,
@@ -184,6 +195,9 @@ describe("buildWelcomeBriefing", () => {
   it("formats time away for people", () => {
     expect(formatAway(null)).toBe("since your first landing");
     expect(formatAway(5 * 60_000)).toBe("5 minutes");
+    expect(formatAway(60_000)).toBe("1 minute");
+    expect(formatAway(0)).toBe("1 minute");
+    expect(formatAway(30_000)).toBe("1 minute");
     expect(formatAway(3 * 3_600_000)).toBe("3 hours");
     expect(formatAway(4 * 86_400_000)).toBe("4 days");
   });
