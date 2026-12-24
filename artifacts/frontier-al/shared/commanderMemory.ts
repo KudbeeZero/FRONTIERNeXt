@@ -246,9 +246,13 @@ export function buildWelcomeBriefing(input: {
     officerReports.unshift(`I am still regrouping after our last attack: ready in ${formatAway(commander.lockedUntil - now)}`);
   }
 
-  const remembered = [...input.memories]
-    .filter((m) => m.kind !== "objective")
+  // Recall something the away report does not already say: skip battles fought since the last visit,
+  // unless they are all the Commander remembers yet.
+  const rank = (ms: typeof input.memories) => [...ms]
     .sort((a, b) => b.importance - a.importance || a.occurredAt - b.occurredAt)[0]?.title ?? null;
+  const recallable = input.memories.filter((m) => m.kind !== "objective");
+  const reported = (m: (typeof input.memories)[number]) => m.kind === "battle" && lastSeenAt !== null && m.occurredAt > lastSeenAt;
+  const remembered = rank(recallable.filter((m) => !reported(m))) ?? rank(recallable);
 
   const actions: WelcomeAction[] = [];
   const push = (a: WelcomeAction) => { if (actions.length < 3 && !actions.some((x) => x.kind === a.kind && ("parcelId" in x ? x.parcelId : null) === ("parcelId" in a ? a.parcelId : null))) actions.push(a); };

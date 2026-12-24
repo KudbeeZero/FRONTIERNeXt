@@ -116,6 +116,40 @@ describe("buildWelcomeBriefing", () => {
     expect(b.actions.map((a) => a.kind)).toEqual(["view_defenses", "collect", "build"]);
   });
 
+  it("recalls an older memory instead of repeating what happened while the player was away", () => {
+    const b = buildWelcomeBriefing({
+      ...base,
+      memories: [
+        { title: "We lost Plot #4 to KRONOS.", importance: 3 as const, occurredAt: NOW - 3_600_000, kind: "battle" as const },
+        { title: "Our first settlement: Plot #4", importance: 3 as const, occurredAt: NOW - 9 * 3_600_000, kind: "first_settlement" as const },
+        { title: "You named me Vesper", importance: 3 as const, occurredAt: NOW - 10 * 3_600_000, kind: "naming" as const },
+      ],
+      context: { now: NOW, awayMs: 3 * 3_600_000, completed: [], battles: [], overview: { advice: null, territories: [] } as any },
+    });
+    expect(b.remembered).toBe("You named me Vesper");
+  });
+
+  it("does not recall a battle the away report already covers, even if it is the oldest memory", () => {
+    const b = buildWelcomeBriefing({
+      ...base,
+      memories: [
+        { title: "We lost Plot #4 to KRONOS.", importance: 3 as const, occurredAt: NOW - 2 * 3_600_000, kind: "battle" as const },
+        { title: "You named me Vesper", importance: 3 as const, occurredAt: NOW - 3_600_000, kind: "naming" as const },
+      ],
+      context: { now: NOW, awayMs: 3 * 3_600_000, completed: [], battles: [], overview: { advice: null, territories: [] } as any },
+    });
+    expect(b.remembered).toBe("You named me Vesper");
+  });
+
+  it("still recalls something on a first return when every memory is new", () => {
+    const b = buildWelcomeBriefing({
+      ...base,
+      memories: [{ title: "We lost Plot #4 to KRONOS.", importance: 3 as const, occurredAt: NOW - 3_600_000, kind: "battle" as const }],
+      context: { now: NOW, awayMs: 3 * 3_600_000, completed: [], battles: [], overview: { advice: null, territories: [] } as any },
+    });
+    expect(b.remembered).toBe("We lost Plot #4 to KRONOS.");
+  });
+
   it("never offers more than three actions and falls back to opening a base", () => {
     const b = buildWelcomeBriefing({
       ...base, officers: [], commander: null, memories: [],
