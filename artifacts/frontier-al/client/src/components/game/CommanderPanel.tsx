@@ -25,6 +25,7 @@ import { AvatarCard } from "./commander/AvatarCard";
 import { CommanderGenesisProfile } from "./CommanderGenesisProfile";
 import { CommanderIdentityMark } from "./commander/CommanderIdentityMark";
 import { CommandNetworkPanel } from "./commander/CommandNetworkPanel";
+import { CommanderMemoryPanel } from "./commander/CommanderMemoryPanel";
 import { requestCommanderNaming, usePersonalCommander } from "@/lib/personalCommander";
 import { BASELINE_CONCURRENT_ATTACKS } from "@shared/personalCommander";
 import { SubParcelGridPicker } from "./commander/SubParcelGridPicker";
@@ -441,6 +442,8 @@ export function CommanderPanel({
             activeBattles={activeBattleCount}
             onGetOfficer={isDevPlayer ? undefined : () => setShowMintSection(true)}
           />
+
+          {personalCommander && <CommanderMemoryPanel playerId={player.id} />}
 
           {/* ── Pending NFT Claims (terminal console — type or click to claim) ── */}
           {pendingNftPlots.length > 0 && (() => {

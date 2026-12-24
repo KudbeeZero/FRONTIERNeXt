@@ -104,3 +104,40 @@ export function useTerminalPrefs(playerId: string | undefined) {
     },
   });
 }
+
+// ── Commander memory and the welcome-back briefing ─────────────────────────────
+
+export interface WelcomeResponse {
+  show: boolean;
+  lastSeenAt: number | null;
+  briefing: import("@shared/commanderMemory").WelcomeBriefing;
+}
+
+/** Read once on arrival. Reading does not mark the visit; markWelcomeSeen does. */
+export function useWelcomeBriefing(playerId: string | undefined) {
+  return useQuery<WelcomeResponse>({
+    queryKey: ["commander-welcome", playerId],
+    queryFn: () => get(`/api/commander/${playerId}/welcome`),
+    enabled: !!playerId,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+}
+
+export async function markWelcomeSeen(playerId: string): Promise<void> {
+  await post("/api/actions/commander/welcome-seen", { playerId });
+}
+
+export function useCommanderMemories(playerId: string | undefined) {
+  return useQuery<{ memories: import("@shared/commanderMemory").CommanderMemory[] }>({
+    queryKey: ["commander-memories", playerId],
+    queryFn: () => get(`/api/commander/${playerId}/memories`),
+    enabled: !!playerId,
+    staleTime: 30_000,
+  });
+}
+
+export async function fetchCommanderMemoryMarkdown(playerId: string): Promise<string> {
+  return (await get<{ markdown: string }>(`/api/commander/${playerId}/memories?format=markdown`)).markdown;
+}

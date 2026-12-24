@@ -21,6 +21,8 @@ import { shouldAnswerFirst, terminalReply } from "../intelligence/commanderReply
 import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../commander/session";
 import { applyDoctrineVoice } from "../commander/genesisVoice";
 import { resolveEquippedCommanderIdentity } from "../commander/equippedIdentity";
+import { listMemories, recordMemories } from "../commander/memory";
+import { buildWelcomeBriefing, deriveMemories, memoriesToMarkdown, type WelcomeBriefing } from "@shared/commanderMemory";
 import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchases, submitPurchase } from "../purchase/service";
 
 /** A returning player gets a fresh briefing after this long away. */
@@ -132,6 +134,57 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
         status: threatStatus(context),
         prefs: await getPrefs(playerId),
       };
+    },
+  ));
+
+  // ── Commander memory and the welcome-back briefing ──────────────────────────
+
+  /** Derive what the personal Commander should remember from verified state, and record anything new. */
+  const rememberFor = async (playerId: string, context: Awaited<ReturnType<typeof contextFor>>, now: number) => {
+    const [personal, player] = await Promise.all([storage.getPersonalCommander(playerId), storage.getPlayer(playerId)]);
+    const officers = (player?.commanders ?? []).map((o) => ({ id: o.id, name: o.name, tier: o.tier, lockedUntil: o.lockedUntil }));
+    await recordMemories(playerId, deriveMemories({
+      now,
+      commander: personal ? { id: personal.id, name: personal.name, createdAt: personal.createdAt, archetype: personal.archetype } : null,
+      context,
+      officers,
+      equippedOfficerId: player?.commander?.id ?? null,
+    }), now);
+    return { personal, officers };
+  };
+
+  // Read-only for the visit clock: the welcome card is marked seen with welcome-seen, so a reload shows it again.
+  app.get("/api/commander/:playerId/welcome", as(
+    z.object({ playerId: z.string() }),
+    params,
+    async ({ playerId }): Promise<{ show: boolean; lastSeenAt: number | null; briefing: WelcomeBriefing }> => {
+      const now = Date.now();
+      const { player } = await store.snapshot(playerId);
+      const context = await contextFor(playerId, null, player.lastSeenAt, now);
+      const { personal, officers } = await rememberFor(playerId, context, now);
+      const memories = await listMemories(playerId);
+      const show = player.lastSeenAt !== null && now - player.lastSeenAt > BRIEFING_AFTER_MS;
+      return {
+        show,
+        lastSeenAt: player.lastSeenAt,
+        briefing: buildWelcomeBriefing({ context, lastSeenAt: player.lastSeenAt, commander: personal, officers, memories }),
+      };
+    },
+  ));
+
+  app.post("/api/actions/commander/welcome-seen", as(z.object({ playerId: z.string() }), body, async ({ playerId }) => {
+    await store.touch(playerId, Date.now());
+    return { ok: true };
+  }));
+
+  app.get("/api/commander/:playerId/memories", as(
+    z.object({ playerId: z.string(), format: z.enum(["json", "markdown"]).optional() }),
+    params,
+    async ({ playerId, format }) => {
+      const memories = await listMemories(playerId);
+      if (format !== "markdown") return { memories };
+      const personal = await storage.getPersonalCommander(playerId);
+      return { markdown: memoriesToMarkdown(personal?.name ?? "Your Commander", memories) };
     },
   ));
 

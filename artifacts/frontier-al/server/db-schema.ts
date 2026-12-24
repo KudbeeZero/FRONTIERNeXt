@@ -20,6 +20,7 @@ import {
   index,
   unique,
   check,
+  smallint,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { ResolutionSource } from "@shared/schema";
@@ -845,6 +846,30 @@ export const territoryPlayers = pgTable("territory_players", {
   lastSeenAt:       bigint("last_seen_at", { mode: "number" }),
   prefs:            jsonb("prefs").$type<object>(),
 });
+
+/** What a player's personal Commander remembers (shared/commanderMemory.ts). One row per deterministic memory key. */
+export const commanderMemories = pgTable(
+  "commander_memories",
+  {
+    id:         varchar("id", { length: 36 }).primaryKey(),
+    playerId:   varchar("player_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+    kind:       varchar("kind", { length: 24 }).notNull(),
+    memoryKey:  varchar("memory_key", { length: 160 }).notNull(),
+    occurredAt: bigint("occurred_at", { mode: "number" }).notNull(),
+    title:      varchar("title", { length: 200 }).notNull(),
+    body:       text("body").notNull(),
+    refs:       jsonb("refs").$type<object>().notNull().default({}),
+    importance: smallint("importance").notNull().default(1),
+    recordedAt: bigint("recorded_at", { mode: "number" }).notNull(),
+  },
+  (t) => ({
+    playerKey: unique("commander_memories_player_id_memory_key_key").on(t.playerId, t.memoryKey),
+    playerIdx: index("commander_memories_player_idx").on(t.playerId, t.occurredAt),
+    // Mirrors migrations/0022 so databases built from this schema carry the same constraints.
+    kindCheck: check("commander_memories_kind_check", sql`${t.kind} IN ('naming','preference','first_settlement','territory','construction','battle','officer','objective')`),
+    importanceCheck: check("commander_memories_importance_check", sql`${t.importance} BETWEEN 1 AND 3`),
+  }),
+);
 
 /** Tactical terminal history: what the player asked and what the commander reported. */
 export const commanderMessages = pgTable(
