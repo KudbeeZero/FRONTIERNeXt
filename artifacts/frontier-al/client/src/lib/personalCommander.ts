@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BASELINE_CONCURRENT_ATTACKS, type PersonalCommander } from "@shared/personalCommander";
+import { BASELINE_CONCURRENT_ATTACKS, NO_COMMANDER_MESSAGE, personalCommanderLockedMessage, type PersonalCommander } from "@shared/personalCommander";
 import type { Battle } from "@shared/schema";
 import { apiRequest } from "./queryClient";
 
@@ -9,14 +9,18 @@ export interface PersonalCommanderResponse {
   commander: PersonalCommander | null;
 }
 
-export const personalCommanderQueryKey = ["/api/personal-commander"] as const;
+/**
+ * Cache key for the signed-in player's personal Commander. The server answers from the session; the player id in
+ * the key keeps one player's Commander out of the next player's cache in the same browser.
+ */
+export const personalCommanderQueryKey = (playerId: string | null | undefined) => ["/api/personal-commander", playerId ?? null] as const;
 
 /** The signed-in player's own personal Commander. Identity comes from the session, never from an id. */
-export function usePersonalCommander(enabled: boolean) {
+export function usePersonalCommander(playerId: string | null | undefined, enabled = true) {
   return useQuery<PersonalCommanderResponse>({
-    queryKey: personalCommanderQueryKey,
+    queryKey: personalCommanderQueryKey(playerId),
     queryFn: async () => (await apiRequest("GET", "/api/personal-commander")).json(),
-    enabled,
+    enabled: enabled && !!playerId,
     staleTime: 60_000,
     retry: false,
   });
@@ -36,21 +40,21 @@ export function describeNamingError(error: unknown): string {
   return "Your Commander could not be named just now. Nothing was lost; try again.";
 }
 
-export function useNamePersonalCommander() {
+export function useNamePersonalCommander(playerId: string | null | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (name: string) =>
       (await (await apiRequest("POST", "/api/personal-commander", { name })).json()) as PersonalCommanderResponse & { created: boolean },
-    onSuccess: (result) => queryClient.setQueryData<PersonalCommanderResponse>(personalCommanderQueryKey, { status: "named", commander: result.commander }),
+    onSuccess: (result) => queryClient.setQueryData<PersonalCommanderResponse>(personalCommanderQueryKey(playerId), { status: "named", commander: result.commander }),
   });
 }
 
-export function useRenamePersonalCommander() {
+export function useRenamePersonalCommander(playerId: string | null | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (name: string) =>
       (await (await apiRequest("PATCH", "/api/personal-commander", { name })).json()) as PersonalCommanderResponse,
-    onSuccess: (result) => queryClient.setQueryData<PersonalCommanderResponse>(personalCommanderQueryKey, { status: "named", commander: result.commander }),
+    onSuccess: (result) => queryClient.setQueryData<PersonalCommanderResponse>(personalCommanderQueryKey(playerId), { status: "named", commander: result.commander }),
   });
 }
 
@@ -135,4 +139,37 @@ export function attackReadiness(input: {
     return { kind: "personal", lead: evaluatePersonalLead(input.playerId, input.battles, input.personalCommander.lockedUntil, input.now) };
   }
   return { kind: "needs_naming" };
+}
+
+export interface StrikeLeaderStatus {
+  state: "officer" | "officers_locked" | "ready" | "regrouping" | "needs_naming";
+  canStrike: boolean;
+  /** Time left on the personal Commander's deployment lock; 0 otherwise. */
+  remainingMs: number;
+  label: string;
+}
+
+/**
+ * Who would lead a sub-parcel strike, shown before the player submits. Officers keep their own rules; a player with
+ * none is led by their personal Commander, which shares the Officer 12-hour deployment lock (the server enforces it
+ * and answers with the same sentence).
+ */
+export function strikeLeaderStatus(input: {
+  officerCount: number;
+  officersLocked: boolean;
+  personalCommander: PersonalCommander | null | undefined;
+  now: number;
+}): StrikeLeaderStatus {
+  if (input.officerCount > 0) {
+    return input.officersLocked
+      ? { state: "officers_locked", canStrike: false, remainingMs: 0, label: "All Officers are deployed" }
+      : { state: "officer", canStrike: true, remainingMs: 0, label: "Your Officer leads this strike" };
+  }
+  const commander = input.personalCommander;
+  if (!commander) return { state: "needs_naming", canStrike: false, remainingMs: 0, label: NO_COMMANDER_MESSAGE };
+  const remainingMs = commander.lockedUntil && commander.lockedUntil > input.now ? commander.lockedUntil - input.now : 0;
+  if (remainingMs > 0) {
+    return { state: "regrouping", canStrike: false, remainingMs, label: personalCommanderLockedMessage(commander.lockedUntil!, input.now) };
+  }
+  return { state: "ready", canStrike: true, remainingMs: 0, label: `${commander.name} leads this strike` };
 }

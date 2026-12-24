@@ -17,6 +17,8 @@ const DOCTRINE_NAMES: Record<Archetype, string> = {
 };
 
 export interface CommandNetworkPanelProps {
+  /** The signed-in player; scopes the cached Commander after a rename. */
+  playerId: string;
   /** undefined while loading, null when the player has not named a Commander yet. */
   personalCommander: PersonalCommander | null | undefined;
   officers: CommanderAvatar[];
@@ -27,8 +29,8 @@ export interface CommandNetworkPanelProps {
   className?: string;
 }
 
-function RenameForm({ commander, onDone }: { commander: PersonalCommander; onDone: () => void }) {
-  const rename = useRenamePersonalCommander();
+function RenameForm({ playerId, commander, onDone }: { playerId: string; commander: PersonalCommander; onDone: () => void }) {
+  const rename = useRenamePersonalCommander(playerId);
   const [value, setValue] = useState(commander.name);
   const checked = validateCommanderName(value);
   const unchanged = checked.ok && checked.name === commander.name;
@@ -70,7 +72,7 @@ function officerStatus(officer: CommanderAvatar): { label: string; tone: "ready"
  * The command structure at a glance: the player's personal Commander on top, their Officers below.
  * Officer-to-territory assignment is not built yet, so every Officer is shown as unassigned rather than guessed.
  */
-export function CommandNetworkPanel({ personalCommander, officers, territoryCount, activeBattles, onGetOfficer, className }: CommandNetworkPanelProps) {
+export function CommandNetworkPanel({ playerId, personalCommander, officers, territoryCount, activeBattles, onGetOfficer, className }: CommandNetworkPanelProps) {
   const [renaming, setRenaming] = useState(false);
   return (
     <section aria-label="Command network" data-testid="command-network" className={cn("rounded-xl border border-cyan-300/15 bg-slate-950/70 p-3", className)}>
@@ -99,7 +101,7 @@ export function CommandNetworkPanel({ personalCommander, officers, territoryCoun
                   {personalCommander.archetype ? DOCTRINE_NAMES[personalCommander.archetype] : "No doctrine yet — choose one below"} · {territoryCount} {territoryCount === 1 ? "territory" : "territories"} · {activeBattles} active {activeBattles === 1 ? "battle" : "battles"}
                 </p>
                 <p className="mt-1 text-[9px] leading-relaxed text-white/40">Free and tied to your account. It cannot be bought, sold, transferred or lost, and what it remembers stays private to you.</p>
-                {renaming ? <RenameForm commander={personalCommander} onDone={() => setRenaming(false)} /> : (
+                {renaming ? <RenameForm playerId={playerId} commander={personalCommander} onDone={() => setRenaming(false)} /> : (
                   <button type="button" onClick={() => setRenaming(true)} className="mt-1.5 text-[10px] text-cyan-100/80 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-100">Rename</button>
                 )}
               </>

@@ -16,7 +16,7 @@ function render(props: Partial<CommandNetworkPanelProps>) {
   return renderToStaticMarkup(createElement(
     QueryClientProvider,
     { client: new QueryClient() },
-    createElement(CommandNetworkPanel, { personalCommander: personal, officers: [], territoryCount: 1, activeBattles: 0, ...props }),
+    createElement(CommandNetworkPanel, { playerId: "player-1", personalCommander: personal, officers: [], territoryCount: 1, activeBattles: 0, ...props }),
   ));
 }
 

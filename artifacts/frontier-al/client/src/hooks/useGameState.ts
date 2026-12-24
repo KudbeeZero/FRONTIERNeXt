@@ -81,6 +81,8 @@ export function useAttack() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/game/state"] });
+      // A free player's Commander now carries the deployment lock (the key root covers every player's entry).
+      queryClient.invalidateQueries({ queryKey: ["/api/personal-commander"] });
     },
   });
 }

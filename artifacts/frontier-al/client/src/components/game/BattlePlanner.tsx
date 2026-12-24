@@ -162,7 +162,7 @@ export function BattlePlanner({
     [commanders, battles, now],
   );
   // A player without an Officer leads attacks with their free personal Commander (one at a time, no bonus).
-  const personalQuery = usePersonalCommander(true);
+  const personalQuery = usePersonalCommander(player.id);
   const personalCommander = personalQuery.data?.commander ?? null;
   const readiness = useMemo(
     () => attackReadiness({ officerCount: commanders.length, personalCommander, playerId: player.id, battles, now }),

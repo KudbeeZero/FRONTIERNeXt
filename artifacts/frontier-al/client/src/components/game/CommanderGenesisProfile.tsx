@@ -250,7 +250,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
     onSuccess: result => {
       queryClient.setQueryData(queryKey, result);
       // The personal Commander's summary carries its doctrine; refresh it so every surface agrees.
-      if (isPersonal) void queryClient.invalidateQueries({ queryKey: personalCommanderQueryKey });
+      if (isPersonal) void queryClient.invalidateQueries({ queryKey: personalCommanderQueryKey(null).slice(0, 1) });
       setReviewing(false);
     },
   });

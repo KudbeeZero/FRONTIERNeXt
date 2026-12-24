@@ -7,7 +7,8 @@
 // signing required. The auth transaction is never submitted to the chain.
 
 import algosdk from "algosdk";
-import { apiRequest } from "./queryClient";
+import { apiRequest, queryClient } from "./queryClient";
+import { clearPrivateQueries } from "./accountCache";
 import { getTransactionParams, signTransactionWithActiveWallet } from "./algorand";
 import { setAuthToken, clearAuthToken } from "./authToken";
 
@@ -71,4 +72,6 @@ export async function logoutWallet(): Promise<void> {
     /* best-effort */
   }
   clearAuthToken();
+  // Nothing private outlives the session in this tab (Commander, memories, briefing, territory).
+  clearPrivateQueries(queryClient);
 }

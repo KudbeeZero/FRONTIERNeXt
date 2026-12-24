@@ -7,6 +7,7 @@ import {
   describeNamingError,
   evaluatePersonalLead,
   isCeremonyDeferred,
+  strikeLeaderStatus,
 } from "./personalCommander";
 import { resolveLaunchState, type CommanderEvaluation } from "./battlePlanner";
 
@@ -86,5 +87,29 @@ describe("naming errors and the Later choice", () => {
     deferCeremony("a", storage);
     expect(isCeremonyDeferred("a", storage)).toBe(true);
     expect(isCeremonyDeferred("b", storage)).toBe(false);
+  });
+});
+
+describe("strikeLeaderStatus", () => {
+  const NOW = 1_000_000_000;
+  const named = { id: "pc", name: "Vesper", createdAt: 1, renamedAt: null, archetype: null };
+  it("says a named Commander is ready to lead the strike", () => {
+    const s = strikeLeaderStatus({ officerCount: 0, officersLocked: false, personalCommander: { ...named, lockedUntil: null }, now: NOW });
+    expect(s).toEqual({ state: "ready", canStrike: true, remainingMs: 0, label: "Vesper leads this strike" });
+  });
+  it("shows the regrouping countdown before the player submits, and blocks the strike", () => {
+    const s = strikeLeaderStatus({ officerCount: 0, officersLocked: false, personalCommander: { ...named, lockedUntil: NOW + 90 * 60_000 }, now: NOW });
+    expect(s.state).toBe("regrouping");
+    expect(s.canStrike).toBe(false);
+    expect(s.remainingMs).toBe(90 * 60_000);
+    expect(s.label).toBe("Your Commander is still leading the last deployment. Ready again in 1h 30m.");
+  });
+  it("asks an unnamed player to name their free Commander", () => {
+    const s = strikeLeaderStatus({ officerCount: 0, officersLocked: false, personalCommander: null, now: NOW });
+    expect(s).toMatchObject({ state: "needs_naming", canStrike: false });
+  });
+  it("leaves Officer selection and locks to the Officer rules", () => {
+    expect(strikeLeaderStatus({ officerCount: 2, officersLocked: false, personalCommander: named, now: NOW })).toMatchObject({ state: "officer", canStrike: true });
+    expect(strikeLeaderStatus({ officerCount: 2, officersLocked: true, personalCommander: named, now: NOW })).toMatchObject({ state: "officers_locked", canStrike: false });
   });
 });
