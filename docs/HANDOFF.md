@@ -11,7 +11,7 @@ At `9dd10f7`, the shared checkout and GitHub main agreed. Check the current head
 - **Already on main.** War Room and Strike forecasts (#316–317), AI and Commander performance (#318–321), upgrades, economy and panels (#322–324), base mining and Collect All (#325–328), local verification and TypeScript 7 (#329–330), wallet-free development entry (#331), personal Commander, Genesis and memory (#332–334).
 - **Next gameplay check.** Reproduce a won main-plot raid with two disposable players. The resolver preserves ownership. Verify the manual and returning report describe the actual outcome. Check subplot transfers separately, including what an offline defender sees. Keep current ownership and ASCEND rules pending owner decisions.
 - **Playtest evidence.** The local sibling folder `FRONTIER_PLAYTEST/GAMEPLAY_HANDOFF.md` records the mobile and desktop findings. Quick-auth can reuse a seeded account even in a fresh browser. Use disposable identities for onboarding and spending tests.
-- **Held separately.** #302 requires independent financial review and owner approval. This handoff grants no financial, migration or deployment approval. The persistent-world cache experiment remains separate. Continuum research is frozen in the private research repository at `df8b9a4`.
+- **Held separately.** #302 requires independent financial review and owner approval. This handoff grants no financial, migration or deployment approval. The persistent-world cache experiment remains separate.
 
 ### Saved research
 
