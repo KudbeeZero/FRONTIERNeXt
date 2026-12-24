@@ -4,7 +4,7 @@
  * Commander actions as the Tactical Terminal. Closing it, by any route, marks the visit seen.
  */
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Brain, Hammer, Package, Shield, Swords } from "lucide-react";
+import { AlertTriangle, Brain, Crosshair, Hammer, Package, Shield, Swords } from "lucide-react";
 import { formatAway, type WelcomeAction, type WelcomeBriefing } from "@shared/commanderMemory";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { markWelcomeSeen, useWelcomeBriefing } from "@/hooks/useTerritory";
@@ -30,10 +30,15 @@ export function WelcomeBackView({ briefing, onAction, onClose }: {
       </header>
 
       {briefing.threats.length > 0 && (
-        <Section icon={<AlertTriangle className="h-3.5 w-3.5" />} title="Incoming threats" tone="danger" testid="welcome-threats">
+        <Section icon={<AlertTriangle className="h-3.5 w-3.5" />} title="Needs your attention now" tone="danger" testid="welcome-threats">
           {briefing.threats.map((t) => (
             <li key={t.parcelId}>{t.opponent} is attacking {t.plotId == null ? "your territory" : `Plot #${t.plotId}`}</li>
           ))}
+        </Section>
+      )}
+      {(briefing.attackers ?? []).length > 0 && (
+        <Section icon={<Crosshair className="h-3.5 w-3.5" />} title="Who attacked" testid="welcome-attackers">
+          {briefing.attackers.map((a) => <li key={a.opponent}>{describeAttacker(a)}</li>)}
         </Section>
       )}
       {briefing.happened.length > 0 && (
@@ -64,18 +69,22 @@ export function WelcomeBackView({ briefing, onAction, onClose }: {
       )}
 
       <div className="space-y-2 pt-1">
-        <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-400">Recommended</p>
+        {briefing.actions.length > 0 && (
+          <p data-testid="welcome-best-action" className="text-[10px] font-mono uppercase tracking-[0.2em] text-amber-200">Best next action</p>
+        )}
         {briefing.actions.map((a, i) => (
+          <div key={`${a.kind}-${i}`} className="space-y-2">
+          {i === 1 && <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-400">Also worth doing</p>}
           <button
-            key={`${a.kind}-${i}`}
             type="button"
             data-testid={`welcome-action-${i}`}
             onClick={() => onAction(a)}
-            className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-cyan-300/25 bg-cyan-500/10 px-3 py-2 text-left text-sm font-semibold text-cyan-50 transition-colors hover:bg-cyan-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+            className={`flex min-h-11 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${i === 0 ? "border-amber-300/50 bg-amber-400/15 text-amber-50 hover:bg-amber-400/25" : "border-cyan-300/25 bg-cyan-500/10 text-cyan-50 hover:bg-cyan-500/20"}`}
           >
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-cyan-400/20 font-mono text-xs">{i + 1}</span>
             {a.label}
           </button>
+          </div>
         ))}
         <button type="button" data-testid="welcome-dismiss" onClick={onClose} className="min-h-11 w-full rounded-lg px-3 py-2 text-xs uppercase tracking-wider text-slate-400 hover:text-slate-200">
           To the planet
@@ -83,6 +92,15 @@ export function WelcomeBackView({ briefing, onAction, onClose }: {
       </div>
     </div>
   );
+}
+
+/** "KRONOS: 2 attacks, 1 held, 1 lost", from recorded battles only. */
+export function describeAttacker(a: WelcomeBriefing["attackers"][number]): string {
+  const parts = [`${a.attacks} attack${a.attacks === 1 ? "" : "s"}`];
+  if (a.held) parts.push(`${a.held} held`);
+  if (a.lost) parts.push(`${a.lost} lost`);
+  if (a.running) parts.push(a.running === 1 ? "still running" : `${a.running} still running`);
+  return `${a.opponent}: ${parts.join(", ")}`;
 }
 
 function Section({ icon, title, tone, testid, children }: { icon: React.ReactNode; title: string; tone?: "danger"; testid: string; children: React.ReactNode }) {

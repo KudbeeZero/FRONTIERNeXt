@@ -150,6 +150,27 @@ describe("buildWelcomeBriefing", () => {
     expect(b.remembered).toBe("We lost Plot #4 to KRONOS.");
   });
 
+  it("counts each attacker since the last visit, with holds, losses and running attacks, and ignores older battles", () => {
+    const b = buildWelcomeBriefing({
+      ...base,
+      context: {
+        now: NOW, awayMs: 3 * 3_600_000, completed: [],
+        battles: [
+          { plotId: 4, parcelId: "p4", opponent: "KRONOS", role: "defender", resolveTs: NOW - 3_600_000, won: true },
+          { plotId: 5, parcelId: "p5", opponent: "KRONOS", role: "defender", resolveTs: NOW - 2 * 3_600_000, won: false },
+          { plotId: 6, parcelId: "p6", opponent: "SPECTRE", role: "defender", resolveTs: NOW + 600_000, won: null },
+          { plotId: 7, parcelId: "p7", opponent: "OLDFOE", role: "defender", resolveTs: NOW - 9 * 3_600_000, won: false },
+          { plotId: 8, parcelId: "p8", opponent: "VICTIM", role: "attacker", resolveTs: NOW - 3_600_000, won: true },
+        ],
+        overview: { advice: null, territories: [] } as any,
+      },
+    });
+    expect(b.attackers).toEqual([
+      { opponent: "KRONOS", attacks: 2, held: 1, lost: 1, running: 0 },
+      { opponent: "SPECTRE", attacks: 1, held: 0, lost: 0, running: 1 },
+    ]);
+  });
+
   it("never offers more than three actions and falls back to opening a base", () => {
     const b = buildWelcomeBriefing({
       ...base, officers: [], commander: null, memories: [],

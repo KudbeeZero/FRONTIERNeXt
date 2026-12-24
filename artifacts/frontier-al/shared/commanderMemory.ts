@@ -194,6 +194,8 @@ export interface WelcomeBriefing {
   officerReports: string[];
   /** One defining thing the Commander remembers, to make the relationship continuous. */
   remembered: string | null;
+  /** Who attacked this player since the last visit (recorded battles only), most attacks first. */
+  attackers: { opponent: string; attacks: number; held: number; lost: number; running: number }[];
   /** Exactly three when the game state allows; never more. */
   actions: WelcomeAction[];
 }
@@ -224,6 +226,18 @@ export function buildWelcomeBriefing(input: {
   const threats = context.battles
     .filter((b) => b.role === "defender" && b.won === null)
     .map((b) => ({ parcelId: b.parcelId, plotId: b.plotId, opponent: b.opponent, resolveTs: b.resolveTs }));
+
+  const byOpponent = new Map<string, WelcomeBriefing["attackers"][number]>();
+  for (const b of context.battles) {
+    if (b.role !== "defender") continue;
+    const sinceVisit = b.won === null || ((lastSeenAt === null || b.resolveTs > lastSeenAt) && b.resolveTs <= now);
+    if (!sinceVisit) continue;
+    const row = byOpponent.get(b.opponent) ?? { opponent: b.opponent, attacks: 0, held: 0, lost: 0, running: 0 };
+    row.attacks += 1;
+    if (b.won === null) row.running += 1; else if (b.won) row.held += 1; else row.lost += 1;
+    byOpponent.set(b.opponent, row);
+  }
+  const attackers = [...byOpponent.values()].sort((a, b) => b.attacks - a.attacks || a.opponent.localeCompare(b.opponent));
 
   let collect: WelcomeBriefing["collect"] = null;
   let best: { total: number; parcelId: string; plotId: number } | null = null;
@@ -280,6 +294,7 @@ export function buildWelcomeBriefing(input: {
     threats,
     officerReports,
     remembered,
+    attackers,
     actions,
   };
 }

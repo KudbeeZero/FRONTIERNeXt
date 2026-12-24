@@ -13,6 +13,7 @@ const briefing: WelcomeBriefing = {
   threats: [{ parcelId: "p6", plotId: 6, opponent: "SPECTRE", resolveTs: 1 }],
   officerReports: ["Reaper #1 is ready for orders"],
   remembered: "Our first settlement: Plot #4",
+  attackers: [{ opponent: "SPECTRE", attacks: 1, held: 0, lost: 0, running: 1 }, { opponent: "KRONOS", attacks: 1, held: 1, lost: 0, running: 0 }],
   actions: [
     { kind: "view_defenses", parcelId: "p6", label: "Defend Plot #6" },
     { kind: "collect", parcelId: "p4", label: "Collect Plot #4" },
@@ -62,5 +63,19 @@ describe("CommanderMemoryList", () => {
 
   it("invites the player to start when there are no memories yet", () => {
     expect(renderToStaticMarkup(createElement(CommanderMemoryList, { memories: [] }))).toContain("Nothing yet");
+  });
+
+  it("answers who attacked, labels threats as needing attention now and marks the best next action", () => {
+    const html = view(briefing);
+    expect(html).toContain('data-testid="welcome-attackers"');
+    expect(html).toContain("SPECTRE: 1 attack, still running");
+    expect(html).toContain("KRONOS: 1 attack, 1 held");
+    expect(html).toContain("Needs your attention now");
+    expect(html).toContain('data-testid="welcome-best-action"');
+    expect(html.indexOf("Best next action")).toBeLessThan(html.indexOf("Defend Plot #6"));
+  });
+
+  it("shows no attacker section when nobody attacked", () => {
+    expect(view({ ...briefing, attackers: [], threats: [] })).not.toContain('data-testid="welcome-attackers"');
   });
 });
