@@ -124,6 +124,8 @@ export interface MemoryWorld {
     totalIronMined?: number; totalFuelMined?: number; totalCrystalMined?: number;
   } | undefined>;
   getParcel(id: string): Promise<(PlotRow & { ownerType?: string | null }) | undefined>;
+  /** Several plots in one lookup, in the order asked (undefined for an unknown id). Optional; `allBases` falls back to concurrent `getParcel` calls. */
+  getParcels?(ids: string[]): Promise<((PlotRow & { ownerType?: string | null }) | undefined)[]>;
   listParcels(): Promise<(PlotRow & { ownerType?: string | null })[]>;
 }
 
@@ -244,11 +246,18 @@ export class MemoryTerritoryStore implements TerritoryStore {
   }
 
   async allBases(): Promise<{ plot: PlotRow; base: BaseRow }[]> {
+    const entries = Array.from(this.bases);
+    if (!entries.length) return [];
+    // One batched lookup (or concurrent lookups) instead of one awaited round trip per base; order is kept.
+    const ids = entries.map(([parcelId]) => parcelId);
+    const plots = this.world.getParcels
+      ? await this.world.getParcels(ids)
+      : await Promise.all(ids.map((id) => this.world.getParcel(id)));
     const out: { plot: PlotRow; base: BaseRow }[] = [];
-    for (const [parcelId, base] of Array.from(this.bases)) {
-      const plot = await this.world.getParcel(parcelId);
+    entries.forEach(([, base], i) => {
+      const plot = plots[i];
       if (plot && plot.ownerId === base.ownerId) out.push({ plot, base });
-    }
+    });
     return out;
   }
 
