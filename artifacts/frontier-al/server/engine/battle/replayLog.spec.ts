@@ -87,7 +87,7 @@ describe("buildReplayLog", () => {
 
   it("appends a conquest + pillage line on attacker win", () => {
     const last = buildReplayLog(baseInput({ pillagedCrystal: 7 })).at(-1)!;
-    expect(last.message).toBe("Vanguard captured plot #1234 — pillaged 25 iron, 10 fuel, 7 crystal.");
+    expect(last.message).toBe("Vanguard won the raid on plot #1234 (owner keeps the plot) — pillaged 25 iron, 10 fuel, 7 crystal.");
   });
 
   it("appends a repelled line on defender win (no spoils)", () => {

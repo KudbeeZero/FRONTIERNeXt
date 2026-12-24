@@ -158,7 +158,7 @@ export interface IStorage {
   /** Get the biome string for a macro-plot by its plotId. */
   getParcelBiomeByPlotId(plotId: number): Promise<string>;
   /** Immediately resolve an attack on a single sub-parcel. */
-  attackSubParcel(subParcelId: string, attackerId: string, params: { attackerParcelId: string; commanderId?: string; troops: number; iron: number; fuel: number; crystal: number }): Promise<{ outcome: "attacker_wins" | "defender_wins"; battleId: string; attackerPower: number; defenderPower: number; log: { phase: string; message: string }[]; error?: string }>;
+  attackSubParcel(subParcelId: string, attackerId: string, params: { attackerParcelId: string; commanderId?: string; troops: number; iron: number; fuel: number; crystal: number }): Promise<{ outcome: "attacker_wins" | "defender_wins"; battleId: string; attackerPower: number; defenderPower: number; log: { phase: string; message: string }[]; warRecord?: import("@shared/subplotWar").SubplotWarRecord; error?: string }>;
   /** List all open sub-parcel listings. */
   getOpenSubParcelListings(): Promise<SubParcelListing[]>;
   /** Create a listing to sell a sub-parcel. */

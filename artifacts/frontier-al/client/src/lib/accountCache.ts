@@ -10,6 +10,7 @@ const PRIVATE_ROOTS = new Set([
   "commander",
   "commander-memories",
   "commander-welcome",
+  "war-notices",
   "commander-genesis",
   "commander-service-record-nft",
   "territory",

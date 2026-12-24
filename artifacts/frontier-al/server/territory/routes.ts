@@ -22,6 +22,8 @@ import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../comm
 import { applyDoctrineVoice } from "../commander/genesisVoice";
 import { resolveEquippedCommanderIdentity } from "../commander/equippedIdentity";
 import { listMemories, recordMemories } from "../commander/memory";
+import { listSubplotRecordsFor } from "../war/subplotRecords";
+import { viewSubplotWar, type SubplotWarView } from "@shared/subplotWar";
 import { buildWelcomeBriefing, deriveMemories, memoriesToMarkdown, type WelcomeBriefing } from "@shared/commanderMemory";
 import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchases, submitPurchase } from "../purchase/service";
 
@@ -167,7 +169,12 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
       return {
         show,
         lastSeenAt: player.lastSeenAt,
-        briefing: buildWelcomeBriefing({ context, lastSeenAt: player.lastSeenAt, commander: personal, officers, memories }),
+        briefing: buildWelcomeBriefing({
+          context, lastSeenAt: player.lastSeenAt, commander: personal, officers, memories,
+          // Only this player's own unacknowledged subplot strikes, already reduced to what this side may see.
+          subplotWar: (await listSubplotRecordsFor(playerId, { unseenOnly: true }))
+            .map((r) => viewSubplotWar(r, playerId)).filter((v): v is SubplotWarView => v !== null),
+        }),
       };
     },
   ));

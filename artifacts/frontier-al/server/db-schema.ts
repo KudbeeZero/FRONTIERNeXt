@@ -906,3 +906,33 @@ export const environmentStamp = pgTable("environment_stamp", {
   id:     integer("id").primaryKey(),
   appEnv: varchar("app_env", { length: 12 }).notNull(),
 });
+
+// ─── subplot_battle_records ───────────────────────────────────────────────────
+// Mirrors migrations/0023. One durable row per resolved subplot strike; both parties may read it.
+
+export const subplotBattleRecords = pgTable(
+  "subplot_battle_records",
+  {
+    id:               varchar("id", { length: 36 }).primaryKey(),
+    subParcelId:      varchar("sub_parcel_id", { length: 36 }).notNull(),
+    parentPlotId:     integer("parent_plot_id").notNull(),
+    parentParcelId:   varchar("parent_parcel_id", { length: 36 }).notNull(),
+    subIndex:         integer("sub_index").notNull(),
+    attackerId:       varchar("attacker_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+    defenderId:       varchar("defender_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+    attackerName:     varchar("attacker_name", { length: 80 }).notNull(),
+    defenderName:     varchar("defender_name", { length: 80 }).notNull(),
+    outcome:          varchar("outcome", { length: 20 }).notNull(),
+    attackerPower:    real("attacker_power").notNull(),
+    defenderPower:    real("defender_power").notNull(),
+    ownershipChanged: boolean("ownership_changed").notNull(),
+    ts:               bigint("ts", { mode: "number" }).notNull(),
+    attackerSeenAt:   bigint("attacker_seen_at", { mode: "number" }),
+    defenderSeenAt:   bigint("defender_seen_at", { mode: "number" }),
+  },
+  (t) => ({
+    attackerIdx: index("subplot_battle_records_attacker_idx").on(t.attackerId, t.ts),
+    defenderIdx: index("subplot_battle_records_defender_idx").on(t.defenderId, t.ts),
+    outcomeCheck: check("subplot_battle_records_outcome_check", sql`${t.outcome} IN ('attacker_wins','defender_wins')`),
+  }),
+);

@@ -13,6 +13,8 @@ import { serverNow } from "@/lib/serverClock";
 import { MORALE_ATTACK_PENALTY } from "@shared/schema";
 import type { Battle, CommanderAvatar, GameEvent, Player } from "@shared/schema";
 import { CommanderIdentityMark } from "./commander/CommanderIdentityMark";
+import { useWarNotices } from "@/hooks/useWarNotices";
+import { SubplotWarList } from "./SubplotWarList";
 
 interface WarRoomPanelProps {
   battles: Battle[];
@@ -24,6 +26,8 @@ interface WarRoomPanelProps {
   /** Start an attack on a target: selects it AND opens the Commander Battlefront. */
   onAttackTarget?: (parcelId: string) => void;
   equippedCommander?: CommanderAvatar | null;
+  /** Signed-in player: scopes the Subplots tab to their own strikes and defences. */
+  playerId?: string;
   className?: string;
 }
 
@@ -230,7 +234,8 @@ const BIOMES = [
   "water", "tundra", "volcanic", "swamp",
 ];
 
-export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOnGlobe, onPlotSelect, onAttackTarget, equippedCommander, className }: WarRoomPanelProps) {
+export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOnGlobe, onPlotSelect, onAttackTarget, equippedCommander, playerId, className }: WarRoomPanelProps) {
+  const warNotices = useWarNotices(playerId);
   const activeBattles = battles.filter((b) => b.status === "pending");
   const recentBattles = battles.filter((b) => b.status === "resolved").slice(0, 5);
   const recentEvents = events.slice(0, 15);
@@ -288,28 +293,35 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
       </div>
 
       <Tabs defaultValue="battles" className="flex-1 flex flex-col">
-        <TabsList className="w-full justify-start rounded-none border-b border-border p-0 h-auto bg-transparent">
+        <TabsList className="w-full justify-start overflow-x-auto rounded-none border-b border-border p-0 h-auto bg-transparent">
           <TabsTrigger
             value="battles"
-            className="font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
+            className="shrink-0 px-3 font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
           >
             Battles
           </TabsTrigger>
           <TabsTrigger
             value="events"
-            className="font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
+            className="shrink-0 px-3 font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
           >
             Events
           </TabsTrigger>
           <TabsTrigger
+            value="subplots"
+            data-testid="warroom-tab-subplots"
+            className="shrink-0 px-3 font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
+          >
+            Subplots{warNotices.unseen.length > 0 ? ` (${warNotices.unseen.length})` : ""}
+          </TabsTrigger>
+          <TabsTrigger
             value="ai"
-            className="font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
+            className="shrink-0 px-3 font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
           >
             AI Factions
           </TabsTrigger>
           <TabsTrigger
             value="targets"
-            className="font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
+            className="shrink-0 px-3 font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
           >
             Targets
           </TabsTrigger>
@@ -355,6 +367,18 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
                   <EventItem key={event.id} event={event} />
                 ))
               )}
+            </div>
+          </ScrollArea>
+        </TabsContent>
+
+        <TabsContent value="subplots" className="flex-1 m-0 p-0">
+          <ScrollArea className="h-full max-h-[400px]">
+            <div className="p-4">
+              <SubplotWarList
+                views={warNotices.views}
+                onShow={(v) => { void warNotices.acknowledge([v.id]); onViewOnGlobe?.(v.parcelId); onPlotSelect?.(v.parcelId); }}
+                onSeen={(ids) => void warNotices.acknowledge(ids)}
+              />
             </div>
           </ScrollArea>
         </TabsContent>
