@@ -32,7 +32,7 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
   beforeAll(async () => {
     const admin = new Client({ connectionString: databaseUrl });
     await admin.connect();
-    await admin.query(`CREATE DATABASE ${ownDatabase}`);
+    await admin.query(`CREATE DATABASE ${admin.escapeIdentifier(ownDatabase)}`);
     await admin.end();
     process.env.DATABASE_URL = ownUrl();
     client = new Client({ connectionString: ownUrl() });
@@ -56,7 +56,7 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
     process.env.DATABASE_URL = databaseUrl;
     const admin = new Client({ connectionString: databaseUrl });
     await admin.connect();
-    await admin.query(`DROP DATABASE IF EXISTS ${ownDatabase} WITH (FORCE)`);
+    await admin.query(`DROP DATABASE IF EXISTS ${admin.escapeIdentifier(ownDatabase)} WITH (FORCE)`);
     await admin.end();
   });
 

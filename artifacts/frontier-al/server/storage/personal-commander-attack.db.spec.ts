@@ -26,7 +26,7 @@ describe.skipIf(!BASE)("free personal Commander attack authorization (DbStorage 
   beforeAll(async () => {
     const admin = new Client({ connectionString: BASE });
     await admin.connect();
-    await admin.query(`CREATE DATABASE ${name}`);
+    await admin.query(`CREATE DATABASE ${admin.escapeIdentifier(name)}`);
     await admin.end();
     const { migrate } = await import("../../script/local/database");
     await migrate(url(name));
@@ -45,7 +45,7 @@ describe.skipIf(!BASE)("free personal Commander attack authorization (DbStorage 
     await pool?.end();
     const admin = new Client({ connectionString: BASE });
     await admin.connect();
-    await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
+    await admin.query(`DROP DATABASE ${admin.escapeIdentifier(name)} WITH (FORCE)`);
     await admin.end();
   });
 
