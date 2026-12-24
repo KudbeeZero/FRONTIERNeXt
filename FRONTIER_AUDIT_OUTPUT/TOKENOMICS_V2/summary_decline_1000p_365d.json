@@ -1,0 +1,32 @@
+{
+  "scenario": "decline",
+  "players": 1000,
+  "days": 365,
+  "seed": 99,
+  "totalAscend": 765837,
+  "totalIron": 1341164,
+  "totalFuel": 930327,
+  "totalCrystal": 469080,
+  "treasury": {
+    "ascendReserve": 33312.26999999941,
+    "algoReserve": 3171.0607018268847,
+    "rewardPool": -1790,
+    "prizePool": 0,
+    "devAllocation": 0,
+    "opsExpense": 3650,
+    "factionTreasury": 0,
+    "emergencyReserve": 1945.2510701826893,
+    "burned": 2677.789999999785,
+    "totalIn": 0,
+    "totalOut": 0
+  },
+  "gini": 0.9566819401517556,
+  "activeLastDay": 358,
+  "parcelsOwned": 2633,
+  "totalParcels": 21000,
+  "aiCivs": 25,
+  "freeCommanders": 1000,
+  "nftOfficers": 154,
+  "avgAscendPerPlayer": 765.837,
+  "top10AscendShare": 0.9661651239101793
+}

@@ -1,0 +1,30 @@
+{
+  "scenario": "baseline",
+  "players": 100000,
+  "days": 365,
+  "seed": 42,
+  "cohorts": true,
+  "parcelsOwned": 21000,
+  "subplotsOwned": 0,
+  "totalParcels": 21000,
+  "totalSubplots": 189000,
+  "totalIssued": 7665000,
+  "totalAscendCirc": 5365500,
+  "treasury": {
+    "ascend": 2259715,
+    "algo": 0,
+    "rewardReserve": 0,
+    "prizeReserve": 0,
+    "devAllocation": 5475,
+    "emergencyReserve": 11315,
+    "opsCostFiat": 146000,
+    "burned": 22995,
+    "totalAscendIn": 0,
+    "totalAscendOut": 16790,
+    "totalAlgoIn": 0,
+    "totalAlgoOut": 0
+  },
+  "gini": null,
+  "conservationPass": true,
+  "activeLastDay": 40000
+}

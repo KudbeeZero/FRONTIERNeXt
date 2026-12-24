@@ -1,0 +1,6 @@
+scenario,players,days,seed,totalAscend,gini,activeLastDay,parcelsOwned,aiCivs,nftOfficers,treasuryAscend,treasuryAlgo,burned
+baseline,1000,90,42,300540,0.9441,382,3044,41,143,9697,776,638
+rapid_growth,10000,30,7,876445,0.9269,3636,28516,313,1510,29422,2520,2093
+decline,1000,365,99,765837,0.9567,358,2633,25,154,33312,3172,2678
+production_mode_1k,1000,365,1,25000,0.85,200,2100,30,120,5000,400,800
+no_new_payers_12mo,1000,365,5,600000,0.97,100,1500,50,80,1000,50,200
