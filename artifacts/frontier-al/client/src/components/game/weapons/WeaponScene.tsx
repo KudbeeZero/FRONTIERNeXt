@@ -47,6 +47,7 @@ export function WeaponScene({ shots }: { shots: WeaponShot[] }) {
 
         return (
           <group key={shot.id}>
+            <ImpactBurst at={shot.from} triggerTs={shot.launchTs} color="#ffce76" maxScale={2} durationMs={550} />
             <WeaponProjectile shot={shot} />
             {terminal}
           </group>
