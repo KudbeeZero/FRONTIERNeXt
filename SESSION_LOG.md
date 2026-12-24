@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #334
-- **PR Title:** feat(commander): persistent Commander memory, returning-player report and account-scoped caches
-- **Merge SHA:** 56c048dca7f9391ea0548cb540a8602160f15f48
-- **Date/Time (UTC):** 2026-12-24T04:46:45Z
-- **Files Changed:** artifacts/frontier-al/client/src/components/game/BattlePlanner.tsx,artifacts/frontier-al/client/src/components/game/CommanderGenesisProfile.test.tsx,artifacts/frontier-al/client/src/components/game/CommanderGenesisProfile.tsx,artifacts/frontier-al/client/src/components/game/CommanderPanel.tsx,artifacts/frontier-al/client/src/components/game/GameLayout.tsx,artifacts/frontier-al/client/src/components/game/commander/CommandNetworkPanel.test.tsx,artifacts/frontier-al/client/src/components/game/commander/CommandNetworkPanel.tsx,artifacts/frontier-al/client/src/components/game/commander/CommanderMemoryPanel.tsx,artifacts/frontier-al/client/src/components/game/commander/PersonalCommanderCeremony.tsx,artifacts/frontier-al/client/src/components/game/commander/WelcomeBackBriefing.test.tsx,artifacts/frontier-al/client/src/components/game/commander/WelcomeBackBriefing.tsx,artifacts/frontier-al/client/src/components/game/territory/TerritoryHud.tsx,artifacts/frontier-al/client/src/hooks/useGameState.ts,artifacts/frontier-al/client/src/hooks/useTerritory.ts,artifacts/frontier-al/client/src/lib/accountCache.test.ts,artifacts/frontier-al/client/src/lib/accountCache.ts,artifacts/frontier-al/client/src/lib/auth.ts,artifacts/frontier-al/client/src/lib/personalCommander.test.ts,artifacts/frontier-al/client/src/lib/personalCommander.ts,artifacts/frontier-al/docs/COMMANDER_MEMORY.md,artifacts/frontier-al/migrations/0022_commander_memories.sql,artifacts/frontier-al/server/commander/memory.db.spec.ts,artifacts/frontier-al/server/commander/memory.ts,artifacts/frontier-al/server/db-schema.ts,artifacts/frontier-al/server/territory/routes.ts,artifacts/frontier-al/shared/commanderMemory.spec.ts,artifacts/frontier-al/shared/commanderMemory.ts
+- **PR Number:** #335
+- **PR Title:** docs: reconcile shipped gameplay and link preserved research
+- **Merge SHA:** b893131597efcd3c76e7691e1b1f2f2724c93f9e
+- **Date/Time (UTC):** 2026-12-24T10:31:12Z
+- **Files Changed:** docs/HANDOFF.md
