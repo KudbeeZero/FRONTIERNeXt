@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 import { serverNow } from "@/lib/serverClock";
+import { attackReadiness, requestCommanderNaming, usePersonalCommander } from "@/lib/personalCommander";
 import { COMMANDER_INFO, ATTACK_BASE_COST, type CommanderTier, type LandParcel, type Player, type Battle, type BiomeType } from "@shared/schema";
 import { classifyRelationship, type EffectiveFaction } from "@shared/factionIdentity";
 import type { PlayerFactionId } from "@shared/waitlist";
@@ -160,6 +161,14 @@ export function BattlePlanner({
     () => evaluateCommanders(commanders, battles, now),
     [commanders, battles, now],
   );
+  // A player without an Officer leads attacks with their free personal Commander (one at a time, no bonus).
+  const personalQuery = usePersonalCommander(true);
+  const personalCommander = personalQuery.data?.commander ?? null;
+  const readiness = useMemo(
+    () => attackReadiness({ officerCount: commanders.length, personalCommander, playerId: player.id, battles, now }),
+    [commanders.length, personalCommander, player.id, battles, now],
+  );
+  const personalLead = readiness.kind === "personal" ? readiness.lead : null;
   const selectedCommanderEval = useMemo(
     () => commanderEvals.find((e) => e.commander.id === selectedCommanderId) ?? null,
     [commanderEvals, selectedCommanderId],
@@ -171,12 +180,13 @@ export function BattlePlanner({
         target: selectedParcel,
         sourceParcelId,
         selectedCommander: selectedCommanderEval,
+        personalLead,
         player,
         cost,
         attacking,
         now,
       }),
-    [selectedParcel, sourceParcelId, selectedCommanderEval, player, cost, attacking, now],
+    [selectedParcel, sourceParcelId, selectedCommanderEval, personalLead, player, cost, attacking, now],
   );
 
   // Exact outcome preview from the server: the same launch profile and
@@ -231,7 +241,7 @@ export function BattlePlanner({
         case "origin":
           return !!sourceParcelId;
         case "commander":
-          return !!selectedCommanderEval;
+          return !!selectedCommanderEval || !!personalLead;
         case "commitment":
           return true;
         case "review":
@@ -240,13 +250,13 @@ export function BattlePlanner({
           return false;
       }
     },
-    [selectedParcel, sourceParcelId, selectedCommanderEval],
+    [selectedParcel, sourceParcelId, selectedCommanderEval, personalLead],
   );
 
   const footerAction = () => {
     if (step === "review" || step === "launch") {
-      if (isLaunchEnabled(launchState) && selectedCommanderEval) {
-        onAttack(troops, cost.iron, cost.fuel, cost.crystal, selectedCommanderEval.commander.id, sourceParcelId ?? undefined);
+      if (isLaunchEnabled(launchState) && (selectedCommanderEval || personalLead)) {
+        onAttack(troops, cost.iron, cost.fuel, cost.crystal, selectedCommanderEval?.commander.id, sourceParcelId ?? undefined);
       }
       return;
     }
@@ -312,7 +322,7 @@ export function BattlePlanner({
         </div>
         <div className="rounded bg-muted/20 border border-border/40 px-2 py-1 truncate">
           <span className="text-muted-foreground">Cmdr </span>
-          {selectedCommanderEval ? <span className="text-foreground">{selectedCommanderEval.commander.name}</span> : <span className="text-muted-foreground/60">—</span>}
+          {selectedCommanderEval ? <span className="text-foreground">{selectedCommanderEval.commander.name}</span> : personalLead && personalCommander ? <span className="text-foreground">{personalCommander.name}</span> : <span className="text-muted-foreground/60">—</span>}
         </div>
       </div>
 
@@ -457,8 +467,34 @@ export function BattlePlanner({
         {step === "commander" && (
           <div className="space-y-1.5" data-testid="planner-step-commander">
             <p className="text-[10px] font-display uppercase text-muted-foreground">Select Commander</p>
-            {commanders.length === 0 && (
-              <p className="text-[9px] text-muted-foreground text-center py-3">No commanders available — mint one to attack.</p>
+            {readiness.kind === "needs_naming" && (
+              <div className="rounded-md border border-primary/40 bg-primary/10 p-3 text-center space-y-2" data-testid="planner-needs-naming">
+                <p className="text-[11px] text-foreground">Name your Commander to launch an attack. It is free and takes a moment.</p>
+                <Button size="sm" onClick={requestCommanderNaming} data-testid="planner-name-commander">Name your Commander</Button>
+              </div>
+            )}
+            {readiness.kind === "personal" && personalCommander && (
+              <div
+                className="rounded-md border border-primary bg-primary/10 p-2"
+                data-testid="planner-personal-lead"
+              >
+                <div className="flex items-center gap-2">
+                  <Star className="w-4 h-4 text-primary shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display uppercase font-bold text-xs truncate">{personalCommander.name}</p>
+                    <p className="text-[8px] text-muted-foreground">Your personal Commander · free · no attack bonus</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-[9px] font-mono font-bold">Battles · {readiness.lead.activeBattles}/{readiness.lead.maxConcurrent}</p>
+                    {readiness.lead.state === "maxed"
+                      ? <p className="text-[8px] font-display uppercase text-red-400">Maxed</p>
+                      : readiness.lead.state === "locked"
+                        ? <p className="text-[8px] font-display uppercase text-amber-400" data-testid="planner-personal-lock">Regrouping · {formatCountdown(readiness.lead.lockRemainingMs)}</p>
+                        : <p className="text-[8px] font-display uppercase text-green-400">Available</p>}
+                  </div>
+                </div>
+                <p className="mt-1.5 text-[8px] text-muted-foreground">One attack at a time. Officers add attack bonuses and more simultaneous attacks.</p>
+              </div>
             )}
             <div className="grid grid-cols-1 gap-1.5">
               {commanderEvals.map((e) => {
@@ -610,7 +646,14 @@ export function BattlePlanner({
                   <Row k="Active" v={`${selectedCommanderEval.activeBattles}/${selectedCommanderEval.maxConcurrent}`} />
                   <Row k="Lock" v={selectedCommanderEval.isLocked ? formatCountdown(selectedCommanderEval.lockRemainingMs) : "Ready"} />
                 </>
-              ) : <span className="text-[9px] text-muted-foreground">No commander</span>}
+              ) : personalLead && personalCommander ? (
+                <>
+                  <Row k="Name" v={personalCommander.name} />
+                  <Row k="Active" v={`${personalLead.activeBattles}/${personalLead.maxConcurrent}`} />
+                  <Row k="Lock" v={personalLead.lockRemainingMs > 0 ? formatCountdown(personalLead.lockRemainingMs) : "Ready"} />
+                  <Row k="Bonus" v="None (personal Commander)" />
+                </>
+              ) : <span className="text-[9px] text-muted-foreground">No Commander named yet</span>}
             </ReviewSection>
 
             <ReviewSection title="Commitment" icon={<Swords className="w-3 h-3" />}>

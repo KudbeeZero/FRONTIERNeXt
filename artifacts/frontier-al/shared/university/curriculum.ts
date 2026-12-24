@@ -320,16 +320,16 @@ export const CURRICULUM: TutorialModule[] = [
     id: "intro_commanders",
     system: "commanders",
     title: "Commanders",
-    summary: "Three tiers, four special attacks, and minting one as an NFT.",
+    summary: "Your free personal Commander, and optional Officers: three tiers and four special attacks.",
     estMinutes: 4,
     steps: [
       {
         title: "Your champion on the field",
-        body: "A commander is a minted champion that buffs your attacks and defense and can unleash special attacks. You mint one for ASCEND, and each comes with a companion (Wolf, Fox, or Raptor).",
+        body: "Every player gets a free personal Commander: name them and they lead your attacks, one at a time, with no purchase. Officers are optional minted champions (bought with ASCEND) that add attack and defense bonuses, more simultaneous attacks and special attacks; each comes with a companion (Wolf, Fox, or Raptor).",
       },
       {
         title: "Pick your tier",
-        body: "Three tiers trade offense for defense: Sentinel (+10 attack / +10 defense) is the balanced anchor; Phantom (+18 / +6) leans aggressive; Reaper (+30 / +5) is glass-cannon raw power. After a commander attacks, it's locked for 12 hours — commit your strikes wisely.",
+        body: "Three tiers trade offense for defense: Sentinel (+10 attack / +10 defense) is the balanced anchor; Phantom (+18 / +6) leans aggressive; Reaper (+30 / +5) is glass-cannon raw power. After a Commander or Officer leads an attack, it's locked for 12 hours — commit your strikes wisely.",
         tip: "More attack usually means less defense — match the tier to how you play.",
       },
       {
