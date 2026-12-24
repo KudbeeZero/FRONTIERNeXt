@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CommanderAvatar } from "@shared/schema";
@@ -37,14 +36,15 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
     process.env.DATABASE_URL = ownUrl();
     client = new Client({ connectionString: ownUrl() });
     await client.connect();
-    await client.query("CREATE TABLE players (id varchar(36) PRIMARY KEY, commanders jsonb NOT NULL DEFAULT '[]'::jsonb)");
-    await client.query(readFileSync(new URL("../../migrations/0020_commander_genesis_profiles.sql", import.meta.url), "utf8"));
+    // The real schema, built the way every local database is (baseline + migrations, including 0020).
+    const { migrate } = await import("../../script/local/database");
+    await migrate(ownUrl());
 
     ownerId = randomUUID();
     rivalId = randomUUID();
     commanderId = randomUUID();
     const commander = { ...legacyCommander, id: commanderId };
-    await client.query("INSERT INTO players (id, commanders) VALUES ($1, $2::jsonb), ($3, '[]'::jsonb)", [ownerId, JSON.stringify([commander]), rivalId]);
+    await client.query("INSERT INTO players (id, name, commanders) VALUES ($1, 'Owner', $2::jsonb), ($3, 'Rival', '[]'::jsonb)", [ownerId, JSON.stringify([commander]), rivalId]);
 
     const { DbStorage: Db } = await import("./db");
     storage = new Db();
@@ -125,7 +125,7 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
   describe("the free personal Commander", () => {
     it("serializes 20 concurrent namings into exactly one row and keeps the first name", async () => {
       const id = randomUUID();
-      await client.query("INSERT INTO players (id, commanders) VALUES ($1, '[]'::jsonb)", [id]);
+      await client.query("INSERT INTO players (id, name, commanders) VALUES ($1, 'Player', '[]'::jsonb)", [id]);
       const results = await Promise.all(Array.from({ length: 20 }, (_, i) => storage.createPersonalCommander(id, `Name ${i + 10}`)));
       expect(results.filter(r => r.created)).toHaveLength(1);
       expect(new Set(results.map(r => r.commander.id)).size).toBe(1);
@@ -135,7 +135,7 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
 
     it("persists across a new connection, renames in place, and is private to its account", async () => {
       const id = randomUUID(); const rival = randomUUID();
-      await client.query("INSERT INTO players (id, commanders) VALUES ($1, '[]'::jsonb), ($2, '[]'::jsonb)", [id, rival]);
+      await client.query("INSERT INTO players (id, name, commanders) VALUES ($1, 'Player', '[]'::jsonb), ($2, 'Rival', '[]'::jsonb)", [id, rival]);
       const made = (await storage.createPersonalCommander(id, "Ada Voss")).commander;
       const renamed = await storage.renamePersonalCommander(id, "Ada V.");
       expect(renamed.id).toBe(made.id);
@@ -152,13 +152,13 @@ describe.skipIf(!databaseUrl)("Commander Genesis with disposable PostgreSQL", ()
 
     it("enforces name length in the database as well as the API", async () => {
       const id = randomUUID();
-      await client.query("INSERT INTO players (id, commanders) VALUES ($1, '[]'::jsonb)", [id]);
+      await client.query("INSERT INTO players (id, name, commanders) VALUES ($1, 'Player', '[]'::jsonb)", [id]);
       await expect(client.query("INSERT INTO personal_commanders (id, player_id, name, created_at) VALUES ($1, $2, 'A', 1)", [randomUUID(), id])).rejects.toThrow();
     });
 
     it("keeps personal DNA and Officer DNA separate, and Officer DNA follows the asset on transfer", async () => {
       const prev = randomUUID(); const next = randomUUID(); const officerId = randomUUID();
-      await client.query("INSERT INTO players (id, commanders) VALUES ($1, $2::jsonb), ($3, '[]'::jsonb)", [prev, JSON.stringify([{ ...legacyCommander, id: officerId }]), next]);
+      await client.query("INSERT INTO players (id, name, commanders) VALUES ($1, 'Prev', $2::jsonb), ($3, 'Next', '[]'::jsonb)", [prev, JSON.stringify([{ ...legacyCommander, id: officerId }]), next]);
       const prevPersonal = (await storage.createPersonalCommander(prev, "Mara Quinn")).commander;
       const nextPersonal = (await storage.createPersonalCommander(next, "Noor Hale")).commander;
       const personalDna = await storage.beginCommanderGenesis(prev, prevPersonal.id, "diplomat");
