@@ -1,0 +1,11 @@
+Package,Location,TypeScript Before,TypeScript After,TS 6 Compatible,TS 7 Compatible,Notes
+workspace (root),package.json,~5.9.3,7.0.2,Yes,Yes,Used for tsc --build (typecheck:libs)
+frontier-al,artifacts/frontier-al/package.json,5.6.3,7.0.2,Yes,Yes,baseUrl removed from tsconfig.json
+aether-journey,apps/aether-journey/package.json,5.6.3,7.0.2,Yes,Yes,No tsconfig changes needed
+db,lib/db/,inherits root,7.0.2,Yes,Yes,Extends tsconfig.base.json
+api-zod,lib/api-zod/,inherits root,7.0.2,Yes,Yes,Extends tsconfig.base.json
+api-client-react,lib/api-client-react/,inherits root,7.0.2,Yes,Yes,Extends tsconfig.base.json
+api-server,artifacts/api-server/,inherits root,7.0.2,Yes,Yes,Extends tsconfig.base.json
+scripts,scripts/,inherits root,7.0.2,Yes,Yes,Extends tsconfig.base.json
+mockup-sandbox,artifacts/mockup-sandbox/,inherits root,7.0.2,Yes,Yes,Excluded from aggregate typecheck (pre-existing)
+candidate/battle,FRONTIER_AUDIT_OUTPUT/candidate/battle/,not applicable,not applicable,N/A,Yes,Standalone tsconfig, passes TS 7
