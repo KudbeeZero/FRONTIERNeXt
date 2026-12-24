@@ -19,6 +19,7 @@ import {
   text,
   index,
   unique,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { ResolutionSource } from "@shared/schema";
@@ -252,6 +253,43 @@ export const players = pgTable(
 // ─── parcels ──────────────────────────────────────────────────────────────────
 // One row per land plot (21,000 total).  x/y/z store the unit-sphere
 // cartesian coordinates derived from lat/lng at seed time.
+
+// Private Commander Genesis records are keyed by the existing CommanderAvatar
+// identity, not embedded in players.commanders (which is serialized to clients).
+export const personalCommanders = pgTable("personal_commanders", {
+  id:        varchar("id", { length: 36 }).primaryKey(),
+  playerId:  varchar("player_id", { length: 36 }).notNull().unique().references(() => players.id, { onDelete: "cascade" }),
+  name:      varchar("name", { length: 24 }).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  renamedAt: bigint("renamed_at", { mode: "number" }),
+  /** Same deployment lock as an Officer's lockedUntil: the personal Commander leads one deployment at a time. */
+  lockedUntil: bigint("locked_until", { mode: "number" }),
+}, (t) => ({
+  // Same constraint (and Postgres' own name for it) as migrations/0020, so databases built from this schema match.
+  nameCheck: check("personal_commanders_name_check", sql`char_length(${t.name}) BETWEEN 2 AND 24`),
+}));
+
+export const commanderGenesisProfiles = pgTable("commander_genesis_profiles", {
+  commanderId:      varchar("commander_id", { length: 36 }).primaryKey(),
+  playerId:         varchar("player_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+  subjectKind:      varchar("subject_kind", { length: 8 }).notNull().default("officer"),
+  archetype:        varchar("archetype", { length: 16 }).notNull(),
+  generatorVersion: integer("generator_version").notNull(),
+  dna:              jsonb("dna").$type<number[]>().notNull(),
+  dnaHash:          varchar("dna_hash", { length: 64 }).notNull(),
+  privateSeed:      text("private_seed").notNull(),
+  createdAt:        bigint("created_at", { mode: "number" }).notNull(),
+}, (t) => ({
+  playerIdx: index("commander_genesis_profiles_player_idx").on(t.playerId),
+  // Mirrors the CHECK constraints in migrations/0020 for databases built from this schema.
+  subjectKindCheck: check("commander_genesis_profiles_subject_kind_check", sql`${t.subjectKind} IN ('personal', 'officer')`),
+  archetypeCheck: check("commander_genesis_profiles_archetype_check", sql`${t.archetype} IN ('sentinel', 'phantom', 'reaper', 'architect', 'diplomat')`),
+  dnaCheck: check("commander_genesis_profiles_dna_check", sql`jsonb_typeof(${t.dna}) = 'array' AND jsonb_array_length(${t.dna}) = 10`),
+  dnaHashCheck: check("commander_genesis_profiles_dna_hash_check", sql`${t.dnaHash} ~ '^[0-9a-f]{64}$'`),
+  privateSeedCheck: check("commander_genesis_profiles_private_seed_check", sql`char_length(${t.privateSeed}) = 44 AND ${t.privateSeed} ~ '^[A-Za-z0-9+/]{43}=$'`),
+}));
+
+export type CommanderGenesisProfileRow = typeof commanderGenesisProfiles.$inferSelect;
 
 export const parcels = pgTable(
   "parcels",

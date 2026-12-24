@@ -9,6 +9,7 @@
  *
  * Pure: no storage access and no writes.
  */
+import { commandAuthority } from "@shared/personalCommander";
 import type { Player, SubParcel } from "@shared/schema";
 import { validateCommitment } from "./commitment";
 import { exactWinOdds, type WinOdds } from "./forecast";
@@ -128,13 +129,16 @@ export function forecastSubParcelAttack(
   plan: SubParcelPlan,
   commanderId: string | null | undefined,
   now: number,
+  options: { hasPersonalCommander?: boolean } = {},
 ): SubParcelForecast {
   const blockers: SubParcelBlocker[] = [];
   if (!sp.ownerId) blockers.push("unowned");
   if (sp.ownerId === attacker.id) blockers.push("own_sub_parcel");
   if (sp.activeBattleId) blockers.push("target_engaged");
   const commanders = attacker.commanders ?? [];
-  if (commanders.length === 0) blockers.push("no_commander");
+  // Officers or a named personal Commander may strike. With only the personal Commander no Officer is named (no bonus).
+  const authority = commandAuthority({ isAI: false, officerCount: commanders.length, hasPersonalCommander: options.hasPersonalCommander === true });
+  if (!authority.canAttack) blockers.push("no_commander");
   if (validateCommitment(plan)) blockers.push("invalid_commitment");
   if (attacker.iron < plan.iron || attacker.fuel < plan.fuel) blockers.push("insufficient_resources");
   if (attacker.crystal < plan.crystal) blockers.push("insufficient_crystal");
