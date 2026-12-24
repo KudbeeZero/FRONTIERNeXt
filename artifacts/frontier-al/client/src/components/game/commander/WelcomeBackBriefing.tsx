@@ -8,7 +8,8 @@ import { AlertTriangle, Brain, Crosshair, Hammer, Package, Shield, Swords } from
 import { formatAway, type WelcomeAction, type WelcomeBriefing } from "@shared/commanderMemory";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { markWelcomeSeen, useWelcomeBriefing } from "@/hooks/useTerritory";
-import { acknowledgeWarNotices } from "@/hooks/useWarNotices";
+import { acknowledgeWarNotices, warNoticesKey } from "@/hooks/useWarNotices";
+import { queryClient } from "@/lib/queryClient";
 
 export const welcomeTitle = (b: WelcomeBriefing) => (b.commanderName ? `Welcome back. ${b.commanderName} reporting.` : "Welcome back, Commander.");
 
@@ -146,7 +147,9 @@ export function WelcomeBackBriefing({ playerId, onAction }: { playerId: string |
     try { sessionStorage.setItem(seenKey(playerId, data?.lastSeenAt ?? null), "1"); } catch { /* private mode */ }
     void markWelcomeSeen(playerId).catch(() => undefined);
     // Reading the report acknowledges exactly the subplot events it listed; later ones stay unread.
-    void acknowledgeWarNotices(playerId, (data?.briefing.subplotWar ?? []).map((v) => v.id)).catch(() => undefined);
+    void acknowledgeWarNotices(playerId, (data?.briefing.subplotWar ?? []).map((v) => v.id))
+      .then(() => queryClient.invalidateQueries({ queryKey: warNoticesKey(playerId) }))
+      .catch(() => undefined);
   };
 
   if (!data) return null;

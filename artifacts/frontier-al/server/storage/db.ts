@@ -3008,10 +3008,8 @@ export class DbStorage implements IStorage {
       }
 
       // Durable record for both sides, written in the same transaction as the outcome.
-      const [[parentRow], [defenderRow]] = await Promise.all([
-        tx.select({ id: parcelsTable.id }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1),
-        tx.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, spRow.ownerId)).limit(1),
-      ]);
+      const [parentRow] = await tx.select({ id: parcelsTable.id }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1);
+      const [defenderRow] = await tx.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, spRow.ownerId)).limit(1);
       const { insertSubplotRecord } = await import("../war/subplotRecords.js");
       const warRecord = await insertSubplotRecord(tx as unknown as DB, {
         id: battleId, subParcelId, parentPlotId: spRow.parentPlotId, parentParcelId: parentRow?.id ?? "",

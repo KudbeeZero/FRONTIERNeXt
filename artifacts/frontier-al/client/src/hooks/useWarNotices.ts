@@ -13,6 +13,9 @@ import { mergeSubplotNotices, viewSubplotWar, type SubplotWarRecord, type Subplo
 
 interface Response { records: SubplotWarRecord[] }
 
+// Module-level so a remounted hook (or a second instance) can never toast the same battle twice.
+const toasted = new Set<string>();
+
 export const warNoticesKey = (playerId: string | undefined) => ["war-notices", playerId] as const;
 
 export async function acknowledgeWarNotices(playerId: string, ids: string[]): Promise<void> {
@@ -31,7 +34,6 @@ export function useWarNotices(playerId: string | undefined, onLive?: (view: Subp
   });
   const liveRef = useRef(onLive);
   liveRef.current = onLive;
-  const toasted = useRef(new Set<string>());
 
   useEffect(() => {
     if (!playerId) return;
@@ -39,9 +41,14 @@ export function useWarNotices(playerId: string | undefined, onLive?: (view: Subp
       const view = viewSubplotWar(record, playerId);
       if (!view) return; // not ours: ignore, whatever the socket delivered
       qc.setQueryData<Response>(warNoticesKey(playerId), (old) => ({ records: mergeSubplotNotices(old?.records ?? [], [record]) }));
-      if (!toasted.current.has(record.id)) { toasted.current.add(record.id); liveRef.current?.(view); }
+      if (!toasted.has(record.id)) { toasted.add(record.id); liveRef.current?.(view); }
     });
-    const offOpen = onSocketOpen(() => { void qc.invalidateQueries({ queryKey: warNoticesKey(playerId) }); });
+    const offOpen = onSocketOpen(() => {
+      // The mount fetch already ran moments ago on the very first open; only reconnects need a re-read.
+      const updated = qc.getQueryState(warNoticesKey(playerId))?.dataUpdatedAt ?? 0;
+      if (Date.now() - updated < 3_000) return;
+      void qc.invalidateQueries({ queryKey: warNoticesKey(playerId) });
+    });
     return () => { offNotice(); offOpen(); };
   }, [playerId, qc]);
 

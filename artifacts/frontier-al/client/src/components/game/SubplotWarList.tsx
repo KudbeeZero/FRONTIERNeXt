@@ -1,5 +1,5 @@
 /** The signed-in player's own subplot strikes and defences, newest first, each with a way to the territory. */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { MapPin, Shield, Swords } from "lucide-react";
 import type { SubplotWarView } from "@shared/subplotWar";
 
@@ -17,13 +17,15 @@ export function SubplotWarList({ views, onShow, onSeen }: {
   onSeen?: (ids: string[]) => void;
 }) {
   // Looking at the list is what acknowledges it; the server marks only this player's side.
+  // Keyed on the unseen ids (not the array/callback identity) so a parent re-render never restarts the timer.
+  const onSeenRef = useRef(onSeen);
+  onSeenRef.current = onSeen;
+  const unseenKey = views.filter((v) => v.unseen).map((v) => v.id).join(",");
   useEffect(() => {
-    const ids = views.filter((v) => v.unseen).map((v) => v.id);
-    if (ids.length && onSeen) {
-      const t = setTimeout(() => onSeen(ids), 1500);
-      return () => clearTimeout(t);
-    }
-  }, [views, onSeen]);
+    if (!unseenKey) return;
+    const t = setTimeout(() => onSeenRef.current?.(unseenKey.split(",")), 1500);
+    return () => clearTimeout(t);
+  }, [unseenKey]);
 
   if (views.length === 0) {
     return (
