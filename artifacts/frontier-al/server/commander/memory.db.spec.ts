@@ -82,8 +82,16 @@ describe.skipIf(!BASE)("Commander memory (Postgres)", () => {
     expect((await mem.listMemories(b)).map((m) => m.title)).toEqual(["You named me Bo"]);
   });
 
-  it("removes a player's memories with the player", async () => {
+  it("rejects an unknown kind or importance at the database, and removes a player's memories with the player", async () => {
     const id = await player();
+    await expect(pg.query(
+      "INSERT INTO commander_memories (id, player_id, kind, memory_key, occurred_at, title, body, recorded_at) VALUES ($1,$2,'gossip','k',1,'t','b',1)",
+      [randomUUID(), id],
+    )).rejects.toThrow(/commander_memories_kind_check/);
+    await expect(pg.query(
+      "INSERT INTO commander_memories (id, player_id, kind, memory_key, occurred_at, title, body, importance, recorded_at) VALUES ($1,$2,'battle','k2',1,'t','b',9,1)",
+      [randomUUID(), id],
+    )).rejects.toThrow(/commander_memories_importance_check/);
     await mem.recordMemories(id, [draft("battle:x:1")]);
     await pg.query("DELETE FROM players WHERE id = $1", [id]);
     expect(await mem.countMemories(id)).toBe(0);
