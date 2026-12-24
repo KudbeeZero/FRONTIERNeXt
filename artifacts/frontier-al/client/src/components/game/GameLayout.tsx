@@ -21,6 +21,7 @@ import { CommanderPanel } from "./CommanderPanel";
 import { EconomicsPanel } from "./EconomicsPanel";
 import { GamerTagModal } from "./GamerTagModal";
 import { PersonalCommanderCeremony } from "./commander/PersonalCommanderCeremony";
+import { createAccountCacheGuard } from "@/lib/accountCache";
 import { NAME_COMMANDER_EVENT, deferCeremony, isCeremonyDeferred, usePersonalCommander } from "@/lib/personalCommander";
 import { CommandCenterPanel } from "./CommandCenterPanel";
 import { WarRoomPanel } from "./WarRoomPanel";
@@ -270,8 +271,12 @@ export function GameLayout() {
   // visit until a valid gamertag is actually saved.
   const [gamerTagDismissed, setGamerTagDismissed] = useState(false);
 
+  // ── Private caches follow the signed-in player: a different player never sees the last one's Commander data ──
+  const accountCacheGuard = useMemo(() => createAccountCacheGuard(queryClient), []);
+  useEffect(() => accountCacheGuard(player?.id), [accountCacheGuard, player?.id]);
+
   // ── Personal Commander: the free, account-bound Commander every player names once ──
-  const personalCommanderQuery = usePersonalCommander(!!player && !player.isAI);
+  const personalCommanderQuery = usePersonalCommander(player?.id, !!player && !player.isAI);
   const [ceremonyOpen, setCeremonyOpen] = useState(false);
   const ceremonyMode: "new" | "returning" =
     player && ((player.ownedParcels?.length ?? 0) > 0 || (player.attacksWon ?? 0) + (player.attacksLost ?? 0) > 0) ? "returning" : "new";
@@ -2021,6 +2026,7 @@ export function GameLayout() {
 
       {player && (
         <PersonalCommanderCeremony
+          playerId={player.id}
           open={ceremonyOpen}
           mode={ceremonyMode}
           onClose={(named) => {

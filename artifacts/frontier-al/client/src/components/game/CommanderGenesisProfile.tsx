@@ -168,12 +168,12 @@ function CommanderServiceRecord({
   ];
 
   return (
-    <section aria-label="Commander service record" data-testid="commander-service-record" className="mx-3 mb-3 rounded-xl border border-white/10 bg-black/20 p-3 sm:mx-5 sm:mb-5 sm:p-4">
+    <section aria-label="Commander service record" data-testid="commander-service-record" className="mx-3 mb-3 rounded-xl border border-white/10 bg-black/20 p-3">
       <div className="flex items-center justify-between gap-3">
         <div><p className="text-[9px] uppercase tracking-[.18em] text-white/45">Verified service history</p><h3 className="mt-1 text-sm font-semibold">Service record</h3></div>
         <span className="rounded-full border border-white/10 px-2 py-1 text-[9px] text-white/50">Game records</span>
       </div>
-      <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2.5">
         {fields.map(([label, value]) => <div key={label} className="min-w-0 border-t border-white/[.07] pt-2"><dt className="text-[9px] uppercase tracking-wide text-white/40">{label}</dt><dd className="mt-0.5 break-words text-[11px] font-medium text-white/80">{value}</dd></div>)}
       </dl>
       <div className="mt-3 border-t border-white/[.07] pt-2.5">
@@ -250,7 +250,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
     onSuccess: result => {
       queryClient.setQueryData(queryKey, result);
       // The personal Commander's summary carries its doctrine; refresh it so every surface agrees.
-      if (isPersonal) void queryClient.invalidateQueries({ queryKey: personalCommanderQueryKey });
+      if (isPersonal) void queryClient.invalidateQueries({ queryKey: personalCommanderQueryKey(null).slice(0, 1) });
       setReviewing(false);
     },
   });
@@ -268,7 +268,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
 
   return (
     <section aria-label="Commander Genesis" className="overflow-hidden rounded-2xl border border-cyan-300/20 bg-[radial-gradient(ellipse_at_100%_0%,rgba(24,83,111,.25),transparent_48%),linear-gradient(145deg,rgba(4,12,24,.98),rgba(9,18,31,.95))] text-white shadow-[0_16px_48px_rgba(0,0,0,.34)]">
-      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
+      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-cyan-200/25 bg-cyan-300/10 text-cyan-200"><Dna className="h-4 w-4" /></span>
           <div className="min-w-0">
@@ -279,14 +279,14 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
         <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-[9px] uppercase tracking-wider text-white/55">{profile ? "DNA sealed" : "DNA not seeded"}</span>
       </div>
 
-      <div className="grid gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,.82fr)]">
+      <div className="grid gap-4 p-3">
         <div className="min-w-0 space-y-4">
-          <div className="grid grid-cols-[minmax(106px,.62fr)_minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(150px,.7fr)_minmax(0,1fr)] sm:gap-4">
-            <div className="relative min-h-[175px] overflow-hidden rounded-xl border border-white/10 bg-slate-950 sm:min-h-[245px]" style={{ boxShadow: `inset 0 0 30px ${doctrine.accent}18` }}>
+          <div className="grid grid-cols-[minmax(106px,.62fr)_minmax(0,1fr)] gap-3">
+            <div className="relative min-h-[175px] overflow-hidden rounded-xl border border-white/10 bg-slate-950" style={{ boxShadow: `inset 0 0 30px ${doctrine.accent}18` }}>
               <CommanderPortrait commander={commander} archetype={activeArchetype} featured />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent px-2.5 pb-2.5 pt-10 sm:px-3.5 sm:pb-3.5">
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent px-2.5 pb-2.5 pt-10">
                 <p className="text-[9px] uppercase tracking-[.18em] text-white/55">Identity retained</p>
-                <p className="mt-0.5 truncate text-sm font-semibold sm:text-base">{commander.name}</p>
+                <p className="mt-0.5 truncate text-sm font-semibold">{commander.name}</p>
               </div>
               <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_46%,rgba(5,12,24,.28)_47%,transparent_48%)] bg-[length:100%_9px] opacity-40 motion-reduce:hidden" />
             </div>
@@ -294,8 +294,8 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
             <div className="flex min-w-0 flex-col justify-between py-1">
               <div>
                 <p className="text-[9px] uppercase tracking-[.2em] text-white/45">Doctrine / {doctrine.mark}</p>
-                <h2 className="mt-1 text-xl font-bold leading-tight sm:text-2xl" style={{ color: doctrine.accent }}>{doctrine.name}</h2>
-                <p className="mt-1 text-xs font-semibold text-white/85 sm:text-sm">{doctrine.specialization}</p>
+                <h2 className="mt-1 text-xl font-bold leading-tight" style={{ color: doctrine.accent }}>{doctrine.name}</h2>
+                <p className="mt-1 text-xs font-semibold text-white/85">{doctrine.specialization}</p>
                 <p className="mt-2 text-[11px] leading-relaxed text-white/60">{doctrine.focus}</p>
               </div>
               <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-2 border-t border-white/10 pt-3 text-[10px]">
@@ -313,7 +313,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
                 <div><h3 className="text-xs font-semibold uppercase tracking-[.14em]">Choose a doctrine</h3><p className="mt-1 text-[10px] text-white/50">{isPersonal ? "Your Commander's doctrine is chosen once and stays private to you." : "One private profile is created for this Officer."}</p></div>
                 <span className="shrink-0 text-[10px] text-white/45">5 paths</span>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <div className="grid grid-cols-2 gap-2">
                 {(Object.keys(DOCTRINES) as Archetype[]).map(archetype => {
                   const item = DOCTRINES[archetype];
                   const isSelected = selected === archetype;
@@ -343,7 +343,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
           )}
 
           {!profile && reviewing && (
-            <div className="rounded-xl border border-cyan-100/20 bg-cyan-100/[.045] p-3.5 sm:p-4" role="group" aria-label="Confirm Genesis doctrine">
+            <div className="rounded-xl border border-cyan-100/20 bg-cyan-100/[.045] p-3.5" role="group" aria-label="Confirm Genesis doctrine">
               <div className="flex gap-3">
                 <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-cyan-100" />
                 <div className="min-w-0">
@@ -353,7 +353,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
                 </div>
               </div>
               {beginGenesis.isError && <p role="alert" className="mt-2 text-[11px] text-rose-200">Genesis could not be saved. Your choice was not confirmed; try again.</p>}
-              <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <div className="mt-3 flex flex-col-reverse gap-2">
                 <button type="button" onClick={() => { setReviewing(false); beginGenesis.reset(); }} disabled={beginGenesis.isPending} className="min-h-10 rounded-lg border border-white/15 px-4 text-xs text-white/75 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:opacity-50">Back to doctrines</button>
                 <button type="button" data-testid="genesis-confirm" onClick={() => beginGenesis.mutate(selected)} disabled={beginGenesis.isPending} className="min-h-10 rounded-lg bg-cyan-100 px-4 text-xs font-bold text-slate-950 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 disabled:opacity-60">{beginGenesis.isPending ? "Sealing profile…" : "Confirm one-time Genesis"}</button>
               </div>
@@ -361,14 +361,14 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
           )}
         </div>
 
-        <div className="min-w-0 rounded-xl border border-white/10 bg-black/20 p-3 sm:p-4">
+        <div className="min-w-0 rounded-xl border border-white/10 bg-black/20 p-3">
           {profile ? (
             <>
               <div className="flex items-center justify-between gap-3">
                 <div><p className="text-[9px] uppercase tracking-[.18em] text-white/45">DNA signature</p><h3 className="mt-1 text-sm font-semibold">Genesis pattern</h3></div>
                 <span className="rounded-full border border-emerald-200/20 bg-emerald-200/[.06] px-2 py-1 text-[9px] text-emerald-100/75">v{profile.generatorVersion} · verified</span>
               </div>
-              <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+              <div className="mt-3 flex flex-col items-center gap-3">
                 <DnaRadar dna={profile.dna} accent={doctrine.accent} />
                 <div className="grid w-full grid-cols-2 gap-x-3 gap-y-2">
                   {TRAITS.map((trait, index) => (

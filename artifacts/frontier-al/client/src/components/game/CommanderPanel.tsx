@@ -25,7 +25,8 @@ import { AvatarCard } from "./commander/AvatarCard";
 import { CommanderGenesisProfile } from "./CommanderGenesisProfile";
 import { CommanderIdentityMark } from "./commander/CommanderIdentityMark";
 import { CommandNetworkPanel } from "./commander/CommandNetworkPanel";
-import { requestCommanderNaming, usePersonalCommander } from "@/lib/personalCommander";
+import { CommanderMemoryPanel } from "./commander/CommanderMemoryPanel";
+import { personalCommanderQueryKey, requestCommanderNaming, strikeLeaderStatus, usePersonalCommander } from "@/lib/personalCommander";
 import { BASELINE_CONCURRENT_ATTACKS } from "@shared/personalCommander";
 import { SubParcelGridPicker } from "./commander/SubParcelGridPicker";
 import { BattleResultCard, type BattleResult } from "./commander/BattleResultCard";
@@ -104,7 +105,7 @@ export function CommanderPanel({
   const [rosterPage, setRosterPage] = useState(0);
   const ROSTER_PER_PAGE = 4;
   // The free personal Commander (undefined while loading, null until the player names one).
-  const personalQuery = usePersonalCommander(!!player);
+  const personalQuery = usePersonalCommander(player?.id);
   const personalCommander = personalQuery.isPending ? undefined : personalQuery.data?.commander ?? null;
 
   // Battlefront state
@@ -220,7 +221,10 @@ export function CommanderPanel({
         commanderTier: cmd?.tier as CommanderTier | undefined,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/plots", targetPlotId, "sub-parcels"] });
+      // The personal Commander now carries the deployment lock; show it right away.
+      queryClient.invalidateQueries({ queryKey: personalCommanderQueryKey(player?.id) });
     },
+    onError: () => queryClient.invalidateQueries({ queryKey: personalCommanderQueryKey(player?.id) }),
   });
 
   // Exact strike odds from the server (same battle input as the real strike).
@@ -275,6 +279,8 @@ export function CommanderPanel({
   const maxTroops = Math.min(10, Math.floor(player.iron / ATTACK_BASE_COST.iron), Math.floor(player.fuel / ATTACK_BASE_COST.fuel));
   const isOnCooldown = player.attackCooldownUntil && serverNow() < player.attackCooldownUntil;
   const allCommandersLocked = hasCommander && commanders.every(c => c.lockedUntil && serverNow() < c.lockedUntil);
+  // Who leads a sub-parcel strike, and whether they are free, shown before the player presses Launch.
+  const strikeLeader = strikeLeaderStatus({ officerCount: commanders.length, officersLocked: allCommandersLocked, personalCommander, now: serverNow() });
 
   const pendingBattles = battles.filter(b => b.attackerId === player?.id && b.status === "pending");
   const activeBattleCount = pendingBattles.length;
@@ -435,12 +441,15 @@ export function CommanderPanel({
         <div className="p-3 space-y-4">
 
           <CommandNetworkPanel
+            playerId={player.id}
             personalCommander={personalCommander}
             officers={commanders}
             territoryCount={ownedParcels.length}
             activeBattles={activeBattleCount}
             onGetOfficer={isDevPlayer ? undefined : () => setShowMintSection(true)}
           />
+
+          {personalCommander && <CommanderMemoryPanel playerId={player.id} />}
 
           {/* ── Pending NFT Claims (terminal console — type or click to claim) ── */}
           {pendingNftPlots.length > 0 && (() => {
@@ -839,12 +848,24 @@ export function CommanderPanel({
                       )}
                     </div>
 
+                    {/* Who leads the strike, and when they are free: known before Launch, not from a refusal */}
+                    {strikeLeader.state !== "needs_naming" && (
+                      <p
+                        data-testid="strike-leader"
+                        data-state={strikeLeader.state}
+                        className={`text-[10px] flex items-center gap-1.5 ${strikeLeader.canStrike ? "text-emerald-300" : "text-amber-300"}`}
+                      >
+                        {strikeLeader.canStrike ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <Clock className="w-3 h-3 shrink-0" />}
+                        {strikeLeader.label}
+                      </p>
+                    )}
+
                     {/* Warnings */}
                     {(!canAfford || !canCommand || allCommandersLocked || isOnCooldown || atMaxCapacity || targetEngaged) && (
                       <div className="p-2 bg-yellow-500/10 border border-yellow-500/30 rounded-md space-y-1 text-[9px] text-yellow-400">
                         {!canAfford && <p className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Insufficient resources</p>}
                         {!canCommand && <p className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Name your Commander to attack — it is free. <button type="button" className="underline" onClick={requestCommanderNaming}>Name them</button></p>}
-                        {allCommandersLocked && hasCommander && <p className="flex items-center gap-1"><Clock className="w-3 h-3" /> All commanders on cooldown</p>}
+                        {allCommandersLocked && hasCommander && <p className="flex items-center gap-1"><Clock className="w-3 h-3" /> All Officers are deployed</p>}
                         {isOnCooldown && <p className="flex items-center gap-1"><Clock className="w-3 h-3" /> Attack cooldown active</p>}
                         {atMaxCapacity && <p className="flex items-center gap-1"><Clock className="w-3 h-3" /> Maximum active battles reached</p>}
                         {targetEngaged && <p className="flex items-center gap-1"><Target className="w-3 h-3" /> Target already engaged</p>}
@@ -862,7 +883,7 @@ export function CommanderPanel({
                       variant="destructive"
                       className="w-full font-display uppercase tracking-wide bg-orange-600 hover:bg-orange-700 border-orange-500"
                       onClick={handleLaunchSubParcelAttack}
-                      disabled={!canAfford || !canCommand || allCommandersLocked || !selectedSubParcelId || subParcelAttackMutation.isPending}
+                      disabled={!canAfford || !strikeLeader.canStrike || !selectedSubParcelId || subParcelAttackMutation.isPending}
                     >
                       <Target className="w-4 h-4 mr-2" />
                       {subParcelAttackMutation.isPending ? "Attacking…" : "Launch Sub-Parcel Strike"}

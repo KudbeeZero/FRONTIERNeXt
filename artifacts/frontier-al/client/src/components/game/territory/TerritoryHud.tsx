@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { TacticalTerminal } from "../TacticalTerminal";
+import { WelcomeBackBriefing } from "../commander/WelcomeBackBriefing";
 import { DevPanel, useDevTools } from "../dev/DevPanel";
 import { TerritoryPanel } from "./TerritoryPanel";
 
@@ -153,6 +154,7 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
           onAction={onCommanderAction}
         />
       )}
+      <WelcomeBackBriefing playerId={playerId} onAction={(action) => void onCommanderAction(action)} />
       {ui.dev && dev.data && <DevPanel playerId={playerId} />}
     </>
   );

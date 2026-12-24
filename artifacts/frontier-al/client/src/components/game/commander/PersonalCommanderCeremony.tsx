@@ -8,6 +8,8 @@ import { describeNamingError, useNamePersonalCommander } from "@/lib/personalCom
 export const SUGGESTED_NAMES = ["Vesper", "Halcyon", "Ostrava", "Marrow", "Isolde", "Corvin"] as const;
 
 export interface PersonalCommanderCeremonyProps {
+  /** The signed-in player; scopes the cached Commander once named. */
+  playerId: string;
   open: boolean;
   /** "new": first visit of a new player. "returning": an existing player is meeting their Commander. */
   mode: "new" | "returning";
@@ -42,8 +44,8 @@ const COPY = {
   },
 } as const;
 
-export function PersonalCommanderCeremony({ open, mode, onClose, onChooseDoctrine }: PersonalCommanderCeremonyProps) {
-  const name = useNamePersonalCommander();
+export function PersonalCommanderCeremony({ playerId, open, mode, onClose, onChooseDoctrine }: PersonalCommanderCeremonyProps) {
+  const name = useNamePersonalCommander(playerId);
   const [value, setValue] = useState("");
   const [named, setNamed] = useState<PersonalCommander | null>(null);
   const [stage, setStage] = useState<"transmission" | "naming">("transmission");
