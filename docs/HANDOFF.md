@@ -4,7 +4,25 @@
 > [docs/HANDOFF_LOG.md](./HANDOFF_LOG.md) (frozen at the baton split) and the git history of this file.
 > Protocol: [docs/SESSION_PROTOCOL.md](./SESSION_PROTOCOL.md). One agent runs the loop end-to-end via **/ship**.
 
-## Current baton (2026-12-21)
+## Gameplay handoff (2026-12-24)
+
+At `9dd10f7`, the shared checkout and GitHub main agreed. Check the current head and active writer before editing. The older Genesis branch is historical. Keep one application writer and leave other agents' stashes intact.
+
+- **Already on main.** War Room and Strike forecasts (#316–317), AI and Commander performance (#318–321), upgrades, economy and panels (#322–324), base mining and Collect All (#325–328), local verification and TypeScript 7 (#329–330), wallet-free development entry (#331), personal Commander, Genesis and memory (#332–334).
+- **Next gameplay check.** Reproduce a won main-plot raid with two disposable players. The resolver preserves ownership. Verify the manual and returning report describe the actual outcome. Check subplot transfers separately, including what an offline defender sees. Keep current ownership and ASCEND rules pending owner decisions.
+- **Playtest evidence.** The local sibling folder `FRONTIER_PLAYTEST/GAMEPLAY_HANDOFF.md` records the mobile and desktop findings. Quick-auth can reuse a seeded account even in a fresh browser. Use disposable identities for onboarding and spending tests.
+- **Held separately.** #302 requires independent financial review and owner approval. This handoff grants no financial, migration or deployment approval. The persistent-world cache experiment remains separate.
+
+### Saved research
+
+These links pin preserved snapshots. Treat experimental results as research until independently verified in the game.
+
+- [Database performance lab](https://github.com/KudbeeZero/FRONTIERNeXt/tree/1feb5b7ae393a9e85daa7a9b79e71b455c248986/FRONTIER_AUDIT_OUTPUT/DATABASE_PERFORMANCE_LAB)
+- [Tokenomics V2](https://github.com/KudbeeZero/FRONTIERNeXt/tree/f2b854b80cb0a632375ab2c1c16d87d2ac6d5bea/FRONTIER_AUDIT_OUTPUT/TOKENOMICS_V2) and [V3](https://github.com/KudbeeZero/FRONTIERNeXt/tree/f2b854b80cb0a632375ab2c1c16d87d2ac6d5bea/FRONTIER_AUDIT_OUTPUT/TOKENOMICS_V3)
+- [Battle loss investigation](https://github.com/KudbeeZero/FRONTIERNeXt/blob/34f769a7997263b2b98f32b71fb4d69eef67d84f/BATTLE_LOSS_FORENSICS.md) and [player experience](https://github.com/KudbeeZero/FRONTIERNeXt/blob/34f769a7997263b2b98f32b71fb4d69eef67d84f/PLAYER_EXPERIENCE_SCORECARD.md)
+- [Phase 12 audit archive](https://github.com/KudbeeZero/FRONTIERNeXt/tree/98cc8e9bd0653e426f36715b90ed7583dfffdb46/FRONTIER_AUDIT_OUTPUT) contains mixed work. Inspect individual files before reuse.
+
+## Historical baton (2026-12-21)
 - **Focus (owner, 2026-12-20): local development only. Do not deploy to Fly.** The `Deploy to Fly` GitHub workflow (id `299422168`) was **disabled** by API on 2026-12-20 at the owner's request, so merges to `main` no longer deploy (re-enable: `gh api -X PUT repos/KudbeeZero/FRONTIERNeXt/actions/workflows/299422168/enable`). Fly and production are parked. `DB Push` and the production DB diagnose workflow are manual-only; do not dispatch them. Verify on the local stack (`corepack pnpm run local`) and say "not on production" when claiming results.
 - **Unit:** the **closeout of PR #300** (commander stuck-mint retry, merged as `509a256`, 2026-12-21 05:23 UTC). This docs-only PR rewrites the baton and adds the session note and audit to match. Branch `docs/baton-pr-300-closeout`. `main` CI was green on `509a256` and on `8b4c6f3`; no `Deploy to Fly` run followed the merge.
 - **Next unit is not started.** It is funds/ASA-lane (see NEXT 1), so it needs an owner decision and the independent-auditor gate before code.
