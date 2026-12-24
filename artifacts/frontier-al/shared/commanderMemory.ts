@@ -196,6 +196,8 @@ export interface WelcomeBriefing {
   remembered: string | null;
   /** Who attacked this player since the last visit (recorded battles only), most attacks first. */
   attackers: { opponent: string; attacks: number; held: number; lost: number; running: number }[];
+  /** How much land there is and how much of it is building, from the same territory view as the rest. */
+  territories: { count: number; constructing: number; firstParcelId: string | null };
   /** Exactly three when the game state allows; never more. */
   actions: WelcomeAction[];
 }
@@ -203,7 +205,7 @@ export interface WelcomeBriefing {
 export function formatAway(ms: number | null): string {
   if (ms === null) return "since your first landing";
   const mins = Math.floor(ms / 60_000);
-  if (mins < 60) return `${Math.max(1, mins)} minute${mins === 1 ? "" : "s"}`;
+  if (mins < 60) { const m = Math.max(1, mins); return `${m} minute${m === 1 ? "" : "s"}`; }
   const hours = Math.floor(mins / 60);
   if (hours < 48) return `${hours} hour${hours === 1 ? "" : "s"}`;
   return `${Math.floor(hours / 24)} days`;
@@ -295,6 +297,11 @@ export function buildWelcomeBriefing(input: {
     officerReports,
     remembered,
     attackers,
+    territories: {
+      count: context.overview.territories.length,
+      constructing: context.overview.territories.filter((t) => !!t.base?.construction).length,
+      firstParcelId: context.overview.territories[0]?.parcelId ?? null,
+    },
     actions,
   };
 }

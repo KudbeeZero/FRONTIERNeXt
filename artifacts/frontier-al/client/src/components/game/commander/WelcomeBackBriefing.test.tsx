@@ -14,6 +14,7 @@ const briefing: WelcomeBriefing = {
   officerReports: ["Reaper #1 is ready for orders"],
   remembered: "Our first settlement: Plot #4",
   attackers: [{ opponent: "SPECTRE", attacks: 1, held: 0, lost: 0, running: 1 }, { opponent: "KRONOS", attacks: 1, held: 1, lost: 0, running: 0 }],
+  territories: { count: 2, constructing: 0, firstParcelId: "p4" },
   actions: [
     { kind: "view_defenses", parcelId: "p6", label: "Defend Plot #6" },
     { kind: "collect", parcelId: "p4", label: "Collect Plot #4" },
