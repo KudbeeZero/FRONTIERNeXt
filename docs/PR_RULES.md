@@ -185,7 +185,7 @@ draft PRs within the limits of §1 (two independent, or up to five stacked).
 
 ## 8a. Project Continuum integration
 
-Treat research as evidence, not production behavior. Read [CONTINUUM_LOCAL_PILOT.md](./CONTINUUM_LOCAL_PILOT.md) for the first local-only, read-only milestone. Keep private research in its existing private workspace; only reviewed, sanitized application changes and evidence may enter this repo. Use one coherent PR, the three-agent handoff, and an off-by-default feature gate with deterministic parity tests, measured performance and rollback. Do not alter economic settlement, ownership, production services or schema without the relevant owner authorization. A simulation benchmark is not a live-game speedup.
+Treat research as evidence, not production behavior. Read [CONTINUUM_LOCAL_PILOT.md](./CONTINUUM_LOCAL_PILOT.md) for the first local-only mathematical shadow milestone (actual preserved engine versus the current pure Frontier settlement reference). Keep private research in its existing private workspace; only reviewed, sanitized application changes and evidence may enter this repo. Use one coherent PR, the three-agent handoff, and an off-by-default local/dev-only feature gate with deterministic parity tests, measured performance and rollback. Keep the viewport optimization as [Pilot 02](./CONTINUUM_VIEWPORT_PILOT.md), separate from the full-engine shadow experiment. No mock, newly reimplemented proxy or synthetic baseline may be presented as the preserved engine or as a measured improvement over the actual game. Do not alter economic settlement, ownership, production services or schema without the relevant owner authorization. A simulation benchmark is not a live-game speedup.
 
 ## 9. Definition of done
 
