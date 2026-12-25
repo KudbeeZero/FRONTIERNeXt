@@ -169,3 +169,33 @@ describe("recorded runs are served next to the TEST FIXTURE runs, never mixed", 
     expect(source.engine()).toMatchObject({ available: true, provenance: "real-engine", engineSha: ENG });
   });
 });
+
+describe("reward progress (phase 2): explicit inputs, exact comparison (STUB engines)", () => {
+  const modelled = (state: object) => correct({ unsupported: [] }, state);
+  it("passes the stored progress and Frontier's two reward constants to the engine as decimal strings", () => {
+    const p = engineInput(ONE_HOUR);
+    expect("input" in p && p.input.reward).toEqual({ progress: "0", rollMinutes: "10", progressCap: "6" });
+  });
+  it("STUB: every field exact, reward progress included, is a PASS and the only route to green", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: answer(modelled({ rewardProgress: "6" })), appSha: APP });
+    expect(run.status).toBe("PASS");
+    expect(run.unsupported).toEqual([]);
+    expect(run.parity).toEqual({ compared: 14, exact: 14, differing: 0, unsupported: 0 });
+    expect(evaluateLabRun(run).verdict).toBe("EXPERIMENTAL_PASS");
+  });
+  it("STUB: a reward progress one hundred-thousandth short is a MISMATCH with the exact residual", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: answer(modelled({ rewardProgress: "5.99999" })), appSha: APP });
+    expect(run.status).toBe("MISMATCH");
+    expect(run.diffs).toEqual([expect.objectContaining({ path: "rewardProgress", kind: "numeric", rawResidual: "-0.00001" })]);
+  });
+  it("STUB: an exact value that does not terminate in decimal is a semantic MISMATCH naming the fraction, never rounded", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: answer(modelled({ rewardProgressFraction: "1/30" })), appSha: APP });
+    expect(run.status).toBe("MISMATCH");
+    const d = run.diffs.find((x) => x.path === "rewardProgress")!;
+    expect(d.kind).toBe("semantic");
+    expect(d.semanticReason).toMatch(/1\/30/);
+    expect(d.continuum).toBe("1/30");
+    expect(d.rawResidual).toBeNull();
+    expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
+  });
+});

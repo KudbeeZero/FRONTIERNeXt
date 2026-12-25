@@ -24,6 +24,7 @@ import {
   type BaseState,
   type Terrain,
 } from "@shared/territory";
+import { REWARD_PROGRESS_CAP, REWARD_ROLL_MINUTES } from "@shared/baseRewards";
 import {
   CONTINUUM_LAB_SCHEMA,
   LAB_BUILDINGS,
@@ -64,7 +65,7 @@ export interface EngineOutput {
   failed?: boolean;
   reason?: string;
   unsupported: string[];
-  state?: { stockMicro: Record<string, string>; buildings: Record<string, number>; construction: unknown; accruedAtMs: string; rewardProgress?: string };
+  state?: { stockMicro: Record<string, string>; buildings: Record<string, number>; construction: unknown; accruedAtMs: string; rewardProgress?: string; rewardProgressFraction?: string };
 }
 
 // ── Exact conversions ─────────────────────────────────────────────────────────
@@ -131,6 +132,13 @@ export function engineInput(ex: LabExperiment): { input: Record<string, unknown>
       stockMicro,
       buildings: Object.fromEntries(BUILDING_TYPES.map((b) => [b, ex.start.buildings[b] ?? 0])),
       construction: c ? { type: c.type, level: c.level, startedAtMs: String(c.startedAt), completesAtMs: String(c.completesAt) } : null,
+      // Reward progress: the stored progress and Frontier's two reward constants, passed as data (the engine
+      // implements the rule itself; nothing of Frontier's transition is shared).
+      reward: {
+        progress: floatToDecimal(ex.start.rewardProgress ?? 0).value,
+        rollMinutes: floatToDecimal(REWARD_ROLL_MINUTES).value,
+        progressCap: floatToDecimal(REWARD_PROGRESS_CAP).value,
+      },
     },
   };
 }
@@ -240,8 +248,8 @@ export async function runExperiment(
     buildings: Object.fromEntries(LAB_BUILDINGS.map((b) => [b, Number(o.state!.buildings[b] ?? 0)])) as LabState["buildings"],
     construction: (o.state.construction as LabState["construction"]) ?? null,
     accruedAtMs: o.state.accruedAtMs,
-    // When the engine does not report reward progress, this placeholder is never compared or shown as a result:
-    // the field is listed in `unsupported` and carries an unsupported diff.
+    // When the engine reports no decimal for reward progress, this placeholder is never compared or shown as a result:
+    // the field is either listed in `unsupported` (unsupported diff) or carries a semantic diff with the exact fraction.
     rewardProgress: o.state.rewardProgress !== undefined ? decimalString(o.state.rewardProgress) : { value: "0", scale: 0 },
   };
   const engineMs = Number(o.computeMs ?? "0");
@@ -263,9 +271,15 @@ export async function runExperiment(
   }
   numeric("accruedAtMs", { value: refState.accruedAtMs, scale: 0 }, { value: cState.accruedAtMs, scale: 0 });
   const unsupported = [...o.unsupported];
+  const fraction = o.state.rewardProgressFraction;
+  const exactFractionOnly = o.state.rewardProgress === undefined && typeof fraction === "string" && /^[0-9]+\/[1-9][0-9]*$/.test(fraction) && !unsupported.includes("rewardProgress");
   // Never assume a field the engine did not report: reward progress without a value is unsupported.
-  if (o.state.rewardProgress === undefined && !unsupported.includes("rewardProgress")) unsupported.push("rewardProgress");
-  if (!unsupported.includes("rewardProgress")) numeric("rewardProgress", refState.rewardProgress, cState.rewardProgress);
+  if (o.state.rewardProgress === undefined && !exactFractionOnly && !unsupported.includes("rewardProgress")) unsupported.push("rewardProgress");
+  if (exactFractionOnly) {
+    // The exact value has no terminating decimal, so no float64 can equal it: a real difference, shown exactly.
+    diffs.push({ path: "rewardProgress", kind: "semantic", reference: refState.rewardProgress, continuum: fraction!, rawResidual: null,
+      semanticReason: `The exact reward progress is the fraction ${fraction}, which has no terminating decimal; Frontier's float64 settle() reports ${refState.rewardProgress.value}.` });
+  } else if (!unsupported.includes("rewardProgress")) numeric("rewardProgress", refState.rewardProgress, cState.rewardProgress);
   else {
     diffs.push({ path: "rewardProgress", kind: "unsupported", reference: refState.rewardProgress, continuum: null, rawResidual: null, semanticReason: "The engine's territory module does not model reward progress yet." });
   }

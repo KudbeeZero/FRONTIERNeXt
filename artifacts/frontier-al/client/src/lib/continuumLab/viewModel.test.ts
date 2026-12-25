@@ -198,3 +198,20 @@ describe("an unsupported field never shows a placeholder value", () => {
     expect(v.tone).toBe("amber");
   });
 });
+
+describe("an exact value without a terminating decimal is shown exactly", () => {
+  it("a semantic difference on a numeric field shows the engine's exact text, not the placeholder", () => {
+    /** SYNTHETIC, built in this test: the shape the adapter records for a fraction-only engine answer. */
+    const run = syntheticRealEnginePass();
+    run.status = "MISMATCH";
+    run.reference.state!.rewardProgress = dec("0.03333333333333333");
+    run.continuum.state!.rewardProgress = dec("0");
+    run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+    run.diffs = [{ path: "rewardProgress", kind: "semantic", reference: dec("0.03333333333333333"), continuum: "1/30", rawResidual: null, semanticReason: "no terminating decimal" }];
+    const v = buildRunView(run);
+    const r = row(v, "rewardProgress");
+    expect(r.marker).toBe("semantic");
+    expect(r.continuum).toBe("1/30");
+    expect(v.verdict).toBe("MISMATCH");
+  });
+});

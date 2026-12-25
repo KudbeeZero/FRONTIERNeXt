@@ -178,7 +178,11 @@ export function buildRunView(raw: unknown): RunView {
     }
     return {
       path, label: labelOf(path),
-      reference: ref?.text ?? UNAVAILABLE, continuum: unsupported ? UNSUPPORTED_TEXT : cont?.text ?? UNAVAILABLE,
+      reference: ref?.text ?? UNAVAILABLE, continuum: unsupported ? UNSUPPORTED_TEXT
+        // A semantic difference on a quantity carries the engine's exact text (e.g. a fraction with no terminating
+        // decimal); the state holds only a contract placeholder there, so the diff's value is what is shown.
+        : diff?.kind === "semantic" && isDecimalPath(path) ? shownText(diff.continuum)
+        : cont?.text ?? UNAVAILABLE,
       marker, residual: diff?.kind === "numeric" ? diff.rawResidual : null,
     };
   });
