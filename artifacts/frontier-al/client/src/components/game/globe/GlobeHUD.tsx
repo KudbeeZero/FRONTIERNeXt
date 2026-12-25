@@ -14,6 +14,7 @@ import { useChainHealth } from "@/hooks/useGameSocket";
 import { effectiveInCustody } from "@/lib/devSession";
 import { StrikePanel } from "./StrikePanel";
 import { purchaseButtonLabel, type PurchaseMode } from "@/lib/purchaseMode";
+import { purchaseBlockReason } from "@/lib/purchaseGuard";
 import { ascendRatePerDay } from "@/lib/ascendPending";
 
 // ── GlobeHUD ──────────────────────────────────────────────────────────────────
@@ -393,7 +394,8 @@ export function ParcelHUD({ purchaseMode, parcel, currentPlayerId, playerMap, on
           ) : (
             <button
               onClick={onPurchase}
-              className="col-span-2 flex flex-col items-center justify-center gap-0.5 h-12 rounded-lg text-[11px] font-mono uppercase tracking-widest transition-all hover:scale-[1.02] active:scale-95"
+              disabled={purchaseBlockReason(parcel) !== null}
+              className="disabled:opacity-40 disabled:cursor-not-allowed col-span-2 flex flex-col items-center justify-center gap-0.5 h-12 rounded-lg text-[11px] font-mono uppercase tracking-widest transition-all hover:scale-[1.02] active:scale-95"
               style={{ background: "#4fc3f712", border: "1px solid #4fc3f740", color: "#4fc3f7" }}
             >
               <span className="flex items-center gap-2">

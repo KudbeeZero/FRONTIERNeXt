@@ -20,6 +20,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { MobilePlotSheet } from "./MobilePlotSheet";
 import { PlotTerminalReadout } from "./PlotTerminalReadout";
 import { purchaseButtonLabel, purchaseNote, type PurchaseMode } from "@/lib/purchaseMode";
+import { purchaseBlockReason } from "@/lib/purchaseGuard";
 import { DEFAULT_DESKTOP_POSITION, type PanelPositionHint } from "@/lib/plotPanelPosition";
 import { ZClass } from "@/lib/uiLayers";
 import { canWeaponStrike } from "@/lib/plotSurfaces";
@@ -312,7 +313,7 @@ function DesktopPlotPanel({
                 size="lg"
                 className="w-full font-display uppercase tracking-widest bg-primary hover:bg-primary/90"
                 onClick={onClaim}
-                disabled={isClaiming}
+                disabled={isClaiming || purchaseBlockReason(parcel) !== null}
                 data-testid="desktop-panel-claim-btn"
               >
                 {isClaiming ? (

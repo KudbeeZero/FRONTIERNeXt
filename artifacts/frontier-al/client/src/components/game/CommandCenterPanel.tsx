@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { purchaseBlockReason } from "@/lib/purchaseGuard";
 import {
   MapPin, Pickaxe, Fuel, Gem, Shield, Zap, TrendingUp,
   Search, Swords, Hammer,
@@ -259,6 +260,7 @@ function SelectedParcelActions({
       {!parcel.ownerId && (
         <Button
           onClick={onClaim}
+          disabled={purchaseBlockReason(parcel) !== null}
           size="sm"
           className="w-full font-display uppercase tracking-wide"
           data-testid="button-claim-cc"

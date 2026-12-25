@@ -11,9 +11,10 @@ import { networkName } from "@shared/networkName";
 export { networkName };
 
 export function purchaseButtonLabel(price: number | null, mode: PurchaseMode): string {
+  // A plot with no price cannot be bought in any mode: the server refuses it (N5).
+  if (price === null) return "Not for sale";
   if (mode.free) return "Claim free (test mode)";
-  const amount = price === null ? "—" : `${price}`;
-  return `Buy for ${amount} ${networkName(mode.network)} ALGO`;
+  return `Buy for ${price} ${networkName(mode.network)} ALGO`;
 }
 
 export function purchaseNote(mode: PurchaseMode): string {

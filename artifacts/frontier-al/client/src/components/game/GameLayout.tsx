@@ -68,6 +68,7 @@ import { SelectedPlotPanel } from "./SelectedPlotPanel";
 import { TerritoryHud } from "./territory/TerritoryHud";
 import { buyPlotAtomically } from "@/lib/atomicPurchase";
 import { purchaseButtonLabel } from "@/lib/purchaseMode";
+import { purchaseBlockReason, priceToPay } from "@/lib/purchaseGuard";
 import { errorText, refreshTerritory } from "@/hooks/useTerritory";
 import { sendPaymentTransaction, batchOptInToASAs } from "@/lib/algorand";
 import algosdk from "algosdk";
@@ -612,11 +613,14 @@ export function GameLayout() {
     // Ensure backend session exists — a connected wallet alone is insufficient.
     if (!(await ensureBackendAuthenticated())) return;
 
-    const algoAmount = selectedParcel.purchasePriceAlgo;
-    if (algoAmount === null || algoAmount === undefined) {
-      toast({ title: "Price Unavailable", description: "This plot has no purchase price set.", variant: "destructive" });
+    // Nothing is signed for a plot that cannot be sold: the older flow pays first and the server
+    // can only refuse afterwards (N5).
+    const blocked = purchaseBlockReason(selectedParcel);
+    if (blocked) {
+      toast({ title: "Not for Sale", description: blocked, variant: "destructive" });
       return;
     }
+    let algoAmount = selectedParcel.purchasePriceAlgo as number;
 
     // Payment, opt-in and NFT delivery in one group: nothing to claim afterwards.
     if (atomicPurchase) {
@@ -640,6 +644,17 @@ export function GameLayout() {
     // entirely and let the server claim the plot for free. Otherwise sign + pay.
     let algoPaymentTxId: string | undefined;
     if (!freePurchases) {
+      // The cached price may be stale. Read the server's plot just before signing and pay its price.
+      const fresh = await priceToPay(
+        async () => (await apiRequest("GET", `/api/game/parcel/${selectedParcelId}`)).json(),
+        algoAmount,
+      );
+      if (!fresh.ok) {
+        refreshTerritory();
+        toast({ title: "Purchase Stopped", description: fresh.reason, variant: "destructive" });
+        return;
+      }
+      algoAmount = fresh.priceAlgo;
       const result = await signPurchaseAction(selectedParcel.plotId, algoAmount);
       if (result === "cancelled") return;
       if (typeof result !== "string") {

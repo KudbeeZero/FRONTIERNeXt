@@ -16,6 +16,7 @@ import { biomeColors } from "@shared/schema";
 import { ZClass } from "@/lib/uiLayers";
 import { PlotTerminalReadout } from "./PlotTerminalReadout";
 import { purchaseButtonLabel, purchaseNote, type PurchaseMode } from "@/lib/purchaseMode";
+import { purchaseBlockReason } from "@/lib/purchaseGuard";
 
 // ─── Biome display helpers ──────────────────────────────────────────────────
 
@@ -257,7 +258,7 @@ export function MobilePlotSheet({
                   size="lg"
                   className="w-full h-12 font-display uppercase tracking-widest text-sm bg-primary hover:bg-primary/90"
                   onClick={onClaim}
-                  disabled={isClaiming}
+                  disabled={isClaiming || purchaseBlockReason(parcel) !== null}
                   data-testid="mobile-sheet-claim-btn"
                 >
                   {isClaiming ? (
