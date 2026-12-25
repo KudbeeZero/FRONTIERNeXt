@@ -10,10 +10,7 @@ const migrationDir = path.resolve(here, "../migrations");
 describe("migration order with the open plot-mint PR", () => {
   it("reserves 0019 for plot mint operations and runs Genesis as 0020", () => {
     const currentFiles = readdirSync(migrationDir);
-    const withOpenPr = orderedMigrationNames([
-      ...currentFiles,
-      "0019_plot_mint_operations_and_alerts.sql",
-    ]);
+    const withOpenPr = orderedMigrationNames(currentFiles);
 
     expect(withOpenPr.filter(name => name.startsWith("0019_"))).toEqual([
       "0019_plot_mint_operations_and_alerts.sql",
