@@ -51,3 +51,13 @@ Evidence: `C:\Users\domin\Downloads\testLM\FRONTIER_EVIDENCE\ai02-human-protecti
 
 ## Rollback
 `AI_HUMAN_PROTECTION` unset (the default) or revert the commit. No data was changed.
+
+## Review follow-ups (same unit)
+
+- **Presence signal.** `HUMAN_PRESENCE_EVENTS` (12 types a human causes by acting, `ai_action` included: `switchCommander` writes it with the player's own id) and `HUMAN_PRESENCE_EXCLUDED` (weapon_hit, battle_resolved, orbital_event, each with a reason) together cover every type in `GameEvent`. `ai-presence-events.spec.ts` scans every writer file and fails on a type in neither set or both, a listed type nobody writes, and a new writer file. Limit: the list is per type, not per writer. Every `ai_action` writer is pinned by method: AI faction id or "system", except `switchCommander` (db.ts and mem.ts).
+- **Query cost** (`loadHumanProtection`, same SQL on a disposable restore of the playtest DB; median of 30 runs; synthetic sizes are labelled synthetic; recorded in the PR):
+  real data (battles 464, game_events 12,244): humans 0.61 ms, presence 0.84, battles 1.02 (main's old query 1.08), first-seen 3.04 once per human per process, so about 2.5 ms per tick.
+  synthetic 100x (100k battles, 500k events): battles 241 ms (main's old query 240 ms), presence 0.66, first-seen 134 once; about 242 ms per tick.
+  synthetic 1000x (1M battles, 2M events): battles 1,412 ms (main's old query 1,189 ms), presence 0.99, first-seen 467 once; about 1,414 ms per tick.
+  Plans: presence uses a bitmap scan on `game_events_ts_idx`; battles is a sequential scan at every size, as main's old query already was with the flag on.
+- **Follow-up, needs owner approval (no migration here; the flag is off).** Index `battles (resolve_ts)` (the existing `(status, resolve_ts)` index serves `status = 'pending'`) and drop the redundant `start_ts` clause only after resolve_ts >= start_ts is enforced: it holds at creation (`profileAdapter.ts:391-392`, the one insert at `db.ts:1775`) but no CHECK enforces it and the dev time-skip (`dev/routes.ts:123`) lowers pending `resolve_ts`. Expected plan: BitmapOr of two bitmap index scans. Optionally `game_events (player_id, ts)` for the once-per-human first-seen scan.

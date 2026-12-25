@@ -10,6 +10,8 @@
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Pool, Client } from "pg";
 import { authorizeAttack, type AttackRule } from "@shared/aiGovernance";
 import { ShadowState, buildAttackInput, loadHumanFacts } from "./ai-governance-shadow";
@@ -235,6 +237,30 @@ describe.skipIf(!BASE)("AI human protection from the constitution (real engine, 
     await storage.runAITurn();
     expect(await vanguardStruck(human, before)).toBe(true);
   });
+
+  // Event types db.ts writes with the ACTING human's id as playerId. The engine's allow-list must be exactly this set.
+  const ACTOR_EVENTS = [
+    "mine", "claim_ascend", "upgrade", "build", "purchase", "mint_avatar",
+    "deploy_drone", "deploy_satellite", "attack", "special_attack", "terraform",
+    "ai_action", // db.ts: switching commander is logged with the player's own id
+  ];
+
+  it("the presence allow-list is exactly the actor events, and each type is a literal db.ts writes", () => {
+    expect([...engine.HUMAN_PRESENCE_EVENTS].sort()).toEqual([...ACTOR_EVENTS].sort());
+    const source = readFileSync(fileURLToPath(new URL("./db.ts", import.meta.url)), "utf8");
+    for (const t of ACTOR_EVENTS) expect(source, `db.ts no longer writes type "${t}"`).toMatch(new RegExp(`type:\\s*"${t}"`));
+  });
+
+  for (const t of ACTOR_EVENTS) {
+    it(`flag on: a human whose only recent event is "${t}" counts as online`, async () => {
+      process.env.AI_HUMAN_PROTECTION = "true";
+      const human = await scene({ seenMsAgo: 3 * HOUR }); // otherwise offline
+      await db.insert(s.gameEvents).values({ id: randomUUID(), type: t, playerId: human, description: t, ts: Date.now() - 1 * MIN });
+      const before = Date.now();
+      await storage.runAITurn();
+      expect(await vanguardStruck(human, before)).toBe(true);
+    });
+  }
 
   it("flag on: a defence lost after a battle that began more than 2 h ago still starts LOSS_RECOVERY", async () => {
     process.env.AI_HUMAN_PROTECTION = "true";

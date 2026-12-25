@@ -170,14 +170,27 @@ const countShield = (key: string): void => { humanShieldCounts.set(key, (humanSh
 const HUMAN_BATTLE_LOOKBACK_MS = 2 * 60 * 60_000;
 /**
  * Events a human causes by acting. Only these show that the human is online. The server also writes events ABOUT a human
- * (weapon_hit and a held defence's battle_resolved carry the owner's or defender's id; ai_action and orbital_event are
- * not the player's), so counting every row would let another player's strike make an absent human look online and switch
- * OFFLINE_TARGET off. An allow-list: a new event type does not count until it is added here, which protects the human.
+ * (weapon_hit and a held defence's battle_resolved carry the owner's or defender's id), so counting every row would let
+ * another player's strike make an absent human look online and switch OFFLINE_TARGET off.
+ *
+ * Every game-event type the server writes is in exactly one of HUMAN_PRESENCE_EVENTS and HUMAN_PRESENCE_EXCLUDED;
+ * ai-presence-events.spec.ts scans every writer file and fails on a type in neither, in both, or listed but never written.
+ * An allow-list: a type that is not added here does not count, which protects the human.
+ *
+ * Known limit: the list is per TYPE, not per writer. ai_action has a human writer (db.ts switchCommander, the player's own
+ * id) and AI writers (an AI faction's id, or "system"). That is safe only because the id is what is looked up: an AI row
+ * can never carry the id of a human who did not act. The same spec checks every ai_action writer's playerId.
  */
 export const HUMAN_PRESENCE_EVENTS = [
   "mine", "claim_ascend", "upgrade", "build", "purchase", "mint_avatar",
-  "deploy_drone", "deploy_satellite", "attack", "special_attack", "terraform",
+  "deploy_drone", "deploy_satellite", "attack", "special_attack", "terraform", "ai_action",
 ] as const;
+/** Written by the server but NOT the human's own action, each with the reason. */
+export const HUMAN_PRESENCE_EXCLUDED = {
+  weapon_hit: "written with the plot OWNER's id when another player strikes it",
+  battle_resolved: "a held defence carries the defender's id and a win the attacker's; the type cannot tell them apart",
+  orbital_event: "written under the system player's id",
+} as const;
 /** The human rules read no attacker history (that is AI-01/AI-03); this stays empty and is never written. */
 const NO_ATTACKER_HISTORY = new ShadowState();
 
