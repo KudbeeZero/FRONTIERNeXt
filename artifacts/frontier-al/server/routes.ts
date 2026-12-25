@@ -303,6 +303,7 @@ import {
   clearSessionCookie,
 } from "./auth";
 import compression from "compression";
+import { algorandNetworkLabel } from "@shared/networkName";
 import { assessWelcomeBonusEligibility } from "./services/chain/eligibility";
 
 // ── API Route Timing Diagnostics ──────────────────────────────────────────────
@@ -837,7 +838,7 @@ export async function registerRoutes(
         inGameCirculating,
         protocolTreasuryUnsettled,
         protocolTreasuryTotal,
-        network: "Algorand TestNet",
+        network: algorandNetworkLabel(process.env.ALGORAND_NETWORK),
         unitName: "ASCEND",
         assetName: "ASCEND",
         decimals: ASA_DECIMALS,
