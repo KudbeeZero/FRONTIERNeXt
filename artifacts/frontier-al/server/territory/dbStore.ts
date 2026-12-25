@@ -281,6 +281,15 @@ export class DbTerritoryStore implements TerritoryStore {
     });
   }
 
+  /**
+   * The transaction snapshot (Postgres 13+). Two equal snapshots see exactly the same committed rows, so no write can be
+   * missed. Unrelated commits change it too: that costs a map read, never a stale map. Reads no table.
+   */
+  async mapVersion(): Promise<string> {
+    const { rows } = await this.db.execute<{ v: string }>(sql`SELECT pg_current_snapshot()::text AS v`);
+    return rows[0].v;
+  }
+
   async allBases(): Promise<{ plot: PlotRow; base: BaseRow }[]> {
     const rows = await this.db
       .select({ base: territoryBases, plot: plotColumns })
