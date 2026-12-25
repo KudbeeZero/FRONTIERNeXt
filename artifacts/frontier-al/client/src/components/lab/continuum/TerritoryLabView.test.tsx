@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CONTINUUM_LAB_SCHEMA, LAB_HORIZONS, type LabRun, type LabStatus } from "@shared/continuumLab";
+import { LAB_TEST_FIXTURE_LABEL, LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
+import { parseLabCatalog } from "@/lib/continuumLab/guards";
+import { buildRunView } from "@/lib/continuumLab/viewModel";
+import { LAB_BANNER, LAB_DENSITY_TEXT, LAB_FOOTNOTE, LAB_NO_RUN_TEXT, LAB_OFF_TEXT } from "@/lib/continuumLab/strings";
+import type { LabPageState, RunPanelState } from "@/lib/continuumLab/pageLoad";
+import { fixtureRun, syntheticRealEnginePass } from "@/lib/continuumLab/testSupport";
+import { TerritoryLabView } from "./TerritoryLabView";
+
+const parsed = parseLabCatalog({
+  schema: CONTINUUM_LAB_SCHEMA,
+  runs: LAB_TEST_FIXTURE_RUNS.map((x) => ({ runId: x.runId, fixture: x.fixture, horizon: x.horizon, status: x.status, continuumProvenance: x.continuum.provenance })),
+});
+if (!parsed.ok) throw new Error("catalog");
+const catalog = parsed.catalog;
+const status: LabStatus = { schema: CONTINUUM_LAB_SCHEMA, enabled: true, scope: "local-only", computeEndpoint: false, engine: { available: false, provenance: "fixture", engineSha: null, reason: "No external engine installed." }, runCount: 7 };
+
+const on = (run: RunPanelState, fixtureId: string | null = "tf-mismatch-iron", unknownRunParam = false): LabPageState => ({
+  gate: "on", status, catalog, selection: fixtureId ? { fixtureId, horizon: "24h" } : null, unknownRunParam, run,
+});
+const ready = (raw: unknown): RunPanelState => ({ kind: "ready", view: buildRunView(raw) });
+const html = (state: LabPageState) => renderToStaticMarkup(createElement(TerritoryLabView, { state, onSelect: () => {} }));
+
+describe("the fixed labels", () => {
+  it.each<[string, LabPageState]>([
+    ["loading", { gate: "loading" }],
+    ["off", { gate: "off" }],
+    ["error", { gate: "error", message: "boom" }],
+    ["on, nothing chosen", on({ kind: "none" }, null)],
+    ["on, a run", on(ready(fixtureRun("lab-tf-mismatch-iron-24h")))],
+  ])("%s shows the simulation banner and the footnote", (_n, state) => {
+    const h = html(state);
+    expect(h).toContain(LAB_BANNER);
+    expect(h).toContain(LAB_FOOTNOTE);
+  });
+  it("the banner text is not taken from the payload", () => {
+    const run = fixtureRun("lab-tf-mismatch-iron-24h") as unknown as Record<string, unknown>;
+    run.banner = "REAL RESOURCES";
+    expect(html(on(ready(run)))).not.toContain("REAL RESOURCES");
+  });
+});
+
+describe("the gate", () => {
+  it("off: says so and offers nothing else", () => {
+    const h = html({ gate: "off" });
+    expect(h).toContain(LAB_OFF_TEXT);
+    expect(h).not.toContain("<select");
+    expect(h).not.toContain("data-horizon");
+  });
+  it("error: shows the message, with no retry control", () => {
+    const h = html({ gate: "error", message: "The lab answered 500." });
+    expect(h).toContain("The lab answered 500.");
+    expect(h).not.toMatch(/retry/i);
+  });
+});
+
+describe("choosing a run", () => {
+  it("lists every catalog fixture and exactly four horizons, 1h 24h 7d 30d", () => {
+    const h = html(on({ kind: "none" }, null));
+    expect((h.match(/<option/g) ?? []).length).toBeGreaterThanOrEqual(7);
+    for (const hz of LAB_HORIZONS) expect(h).toContain(`data-horizon="${hz}"`);
+    expect((h.match(/data-horizon="/g) ?? []).length).toBe(4);
+  });
+  it("there is no free-text input for an id", () => {
+    expect(html(on({ kind: "none" }, null))).not.toMatch(/<input/);
+  });
+  it("horizons with no recorded run are disabled; the recorded one is not", () => {
+    const h = html(on({ kind: "none" }, "tf-timeout"));
+    const btn = (hz: string) => h.match(new RegExp(`<button[^>]*data-horizon="${hz}"[^>]*>`))![0];
+    expect(btn("24h")).not.toContain("disabled");
+    for (const hz of ["1h", "7d", "30d"]) expect(btn(hz)).toContain("disabled");
+  });
+  it("nothing chosen: asks for a choice; no run: says no recorded run; unknown ?run=: says so", () => {
+    expect(html(on({ kind: "none" }, null))).toMatch(/Choose a fixture/);
+    expect(html(on({ kind: "no-run" }, "tf-timeout"))).toContain(LAB_NO_RUN_TEXT);
+    expect(html(on({ kind: "none" }, null, true))).toMatch(/Unknown run/);
+  });
+  it("a loading run and a server that forgot the run are shown as such", () => {
+    expect(html(on({ kind: "loading" }))).toMatch(/Loading/);
+    expect(html(on({ kind: "unknown" }))).toMatch(/not found|no longer/i);
+  });
+});
+
+describe("a run", () => {
+  it("MISMATCH fixture: labelled TEST FIXTURE, 14 rows, the residual and both values", () => {
+    const h = html(on(ready(fixtureRun("lab-tf-mismatch-iron-24h"))));
+    expect(h).toContain(LAB_TEST_FIXTURE_LABEL);
+    expect((h.match(/data-row="/g) ?? []).length).toBe(14);
+    expect(h).toContain("-0.000010");
+    expect(h).toContain("119.999990");
+    expect(h).toContain("120.000000");
+    expect(h).toContain('data-tone="test"');
+    expect(h).not.toContain('data-tone="green"');
+  });
+  it("semantic fixture: shows the reason text", () => {
+    expect(html(on(ready(fixtureRun("lab-tf-semantic-construction-24h"))))).toContain("did not apply the completion");
+  });
+  it("unsupported fixture: lists the unsupported field", () => {
+    const h = html(on(ready(fixtureRun("lab-tf-unsupported-reward-24h"))));
+    expect(h).toMatch(/Unsupported/);
+    expect(h).toContain("rewardProgress");
+  });
+  it("unavailable, failed and timeout fixtures: the reason is visible and the continuum column is empty", () => {
+    for (const [id, re] of [["lab-tf-unavailable-engine-24h", /No external engine/], ["lab-tf-failed-adapter-24h", /adapter rejected/], ["lab-tf-timeout-24h", /5000 ms/]] as const) {
+      const h = html(on(ready(fixtureRun(id))));
+      expect(h).toMatch(re);
+      expect(h).toContain("unavailable");
+    }
+  });
+  it("the PASS-without-engine fixture is a red contract violation, never green, and labelled", () => {
+    const h = html(on(ready(fixtureRun("lab-tf-pass-without-engine-24h"))));
+    expect(h).toContain("CONTRACT VIOLATION");
+    expect(h).toContain('data-tone="red"');
+    expect(h).not.toContain('data-tone="green"');
+    expect(h).toContain(LAB_TEST_FIXTURE_LABEL);
+  });
+  it("a synthetic real-engine payload (built in the test) is the only green, with no test-fixture label", () => {
+    const h = html(on(ready(syntheticRealEnginePass())));
+    expect(h).toContain('data-tone="green"');
+    expect(h).toContain("EXACT MATCH");
+    expect(h).not.toContain(LAB_TEST_FIXTURE_LABEL);
+  });
+  it("an invalid payload: INVALID in red, no rows", () => {
+    const h = html(on(ready({ schema: "continuum-lab/9" })));
+    expect(h).toContain("INVALID");
+    expect(h).not.toContain("data-row=");
+  });
+  it("versions: pins and 'not reported'; timing: compute, adapter and total; no ratio", () => {
+    const h = html(on(ready(fixtureRun("lab-tf-mismatch-iron-24h"))));
+    expect(h).toContain("not reported");
+    expect(h).toContain("0.950 ms");
+    expect(h).toContain("0.310 ms");
+    expect(h).toContain("1.260 ms");
+    expect(h).toContain("single territory");
+    expect(h).not.toMatch(/faster|slower|speed-?up/i);
+    expect(h).toContain("sha256:");
+  });
+  it("density is shown as not part of this schema version, with no numbers", () => {
+    const h = html(on(ready(fixtureRun("lab-tf-mismatch-iron-24h"))));
+    expect(h).toContain(LAB_DENSITY_TEXT);
+  });
+  it("private-looking extra fields and markup in payload text are not rendered raw", () => {
+    const run = fixtureRun("lab-tf-failed-adapter-24h") as LabRun & Record<string, unknown>;
+    run.sourcePath = "C:/private/research/engine.ts";
+    run.reason = "<script>alert(1)</script>";
+    const h = html(on(ready(run)));
+    expect(h).not.toContain("private/research");
+    expect(h).not.toContain("<script>");
+    expect(h).toContain("&lt;script&gt;");
+  });
+});
