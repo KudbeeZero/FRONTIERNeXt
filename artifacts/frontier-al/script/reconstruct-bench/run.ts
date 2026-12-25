@@ -6,8 +6,8 @@
  * The engine is not started here. Its results are read from --engine-results (see experiments.ts); without them it is NOT RUN.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { cpus, totalmem, release, platform } from "node:os";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { cpus, homedir, totalmem, release, platform } from "node:os";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { performance } from "node:perf_hooks";
 import { settle } from "@shared/territory";
@@ -46,14 +46,20 @@ function timed(w: Workload, work: (w: Workload) => void) {
   const cpu = process.cpuUsage();
   for (let i = 0; i < repeat; i++) { const t = performance.now(); work(w); samples.push(((performance.now() - t) * 1000) / w.count); }
   const used = process.cpuUsage(cpu);
-  return { wallUsPerTerritory: stats(samples), cpuUsPerTerritory: (used.user + used.system) / (repeat * w.count) };
+  // Windows counts process CPU in ticks of about 16 ms: below ten ticks the figure is noise, so it is not measured.
+  const cpuUs = used.user + used.system;
+  return { wallUsPerTerritory: stats(samples), cpuUsPerTerritory: cpuUs >= 160_000 ? cpuUs / (repeat * w.count) : null };
 }
 
 let sink = 0;
+/** The repository verify run is the usual competing load; a recording made beside one is marked. */
+const LOCK = join(homedir(), ".frontier", "verify.lock");
+let lockSeen = existsSync(LOCK);
 const cells = [];
 for (const density of DENSITIES) {
   for (const horizon of Object.keys(HORIZONS) as Horizon[]) {
     for (const count of sizes) {
+      lockSeen ||= existsSync(LOCK);
       const hours = HORIZONS[horizon] / 3_600_000;
       const expected = count * EVENT_RATE[density].reduce((n, c) => n + c.share * Math.min(MAX_EVENTS_PER_CASE, c.perHour * hours), 0);
       if (expected > MAX_EVENTS_PER_CELL) {
@@ -112,6 +118,7 @@ writeFileSync(join(out, "recording.json"), JSON.stringify({
   schema: "frontier-reconstruct/1", source: "synthetic-territories", recordedAt: new Date().toISOString(),
   appSha: clean ? git("rev-parse", "HEAD") : null, pinnedEngineSha: PINNED_ENGINE_SHA, seed, repeat,
   machine: { cpu: cpus()[0].model, cores: cpus().length, ramGb: Math.round(totalmem() / 1e9), os: `${platform()} ${release()}`, node: process.version },
+  competingVerifyRun: lockSeen || existsSync(LOCK),
   cells, engine,
 }, null, 1));
 console.log(`recorded ${cells.length} cells${sink === -1 ? " " : ""}`);
