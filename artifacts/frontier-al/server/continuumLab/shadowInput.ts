@@ -36,22 +36,22 @@ export function termsOf(buildings: Buildings, terrain: Terrain, c: Construction 
 
 /** The session's history as the engine sees it. Only appended to; every question is answered from the start. */
 export class EventLog {
-  private readonly events: ({ id: string; atMs: string; seq: number } & ({ kind: "collect" } | ({ kind: "production" } & Terms)))[] = [];
+  private readonly entries: ({ id: string; atMs: string; seq: number } & ({ kind: "collect" } | ({ kind: "production" } & Terms)))[] = [];
   constructor(private readonly t0: number, private readonly first: Terms) {}
-  get size() { return this.events.length; }
+  get size() { return this.entries.length; }
   private place(at: number) {
-    const last = this.events.at(-1), atMs = String(at);
-    return { id: `e${this.events.length}`, atMs, seq: last?.atMs === atMs ? last.seq + 1 : 0 };
+    const last = this.entries.at(-1), atMs = String(at);
+    return { id: `e${this.entries.length}`, atMs, seq: last?.atMs === atMs ? last.seq + 1 : 0 };
   }
-  collect(at: number) { this.events.push({ ...this.place(at), kind: "collect" }); }
-  terms(at: number, terms: Terms) { this.events.push({ ...this.place(at), kind: "production", ...terms }); }
+  collect(at: number) { this.entries.push({ ...this.place(at), kind: "collect" }); }
+  terms(at: number, terms: Terms) { this.entries.push({ ...this.place(at), kind: "production", ...terms }); }
   input(target: number) {
     const zero = { num: "0", den: "1" };
     return {
       schema: "continuum-territory-input/3", t0Ms: String(this.t0), targetMs: String(target), ...this.first,
       stock: Object.fromEntries(TERRITORY_RESOURCES.map((r) => [r, zero])),
       reward: { progress: zero, rollMs: toWire(rmul(meant(REWARD_ROLL_MINUTES), rat(60_000n))), progressCap: toWire(meant(REWARD_PROGRESS_CAP)) },
-      events: this.events,
+      events: this.entries,
     };
   }
 }
