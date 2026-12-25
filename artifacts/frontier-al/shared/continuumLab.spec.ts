@@ -230,6 +230,18 @@ describe("gate and interface", () => {
   });
 });
 
+describe("continuum-lab/2: each compared field is reported at most once (Kilo FI 1)", () => {
+  it("a duplicate difference path is a CONTRACT_VIOLATION, even on a test fixture", () => {
+    const run = clone(LAB_TEST_FIXTURE_RUNS.find((r) => r.runId === "lab-tf-mismatch-iron-24h")!);
+    expect(evaluateLabRun(run).verdict).toBe("TEST_FIXTURE");
+    run.diffs = [run.diffs[0], clone(run.diffs[0])];
+    run.parity = { ...run.parity, exact: run.parity.exact - 1, differing: run.parity.differing + 1 };
+    const e = evaluateLabRun(run);
+    expect(e.verdict).toBe("CONTRACT_VIOLATION");
+    expect(e.problems).toContain("diffs[1]: stock.iron is already reported");
+  });
+});
+
 describe("continuum-lab/2 numeric representation: the reference is the exact value of its float64, never a rendering", () => {
   it("float64ExactDecimal writes the double's exact binary value in decimal", () => {
     expect(float64ExactDecimal(0.1)).toEqual({ value: "0.1000000000000000055511151231257827021181583404541015625", scale: 55 });

@@ -369,7 +369,7 @@ describe("a missing measurement never looks like zero", () => {
   });
 });
 
-describe("duplicate difference paths (FI 1: the shared validator accepts them; the panel must not hide that)", () => {
+describe("duplicate difference paths (FI 1: the contract rejects them since continuum-lab/2; the panel says so too)", () => {
   const dup = () => {
     const run = fixtureRun("lab-tf-mismatch-iron-24h");
     run.diffs = [run.diffs[0], JSON.parse(JSON.stringify(run.diffs[0]))];

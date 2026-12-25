@@ -30,6 +30,9 @@
  *      (IEEE-754 round-to-nearest-even) to the very double the reference holds, i.e. the difference is the
  *      float64 representation of the same number. It is recomputed by the contract and never changes a verdict.
  *   5. A PASS needs the two states to be identical, quantity by quantity, exactly.
+ *
+ * Also new in continuum-lab/2: each compared path appears in `diffs` at most once (a duplicate would let parity
+ * double-count one field).
  */
 
 export const CONTINUUM_LAB_SCHEMA = "continuum-lab/2" as const;
@@ -435,7 +438,10 @@ function ruleProblems(r: LabRun): string[] {
 
   let differing = 0;
   let unsupported = 0;
+  const reported = new Set<string>();
   r.diffs.forEach((d, i) => {
+    if (reported.has(d.path)) p.push(`diffs[${i}]: ${d.path} is already reported`);
+    reported.add(d.path);
     if (d.kind === "numeric") {
       differing++;
       if (!isLabDecimal(d.reference) || !isLabDecimal(d.continuum)) p.push(`diffs[${i}]: numeric needs two decimals`);
