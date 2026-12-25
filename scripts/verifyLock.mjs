@@ -38,7 +38,9 @@ export function tryAcquire(file, me, { alive = isAlive, now = Date.now() } = {})
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const fd = openSync(file, "wx");
-      try { writeSync(fd, JSON.stringify(me)); } finally { closeSync(fd); }
+      // Dated from now, when the lock is taken, not from when the caller began waiting: the age check
+      // below would otherwise treat a run that waited long as stale while it is still running.
+      try { writeSync(fd, JSON.stringify({ ...me, startedAt: new Date(now).toISOString() })); } finally { closeSync(fd); }
       return { ok: true };
     } catch (err) {
       if (err.code !== "EEXIST") throw err;
