@@ -624,18 +624,21 @@ describe("human protections (AI_HUMAN_PROTECTION)", () => {
       parcelRow({ id: "h_c", ownerId: "h1", ownerType: "player", lat: 34.02, lng: 30, richness: 10, defenseLevel: 1 }),
     ]);
     // Each faction reaches the human (4° away) but not the other faction (8° away).
-    // A db that can answer the human-protection queries: one human, no history, no battles.
-    const human = { id: "h1", attacksWon: 0, attacksLost: 0 };
+    // A db that can answer the human-protection queries: one established human, active a minute ago, no battles.
+    const human = { id: "h1", faction: null };
     const db = {
       ...s.db,
       select: (projection?: any) => ({
         from: (table: any) => {
           const rows =
-            table === playersTable ? (projection && "attacksWon" in projection ? [human] : [vanguard, nexus]) :
+            table === playersTable ? (projection && "faction" in projection ? [human] : [vanguard, nexus]) :
             table === parcelsTable ? s.db.select().from(parcelsTable) : [];
           const promise: any = Promise.resolve(rows);
           promise.where = () => promise;
-          promise.groupBy = () => Promise.resolve([]);
+          promise.groupBy = () => Promise.resolve(
+            projection && "first" in projection ? [{ playerId: "h1", first: Date.now() - 10 * 24 * 3_600_000 }]
+              : projection && "last" in projection ? [{ playerId: "h1", last: Date.now() - 60_000 }] : [],
+          );
           return promise;
         },
       }),
