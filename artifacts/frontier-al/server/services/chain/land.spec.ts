@@ -34,9 +34,14 @@ vi.mock("./client", async () => {
     // Indexer view of the admin's created assets (duplicate-ASA guard).
     indexerAssets: [] as any[],
     indexerFail: false,
-    // algod view of the admin's created assets: current confirmed state, no indexer lag.
+    // algod view of the admin's created assets (LocalNet path only) and how often it was read.
     algodCreatedAssets: [] as any[],
     algodAccountFail: false,
+    algodAccountCalls: 0,
+    // algod's last round, and the round the indexer reports (queue first, then the fixed value).
+    algodRound: 1n as bigint,
+    indexerRound: 1n as bigint | undefined,
+    indexerRounds: [] as (bigint | undefined)[],
   };
   const indexerQuery: any = {
     creator() { return this; },
@@ -47,7 +52,8 @@ vi.mock("./client", async () => {
     do: async () => {
       if (state.indexerHang) return new Promise(() => {});
       if (state.indexerFail) throw new Error("mock: indexer unreachable");
-      return { assets: state.indexerAssets };
+      const currentRound = state.indexerRounds.length ? state.indexerRounds.shift() : state.indexerRound;
+      return { assets: state.indexerAssets, currentRound };
     },
   };
   const fixedParams = {
@@ -72,10 +78,11 @@ vi.mock("./client", async () => {
         return { txid: "MOCKTXID" };
       },
     }),
-    status: () => ({ do: async () => ({ lastRound: 1n }) }),
+    status: () => ({ do: async () => ({ lastRound: state.algodRound }) }),
     statusAfterBlock: (_round: bigint) => ({ do: async () => ({ lastRound: 2n }) }),
     accountInformation: (_addr: string) => ({
       do: async () => {
+        state.algodAccountCalls++;
         if (state.algodAccountFail) throw new Error("mock: algod account lookup failed");
         return { createdAssets: state.algodCreatedAssets };
       },
@@ -112,7 +119,7 @@ vi.mock("./asa", () => {
   };
 });
 
-import { transferLandNft, mintLandNft, attemptDelivery, setMintOperationStore, reconcilePlotAsset } from "./land";
+import { transferLandNft, mintLandNft, attemptDelivery, setMintOperationStore, reconcilePlotAsset, setIndexerFreshness } from "./land";
 import { createMemoryMintOperationStore, type MintOperationStore } from "./plotMintOperations";
 import { ChainUnverifiedError } from "./chainErrors";
 import * as clientMock from "./client";
@@ -125,6 +132,10 @@ const chainState = (clientMock as any).__testState as {
   indexerFail: boolean;
   algodCreatedAssets: any[];
   algodAccountFail: boolean;
+  algodAccountCalls: number;
+  algodRound: bigint;
+  indexerRound: bigint | undefined;
+  indexerRounds: (bigint | undefined)[];
   onSend: null | (() => void);
   indexerHang: boolean;
   confirmHang: boolean;
@@ -145,6 +156,11 @@ beforeEach(() => {
   chainState.indexerFail = false;
   chainState.algodCreatedAssets = [];
   chainState.algodAccountFail = false;
+  chainState.algodAccountCalls = 0;
+  chainState.algodRound = 1n;
+  chainState.indexerRound = 1n;
+  chainState.indexerRounds = [];
+  setIndexerFreshness({ attempts: 3, delayMs: 0 });
   chainState.onSend = null;
   chainState.indexerHang = false;
   chainState.confirmHang = false;
@@ -493,41 +509,64 @@ describe("reconcilePlotAsset consults the durable operation", () => {
 });
 
 // ── Independent review at f11424c, concern 1: a lagging indexer must not turn into "clear".
-// Off LocalNet the listing came from the indexer alone, so a confirmed create the indexer had not
-// indexed yet read as "no ASA", and a refund could follow. algod is now consulted as well.
-describe("plot ASA lookup does not trust a lagging indexer (review f11424c, concern 1)", () => {
+// Review 63bd851, concern d: reading algod's whole created-asset list does not scale (response size,
+// MaxAPIResourcesPerAccount). Off LocalNet the indexer answer is now trusted only at algod's round.
+describe("plot ASA lookup trusts the indexer only once it has reached algod's round (reviews f11424c 1, 63bd851 d)", () => {
   const onChain = {
     index: 9090,
     params: { name: "Frontier Plot #160", unitName: "PLOT", url: "https://game.example.com/nft/metadata/160#arc3" },
   };
 
-  it("is exists when algod shows the plot ASA and the indexer has not caught up", async () => {
+  it("is unverified when the indexer stays behind algod, however empty its answer", async () => {
+    chainState.algodRound = 50n;
+    chainState.indexerRound = 40n;
     chainState.indexerAssets = [];
-    chainState.algodCreatedAssets = [onChain];
 
-    await expect(reconcilePlotAsset(160)).resolves.toMatchObject({ kind: "exists", assetId: 9090 });
+    await expect(reconcilePlotAsset(160)).resolves.toMatchObject({ kind: "unverified" });
   });
 
-  it("a mint that algod already shows does not create a second ASA, however empty the indexer", async () => {
+  it("a mint with a lagging indexer creates nothing", async () => {
+    chainState.algodRound = 50n;
+    chainState.indexerRound = 40n;
     chainState.indexerAssets = [];
-    chainState.algodCreatedAssets = [onChain];
 
-    await mintLandNft({ plotId: 160, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" });
-
+    await expect(
+      mintLandNft({ plotId: 160, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" }),
+    ).rejects.toBeInstanceOf(ChainUnverifiedError);
     expect(chainState.sent).toHaveLength(0);
   });
 
-  it("is unverified when algod cannot be read, even if the indexer answers with nothing", async () => {
+  it("is unverified when the indexer reports no round", async () => {
+    chainState.algodRound = 50n;
+    chainState.indexerRound = undefined;
     chainState.indexerAssets = [];
-    chainState.algodAccountFail = true;
 
     await expect(reconcilePlotAsset(161)).resolves.toMatchObject({ kind: "unverified" });
   });
 
-  it("is clear only when algod and the indexer both answer and neither holds the plot ASA", async () => {
+  it("waits for a lagging indexer to catch up, then reports what it sees", async () => {
+    chainState.algodRound = 50n;
+    chainState.indexerRounds = [40n, 45n];
+    chainState.indexerRound = 50n;
+    chainState.indexerAssets = [onChain];
+
+    await expect(reconcilePlotAsset(160)).resolves.toMatchObject({ kind: "exists", assetId: 9090 });
+  });
+
+  it("is clear only when the indexer has reached algod's round and holds no plot ASA", async () => {
+    chainState.algodRound = 50n;
+    chainState.indexerRound = 50n;
     chainState.indexerAssets = [];
-    chainState.algodCreatedAssets = [];
 
     await expect(reconcilePlotAsset(162)).resolves.toMatchObject({ kind: "clear" });
+  });
+
+  it("never reads the admin's whole account off LocalNet (no resource-limit stall)", async () => {
+    chainState.algodRound = 50n;
+    chainState.indexerRound = 50n;
+    chainState.algodAccountFail = true;
+
+    await expect(reconcilePlotAsset(163)).resolves.toMatchObject({ kind: "clear" });
+    expect(chainState.algodAccountCalls).toBe(0);
   });
 });

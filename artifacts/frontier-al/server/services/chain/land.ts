@@ -33,42 +33,81 @@ import type { CreatedAssetLike } from "./commanderAsaLookup";
 import type { MintLandParams, TransferLandParams, MintResult, AssetId } from "./types";
 
 /**
+ * How long the plot ASA lookup waits for a lagging indexer to reach algod's round. The total wait
+ * (attempts x delay) stays well inside the 30 s chain deadline that wraps every lookup.
+ */
+let indexerFreshness = { attempts: 5, delayMs: 1500 };
+
+/** Test seam: shorten the freshness wait. */
+export function setIndexerFreshness(next: { attempts: number; delayMs: number }): void {
+  indexerFreshness = { ...next };
+}
+
+class IndexerBehindError extends Error {
+  constructor(indexerRound: bigint | undefined, algodRound: bigint) {
+    super(`indexer has not reached algod round ${algodRound} (indexer round ${indexerRound ?? "unknown"})`);
+    this.name = "IndexerBehindError";
+  }
+}
+
+function roundOf(value: unknown): bigint | undefined {
+  if (typeof value === "bigint") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return BigInt(value);
+  return undefined;
+}
+
+/**
  * The PLOT ASAs the admin has created, for the duplicate-ASA check and the refund decision.
  *
- * algod is always asked: it reports confirmed state with no lag. Off LocalNet the indexer
- * listing (narrowed to the PLOT unit and the exact plot name) is added as well, and the two are
- * combined, so either source finding the ASA makes it "exists". The answer is "clear" only when
- * both sources answered and neither holds the plot's ASA. Throws if either source cannot be
- * reached: callers then treat the plot as unverified and neither create nor refund.
+ * LocalNet: algod's account listing (small accounts, and LocalNet may run without an indexer).
  *
- * Independent review at f11424c, concern 1: the indexer alone was asked off LocalNet, so an
- * indexer that had not yet indexed a confirmed create returned nothing, which read as "clear";
- * a refund (or a second ASA) could follow.
+ * Other networks: the indexer, narrowed to the PLOT unit and the exact plot name, and trusted only
+ * when it is fresh. algod's last round L is read first; every indexer page must report a
+ * `currentRound` of at least L, so any create confirmed by round L is in the answer. A lagging
+ * indexer is waited for (indexerFreshness); if it does not catch up, or a page has no round, this
+ * throws and callers treat the plot as unverified (neither create nor refund). A create confirmed
+ * after L is a concurrent create, which the per-plot lock and the durable operation record cover.
  *
- * Cost and limit: algod returns every asset the admin created in one response, and refuses
- * accounts above its resource limit (MaxAPIResourcesPerAccount). A refusal is an error here,
- * so the plot is unverified: the failure is closed, never "clear".
+ * History. Independent review at f11424c, concern 1: the indexer alone was trusted off LocalNet,
+ * so an indexer that had not yet indexed a confirmed create read as "clear". 63bd851 fixed that by
+ * reading algod's whole created-asset list; review 63bd851, concern d: that response grows with
+ * every plot minted and algod refuses accounts above MaxAPIResourcesPerAccount, which would hold
+ * every mint and refund decision. The round check keeps the guarantee at a constant cost.
  */
 async function listAdminPlotAssets(plotId: number): Promise<CreatedAssetLike[]> {
   const admin = getAdminAccount().addr.toString();
-  const info: any = await getAlgodClient().accountInformation(admin).do();
-  const fromAlgod: CreatedAssetLike[] = info["created-assets"] ?? info.createdAssets ?? [];
-  if (getNetwork() === "localnet") return fromAlgod;
-  const found: CreatedAssetLike[] = [...fromAlgod];
-  let next: string | undefined;
-  do {
-    let query = getIndexerClient()
-      .searchForAssets()
-      .creator(admin)
-      .unit("PLOT")
-      .name(plotAssetName(plotId))
-      .limit(1000);
-    if (next) query = query.nextToken(next);
-    const page: any = await query.do();
-    found.push(...(page.assets ?? []));
-    next = page["next-token"] ?? page.nextToken ?? undefined;
-  } while (next);
-  return found;
+  if (getNetwork() === "localnet") {
+    const info: any = await getAlgodClient().accountInformation(admin).do();
+    return info["created-assets"] ?? info.createdAssets ?? [];
+  }
+  const algodRound = roundOf((await getAlgodClient().status().do() as any).lastRound);
+  if (algodRound === undefined) throw new Error("algod status has no last round");
+
+  let lastSeen: bigint | undefined;
+  for (let attempt = 1; attempt <= indexerFreshness.attempts; attempt++) {
+    const found: CreatedAssetLike[] = [];
+    let fresh = true;
+    let next: string | undefined;
+    do {
+      let query = getIndexerClient()
+        .searchForAssets()
+        .creator(admin)
+        .unit("PLOT")
+        .name(plotAssetName(plotId))
+        .limit(1000);
+      if (next) query = query.nextToken(next);
+      const page: any = await query.do();
+      lastSeen = roundOf(page.currentRound ?? page["current-round"]);
+      if (lastSeen === undefined || lastSeen < algodRound) { fresh = false; break; }
+      found.push(...(page.assets ?? []));
+      next = page["next-token"] ?? page.nextToken ?? undefined;
+    } while (next);
+    if (fresh) return found;
+    if (attempt < indexerFreshness.attempts) {
+      await new Promise(resolve => setTimeout(resolve, indexerFreshness.delayMs));
+    }
+  }
+  throw new IndexerBehindError(lastSeen, algodRound);
 }
 
 // ── Mint ──────────────────────────────────────────────────────────────────────
