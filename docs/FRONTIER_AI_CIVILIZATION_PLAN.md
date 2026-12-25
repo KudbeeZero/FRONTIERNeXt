@@ -76,7 +76,9 @@ Labels: PROVEN = follows from code read; MEASURED = observed in the local playte
 | AI buy about 370–590 parcels a day in total (five days of events); 19 of 21 human accounts are idle starter or test accounts, so the effective human population is about 1–2 | MEASURED | simulation must be calibrated to this, not to 21 humans |
 | Each tick re-reads all 21,000 parcels (about 4 MB and 118–230 ms locally for 8 columns); reading only AI-owned parcels took 48 ms | MEASURED (local, partial columns) | AI-01 includes a cheaper tick; no purchase or paid service is needed |
 
-Still open: the date and cause of the attack onset (0 attacks a day on 12-21, 303 on 12-24); why no defender has won a battle (0 of 385); several engine files not yet read.
+**Pass 2 (same day).** The scheduler is regular: over AI actors only, 2,194 ticks, minimum gap 119.98 s, none under 100 s, so duplicate scheduling is excluded as a cause. No defender has won any of 385 battles because none could: the resolver's roll is ±10% (`RAND_FACTOR_MAX = 10`), a defender win needs attacker/defender power ≤ 1.111, and every observed ratio was at least 1.66 (an AI attack is 41 power; defenders were 13.5–21) — PROVEN for those 385, and it is the power model, not the AI, that makes attackers win; no hidden AI combat bonus exists (`AI_FACTION_PRESETS` is unused). AI-versus-AI fighting began at 02:21–02:29 UTC on 2026-12-24, consistent with #319/#320 going live on a restart (INFERRED; the restart is not logged). AI start with a free home parcel and 150/100/25 resources (`seeder.ts`). Balance is therefore an owner decision, not just an AI-rules fix.
+
+Still open: the maximum defender power any build can reach; the rest of `reconquest.ts` and `factionIdentity.ts`.
 
 ## 3. Lanes and ownership
 
@@ -130,7 +132,7 @@ constants.
 | Unit | Scope | Main files (verify before editing) | DB | Gate / lane | Depends on |
 |---|---|---|---|---|---|
 | AI-01 | One authorization function used by every AI attack; closes the AI bypass in `deployAttack` and the AI-attacker path in the dev tool; durable cooldown, unique operation ID, atomic commit, per-faction in-flight cap, tick lock, cheaper tick, explainable denial | `server/storage/db.ts` (~1604–1660), `mem.ts` (~863), `ai-engine.ts` (`launchAttack`), `server/dev/routes.ts` (`enemy`), new pure `shared/aiPolicy.ts` | likely an `ai_operations` table (additive) | write; local gates; owner approves numbers | B, C |
-| AI-02 | Human protection and faction immunity (more urgent: protection is off by default): new-player, defeat-recovery, repeat-target, last-parcel, same-faction | `server/engine/ai/humanProtection.ts`, `reconquest.ts` | none expected | write | AI-01 |
+| AI-02 | Human protection and faction immunity (more urgent: protection is off by default; defenders cannot currently win): new-player, defeat-recovery, repeat-target, last-parcel, same-faction | `server/engine/ai/humanProtection.ts`, `reconquest.ts` | none expected | write | AI-01 |
 | AI-03 | Paid AI Officers and deployment authority; compare iron/fuel/crystal vs earned ASCEND | `shared/personalCommander.ts` (`commandAuthority`, line 65), `db.ts` | additive columns/table | **financial-adjacent: owner approval each time**; no real ASCEND debit without it | AI-01, F |
 | AI-04 | Progressive acquisition cost, spacing, adjacency, reserve | `ai-civilization.ts` (`mayExpand`), `ai-expansion.ts` | none | write | D |
 | AI-05 | Global and per-faction ownership limits; freeze above limit; preserve existing land | `ai-civilization.ts` | none | write | AI-04 |
