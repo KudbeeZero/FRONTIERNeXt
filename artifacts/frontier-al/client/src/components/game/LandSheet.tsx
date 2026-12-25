@@ -742,7 +742,7 @@ export function LandSheet({
           {expanded && isEnemyOwned && !player?.commander && onSpecialAttack && (
             <div className="mt-3 pt-3 border-t border-border">
               <p className="text-[10px] text-muted-foreground font-mono">
-                Mint a Commander to unlock Special Attacks.
+                Special Attacks are an Officer ability. Standard attacks need only your free Commander.
               </p>
             </div>
           )}

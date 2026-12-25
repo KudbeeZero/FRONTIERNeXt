@@ -12,12 +12,19 @@ import { DbTerritoryStore } from "./dbStore";
 import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
 import { build, collect, getMapBases, getOverview } from "./service";
-import { briefing, respond, threatStatus } from "../commander/engine";
+import { briefing, respond, starterClaimedReply, threatStatus } from "../commander/engine";
 import type { GameState } from "@shared/schema";
+import { storage } from "../storage";
 import { answerCommanderQuestion, questionFromText } from "../intelligence/commanderAnswers";
 import { DEFAULT_SINCE_MS } from "../intelligence/commanderBriefing";
 import { shouldAnswerFirst, terminalReply } from "../intelligence/commanderReply";
 import { addMessage, gatherContext, getPrefs, history, savePrefs } from "../commander/session";
+import { applyDoctrineVoice } from "../commander/genesisVoice";
+import { resolveEquippedCommanderIdentity } from "../commander/equippedIdentity";
+import { listMemories, recordMemories } from "../commander/memory";
+import { listSubplotRecordsFor } from "../war/subplotRecords";
+import { viewSubplotWar, type SubplotWarView } from "@shared/subplotWar";
+import { buildWelcomeBriefing, deriveMemories, memoriesToMarkdown, type WelcomeBriefing } from "@shared/commanderMemory";
 import { PurchaseError, atomicPurchaseEnabled, preparePurchase, reconcilePurchases, submitPurchase } from "../purchase/service";
 
 /** A returning player gets a fresh briefing after this long away. */
@@ -88,7 +95,11 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
 
   app.post("/api/actions/territory/starter", as(starterSchema, body, async ({ playerId, parcelId }) => {
     if (!starterEnabled()) throw new TerritoryError("Free starter territories are not available here", 403);
-    const plot = await store.claimStarter(playerId, parcelId ?? null, Date.now());
+    const now = Date.now();
+    const plot = await store.claimStarter(playerId, parcelId ?? null, now);
+    const confirm = starterClaimedReply({ parcelId: plot.id, plotId: plot.plotId });
+    await addMessage(playerId, { ts: now, role: "commander", lines: confirm.lines, actions: confirm.actions })
+      .catch((e) => console.error("[territory/starter] confirmation not recorded:", e));
     return { parcelId: plot.id, plotId: plot.plotId };
   }, true));
 
@@ -103,21 +114,24 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   const contextFor = async (playerId: string, parcelId: string | null | undefined, lastSeenAt: number | null, now: number) =>
     gatherContext(store, playerId, { selectedParcelId: parcelId, lastSeenAt, now, starterEnabled: starterEnabled(), loadWorld: deps.worldState });
 
+  const equippedCommanderFor = (playerId: string) => resolveEquippedCommanderIdentity(playerId, storage);
+
   app.get("/api/commander/:playerId", as(
     z.object({ playerId: z.string(), parcelId: z.string().optional() }),
     params,
     async ({ playerId, parcelId }): Promise<CommanderSession> => {
       const now = Date.now();
       const { player } = await store.snapshot(playerId);
+      const equipped = await equippedCommanderFor(playerId);
       const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
       // Mark the visit first so a second request cannot write a second briefing.
       await store.touch(playerId, now);
       if (player.lastSeenAt === null || now - player.lastSeenAt > BRIEFING_AFTER_MS) {
         const b = briefing(context);
-        await addMessage(playerId, { ts: now, role: "briefing", lines: b.lines, actions: b.actions });
+        await addMessage(playerId, { ts: now, role: "briefing", lines: applyDoctrineVoice(b.lines, equipped.archetype), actions: b.actions });
       }
       return {
-        persona: personaFor(context.faction),
+        persona: { ...personaFor(context.faction), equippedCommander: equipped.identity },
         history: await history(playerId),
         status: threatStatus(context),
         prefs: await getPrefs(playerId),
@@ -125,9 +139,66 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
     },
   ));
 
+  // ── Commander memory and the welcome-back briefing ──────────────────────────
+
+  /** Derive what the personal Commander should remember from verified state, and record anything new. */
+  const rememberFor = async (playerId: string, context: Awaited<ReturnType<typeof contextFor>>, now: number) => {
+    const [personal, player] = await Promise.all([storage.getPersonalCommander(playerId), storage.getPlayer(playerId)]);
+    const officers = (player?.commanders ?? []).map((o) => ({ id: o.id, name: o.name, tier: o.tier, lockedUntil: o.lockedUntil }));
+    await recordMemories(playerId, deriveMemories({
+      now,
+      commander: personal ? { id: personal.id, name: personal.name, createdAt: personal.createdAt, archetype: personal.archetype } : null,
+      context,
+      officers,
+      equippedOfficerId: player?.commander?.id ?? null,
+    }), now);
+    return { personal, officers };
+  };
+
+  // Read-only for the visit clock: the welcome card is marked seen with welcome-seen, so a reload shows it again.
+  app.get("/api/commander/:playerId/welcome", as(
+    z.object({ playerId: z.string() }),
+    params,
+    async ({ playerId }): Promise<{ show: boolean; lastSeenAt: number | null; briefing: WelcomeBriefing }> => {
+      const now = Date.now();
+      const { player } = await store.snapshot(playerId);
+      const context = await contextFor(playerId, null, player.lastSeenAt, now);
+      const { personal, officers } = await rememberFor(playerId, context, now);
+      const memories = await listMemories(playerId);
+      const show = player.lastSeenAt !== null && now - player.lastSeenAt > BRIEFING_AFTER_MS;
+      return {
+        show,
+        lastSeenAt: player.lastSeenAt,
+        briefing: buildWelcomeBriefing({
+          context, lastSeenAt: player.lastSeenAt, commander: personal, officers, memories,
+          // Only this player's own unacknowledged subplot strikes, already reduced to what this side may see.
+          subplotWar: (await listSubplotRecordsFor(playerId, { unseenOnly: true }))
+            .map((r) => viewSubplotWar(r, playerId)).filter((v): v is SubplotWarView => v !== null),
+        }),
+      };
+    },
+  ));
+
+  app.post("/api/actions/commander/welcome-seen", as(z.object({ playerId: z.string() }), body, async ({ playerId }) => {
+    await store.touch(playerId, Date.now());
+    return { ok: true };
+  }));
+
+  app.get("/api/commander/:playerId/memories", as(
+    z.object({ playerId: z.string(), format: z.enum(["json", "markdown"]).optional() }),
+    params,
+    async ({ playerId, format }) => {
+      const memories = await listMemories(playerId);
+      if (format !== "markdown") return { memories };
+      const personal = await storage.getPersonalCommander(playerId);
+      return { markdown: memoriesToMarkdown(personal?.name ?? "Your Commander", memories) };
+    },
+  ));
+
   app.post("/api/actions/commander/ask", as(askSchema, body, async ({ playerId, text, parcelId }) => {
     const now = Date.now();
     const { player } = await store.snapshot(playerId);
+    const equipped = await equippedCommanderFor(playerId);
     const context = await contextFor(playerId, parcelId, player.lastSeenAt, now);
     // The six intelligence questions are answered from the shared service; everything else goes to the rules engine.
     const question = questionFromText(text);
@@ -136,8 +207,9 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
           state: await deps.worldState(), viewerId: playerId, question, now, since: now - DEFAULT_SINCE_MS,
         }))
       : respond(context, text);
+    const voicedReply = { ...reply, lines: applyDoctrineVoice(reply.lines, equipped.archetype) };
     await addMessage(playerId, { ts: now, role: "player", lines: [text], actions: [] });
-    const message = await addMessage(playerId, { ts: now + 1, role: "commander", lines: reply.lines, actions: reply.actions });
+    const message = await addMessage(playerId, { ts: now + 1, role: "commander", lines: voicedReply.lines, actions: voicedReply.actions });
     await store.touch(playerId, now);
     return { message, status: threatStatus(context) };
   }));

@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import EmbeddedPostgres from "embedded-postgres";
 import pg from "pg";
+import { orderedMigrationNames } from "./migrationOrder";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const APP_DIR = path.resolve(here, "..", "..");
@@ -18,7 +19,9 @@ export interface LocalPostgres {
   stop(): Promise<void>;
 }
 
-export async function startPostgres(options: { dataDir: string; port: number; password: string }): Promise<LocalPostgres> {
+export async function startPostgres(options: { dataDir: string; port: number; password: string; database?: string }): Promise<LocalPostgres> {
+  const database = options.database ?? "frontier";
+  if (!/^[a-z][a-z0-9_]{0,62}$/.test(database)) throw new Error(`invalid database name: ${database}`);
   const server = new EmbeddedPostgres({
     databaseDir: options.dataDir,
     user: "postgres",
@@ -36,11 +39,11 @@ export async function startPostgres(options: { dataDir: string; port: number; pa
   const base = `postgresql://postgres:${options.password}@127.0.0.1:${options.port}`;
   const admin = new pg.Client({ connectionString: `${base}/postgres` });
   await admin.connect();
-  const found = await admin.query("SELECT 1 FROM pg_database WHERE datname = 'frontier'");
-  if (!found.rowCount) await admin.query("CREATE DATABASE frontier");
+  const found = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [database]);
+  if (!found.rowCount) await admin.query(`CREATE DATABASE ${database}`);
   await admin.end();
 
-  return { url: `${base}/frontier?sslmode=disable`, stop: () => server.stop() };
+  return { url: `${base}/${database}?sslmode=disable`, stop: () => server.stop() };
 }
 
 /** Postgres codes meaning "the baseline already created this". */
@@ -74,7 +77,7 @@ export async function migrate(databaseUrl: string): Promise<string[]> {
       applied.push("baseline (server/db-schema.ts)");
     }
     const done = new Set((await client.query("SELECT name FROM schema_migrations")).rows.map((r) => r.name));
-    for (const name of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
+    for (const name of orderedMigrationNames(readdirSync(MIGRATIONS))) {
       if (done.has(name)) continue;
       await client.query("BEGIN");
       try {

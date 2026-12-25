@@ -403,3 +403,15 @@ export function briefing(ctx: CommanderContext): CommanderReply {
 }
 
 export const ruleProvider: CommanderProvider = { id: "rules", respond, briefing };
+
+/** Written to the terminal after a free starter claim, so the briefing's claim button is no longer the latest offer. */
+export function starterClaimedReply(plot: { parcelId: string; plotId: number }): CommanderReply {
+  return {
+    intent: "claim",
+    lines: [`Plot #${plot.plotId} is yours. Build a mine and a headquarters there to start production.`],
+    actions: [
+      { kind: "open_base", parcelId: plot.parcelId, label: `Manage plot #${plot.plotId}` },
+      { kind: "focus", parcelId: plot.parcelId, label: `Fly to #${plot.plotId}` },
+    ],
+  };
+}

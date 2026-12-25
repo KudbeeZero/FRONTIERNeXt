@@ -1,0 +1,17 @@
+architecture|query|measure|rowsExamined|bytesTransferred|writes|cacheHit
+current|getGameState parcels|rows_examined|145500|29100000|5000|0
+current|getGameState battles (no WHERE)|rows_examined|145500|29100000|5000|0
+current|getGameState sub_parcels (full)|rows_examined|145500|29100000|5000|0
+current|resolveBattles in getGameState|writes|145500|29100000|5000|0
+optimized|getSlimGameState parcels|rows_examined|11550|2310000|1000|0
+optimized|getSlimGameState players|rows_examined|11550|2310000|1000|0
+current|getSubParcels SELECT *|rows_returned|145500|29100000|5000|0
+optimized|getSubParcels projection|bytes_transferred|11550|2310000|1000|0
+incremental|StateFeed reload (maxAge 2s)|rows_examined|116|23100|200|0
+incremental|WS flush (1.5s interval)|writes|116|23100|200|0
+math|resource accrual|writes|31|6200|10|0
+math|resource accrual cached|cache_hit|31|6200|10|0
+optimized|marketplace listing per-player|rows_examined|11550|2310000|1000|0
+cached|marketplace listing cache|cache_hit|1365|273000|500|0.7
+optimized|commander intelligence|rows_examined|11550|2310000|1000|0
+optimized|blockchain reconciliation|rows_examined|11550|2310000|1000|0

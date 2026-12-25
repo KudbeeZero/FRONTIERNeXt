@@ -1,0 +1,11 @@
+test,result,expected
+update_old_parcel,21001,21001
+delete,21002,21002
+batch_50,21052,21052
+sync_from_0,21052,21052
+sync_from_batch,0,0
+sync_from_latest,0,0
+delta_on_reconnect,42,-
+full_resync_state_count,20999,20999
+monotonic_revisions,1,1
+all_pass,1,1

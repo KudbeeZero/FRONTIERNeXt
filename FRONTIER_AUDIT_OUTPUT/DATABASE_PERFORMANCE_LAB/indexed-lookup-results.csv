@@ -1,0 +1,3 @@
+model,constructionMs,lookupP50Ms,lookupP95Ms,lookupP99Ms,memoryOverheadMB,maintAddMs,maintDelMs,iterations
+Map-index vs filter,29.09,0.0005,0.0009,0.0191,12.69,0.0090,0.0704,200
+Array.filter (baseline),-,3.1273,4.9515,5.5428,0,-,-,200

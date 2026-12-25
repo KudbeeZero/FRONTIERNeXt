@@ -35,6 +35,8 @@ import type {
 import type { TradeOrder, InsertTradeOrder } from "../db-schema";
 import type { PlayerWeaponProfile, WeaponStats } from "@shared/weapons";
 import type { BattleReplayRecord } from "../services/redis";
+import type { BeginCommanderGenesisResult, CommanderDnaProfileV1 } from "@shared/commanderGenesis";
+import type { PersonalCommander } from "@shared/personalCommander";
 
 export interface IStorage {
   /** Initialize storage (run seeder if needed). */
@@ -73,6 +75,19 @@ export interface IStorage {
   claimAscend(playerId: string): Promise<{ amount: number }>;
   restoreAscend(playerId: string, amount: number): Promise<void>;
   mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar>;
+  /** The player's free personal Commander, or null until they name one. Account-bound; never an NFT. */
+  getPersonalCommander(playerId: string): Promise<PersonalCommander | null>;
+  /** Create the personal Commander once. A second call returns the existing one unchanged (created: false). */
+  createPersonalCommander(playerId: string, name: string): Promise<{ commander: PersonalCommander; created: boolean }>;
+  /** Rename the personal Commander. Throws "Personal Commander not found" before one exists. */
+  renamePersonalCommander(playerId: string, name: string): Promise<PersonalCommander>;
+  /**
+   * Return a Commander's persisted DNA profile, or null while it is unseeded. `commanderId` is either the player's own
+   * personal Commander (account-bound) or an Officer they currently own (the DNA follows the asset).
+   */
+  getCommanderGenesis(playerId: string, commanderId: string): Promise<CommanderDnaProfileV1 | null>;
+  /** Begin Genesis once for an owned Commander. Later requests return the first profile unchanged. */
+  beginCommanderGenesis(playerId: string, commanderId: string, archetype: string): Promise<BeginCommanderGenesisResult>;
   executeSpecialAttack(action: SpecialAttackAction): Promise<{ damage: number; effect: string }>;
   deployDrone(action: DeployDroneAction): Promise<ReconDrone>;
   deploySatellite(action: DeploySatelliteAction): Promise<OrbitalSatellite>;
@@ -143,7 +158,7 @@ export interface IStorage {
   /** Get the biome string for a macro-plot by its plotId. */
   getParcelBiomeByPlotId(plotId: number): Promise<string>;
   /** Immediately resolve an attack on a single sub-parcel. */
-  attackSubParcel(subParcelId: string, attackerId: string, params: { attackerParcelId: string; commanderId?: string; troops: number; iron: number; fuel: number; crystal: number }): Promise<{ outcome: "attacker_wins" | "defender_wins"; battleId: string; attackerPower: number; defenderPower: number; log: { phase: string; message: string }[]; error?: string }>;
+  attackSubParcel(subParcelId: string, attackerId: string, params: { attackerParcelId: string; commanderId?: string; troops: number; iron: number; fuel: number; crystal: number }): Promise<{ outcome: "attacker_wins" | "defender_wins"; battleId: string; attackerPower: number; defenderPower: number; log: { phase: string; message: string }[]; warRecord?: import("@shared/subplotWar").SubplotWarRecord; error?: string }>;
   /** List all open sub-parcel listings. */
   getOpenSubParcelListings(): Promise<SubParcelListing[]>;
   /** Create a listing to sell a sub-parcel. */

@@ -1,0 +1,7 @@
+model,iterations,elapsedMs,throughputOpsPerSec,payloadBytes,heapDeltaMB,cpuUserMs,cpuSystemMs,p50Ms,p95Ms,p99Ms
+A Full-world retrieval,30,0.12,257732,27167055,0.00,0.00,0.00,0.002,0.007,0.043
+B Indexed territory lookup,30,260.27,115,1144,0.01,203.00,0.00,7.591,12.829,23.125
+C Cached geographic data,30,0.15,196721,78,0.00,0.00,0.00,0.001,0.018,1.118
+D Incremental synchronization,30,165.65,181,7897,31.42,125.00,47.00,5.438,51.605,96.902
+E Lazy mathematical settlement,30,0.06,467290,33,0.01,0.00,0.00,0.002,0.010,0.138
+F Combined optimized,30,318.69,94,61,0.02,203.00,0.00,8.889,22.376,26.512

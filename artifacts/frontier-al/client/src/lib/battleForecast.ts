@@ -57,7 +57,7 @@ const BLOCKER_LABEL: Record<string, string> = {
   own_territory: "your own territory",
   target_engaged: "target already engaged",
   attack_cooldown: "attack cooldown",
-  no_commander: "no commander",
+  no_commander: "name your Commander first",
   commander_not_found: "commander not found",
   commander_locked: "commander deployed",
   insufficient_resources: "not enough iron/fuel",

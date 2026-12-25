@@ -18,6 +18,7 @@ import { setServerTime } from "@/lib/serverClock";
 import { applyPushedDelta, isBehind } from "@/lib/stateSync";
 import type { GameState } from "@shared/schema";
 import type { WorldEvent } from "@shared/worldEvents";
+import type { SubplotWarRecord } from "@shared/subplotWar";
 
 // ── Chain health types ────────────────────────────────────────────────────────
 export interface ChainHealth {
@@ -53,6 +54,22 @@ export function isAuthRejectClose(code: number): boolean {
 }
 
 // ── Global event bus for world events (Activity Feed) ────────────────────────
+// ── Private subplot war notices (server sends these only to the two players involved) ──
+type SubplotWarCallback = (record: SubplotWarRecord) => void;
+const _subplotWarCallbacks: Map<number, SubplotWarCallback> = new Map();
+export function onSubplotWarNotice(cb: SubplotWarCallback): () => void {
+  const id = ++_callbackId;
+  _subplotWarCallbacks.set(id, cb);
+  return () => _subplotWarCallbacks.delete(id);
+}
+/** Fired on every (re)connect so the notice list can be re-read from the durable records. */
+const _socketOpenCallbacks: Map<number, () => void> = new Map();
+export function onSocketOpen(cb: () => void): () => void {
+  const id = ++_callbackId;
+  _socketOpenCallbacks.set(id, cb);
+  return () => _socketOpenCallbacks.delete(id);
+}
+
 type WorldEventCallback = (event: WorldEvent) => void;
 const _worldEventCallbacks: Map<number, WorldEventCallback> = new Map();
 let _callbackId = 0;
@@ -232,6 +249,7 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
       ws.onopen = () => {
         reconnectCount.current = 0;
         setAuthFailed(false);
+        for (const cb of _socketOpenCallbacks.values()) { try { cb(); } catch { /* ignore */ } }
       };
 
       ws.onmessage = (event) => {
@@ -266,6 +284,9 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
           // Stream individual world events to Activity Feed
           if (msg.type === "world_event" && msg.payload) {
             dispatchWorldEvent(msg.payload as WorldEvent);
+          }
+          if (msg.type === "subplot_war_notice" && msg.record && typeof msg.record.id === "string") {
+            for (const cb of _subplotWarCallbacks.values()) { try { cb(msg.record as SubplotWarRecord); } catch { /* ignore */ } }
           }
           // Chain health broadcast (60s interval from server)
           if (msg.type === "chain_health" && msg.payload) {

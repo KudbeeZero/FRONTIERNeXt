@@ -13,6 +13,7 @@
  * commander.
  */
 import { COMMANDER_INFO, type CommanderTier, type LandParcel, type Player } from "@shared/schema";
+import { commandAuthority } from "@shared/personalCommander";
 import { validateCommitment } from "./commitment";
 import { buildLaunchProfile } from "./profileAdapter";
 import { resolveBattle } from "./resolve";
@@ -58,6 +59,8 @@ export interface AttackPlan {
   sourceParcelId?: string | null;
   /** Attacker's pending battles, for the concurrent-attack cap (human attackers). */
   pendingAttacks?: number;
+  /** The attacker has named their free personal Commander (see shared/personalCommander.ts). */
+  hasPersonalCommander?: boolean;
 }
 
 export type ForecastBlocker =
@@ -112,11 +115,13 @@ export function forecastAttack(
     blockers.push("attack_cooldown");
   }
   const commanders = attacker.commanders ?? [];
-  if (!attacker.isAI && commanders.length === 0) blockers.push("no_commander");
+  // A named personal Commander is enough to attack (baseline: no bonus, one concurrent attack); Officers add to that.
+  const authority = commandAuthority({ isAI: attacker.isAI, officerCount: commanders.length, hasPersonalCommander: plan.hasPersonalCommander === true });
+  if (!authority.canAttack) blockers.push("no_commander");
   if (attacker.iron < plan.iron || attacker.fuel < plan.fuel) blockers.push("insufficient_resources");
   if (attacker.crystal < plan.crystal) blockers.push("insufficient_crystal");
-  if (!attacker.isAI && commanders.length > 0 && plan.pendingAttacks !== undefined) {
-    // Same cap as deployAttack: the highest tier held sets the limit.
+  if (!attacker.isAI && plan.pendingAttacks !== undefined) {
+    // Same cap as deployAttack: the highest tier held sets the limit; with no Officer it is the baseline of one.
     const rank: Record<string, number> = { sentinel: 1, phantom: 2, reaper: 3 };
     const top = commanders.reduce((best, c) => ((rank[c.tier] ?? 0) > (rank[best] ?? 0) ? c.tier : best), "sentinel" as string);
     const cap = COMMANDER_INFO[top as CommanderTier]?.maxConcurrentAttacks ?? 1;

@@ -104,3 +104,56 @@ export function useTerminalPrefs(playerId: string | undefined) {
     },
   });
 }
+
+// ── Commander memory and the welcome-back briefing ─────────────────────────────
+
+export interface WelcomeResponse {
+  show: boolean;
+  lastSeenAt: number | null;
+  briefing: import("@shared/commanderMemory").WelcomeBriefing;
+}
+
+/** Read once on arrival. Reading does not mark the visit; markWelcomeSeen does. */
+export function useWelcomeBriefing(playerId: string | undefined) {
+  return useQuery<WelcomeResponse>({
+    queryKey: ["commander-welcome", playerId],
+    queryFn: () => get(`/api/commander/${playerId}/welcome`),
+    enabled: !!playerId,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+}
+
+/**
+ * The same report, on demand, for Quick Command. Always fresh when the sheet opens; a separate key so it never
+ * disturbs the once-per-return card. The root key keeps it in the private-cache set cleared on logout.
+ */
+export function useQuickCommandBriefing(playerId: string | undefined, enabled: boolean) {
+  return useQuery<WelcomeResponse>({
+    queryKey: ["commander-welcome", "quick", playerId],
+    queryFn: () => get(`/api/commander/${playerId}/welcome`),
+    enabled: !!playerId && enabled,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+}
+
+export async function markWelcomeSeen(playerId: string): Promise<void> {
+  await post("/api/actions/commander/welcome-seen", { playerId });
+}
+
+export function useCommanderMemories(playerId: string | undefined, opts: { enabled?: boolean; staleTime?: number } = {}) {
+  return useQuery<{ memories: import("@shared/commanderMemory").CommanderMemory[] }>({
+    queryKey: ["commander-memories", playerId],
+    queryFn: () => get(`/api/commander/${playerId}/memories`),
+    enabled: !!playerId && (opts.enabled ?? true),
+    staleTime: opts.staleTime ?? 30_000,
+  });
+}
+
+export async function fetchCommanderMemoryMarkdown(playerId: string): Promise<string> {
+  return (await get<{ markdown: string }>(`/api/commander/${playerId}/memories?format=markdown`)).markdown;
+}

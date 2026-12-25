@@ -173,11 +173,11 @@ export const MISSIONS: Mission[] = [
   {
     id: "commander-mint",
     priority: "LOW",
-    title: "MINT COMMANDER AVATAR",
-    objective: "Navigate to the Commander tab and attempt to mint a Commander NFT by burning ASCEND tokens.",
+    title: "MINT AN OFFICER (OPTIONAL)",
+    objective: "Optional: in the Commander tab, mint an Officer NFT by burning ASCEND tokens. Your free Commander already lets you attack.",
     whatToWatch: [
       "Is the token burn amount clearly shown before confirming?",
-      "Does the Commander appear in the Commander panel after minting?",
+      "Does the Officer appear in the Command Network after minting?",
       "Can you deploy a recon drone with the Commander afterward?",
     ],
     icon: Trophy,
