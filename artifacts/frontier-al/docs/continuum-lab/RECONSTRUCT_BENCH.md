@@ -10,7 +10,7 @@
   (`reconstruct-exact-a21485d-near-empty`).
 - **Settlement is a small part of a real request.** `settle()` costs about 1.35 us per base for any window length, about 6% of a
   2,000-base map read (measured by the lead, Pilot 02). Even a free settlement could save only about that 6%.
-- **Many events in one window are not yet run on the engine** (`/3`, below). Ownership changes are not compared.
+- **Many events in one window agree too:** 320 of 320 timelines (`/3`, below). Ownership changes are not compared.
 
 ## Exact comparison (`continuum-territory-input/2`)
 
@@ -28,7 +28,14 @@ Against Frontier's float64 the lead reports 1,093 of 1,200 quantities equal and 
 `timeline.ts` has 320 seeded timelines (6,595 events, 2 to 40 each) and one invalid input per refusal code.
 `timelineRef.ts` is the exact answer, event by event, with produced, collected and overflow computed separately; every case
 conserves `start + produced = stock + collected + overflow` and answers the same when the window is split. 303 cases end with
-a store still filling (1,172 stores); 51 reach a cap (155 stores). **The engine has not run them yet.**
+a store still filling (1,172 stores); 51 reach a cap (155 stores, so 1,445 of 1,600 never do). In 32 cases a store grows again
+after its cap was raised (91 stores).
+
+The lead ran them at engine `c2abe71084c2a9af52cc788b984be0384e25eea5` (`FRONTIER_EVIDENCE/continuum-timeline/run-c2abe71-02bb46f`,
+`MANIFEST.sha256` = `fb886618ea2b2bb9b2951814b21b27e0b09109982f8a370b2993c430fbafdbf8`): **320 of 320 equal** in state, totals
+and rolls (`timelineCheck.ts`), and every resource balances. 9 of 10 invalid inputs got the expected code. The tenth was my
+error: a 401-digit stock is exact and was rightly processed (its output equals the reference). The magnitude case now uses a
+rate; **the engine has not run the corrected one.**
 
 The same timelines on Frontier's float64 functions: 1,758 quantities differ from the exact value by rounding only, 162 are
 equal, none diverge, and no collection or roll count differs by a whole unit.

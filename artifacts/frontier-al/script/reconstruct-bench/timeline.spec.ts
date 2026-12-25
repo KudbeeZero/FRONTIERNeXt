@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TERRITORY_RESOURCES, buildBlocker, powerOf } from "@shared/territory";
 import { ZERO, add, cmp, eq, meant, rat, sub, toText } from "./exact";
 import { oracle } from "./oracle";
-import { TIMELINE_CASES, TIMELINE_REFUSALS, TIMELINE_SCRIPTS, inputOf, refusalOf } from "./timeline";
+import { TIMELINE_CASES, TIMELINE_MUST_PROCESS, TIMELINE_REFUSALS, TIMELINE_SCRIPTS, inputOf, refusalOf } from "./timeline";
 import { differences } from "./exactCheck";
 import { expectedOutput, floatReport, reference } from "./timelineRef";
 
@@ -108,6 +108,10 @@ describe("the exact reference", () => {
 describe("refusals", () => {
   const codes = ["event-order", "duplicate-event", "event-outside-window", "unknown-event", "construction-boundary", "target-before-t0", "magnitude"];
   it("has an invalid input for every code", () => expect([...new Set(TIMELINE_REFUSALS.map((r) => r.expect))].sort()).toEqual([...codes].sort()));
+  it("keeps a 401-digit stock as a valid case, and asks for magnitude through a rate", () => {
+    expect(TIMELINE_MUST_PROCESS.map((c) => [c.id, c.input.stock.iron.num.length, refusalOf(c.input)])).toEqual([["long-stock", 401, null]]);
+    expect(TIMELINE_REFUSALS.find((r) => r.expect === "magnitude")!.input.rates.iron).toEqual({ num: "9007199254740993", den: "9007199254740881" });
+  });
   it("each breaks exactly the rule it names", () => {
     for (const r of TIMELINE_REFUSALS.filter((x) => x.expect !== "magnitude")) expect(refusalOf(r.input), r.id).toBe(r.expect);
   });

@@ -18,20 +18,23 @@ export interface Reference {
   buildings: BaseState["buildings"]; construction: BaseState["construction"]; accruedAt: number;
   stock: PerResource<R>; progress: R; rolls: bigint;
   totals: PerResource<{ produced: R; collected: R; overflow: R }>;
-  stats: { filling: TerritoryResource[]; reachedCap: TerritoryResource[]; completions: number; shortThenRecovered: boolean; builds: { state: BaseState; type: BuildingType }[] };
+  stats: { filling: TerritoryResource[]; reachedCap: TerritoryResource[]; grewAfterCapRaised: TerritoryResource[]; completions: number; shortThenRecovered: boolean; builds: { state: BaseState; type: BuildingType }[] };
 }
 
 /** With `splitAt`, the run stops there, is carried over as plain text, and continues. */
-export function reference(s: Script, splitAt?: number): Reference {
+export function reference(s: Script, splitAt?: number, exactStock: Partial<PerResource<R>> = {}): Reference {
   let now = s.t0Ms;
   let terrain = s.terrain;
   let buildings = s.start.buildings;
   let construction = s.start.construction;
   let progress = meant(s.start.rewardProgress ?? 0);
-  let stock = each((r) => meant(s.start.stock[r]));
+  let stock = each((r) => exactStock[r] ?? meant(s.start.stock[r]));
   let rolls = 0n;
   let totals = each(() => ({ produced: ZERO, collected: ZERO, overflow: ZERO }));
   const full = new Set<TerritoryResource>();
+  /** The cap a store was last stopped by, and the stores that grew again under a higher one. */
+  const boundBy = new Map<TerritoryResource, R>();
+  const regrown = new Set<TerritoryResource>();
   const builds: Reference["stats"]["builds"] = [];
   let completions = 0, wasShort = false, recovered = false;
 
@@ -56,7 +59,11 @@ export function reference(s: Script, splitAt?: number): Reference {
     for (const r of TERRITORY_RESOURCES) {
       const produced = mul(rates[r], minutes);
       const overflow = max(ZERO, sub(add(stock[r], produced), max(cap, stock[r])));
+      const before = stock[r];
       stock[r] = max(stock[r], min(cap, add(stock[r], produced)));
+      const stopped = boundBy.get(r);
+      if (stopped && cmp(cap, stopped) > 0 && cmp(stock[r], before) > 0) regrown.add(r);
+      if (overflow.n > 0n) boundBy.set(r, cap);
       totals[r] = { ...totals[r], produced: add(totals[r].produced, produced), overflow: add(totals[r].overflow, overflow) };
       if (rates[r].n > 0n && cmp(stock[r], cap) >= 0) full.add(r);
     }
@@ -109,7 +116,7 @@ export function reference(s: Script, splitAt?: number): Reference {
   const cap = capacity(buildings);
   return {
     buildings, construction, accruedAt: s.targetMs, stock, progress, rolls, totals,
-    stats: { filling: TERRITORY_RESOURCES.filter((r) => rates[r].n > 0n && cmp(stock[r], cap) < 0), reachedCap: [...full], completions, shortThenRecovered: recovered, builds },
+    stats: { filling: TERRITORY_RESOURCES.filter((r) => rates[r].n > 0n && cmp(stock[r], cap) < 0), reachedCap: [...full], grewAfterCapRaised: [...regrown], completions, shortThenRecovered: recovered, builds },
   };
 }
 

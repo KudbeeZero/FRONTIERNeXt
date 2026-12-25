@@ -153,6 +153,9 @@ function script(i: number): Script {
 export const TIMELINE_SCRIPTS: Script[] = Array.from({ length: 320 }, (_, i) => script(i));
 export const TIMELINE_CASES: { id: string; input: TimelineInput }[] = TIMELINE_SCRIPTS.map((s) => ({ id: s.id, input: inputOf(s) }));
 
+/** Unusual but valid: a stock of 401 digits is exact, so it has to be processed. */
+export const LONG_STOCK = 10n ** 400n;
+
 /** The first rule of the contract an input breaks, apart from `magnitude`, whose limit is the engine's own. */
 export function refusalOf(input: TimelineInput): string | null {
   const t0 = Number(input.t0Ms), target = Number(input.targetMs);
@@ -178,6 +181,9 @@ export function refusalOf(input: TimelineInput): string | null {
   return pending && Number(pending.completesAtMs) <= target ? "construction-boundary" : null;
 }
 
+/** Valid inputs that look like they might be refused. */
+export const TIMELINE_MUST_PROCESS: { id: string; input: TimelineInput }[] = [];
+
 export const TIMELINE_REFUSALS: { id: string; expect: string; input: TimelineInput }[] = (() => {
   // The event that ends a construction begun inside the window.
   const ending = (i: TimelineInput) => {
@@ -198,6 +204,9 @@ export const TIMELINE_REFUSALS: { id: string; expect: string; input: TimelineInp
     edit(input);
     return { id: `refuse-${id}`, expect, input };
   };
+  const long = structuredClone(base.input);
+  long.stock.iron = { num: String(LONG_STOCK), den: "1" };
+  TIMELINE_MUST_PROCESS.push({ id: "long-stock", input: long });
   return [
     bad("event-order", (i) => i.events.reverse()),
     bad("event-order", (i) => {
@@ -212,6 +221,6 @@ export const TIMELINE_REFUSALS: { id: string; expect: string; input: TimelineInp
     // The ending event must carry the new level.
     bad("construction-boundary", (i) => { const k = ending(i); i.events[k].buildings = i.events[k - 1]?.buildings ?? i.buildings; }, "old-level"),
     bad("target-before-t0", (i) => { i.targetMs = String(Number(i.t0Ms) - 1); i.events = []; }),
-    bad("magnitude", (i) => { i.stock.iron = { num: "1" + "0".repeat(400), den: "1" }; }),
+    bad("magnitude", (i) => { i.rates.iron = { num: "9007199254740993", den: "9007199254740881" }; }),
   ];
 })();
