@@ -24,6 +24,12 @@ One PR can contain three separate bounded tasks if they serve one acceptance goa
 
 **Example:** one PR for a Commander briefing improvement: Claude 1 owns the response contract and backend integration; Claude 2 owns the briefing UI and its tests; Kilo owns browser regression probes and performance evidence (or an assigned test file). All three work concurrently; Claude 1 integrates and validates the combined result, then squash-merges after the applicable gates. No separate PR needed for the three packages.
 
+## PR throughput and CI cost
+
+Treat a complete milestone as the unit of delivery, not the individual agent. Reserve one reviewable integration PR for a coherent outcome, let contributors make small meaningful commits (roughly 3–10 commits per routine PR is only a planning guide), and include related regression, browser, performance and documentation evidence. Claude 1 batches reviewed contributor commits, pushes at meaningful checkpoints and squash-merges once eligible. Follow the size caps and never hide unrelated/financial changes inside a routine PR. [GitHub's PR guide](https://docs.github.com/en/pull-requests/get-started/pull-request-quickstart) supports updating an existing source branch with additional commits, not opening new PRs for each edit.
+
+Full GitHub CI stays manual. Each agent does focused local tests and quick verification for its package; Claude 1 runs a single final full verification on the combined commit. Required manual CI, browser checks, financial/migration gates, independent review and automatic security scanning remain enforced under [PR_RULES.md](./PR_RULES.md). Do not start duplicate full runs or dispatch CI just because a contributor pushed. An invalidated final gate must be rerun; skip/stale is not PASS.
+
 ## 2. Assignment and handoff (lead owns record)
 
 Use the PR body or the existing team handoff (before opening, the lead's own workspace note) as the coordination ledger. Do not have every agent edit HANDOFF.md. Record:
