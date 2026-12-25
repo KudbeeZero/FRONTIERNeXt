@@ -267,3 +267,53 @@ describe("a semantic difference on a decimal field: the diff holds the truth, no
     expect(row(v, "stock.iron").marker).toBe("numeric");
   });
 });
+
+describe("an unsupported field never shows a placeholder value", () => {
+  /** SYNTHETIC, built in this test: the shape the real-engine adapter records when the engine does not model a field. */
+  const unsupportedReward = () => {
+    const run = syntheticRealEnginePass();
+    run.status = "UNSUPPORTED";
+    run.reason = "The engine does not model reward progress.";
+    run.reference.state!.rewardProgress = dec("6");
+    run.continuum.state!.rewardProgress = dec("0"); // the contract needs a decimal; this one is a placeholder
+    run.parity = { compared: 14, exact: 13, differing: 0, unsupported: 1 };
+    run.unsupported = ["rewardProgress"];
+    run.diffs = [{ path: "rewardProgress", kind: "unsupported", reference: dec("6"), continuum: null, rawResidual: null, semanticReason: "not modelled" }];
+    return run;
+  };
+  it("the Continuum cell reads UNSUPPORTED, not the placeholder 0", () => {
+    const r = row(buildRunView(unsupportedReward()), "rewardProgress");
+    expect(r.marker).toBe("unsupported");
+    expect(r.continuum).toBe("UNSUPPORTED");
+    expect(r.reference).toBe("6");
+  });
+  it("a path listed as unsupported without a diff entry is still shown as UNSUPPORTED", () => {
+    const run = unsupportedReward();
+    run.diffs = [];
+    const r = row(buildRunView(run), "rewardProgress");
+    expect(r.marker).toBe("unsupported");
+    expect(r.continuum).toBe("UNSUPPORTED");
+  });
+  it("the verdict stays UNSUPPORTED (amber), never green", () => {
+    const v = buildRunView(unsupportedReward());
+    expect(v.verdict).toBe("UNSUPPORTED");
+    expect(v.tone).toBe("amber");
+  });
+});
+
+describe("an exact value without a terminating decimal is shown exactly", () => {
+  it("a semantic difference on a numeric field shows the engine's exact text, not the placeholder", () => {
+    /** SYNTHETIC, built in this test: the shape the adapter records for a fraction-only engine answer. */
+    const run = syntheticRealEnginePass();
+    run.status = "MISMATCH";
+    run.reference.state!.rewardProgress = dec("0.03333333333333333");
+    run.continuum.state!.rewardProgress = dec("0");
+    run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+    run.diffs = [{ path: "rewardProgress", kind: "semantic", reference: dec("0.03333333333333333"), continuum: "1/30", rawResidual: null, semanticReason: "no terminating decimal" }];
+    const v = buildRunView(run);
+    const r = row(v, "rewardProgress");
+    expect(r.marker).toBe("semantic");
+    expect(r.continuum).toBe("1/30");
+    expect(v.verdict).toBe("MISMATCH");
+  });
+});
