@@ -24,9 +24,8 @@ this file wins for pull requests, branches, CI and coordination.
 ## 2. Size
 
 - **Target: 800 changed lines or fewer** (added plus deleted), so each PR carries a full unit.
-- **Hard cap: 1,500 changed lines**, excluding generated files and lockfiles. Above
-  the cap, split the work into the next PR of the stack. A pure mechanical move or rename may exceed
-  the cap when the PR says so.
+- **Normal ceiling: 1,500 changed lines**, excluding generated files and lockfiles. Claude 1 may accept **1,501–1,800** for an inseparable, reviewable milestone when the PR explains the exception and records the exact count. No separate owner approval is needed solely for this range; all other gates still apply.
+- **Above 1,800:** split into reviewable increments or seek explicit owner approval for a specific exception before merging. The existing pure mechanical move/rename exception may exceed the cap when justified in the PR; pure documentation remains exempt.
 - **Pure documentation is exempt** from size limits.
 - Measure with `git diff --numstat origin/main...HEAD`. Never trim tests, docs or
   behaviour to satisfy a number. Never game the count.
@@ -45,7 +44,7 @@ this file wins for pull requests, branches, CI and coordination.
 - **Never create speculative branches.** A branch exists only for work that is about
   to be committed, or that is preserved on purpose and recorded in the handoff.
 - Keep local work that is not ready in a named local branch. Do not push it.
-- Delete the branch and its worktree after merge.
+- **Squash-merge cleanup:** after GitHub confirms the merge, verify the resulting main commit and record contributor source SHAs, integrated SHA, review evidence and the PR link. The lead verifies each branch's intended diff is represented in the merged result (squashing changes ancestry; `git branch --merged` alone is insufficient). Retarget/reconcile stacked PRs first. Delete only the merged integration branch and incorporated contributor branches once they have no unique/unpreserved work, open dependents, active sessions or required audit references. If exact source commits must be retained for independent verification, keep a named evidence reference. Never force-delete an ambiguous branch; leave another agent's checkout and files untouched. Reuse each agent's clone rather than deleting an active workspace. Check status, stashes, unpushed commits, process use and backups before any authorized removal; preserve uncertain work and report it. No actual deletion is authorized merely by this document.
 - **Worktrees:** do not create new worktrees. They share one `.git`, so one agent's stash, reset or
   hook run reaches another agent's work. Remove a worktree when its work is merged or the owner has
   said it may go.
@@ -183,6 +182,10 @@ Request approval for:
 Proceed without approval for: code, local testing, browser verification, bug fixes,
 documentation, performance work, UI work, necessary development branches, and focused
 draft PRs within the limits of §1 (two independent, or up to five stacked).
+
+## 8a. Project Continuum integration
+
+Treat research as evidence, not production behavior. Read [CONTINUUM_LOCAL_PILOT.md](./CONTINUUM_LOCAL_PILOT.md) for the first local-only, read-only milestone. Keep private research in its existing private workspace; only reviewed, sanitized application changes and evidence may enter this repo. Use one coherent PR, the three-agent handoff, and an off-by-default feature gate with deterministic parity tests, measured performance and rollback. Do not alter economic settlement, ownership, production services or schema without the relevant owner authorization. A simulation benchmark is not a live-game speedup.
 
 ## 9. Definition of done
 
