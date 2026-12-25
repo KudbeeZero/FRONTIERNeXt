@@ -163,8 +163,21 @@ const humanShieldCounts = new Map<string, number>();
 export const humanShieldSummary = (): Record<string, number> => Object.fromEntries(humanShieldCounts);
 const countShield = (key: string): void => { humanShieldCounts.set(key, (humanShieldCounts.get(key) ?? 0) + 1); };
 
-/** Battles older than this cannot affect a human rule (longest window: 60 min, plus slack for slow resolution). */
+/**
+ * A battle can affect a human rule if it is pending, STARTED within this lookback, or RESOLVED within it (longest rule
+ * window: 60 min). Reading resolve time as well covers a battle that ran long: started 3 h ago, resolved 20 min ago.
+ */
 const HUMAN_BATTLE_LOOKBACK_MS = 2 * 60 * 60_000;
+/**
+ * Events a human causes by acting. Only these show that the human is online. The server also writes events ABOUT a human
+ * (weapon_hit and a held defence's battle_resolved carry the owner's or defender's id; ai_action and orbital_event are
+ * not the player's), so counting every row would let another player's strike make an absent human look online and switch
+ * OFFLINE_TARGET off. An allow-list: a new event type does not count until it is added here, which protects the human.
+ */
+export const HUMAN_PRESENCE_EVENTS = [
+  "mine", "claim_ascend", "upgrade", "build", "purchase", "mint_avatar",
+  "deploy_drone", "deploy_satellite", "attack", "special_attack", "terraform",
+] as const;
 /** The human rules read no attacker history (that is AI-01/AI-03); this stays empty and is never written. */
 const NO_ATTACKER_HISTORY = new ShadowState();
 
@@ -189,14 +202,20 @@ async function loadHumanProtection(
           .from(gameEventsTable).where(inArray(gameEventsTable.playerId, missing)).groupBy(gameEventsTable.playerId)
         : Promise.resolve([]),
       db.select({ playerId: gameEventsTable.playerId, last: sql<number>`max(${gameEventsTable.ts})` })
-        .from(gameEventsTable).where(gte(gameEventsTable.ts, now - MILITARY_POLICY.offlineAfterMs)).groupBy(gameEventsTable.playerId),
+        .from(gameEventsTable)
+        .where(and(gte(gameEventsTable.ts, now - MILITARY_POLICY.offlineAfterMs), inArray(gameEventsTable.type, [...HUMAN_PRESENCE_EVENTS])))
+        .groupBy(gameEventsTable.playerId),
       db.select({
         attackerId: battlesTable.attackerId, defenderId: battlesTable.defenderId,
         startTs: battlesTable.startTs, resolveTs: battlesTable.resolveTs,
         status: battlesTable.status, outcome: battlesTable.outcome,
       })
         .from(battlesTable)
-        .where(or(eq(battlesTable.status, "pending"), gte(battlesTable.startTs, now - HUMAN_BATTLE_LOOKBACK_MS))),
+        .where(or(
+          eq(battlesTable.status, "pending"),
+          gte(battlesTable.startTs, now - HUMAN_BATTLE_LOOKBACK_MS),
+          gte(battlesTable.resolveTs, now - HUMAN_BATTLE_LOOKBACK_MS),
+        )),
     ]);
     for (const r of first) humanFirstSeen.set(r.playerId, Number(r.first));
     const lastSeen = new Map(activity.map((r) => [r.playerId, Number(r.last)] as const));

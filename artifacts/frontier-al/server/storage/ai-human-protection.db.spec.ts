@@ -117,7 +117,7 @@ describe.skipIf(!BASE)("AI human protection from the constitution (real engine, 
     await db.insert(s.parcels).values({ id, plotId: plot, lat, lng, biome: "plains", richness: 50, defenseLevel: 1, ownerId, ownerType, lastAscendClaimTs: Date.now(), ...extra });
     return id;
   }
-  async function battle(o: { attackerId: string; defenderId: string; targetParcelId: string; startTs: number; status: string; outcome?: string | null }) {
+  async function battle(o: { attackerId: string; defenderId: string; targetParcelId: string; startTs: number; status: string; outcome?: string | null; resolveTs?: number }) {
     const id = randomUUID();
     await db.insert(s.battles).values({
       id, attackerPower: 10, defenderPower: 5, troopsCommitted: 1, resourcesBurned: { iron: 30, fuel: 20 },
@@ -197,7 +197,9 @@ describe.skipIf(!BASE)("AI human protection from the constitution (real engine, 
     });
   }
 
-  for (const f of PARITY.filter((x) => x.engineBefore === "attack")) {
+  // With the flag unset the human rules are never consulted: the AI strikes in every fixture, as on main (protection was
+  // off by default there too). This includes the rows the flag-on engine refuses.
+  for (const f of PARITY) {
     it(`flag off, ${f.name}: unchanged, the AI strikes as it does today`, async () => {
       const human = await scene(f.human);
       const before = Date.now();
@@ -210,6 +212,42 @@ describe.skipIf(!BASE)("AI human protection from the constitution (real engine, 
     await scene({ plots: 1 });
     await storage.runAITurn();
     expect(engine.humanShieldSummary()).toEqual({});
+  });
+
+  it("flag on: events the server writes ABOUT an absent human do not make them look online", async () => {
+    process.env.AI_HUMAN_PROTECTION = "true";
+    const human = await scene({ seenMsAgo: 3 * HOUR }); // last real action 3 h ago: offline
+    const now = Date.now();
+    // db.ts writes these with the human's id although the human did nothing: a weapon strike on their plot, a held defence.
+    await db.insert(s.gameEvents).values({ id: randomUUID(), type: "weapon_hit", playerId: human, description: "hit by another player", ts: now - 1 * MIN });
+    await db.insert(s.gameEvents).values({ id: randomUUID(), type: "battle_resolved", playerId: human, description: "Defense held", ts: now - 2 * MIN });
+    const before = Date.now();
+    await storage.runAITurn();
+    expect(await vanguardStruck(human, before)).toBe(false);
+    expect(engine.humanShieldSummary().OFFLINE_TARGET).toBeGreaterThan(0);
+  });
+
+  it("flag on: a human's own action still counts as being online", async () => {
+    process.env.AI_HUMAN_PROTECTION = "true";
+    const human = await scene({ seenMsAgo: 3 * HOUR });
+    await db.insert(s.gameEvents).values({ id: randomUUID(), type: "build", playerId: human, description: "built", ts: Date.now() - 1 * MIN });
+    const before = Date.now();
+    await storage.runAITurn();
+    expect(await vanguardStruck(human, before)).toBe(true);
+  });
+
+  it("flag on: a defence lost after a battle that began more than 2 h ago still starts LOSS_RECOVERY", async () => {
+    process.env.AI_HUMAN_PROTECTION = "true";
+    const human = await scene({});
+    const rival = randomUUID();
+    await db.insert(s.players).values({ id: rival, address: rival, name: `R-${rival.slice(0, 4)}` });
+    const now = Date.now();
+    // started 3 h ago, resolved 20 min ago: outside a start-time window, inside the 60 min recovery window.
+    await battle({ attackerId: rival, defenderId: human, targetParcelId: "x-long", startTs: now - 3 * HOUR, resolveTs: now - 20 * MIN, status: "resolved", outcome: "attacker_wins" });
+    const before = Date.now();
+    await storage.runAITurn();
+    expect(await vanguardStruck(human, before)).toBe(false);
+    expect(engine.humanShieldSummary().LOSS_RECOVERY).toBeGreaterThan(0);
   });
 
   it("a refused human target does not stop the AI fighting another AI faction", async () => {
