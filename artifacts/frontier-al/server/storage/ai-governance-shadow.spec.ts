@@ -294,6 +294,25 @@ describe("ShadowTurn.checkExpand (human-first policy: 6 a day, 2 h apart, caps, 
   });
 });
 
+describe("the shadow times its own calls, so any delay it adds is visible", () => {
+  it("counts every call and the time spent inside them (including waiting on a human lookup)", async () => {
+    const r = rig({ facts: "hang", factsTimeoutMs: 40, parcels: [] });
+    await r.turn.checkAttack(attackFacts());
+    r.turn.checkExpand({ ai: { name: "NEXUS-7", iron: 500, fuel: 500 }, ownedCount: 10, targetParcelId: "f1" });
+    const t = r.state.summary().shadowTime;
+    expect(t.calls).toBe(2);
+    expect(t.maxMs).toBeGreaterThanOrEqual(30);          // the abandoned lookup is the longest the shadow ever waits
+    expect(t.totalMs).toBeGreaterThanOrEqual(t.maxMs);
+    expect(t.maxMs).toBeLessThan(500);                    // bounded by the timeout, not by the hung query
+  });
+  it("is reset with everything else", async () => {
+    const r = rig();
+    await r.turn.checkAttack(attackFacts());
+    r.state.reset();
+    expect(r.state.summary().shadowTime).toEqual({ calls: 0, totalMs: 0, maxMs: 0 });
+  });
+});
+
 describe("state is bounded and resettable", () => {
   it("keeps at most 500 recent action ids", async () => {
     const state = new ShadowState();

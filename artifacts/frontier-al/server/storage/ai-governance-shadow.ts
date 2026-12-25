@@ -7,7 +7,8 @@
  *   - it never blocks, reorders or changes an action, and it never writes to the database;
  *   - every entry point catches its own errors, so a shadow fault cannot reach the AI turn;
  *   - the only waiting it can cause is one bounded, read-only lookup per human target per tick (timeout below);
- *   - it uses no randomness and no clock of its own: the tick's `now` is passed in.
+ *   - it uses no randomness, and no clock for any decision: the tick's `now` is passed in. `performance.now` only times its own
+ *     calls (summary.shadowTime), so the delay it adds is measured rather than assumed.
  *
  * Policy under test: military humanProtection ON and requireOfficer OFF (no Officer system exists yet, so availability
  * cannot be judged), and the territory preset `humanFirst` (6 a day, 2 h apart, caps, human reserve, owner 2026-12-24).
@@ -103,7 +104,11 @@ export interface ActionSummary {
   byAnyRule: Record<string, number>;
   byFaction: Record<string, number>;
 }
-export interface ShadowSummary { attack: ActionSummary; expand: ActionSummary; humanFactsUnavailable: number; errors: number }
+export interface ShadowSummary {
+  attack: ActionSummary; expand: ActionSummary; humanFactsUnavailable: number; errors: number;
+  /** Wall time spent inside shadow calls (the most any single call held up the AI turn). */
+  shadowTime: { calls: number; totalMs: number; maxMs: number };
+}
 
 const emptyAction = (): ActionSummary => ({ evaluated: 0, wouldAllow: 0, wouldDeny: 0, byFirstReason: {}, byAnyRule: {}, byFaction: {} });
 const bump = (m: Record<string, number>, k: string) => { m[k] = (m[k] ?? 0) + 1; };
@@ -118,13 +123,17 @@ export class ShadowState {
   activity: { at: number; lastTs: Map<string, number> } | null = null;
   lastSummaryAt = 0;
   private c = { attack: emptyAction(), expand: emptyAction(), humanFactsUnavailable: 0, errors: 0 };
+  private busy = { calls: 0, totalMs: 0, maxMs: 0 };
   private logged = new Map<string, { at: number; suppressed: number }>();
 
   reset(): void {
     this.recentActionIds = []; this.lastAttackAt.clear(); this.expandedAtH.clear(); this.firstSeen.clear();
     this.activity = null; this.lastSummaryAt = 0; this.logged.clear();
     this.c = { attack: emptyAction(), expand: emptyAction(), humanFactsUnavailable: 0, errors: 0 };
+    this.busy = { calls: 0, totalMs: 0, maxMs: 0 };
   }
+
+  addBusy(ms: number): void { this.busy.calls++; this.busy.totalMs += ms; this.busy.maxMs = Math.max(this.busy.maxMs, ms); }
 
   pushActionId(id: string): void {
     this.recentActionIds.push(id);
@@ -145,7 +154,11 @@ export class ShadowState {
 
   summary(): ShadowSummary {
     const copy = (a: ActionSummary): ActionSummary => ({ ...a, byFirstReason: { ...a.byFirstReason }, byAnyRule: { ...a.byAnyRule }, byFaction: { ...a.byFaction } });
-    return { attack: copy(this.c.attack), expand: copy(this.c.expand), humanFactsUnavailable: this.c.humanFactsUnavailable, errors: this.c.errors };
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    return {
+      attack: copy(this.c.attack), expand: copy(this.c.expand), humanFactsUnavailable: this.c.humanFactsUnavailable, errors: this.c.errors,
+      shadowTime: { calls: this.busy.calls, totalMs: r1(this.busy.totalMs), maxMs: r1(this.busy.maxMs) },
+    };
   }
 
   /** Log throttle per (action, faction, rule). A window of 0 logs every denial. */
@@ -244,6 +257,7 @@ export class ShadowTurn {
 
   /** What would the candidate military rules say about this attack? Counts and logs; the caller carries on regardless. */
   async checkAttack(f: AttackCheck): Promise<void> {
+    const t0 = performance.now();
     try {
       const isHuman = f.target.ownerType !== "ai";
       const human = isHuman ? await this.humanFacts(f.target.ownerId) : null;
@@ -261,6 +275,8 @@ export class ShadowTurn {
       this.record("attack", f.ai.name, f.target.parcelId, verdict.ok ? null : verdict.reason, verdict.ok ? [] : verdict.allFailures);
     } catch {
       this.o.state.error();
+    } finally {
+      this.o.state.addBusy(performance.now() - t0);
     }
   }
 
@@ -281,6 +297,7 @@ export class ShadowTurn {
 
   /** Would the human-first territory policy have allowed this purchase? */
   checkExpand(f: { ai: { name: string; iron: number; fuel: number }; ownedCount: number; targetParcelId: string }): void {
+    const t0 = performance.now();
     try {
       const nowH = this.o.now / HOUR_MS;
       const stamps = (this.o.state.expandedAtH.get(f.ai.name) ?? []).filter((h) => h <= nowH);
@@ -291,6 +308,8 @@ export class ShadowTurn {
       this.record("expand", f.ai.name, f.targetParcelId, verdict.ok ? null : verdict.reason, verdict.ok ? [] : [verdict.reason]);
     } catch {
       this.o.state.error();
+    } finally {
+      this.o.state.addBusy(performance.now() - t0);
     }
   }
 
