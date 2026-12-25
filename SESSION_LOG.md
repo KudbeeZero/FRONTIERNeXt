@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #343
-- **PR Title:** docs(ai-plan): Phase G faction memory results and two owner decisions
-- **Merge SHA:** 6b2e36abc8cc2994a850052da5255ead1a302b5b
-- **Date/Time (UTC):** 2026-12-25T03:35:02Z
+- **PR Number:** #344
+- **PR Title:** docs(ai-plan): Phase H simulation lab results, owner approvals for faction memory
+- **Merge SHA:** e9437e3e2648ca14b92bff841814c725a027f7c7
+- **Date/Time (UTC):** 2026-12-25T04:05:55Z
 - **Files Changed:** docs/FRONTIER_AI_CIVILIZATION_PLAN.md
