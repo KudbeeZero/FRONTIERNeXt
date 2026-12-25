@@ -309,12 +309,21 @@ describe.skipIf(!BASE)("AI-01 atomic AI launch (Postgres)", () => {
         await holder.query("BEGIN");
         await holder.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [ai]);
         const launch = storage.deployAttack(action(ai, t), launchOpts()).then(() => "launched", (e: Error) => e.message);
-        await wait(300); // the launch is blocked on the row lock; if it takes its locks in the right order it already holds the advisory lock
-        const held = await pool.query(
-          "SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND granted AND ((classid::bigint << 32) | objid::bigint) = $1::bigint",
-          [AI_LAUNCH_ADVISORY_KEY],
-        );
-        expect(held.rows[0].n).toBe(1);
+        // Poll (no fixed sleep): one backend that HOLDS the launch advisory lock and is WAITING on a row lock.
+        // Lock first, then rows: that is the only order in which both are true at once. If the launch took the
+        // row first (the mutant), it would sit on the row and never reach the advisory lock, so this times out.
+        const probe =
+          "SELECT count(*)::int AS n FROM pg_locks a JOIN pg_locks w ON w.pid = a.pid " +
+          "WHERE a.locktype = 'advisory' AND a.granted AND ((a.classid::bigint << 32) | a.objid::bigint) = $1::bigint " +
+          "AND NOT w.granted AND w.locktype IN ('transactionid', 'tuple')";
+        const deadline = Date.now() + 10_000;
+        let seen = 0;
+        while (Date.now() < deadline) {
+          seen = (await pool.query(probe, [AI_LAUNCH_ADVISORY_KEY])).rows[0].n;
+          if (seen > 0) break;
+          await wait(25);
+        }
+        expect(seen).toBeGreaterThan(0);
         await holder.query("COMMIT");
         expect(await launch).toBe("launched");
       } finally {
