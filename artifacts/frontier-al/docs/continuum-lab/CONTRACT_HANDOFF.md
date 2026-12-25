@@ -80,26 +80,42 @@ the external engine as a separate process (`CONTINUUM_ENGINE_DIR`, source kept o
 writes one JSON per run to `CONTINUUM_LAB_RUNS_DIR`, which must be outside the repo. The lab serves those
 files when `CONTINUUM_LAB_RUNS_DIR` is set. There is still no compute endpoint.
 
-Results recorded 2026-12-25 (app `f4c66e3`, engine `3e56147`, unmodified runtime). Phase-1 runs (app `e530298`,
-engine `532c84a`) are kept beside them in the evidence folder.
+Results recorded 2026-12-25 (app `d1858d5`, engine `9489718`, unmodified runtime). The earlier phases are kept beside them
+in the evidence folder: phase 1 (app `e530298`, engine `532c84a`) and phase 2 (app `f4c66e3`, engine `3e56147`).
 
 | runId | what | result |
 |---|---|---|
-| `lab-ex-constant-rate-1h` | constant-rate production, 1 h | **EXPERIMENTAL_PASS**: 14/14 fields exact, reward progress 6 = 6 |
-| `lab-ex-cap-saturation-24h` | cap saturation, 24 h | **EXPERIMENTAL_PASS**: 14/14 fields exact, cap and reward cap applied identically |
+| `lab-ex-constant-rate-1h` | constant-rate production, 1 h | **EXPERIMENTAL_PASS**: 14/14 fields exact |
+| `lab-ex-cap-saturation-24h` | cap saturation, 24 h | **EXPERIMENTAL_PASS**: 14/14 exact |
+| `lab-ex-construction-boundary-24h` | a Mine upgrade completes 5 h into a 24 h window | **EXPERIMENTAL_PASS**: 14/14 exact. Crystal reaches 1900 only because the rate doubles at hour 5; with no split it would end at 1133.96 |
+| `lab-ex-construction-at-target-1h` | the upgrade completes exactly at the target | **EXPERIMENTAL_PASS**: 14/14 exact (level applied, no production after it) |
 | `lab-ex-reward-partial-1h` | the mine fills after 25 minutes | MISMATCH, 13/14. The exact value is 2.5; Frontier's float64 gives 2.4999999999999885 (`1900 − 1880.4` = 19.59999999999991). Raw residual 0.0000000000000115 |
 | `lab-ex-reward-fraction-1h` | the mine fills after 375/9.8 minutes | MISMATCH (semantic), 13/14. The exact value is 375/98, which has no terminating decimal; float64 gives 3.8265306122448974 |
-| `lab-ex-construction-boundary-24h` | construction completes inside the window | UNSUPPORTED: the engine refuses this semantics |
 
-- The engine models constant rates over whole hours, the storage cap and reward progress.
-  - Reward progress is computed only when the adapter passes `reward` (stored progress, `REWARD_ROLL_MINUTES`, `REWARD_PROGRESS_CAP`) as data.
-  - It is computed in exact rational arithmetic, and a value with no terminating decimal is reported as a fraction, never rounded.
-- The construction boundary and rate changes come next. They are added only once both engines share the semantics.
-- A field the engine does not report is `UNSUPPORTED`: the panel shows UNSUPPORTED, never its placeholder state value. A semantic difference on a quantity shows the engine's exact text, such as `375/98`.
+The engine models:
+- constant rates over whole hours;
+- the storage cap;
+- reward progress;
+- a construction completing inside the window, on the hour grid. Rates and the cap change at that boundary.
+
+How it models them:
+- Reward progress and the post-construction rates and cap are passed by the adapter as data.
+- The engine applies the rules itself, in exact integer and rational arithmetic.
+- A value with no terminating decimal is reported as a fraction, never rounded.
+
+The engine refuses with UNSUPPORTED, never approximating:
+- a completion before the window or off the hour grid;
+- sub-hour targets;
+- a cap that binds at a boundary while a sub-micro-unit remainder is carried.
+
+How the panel shows them:
+- A field the engine does not report is shown as UNSUPPORTED, never its placeholder state value.
+- A semantic difference on a quantity shows the engine's exact text, such as `375/98`.
 
 ## Not claimed
 
-- Exact parity is shown for constant rates over whole hours, the storage cap and reward progress only.
-  Construction boundaries and rate changes are not modelled yet, so those runs stay UNSUPPORTED.
+- Exact parity is shown only for these six synthetic bases. It covers whole-hour windows of 1 h and 24 h, one construction per window, and the cap and reward rules.
+  - Longer horizons (7 d, 30 d) are not recorded.
+  - Sub-hour instants are refused.
 - The two reward MISMATCH runs are not engine faults. They are float64 rounding in Frontier's `settle()`, measured exactly. Whether that rounding matters for payouts is not assessed here.
 - No timing in a fixture is a measurement. Experiment timings are single local runs (one base). They say nothing about scale, and the total includes process start-up.
