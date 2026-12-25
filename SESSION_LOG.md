@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #360
-- **PR Title:** docs(rules): gate MainNet, not financial merges (owner option B)
-- **Merge SHA:** 7ff68d10e82584d1bfb5b912ee05962725ea23ef
-- **Date/Time (UTC):** 2026-12-25T12:30:19Z
-- **Files Changed:** CLAUDE.md,docs/MAINNET_READINESS_FLOW.md,docs/PR_RULES.md,docs/SESSION_PROTOCOL.md
+- **PR Number:** #361
+- **PR Title:** fix(ui): one click ends the intro and selects the faction card under it (C1)
+- **Merge SHA:** 6776e144d5ef1ea3b80cb005cea01d45a714eb02
+- **Date/Time (UTC):** 2026-12-25T15:29:07Z
+- **Files Changed:** artifacts/frontier-al/client/src/components/game/IntroCinematic.test.tsx,artifacts/frontier-al/client/src/components/game/IntroCinematic.tsx,artifacts/frontier-al/client/src/lib/introCinematic.ts

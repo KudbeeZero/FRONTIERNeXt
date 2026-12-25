@@ -1,7 +1,8 @@
 /**
  * Records Continuum Lab experiment runs: Frontier settle() against the external engine, offline, one JSON per run.
  *
- *   CONTINUUM_ENGINE_DIR=<private engine repo> CONTINUUM_LAB_RUNS_DIR=<folder outside this repo> \
+ *   CONTINUUM_ENGINE_DIR=<private engine repo> CONTINUUM_ENGINE_ENTRY=<entry file inside it, default run-lab.mjs> \
+ *     CONTINUUM_LAB_RUNS_DIR=<folder outside this repo> \
  *     node node_modules/tsx/dist/cli.mjs script/continuum-lab-record.ts
  *
  * Reads no database and changes no game state. The app commit is recorded only when this tree is clean.
@@ -23,7 +24,7 @@ const appSha = clean ? git("rev-parse", "HEAD") : null;
 if (!clean) console.warn("[record] working tree not clean: appSha is not recorded, so no run can be an experimental PASS.");
 mkdirSync(out, { recursive: true });
 for (const ex of LAB_EXPERIMENTS) {
-  const run = await runExperiment(ex, { engineDir: process.env.CONTINUUM_ENGINE_DIR, appSha });
+  const run = await runExperiment(ex, { engineDir: process.env.CONTINUUM_ENGINE_DIR, engineEntry: process.env.CONTINUUM_ENGINE_ENTRY || undefined, appSha });
   writeFileSync(join(out, `${run.runId}.json`), JSON.stringify(run, null, 2));
   const e = evaluateLabRun(run);
   console.log(`${run.runId}  status=${run.status}  verdict=${e.verdict}  exact=${run.parity.exact}/${run.parity.compared}  diffs=${run.diffs.length}  unsupported=${run.unsupported.join(",") || "-"}  engineSha=${run.continuum.engineSha ?? "-"}${e.problems.length ? "  problems=" + e.problems.join("; ") : ""}`);

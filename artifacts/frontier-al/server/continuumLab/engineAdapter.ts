@@ -47,7 +47,8 @@ import {
   type LabState,
 } from "@shared/continuumLab";
 
-export const ENGINE_ENTRY = "directive-008-territory/run-lab.mjs";
+/** Default entry file inside CONTINUUM_ENGINE_DIR; CONTINUUM_ENGINE_ENTRY overrides it (the engine's layout is its own). */
+export const ENGINE_ENTRY = "run-lab.mjs";
 export const ENGINE_TIMEOUT_MS = 5000;
 
 export interface LabExperiment {
@@ -214,13 +215,14 @@ function referenceState(s: BaseState): LabState {
 /** Runs the engine as a separate process. Never throws: unavailable, failure and timeout come back as values. */
 export async function runEngine(
   engineDir: string | undefined,
+  engineEntry: string,
   input: Record<string, unknown>,
   timeoutMs = ENGINE_TIMEOUT_MS,
 ): Promise<{ kind: "ok"; output: EngineOutput; totalMs: number } | { kind: "unavailable" | "failed" | "timeout"; reason: string }> {
   if (!engineDir) return { kind: "unavailable", reason: "No external engine is configured (CONTINUUM_ENGINE_DIR is unset)." };
   const started = performance.now();
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [join(engineDir, ENGINE_ENTRY)], { cwd: engineDir, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [join(engineDir, engineEntry)], { cwd: engineDir, stdio: ["pipe", "pipe", "pipe"] });
     let out = "";
     let settled = false;
     const done = (v: Parameters<typeof resolve>[0]) => { if (!settled) { settled = true; clearTimeout(timer); resolve(v); } };
@@ -247,7 +249,7 @@ const ms = (x: number) => floatToDecimal(x);
 
 export async function runExperiment(
   ex: LabExperiment,
-  opts: { engineDir?: string; appSha: string | null; timeoutMs?: number },
+  opts: { engineDir?: string; engineEntry?: string; appSha: string | null; timeoutMs?: number },
 ): Promise<LabRun> {
   const targetMs = ex.t0Ms + LAB_HORIZON_MS[ex.horizon];
   const t = performance.now();
@@ -284,7 +286,7 @@ export async function runExperiment(
   };
 
   if (!("input" in prepared)) return run("UNSUPPORTED", off(prepared.unsupported), [], ["input-mapping"], null, null);
-  const engine = await runEngine(opts.engineDir, prepared.input, opts.timeoutMs);
+  const engine = await runEngine(opts.engineDir, opts.engineEntry ?? ENGINE_ENTRY, prepared.input, opts.timeoutMs);
   if (engine.kind === "unavailable") return run("UNAVAILABLE", off(engine.reason), [], [], null, null);
   if (engine.kind === "timeout") return run("TIMEOUT", off(engine.reason), [], [], engine.reason, null);
   if (engine.kind !== "ok") return run("FAILED", off(engine.reason), [], [], engine.reason, null);
