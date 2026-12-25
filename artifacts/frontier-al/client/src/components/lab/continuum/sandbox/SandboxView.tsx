@@ -1,10 +1,13 @@
 /** The sandbox page without state: the territory, its time controls, both sides and the history. */
-import { SHADOW_SCENARIOS, SHADOW_SCHEMA, type ShadowAction, type ShadowReplay, type ShadowRow, type ShadowScenario, type ShadowVerdict, type ShadowView } from "@shared/continuumShadow";
+import { SHADOW_SCENARIOS, SHADOW_SCHEMA, type ShadowAction, type ShadowReplay, type ShadowRow, type ShadowScenario, type ShadowView } from "@shared/continuumShadow";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Badge } from "./Badge";
 import { elapsed } from "./elapsed";
+import { Agreement } from "./Agreement";
 import { movedPastTime, StepInspector } from "./StepInspector";
+import { Timeline } from "./Timeline";
+import { isFixture, shownVerdict } from "./verdict";
 import { TerritoryScene } from "./TerritoryScene";
 
 export type SandboxState =
@@ -13,16 +16,7 @@ export type SandboxState =
 interface Props { state: SandboxState; onAct: (a: ShadowAction) => void; onReset: (scenario: ShadowScenario) => void; onReplay: () => void; onRestartEngine: () => void }
 
 const JUMPS = [["20m", 20], ["1h", 60], ["24h", 1440], ["7d", 10_080], ["30d", 43_200]] as const;
-export { elapsed };
-
-export const isFixture = (v: ShadowView) => v.sessionId.startsWith("fixture:");
-
-/** Green needs more than equal numbers: a connected engine and every check passing. */
-export const shownVerdict = (v: ShadowView): ShadowVerdict => {
-  if (!v.engine.connected || isFixture(v)) return "missing";
-  if (v.checks.some((c) => !c.ok) || v.ledger.some((l) => !l.holds)) return "different";
-  return v.verdict;
-};
+export { elapsed, isFixture, shownVerdict };
 
 function Rows({ title, rows, fixture }: { title: string; rows: ShadowRow[]; fixture: boolean }) {
   return (
@@ -95,6 +89,7 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
             {!view.engine.connected && <p className="text-xs text-amber-300">Engine not connected: {view.engine.reason ?? "no reason given"}.</p>}
             <p className="break-all text-[10px] text-muted-foreground">Engine {view.engine.sha ?? "unknown"} · {SHADOW_SCHEMA}</p>
             {view.checks.filter((c) => !c.ok).map((c) => <p key={c.name} className="text-xs text-red-300">Check failed, {c.name}: {c.detail}</p>)}
+            <Agreement view={view} />
             <Rows title="Stored now" rows={view.stored} fixture={isFixture(view)} />
             <Rows title="Collected since the start" rows={view.collected} fixture={isFixture(view)} />
             <p className="mt-2 text-xs uppercase tracking-wide text-muted-foreground">Engine ledger: produced, lost to full stores</p>
@@ -117,6 +112,7 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
           </section>
         </div>
       </div>
+      <Timeline view={view} />
     </div>
   );
 }

@@ -3,6 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { rat } from "@shared/continuumShadow";
 import { testView } from "@/lib/continuumLab/sandbox/testFixture";
+import { Compare } from "./Compare";
+import { Tour, TOUR } from "./Tour";
 import { SandboxView, type SandboxState } from "./SandboxView";
 
 const html = (state: SandboxState) => renderToStaticMarkup(createElement(SandboxView, { state, onAct: () => {}, onReset: () => {}, onReplay: () => {}, onRestartEngine: () => {} }));
@@ -85,5 +87,88 @@ describe("the sandbox page", () => {
   it("disables actions while one is in flight, and stacks in one column on a phone", () => {
     expect(html(ready(testView(), { busy: true }))).toMatch(/data-testid="jump-1h"[^>]*disabled|disabled=""[^>]*data-testid="jump-1h"/);
     expect(html(ready())).toMatch(/grid-cols-1[^"]*lg:grid-cols-2/);
+  });
+});
+
+const section = (h: string, id: string) => { const from = h.indexOf(`data-testid="${id}"`); return from < 0 ? "" : h.slice(from, h.indexOf("</section>", from)); };
+
+describe("the timeline", () => {
+  it("says when production happened, at which rate, and what was lost", () => {
+    const t = section(html(ready()), "timeline");
+    for (const text of ["+0s → +1h", "9.8/min", "made 150", "30 lost", "store limit 700"]) expect(t, text).toContain(text);
+  });
+  it("marks an instant event and the iron it moved on past time", () => {
+    const t = section(html(ready()), "timeline");
+    expect(t).toContain("Yield upgrade");
+    expect(t).toContain("no time passed");
+    expect(t).toContain("Frontier +1, engine 0");
+  });
+  it("leaves out refused actions and claims nothing without an engine ledger", () => {
+    const v = testView();
+    v.steps = [{ ...v.steps[0], interval: { ...v.steps[0].interval!, engine: null } }, { ...v.steps[1], label: "Refused thing", refused: "no", interval: null }];
+    const t = section(html(ready(v)), "timeline");
+    expect(t).toContain("no engine ledger");
+    expect(t).not.toContain("Refused thing");
+    expect(t).not.toContain("made 150");
+  });
+});
+
+describe("why the two sides disagree", () => {
+  it("names the amount, the event and the cause when an instant step moved Frontier's number", () => {
+    const a = section(html(ready(testView({}, rat(119n)))), "agreement");
+    for (const text of ["iron", "Frontier holds 120", "engine 119", "1 more", "Yield upgrade", "time already played"]) expect(a, text).toContain(text);
+  });
+  it("names no cause when no instant step shows one", () => {
+    const v = testView({}, rat(119n));
+    v.steps = [v.steps[0]];
+    const a = section(html(ready(v)), "agreement");
+    expect(a).toContain("cause is not identified");
+    expect(a).not.toContain("time already played");
+  });
+  it("does not claim agreement without an engine", () => {
+    const a = section(html(ready(testView({ engine: { connected: false, sha: null, reason: "gone" } }))), "agreement");
+    expect(a).toContain("No comparison");
+    expect(a).not.toMatch(/same amounts/);
+  });
+});
+
+describe("limits", () => {
+  it("says power is short, a store is full and when construction ends", () => {
+    const v = testView();
+    v.territory = { ...v.territory, capacity: 120 };
+    const h = html(ready(v));
+    expect(h).toContain("Build or upgrade a Power Plant");
+    expect(section(h, "territory-scene")).toContain("FULL");
+    expect(h).toContain("ready in 20s");
+  });
+});
+
+describe("the guided tour and the comparison", () => {
+  const tour = (index: number, busy = false) => renderToStaticMarkup(createElement(Tour, { index, busy, onIndex: () => {}, onDo: () => {} }));
+  it("covers reset, 20 minutes, yield upgrade, collect, replay, restart and the hub", () => {
+    expect(TOUR.map((t) => t.run.kind)).toEqual(expect.arrayContaining(["reset", "act", "replay", "restart"]));
+    expect(TOUR).toContainEqual(expect.objectContaining({ run: { kind: "act", action: { kind: "wait", ms: 1_200_000 } } }));
+    expect(TOUR).toContainEqual(expect.objectContaining({ run: { kind: "reset", scenario: "hub" } }));
+    // The first walk: wait 20 minutes, upgrade, read both sides side by side, replay.
+    expect(TOUR.slice(0, 5).map((t) => (t.run.kind === "act" ? t.run.action.kind : t.run.kind))).toEqual(["reset", "wait", "yield-upgrade", "look", "replay"]);
+    expect(tour(0)).toContain(`Step 1 of ${TOUR.length}`);
+    expect(tour(1, true)).toMatch(/disabled=""[^>]*data-testid="tour-do"|data-testid="tour-do"[^>]*disabled/);
+  });
+  it("offers a 20 minute jump", () => expect(html(ready())).toContain('data-testid="jump-20m"'));
+  it("shows a territory not played yet as not recorded, and lists what was not measured", () => {
+    const h = renderToStaticMarkup(createElement(Compare, { seen: { quiet: testView() } }));
+    expect(h).toContain("Not played yet");
+    expect(h).toContain("Not measured");
+    expect(h.indexOf("Correctness")).toBeLessThan(h.indexOf("Speed"));
+  });
+  it("quotes the one recording with its limits, apart from the live figures", () => {
+    const h = renderToStaticMarkup(createElement(Compare, { seen: {} }));
+    const rec = section(h, "recorded");
+    for (const text of ["workload-2b3260e", "Recorded by the lead", "one machine", "not independently checked", "No conclusion", "37–39 ms", "10–13 ms", "41–48 ms", "50–68 ms", "Map sharing", "Engine cost"]) expect(rec, text).toContain(text);
+    expect(rec).not.toContain("timing-f0b25fd");
+  });
+  it("never counts a fixture as a recording", () => {
+    const h = renderToStaticMarkup(createElement(Compare, { seen: { quiet: testView({ sessionId: "fixture:preview" }) } }));
+    expect(h).not.toContain('data-verdict="equal"');
   });
 });
