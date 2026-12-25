@@ -50,3 +50,6 @@ Game: `artifacts/frontier-al/` (server `server/`, client `client/`, shared rules
 AI engine: `server/storage/ai-*.ts`. Battle math: `server/engine/battle/`.
 Migrations: `artifacts/frontier-al/migrations/` (check the current migration list; `0019` remains reserved for #302).
 Private research (never commit): the sibling folder `FRONTIER_AI_CIVILIZATION/`.
+
+## Continuum experiments and agent tools
+Read [the density benchmark](./docs/CONTINUUM_DENSITY_BENCHMARK.md) and [local MCP plan](./docs/CONTINUUM_MCP_PLAN.md) after the initial parity trial. Use immutable run IDs and sanitized results. Local read-only by default; one lead-authorized bounded synthetic runner; no arbitrary paths/commands, private raw data, shared-service disruption, live state or deployment.
