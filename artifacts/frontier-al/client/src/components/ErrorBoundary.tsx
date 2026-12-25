@@ -6,6 +6,16 @@ interface ErrorBoundaryProps {
   fallback?: ReactNode;
 }
 
+/**
+ * The browser cannot give the game a WebGL context: acceleration is off or blocked, the driver is too
+ * old, or the browser has no WebGL. Reloading cannot fix that, so the fallback says what will
+ * (gameplay audit C2, 2026-12-25). A lost context is different and a reload can recover it.
+ */
+export function isWebGLUnavailable(message: string | null): boolean {
+  if (!message || !/webgl/i.test(message)) return false;
+  return /(creat|not supported|could not|unavailable|disabled)/i.test(message);
+}
+
 interface ErrorBoundaryState {
   hasError: boolean;
   message: string | null;
@@ -40,6 +50,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render(): ReactNode {
     if (!this.state.hasError) return this.props.children;
     if (this.props.fallback !== undefined) return this.props.fallback;
+    const noWebGL = isWebGLUnavailable(this.state.message);
 
     return (
       <div
@@ -58,7 +69,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           fontFamily: "'Courier New', 'SF Mono', monospace",
         }}
       >
-        <div style={{ fontSize: 15, letterSpacing: "0.08em" }}>Something went wrong</div>
+        <div style={{ fontSize: 15, letterSpacing: "0.08em" }}>
+          {noWebGL ? "Your browser cannot show the 3D map" : "Something went wrong"}
+        </div>
+        {noWebGL && (
+          <div style={{ maxWidth: 480, fontSize: 13, lineHeight: 1.7, color: "rgba(255,255,255,0.8)" }}>
+            FRONTIER needs WebGL. Turn on hardware acceleration in your browser settings (in Chrome:
+            Settings, System, &quot;Use graphics acceleration when available&quot;), then restart the browser.
+            If it is already on, update your graphics driver or try another browser.
+          </div>
+        )}
         {this.state.message && (
           <div
             style={{
