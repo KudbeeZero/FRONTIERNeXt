@@ -1,22 +1,19 @@
 /** The sandbox page without state: the territory, its time controls, both sides and the history. */
-import { SHADOW_SCHEMA, type ShadowAction, type ShadowReplay, type ShadowRow, type ShadowVerdict, type ShadowView } from "@shared/continuumShadow";
+import { SHADOW_SCENARIOS, SHADOW_SCHEMA, type ShadowAction, type ShadowReplay, type ShadowRow, type ShadowScenario, type ShadowVerdict, type ShadowView } from "@shared/continuumShadow";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Badge } from "./Badge";
+import { elapsed } from "./elapsed";
+import { StepInspector } from "./StepInspector";
 import { TerritoryScene } from "./TerritoryScene";
 
 export type SandboxState =
   | { kind: "loading" } | { kind: "off" } | { kind: "error"; message: string }
   | { kind: "ready"; view: ShadowView; busy: boolean; message: string | null; replay: ShadowReplay | null };
-interface Props { state: SandboxState; onAct: (a: ShadowAction) => void; onReset: () => void; onReplay: () => void; onRestartEngine: () => void }
+interface Props { state: SandboxState; onAct: (a: ShadowAction) => void; onReset: (scenario: ShadowScenario) => void; onReplay: () => void; onRestartEngine: () => void }
 
 const JUMPS = [["1h", 1], ["24h", 24], ["7d", 168], ["30d", 720]] as const;
-const WORD: Record<ShadowVerdict, string> = { equal: "Equal", rounding: "Not equal: within 1e-9", different: "Different", missing: "No engine answer" };
-const TONE: Record<ShadowVerdict, string> = { equal: "border-emerald-500/60 text-emerald-300", rounding: "border-sky-500/60 text-sky-300", different: "border-red-500/70 text-red-300", missing: "border-border text-muted-foreground" };
-
-export const elapsed = (ms: number) => {
-  const s = Math.floor(ms / 1000), d = Math.floor(s / 86_400), h = Math.floor((s % 86_400) / 3600), m = Math.floor((s % 3600) / 60);
-  return `+${[d && `${d}d`, h && `${h}h`, m && `${m}m`, `${s % 60}s`].filter(Boolean).join(" ")}`.replace(/ 0s$/, "");
-};
+export { elapsed };
 
 export const isFixture = (v: ShadowView) => v.sessionId.startsWith("fixture:");
 
@@ -26,8 +23,6 @@ export const shownVerdict = (v: ShadowView): ShadowVerdict => {
   if (v.checks.some((c) => !c.ok) || v.ledger.some((l) => !l.holds)) return "different";
   return v.verdict;
 };
-
-const Badge = ({ verdict }: { verdict: ShadowVerdict }) => <span data-verdict={verdict} className={cn("rounded border px-1.5 py-0.5 text-[10px] uppercase", TONE[verdict])}>{WORD[verdict]}</span>;
 
 function Rows({ title, rows, fixture }: { title: string; rows: ShadowRow[]; fixture: boolean }) {
   return (
@@ -40,7 +35,7 @@ function Rows({ title, rows, fixture }: { title: string; rows: ShadowRow[]; fixt
             <span className="ml-auto"><Badge verdict={fixture ? "missing" : r.verdict} /></span>
           </summary>
           <p className="break-all pt-1 font-mono text-[10px] text-muted-foreground">
-            Frontier {r.frontier.num}/{r.frontier.den} · engine {r.continuum ? `${r.continuum.num}/${r.continuum.den}` : "no answer"} · difference {r.difference ? `${r.difference.num}/${r.difference.den}` : "unknown"}
+            Frontier {r.frontier.num}/{r.frontier.den} · engine {r.continuum ? `${r.continuum.num}/${r.continuum.den}` : "no answer"} · difference {r.difference ? `${r.difference.num}/${r.difference.den}` : "unknown"} · allowed {r.roundingBound.num}/{r.roundingBound.den}
           </p>
         </details>
       ))}
@@ -66,6 +61,9 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
       {isFixture(view) && <p data-testid="fixture-banner" className="rounded border border-amber-500 p-2 text-center text-sm font-bold text-amber-200">TEST FIXTURE — written by hand to show the layout. Not a game run and not an engine result.</p>}
       <p className="text-xs text-amber-200">Synthetic territory in a throwaway local database. Frontier decides everything; the engine only watches.</p>
       <div className="flex flex-wrap items-center gap-2">
+        {SHADOW_SCENARIOS.map((s) => <Button key={s} data-testid={`scenario-${s}`} size="sm" variant={view.scenario === s ? "secondary" : "ghost"} aria-pressed={view.scenario === s} disabled={busy} onClick={() => onReset(s)}>{s === "quiet" ? "Quiet territory" : "Busy hub"}</Button>)}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <span data-testid="sandbox-clock" className="font-mono text-lg">{elapsed(Number(view.nowMs) - Number(view.startedAtMs))}</span>
         {JUMPS.map(([label, hours]) => button(`jump-${label}`, `+${label}`, () => onAct({ kind: "wait", ms: hours * 3_600_000 })))}
       </div>
@@ -77,7 +75,7 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
             {view.actions.filter((a) => a.action.kind !== "wait").map((a) => button(`act-${a.action.kind}${a.action.kind === "build" ? `-${a.action.building}` : ""}`, a.label, () => onAct(a.action), a.blocked))}
           </div>
           <div className="flex flex-wrap gap-2">
-            {button("sandbox-reset", "Reset territory", onReset)}
+            {button("sandbox-reset", "Reset territory", () => onReset(view.scenario))}
             {button("sandbox-replay", "Replay history", onReplay)}
             {button("sandbox-restart", "Restart engine", onRestartEngine)}
           </div>
@@ -97,15 +95,10 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
             ))}
           </section>
           <section data-testid="history" className="rounded-md border border-border/60 bg-card/60 p-3">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">What happened, newest first</p>
-            <ol className="max-h-72 overflow-y-auto">
-              {[...view.steps].reverse().map((s) => (
-                <li key={s.seq} className="border-b border-border/40 py-1 text-xs">
-                  <span className="font-mono text-muted-foreground">{elapsed(Number(s.atMs) - Number(view.startedAtMs))}</span> {s.label} <Badge verdict={isFixture(view) ? "missing" : s.verdict} />
-                  {s.refused && <span className="text-amber-300"> refused: {s.refused}</span>}
-                  {s.firstDifference && !isFixture(view) && s.verdict === "different" && <span className="text-red-300"> first differs: {s.firstDifference}</span>}
-                </li>
-              ))}
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">What happened, newest first. Open a step for its interval.</p>
+            <p className="text-[10px] text-muted-foreground">Equal: the same fraction. Rounding: no further apart than float64 can explain (the allowance is shown). Different: further apart than that, so the two rules or their inputs disagree.</p>
+            <ol className="max-h-96 overflow-y-auto">
+              {[...view.steps].reverse().map((s) => <li key={s.seq}><StepInspector step={s} startedAtMs={view.startedAtMs} fixture={isFixture(view)} /></li>)}
             </ol>
           </section>
           <section data-testid="costs" className="rounded-md border border-border/60 bg-card/60 p-3 text-xs">

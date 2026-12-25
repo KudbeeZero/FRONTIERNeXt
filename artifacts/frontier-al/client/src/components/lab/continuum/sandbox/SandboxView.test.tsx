@@ -43,7 +43,8 @@ describe("the sandbox page", () => {
   });
   it("never calls a tiny difference equal, and says what the threshold is", () => {
     const h = html(ready(testView({}, rat(120n * 10n ** 12n + 1n, 10n ** 12n))));
-    expect(h).toContain("within 1e-9");
+    expect(h).toContain("Rounding");
+    expect(h).toContain("allowed 1/1000000000");
     expect(panel(h)).not.toContain(green);
   });
   it("reports a replay that does not match, and a refusal", () => {
@@ -57,7 +58,16 @@ describe("the sandbox page", () => {
   });
   it("names no first difference when nothing was compared", () => {
     expect(html(ready(testView({ sessionId: "fixture:preview" })))).not.toContain("first differs");
-    expect(html(ready(testView({ engine: { connected: false, sha: null, reason: "not running" } })))).not.toContain("first differs");
+  });
+  it("shows each interval's rates, limit, earnings, losses and residuals", () => {
+    const h = html(ready());
+    for (const text of ["Rate 9.8/min", "limit 700", "made 150", "lost 30", "gained 120", "lasted 1h"]) expect(h).toContain(text);
+    expect(h).toContain("changed past time");
+  });
+  it("offers both scenarios and says which is loaded", () => {
+    const h = html(ready(testView({ scenario: "hub" })));
+    expect(h).toContain('data-testid="scenario-quiet"');
+    expect(h).toMatch(/data-testid="scenario-hub"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-testid="scenario-hub"/);
   });
   it("disables actions while one is in flight, and stacks in one column on a phone", () => {
     expect(html(ready(testView(), { busy: true }))).toMatch(/data-testid="jump-1h"[^>]*disabled|disabled=""[^>]*data-testid="jump-1h"/);

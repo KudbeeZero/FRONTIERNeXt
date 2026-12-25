@@ -33,7 +33,7 @@ export function Sandbox() {
       <SandboxView
         state={state}
         onAct={(a) => run(() => apply(client.act(a)))}
-        onReset={() => run(() => apply(client.reset()))}
+        onReset={(scenario) => run(() => apply(client.reset(scenario)))}
         onRestartEngine={() => run(() => apply(client.restartEngine()))}
         onReplay={() => run(async () => {
           const r = await client.replay();
