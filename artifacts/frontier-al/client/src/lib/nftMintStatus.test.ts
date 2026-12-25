@@ -23,8 +23,22 @@ describe("plotMintCard", () => {
   });
 
   it("shows nothing for finished or unknown states", () => {
-    for (const status of ["delivered", "refunded", undefined, "something_new"]) {
+    for (const status of ["delivered", undefined, "something_new"]) {
       expect(plotMintCard(status)).toEqual({ kind: "none" });
     }
+  });
+});
+
+describe("plotMintCard, review and refund outcomes", () => {
+  it("tells the player a purchase is under review, with no retry", () => {
+    const card = plotMintCard("under_review");
+    expect(card.kind).toBe("refund");
+    expect(card).toMatchObject({ label: expect.stringMatching(/review/i) });
+  });
+
+  it("tells the player the payment was refunded", () => {
+    const card = plotMintCard("refunded");
+    expect(card.kind).toBe("refund");
+    expect(card).toMatchObject({ label: expect.stringMatching(/refunded/i) });
   });
 });

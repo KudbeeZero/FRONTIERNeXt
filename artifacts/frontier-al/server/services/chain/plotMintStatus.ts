@@ -25,7 +25,8 @@ export type PlotRetryDecision =
 export function plotRetryDecision(status: string): PlotRetryDecision {
   if (status === "delivered") return "already_delivered";
   if (status === "refunded") return "already_refunded";
-  if (status === "refund_needed" || status === "refund_failed") return "refund_blocked";
+  // A refund in progress or awaiting a person must never be reset to pending (third review, finding 1).
+  if (["refund_needed", "refund_failed", "refunding", "manual_review"].includes(status)) return "refund_blocked";
   return "allow";
 }
 
@@ -47,8 +48,14 @@ export function plotStatusFromQueueRow(plotId: number, row: PlotQueueRow): Recor
     // refuses these rows (a second mint could deliver the NFT and refund the buyer).
     case "refund_needed":
       return { ...empty, status: "refund_pending", error: row.lastError };
+    case "refunding":
+      // A refund is being sent; to the player it is the same as one that is owed.
+      return { ...empty, status: "refund_pending", error: row.lastError };
     case "refund_failed":
       return { ...empty, status: "refund_failed", error: row.lastError };
+    case "manual_review":
+      // A person must look at this purchase. Never shown as retryable.
+      return { ...empty, status: "under_review", error: row.lastError };
     default:
       return null;
   }

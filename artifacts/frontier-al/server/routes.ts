@@ -8,7 +8,7 @@ import { mineActionSchema, upgradeActionSchema, attackActionSchema, buildActionS
 import { z } from "zod";
 import { db, withDbRetry, getPoolStats } from "./db";
 import { parcels as parcelsTable, plotNfts as plotNftsTable, players as playersTable, mintIdempotency as mintIdempotencyTable, battles as battlesTable, gameEvents as gameEventsTable, gameMeta, tradeOrders as tradeOrdersTable, subParcels as subParcelsTable, orbitalEvents as orbitalEventsTable, commanderNfts as commanderNftsTable, commanderMintIdempotency as commanderMintIdempotencyTable, plotMintRetryQueue as plotMintRetryQueueTable } from "./db-schema";
-import { eq, sql, desc, lt } from "drizzle-orm";
+import { eq, and, sql, desc, lt } from "drizzle-orm";
 import { changeFaction } from "./storage/factionMembership";
 import { recommendTerraform, type TerraformGoal } from "./engine/narrative/advisor";
 import { plotTerminalBrief, type PlotOwnership } from "./engine/narrative/plotTerminal";
@@ -1220,11 +1220,17 @@ export async function registerRoutes(
         return res.status(409).json({ error: "Mint retry not allowed — transaction already " + retryRow.status });
       }
 
-      // Reset attempts to allow immediate retry
-      await db
+      // Reset attempts to allow immediate retry. Compare-and-set on the status we just read: if
+      // the worker moved the row to refunding, refund_needed or manual_review in the meantime,
+      // this update matches nothing and the refund is not undone (independent audit, F4).
+      const reset = await db
         .update(plotMintRetryQueueTable)
         .set({ attempts: 0, status: "pending", updatedAt: Date.now() })
-        .where(eq(plotMintRetryQueueTable.id, retryRow.id));
+        .where(and(eq(plotMintRetryQueueTable.id, retryRow.id), eq(plotMintRetryQueueTable.status, retryRow.status)))
+        .returning({ id: plotMintRetryQueueTable.id });
+      if (reset.length === 0) {
+        return res.status(409).json({ error: "Mint retry not allowed — the mint state changed; reload and try again" });
+      }
 
       res.json({ success: true, status: "minting", plotId, message: "Mint retry queued — check the badge for updates." });
     } catch (error) {

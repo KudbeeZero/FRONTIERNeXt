@@ -10,6 +10,7 @@
  */
 
 import algosdk from "algosdk";
+import { inspectTransactionWindow, type TransactionObservation } from "./transactionObservation";
 import { getAlgodClient, getAdminAccount, getNetwork } from "./client";
 import type { AssetId, CreateAsaParams } from "./types";
 
@@ -419,45 +420,16 @@ export async function transferAsa(
   return submittedTxId;
 }
 
-export type AscendTransferObservation = "confirmed" | "pending" | "expired";
+export type AscendTransferObservation = TransactionObservation;
 
 /**
- * Inspect a transfer before any retry. If algod no longer remembers the tx,
- * scan every round in its signed validity window before declaring it expired.
- * LocalNet has no Indexer, so block transaction IDs are the durable source.
+ * Inspect a transfer before any retry. See inspectTransactionWindow: confirmed, pending,
+ * or expired after the whole signed validity window was scanned.
  */
 export async function inspectAscendTransfer(
   txId: string,
   firstValidRound: number,
   lastValidRound: number,
 ): Promise<AscendTransferObservation> {
-  if (
-    !Number.isSafeInteger(firstValidRound) ||
-    !Number.isSafeInteger(lastValidRound) ||
-    firstValidRound < 0 ||
-    lastValidRound < firstValidRound
-  ) {
-    throw new Error("Invalid ASCEND transfer validity window");
-  }
-
-  const algod = getAlgodClient();
-  try {
-    const pending = await algod.pendingTransactionInformation(txId).do();
-    if (Number(pending.confirmedRound ?? 0) > 0) return "confirmed";
-    if (!pending.poolError) return "pending";
-  } catch {
-    // A missing/purged pending-pool entry is not enough to retry. Verify the
-    // entire signed validity window against durable block transaction IDs.
-  }
-
-  const currentRound = Number((await algod.status().do()).lastRound);
-  if (currentRound <= lastValidRound) return "pending";
-
-  const scanThrough = Math.min(currentRound, lastValidRound);
-  for (let round = firstValidRound; round <= scanThrough; round += 1) {
-    const block = await algod.getBlockTxids(round).do();
-    if (block.blocktxids.includes(txId)) return "confirmed";
-  }
-
-  return "expired";
+  return inspectTransactionWindow(txId, firstValidRound, lastValidRound);
 }
