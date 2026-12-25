@@ -113,6 +113,16 @@ independent reviews in §6.
   4. the owner's approval of this merge, given in chat for this PR. Migrations also need the
      owner's approval of the migration itself.
   Financial PRs never join a stack.
+- **Verify once, on the final head (owner, 2026-12-25).** `verify:full`, and the manual CI run where
+  one is required (started at the same time, not after it), run once per PR: after the code is final
+  and the reviews are in. Intermediate commits get focused tests (red first, then green) and
+  `verify:quick` before each push; never a full run per commit.
+- **Docs-only commits after the final run (owner, 2026-12-25).** A later commit that only adds or
+  changes files under `docs/` (for example the independent review record in `docs/audits/`) does
+  not require a new `verify:full` or CI run. The verified commit then counts as "the exact head" for
+  the conditions above, provided the lead pastes `git diff --stat <verified-sha>..HEAD` into the PR,
+  showing only `docs/` paths, before merging. Any other change (code, tests, migrations,
+  `session-notes/`, Markdown outside `docs/`) needs a new run.
 - **Agents other than the lead never merge.** Claude 2 and Kilo open PRs, request review and report
   SHAs; the lead merges. (Owner, 2026-12-25, after #358 was merged before its review.)
 - Never merge a failed, incomplete, stale or unverified change.

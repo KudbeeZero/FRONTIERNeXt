@@ -50,7 +50,8 @@ artifact, not trust.
   sentence "one open PR at a time" is superseded.
 - **Local-first verification (owner, 2026-12-23).** GitHub CI is manual-only. Work continuously; do not
   wait on CI. Routine nonfinancial PRs merge on a `pnpm verify:full` **PASS** stamp for the exact head
-  commit with a clean tree, complete reviews and browser verification for UI changes. Financial,
+  commit with a clean tree, complete reviews and browser verification for UI changes; run it once, on the
+  final head, and a later commit that only touches `docs/` does not void it (docs/PR_RULES.md §6). Financial,
   blockchain, ASA, auth, infrastructure and migration PRs also need a green **manual** CI run
   (`gh workflow run ci.yml --ref <branch>`) plus their gates. SKIPPED or stale is never PASS; never merge
   a failed or unverified change. `verify:full` and `verify:release` take a machine-wide lock
