@@ -20,20 +20,20 @@
 
 export const generated = {
   "schemaVersion": 1,
-  "generatedAt": "2026-07-22T02:22:32.128Z",
+  "generatedAt": "2026-12-25T02:26:23.270Z",
   "repository": {
-    "headSha": "f32337e",
-    "headShaFull": "f32337eff2baea088c1ae7efc8a54cff60339e4a",
-    "branch": "ops/frontier-halt-db-deploy",
+    "headSha": "1a46508",
+    "headShaFull": "1a465087c4bf2322173272fd22dc109fd44ece38",
+    "branch": "feat/ai-governance-pure-module",
     "remoteUrl": "github.com/KudbeeZero/FRONTIERNeXt",
-    "commitTimestampIso": "2026-07-20T03:09:16Z",
-    "commitSubject": "docs: update session log [skip ci]"
+    "commitTimestampIso": "2026-12-24T20:26:14-06:00",
+    "commitSubject": "feat(ai): pure candidate governance rules for AI attacks and expansion (not wired)"
   },
   "build": {
     "appVersion": "2.0.1",
     "env": "development",
     "mode": "production",
-    "builtAtIso": "2026-07-22T02:22:32.128Z",
+    "builtAtIso": "2026-12-25T02:26:23.270Z",
     "testTotals": {
       "client": {
         "files": 1,
@@ -54,25 +54,25 @@ export const generated = {
   },
   "workflow": {
     "lastMergedPr": {
-      "number": 279,
-      "title": "feat(server): add database kill switch (HALT_DB)",
-      "mergedSha": "d320179",
-      "mergedAt": "2026-07-20T03:09:15Z"
+      "number": 337,
+      "title": "feat(globe): loop AI missile drills and restore missed live launch visuals",
+      "mergedSha": "9a92e1c",
+      "mergedAt": "2026-12-24T11:32:25Z"
     },
     "lastSessionNote": {
-      "date": "2026-07-07",
-      "title": "ascend satellites lootbox armory",
-      "filename": "2026-07-07-ascend-satellites-lootbox-armory.md"
+      "date": "2026-12-25",
+      "title": "ai governance pure module",
+      "filename": "2026-12-25-ai-governance-pure-module.md"
     },
     "lastSessionLog": {
-      "prNumber": "279",
-      "prTitle": "feat(server): add database kill switch (HALT_DB)",
-      "mergeSha": "d320179ad64709d12b9b8a20650490142bebb8f9",
-      "date": "2026-07-20T03:09:15Z",
-      "filesChanged": "artifacts/frontier-al/session-notes/2026-07-20-db-kill-switch.md,docs/HANDOFF.md,docs/audits/feat/frontier-halt-db-kill-switch.md"
+      "prNumber": "337",
+      "prTitle": "feat(globe): loop AI missile drills and restore missed live launch visuals",
+      "mergeSha": "9a92e1cc111523105fe443932647f8d0942cb22c",
+      "date": "2026-12-24T11:32:25Z",
+      "filesChanged": "artifacts/frontier-al/client/src/components/game/PlanetGlobe.tsx,artifacts/frontier-al/client/src/components/game/globe/LiveWeaponLayer.tsx,artifacts/frontier-al/client/src/components/game/weapons/WeaponProjectile.tsx,artifacts/frontier-al/client/src/components/game/weapons/WeaponScene.tsx,artifacts/frontier-al/client/src/hooks/useWeapons.ts"
     },
     "latestCompletedLane": "mobile-globe-touch-regression",
-    "memoryLayerHeadSha": "f32337e",
+    "memoryLayerHeadSha": "1a46508",
     "workflows": [
       {
         "name": "ci",
@@ -113,11 +113,34 @@ export const generated = {
   },
   "branches": {
     "activeFeatureBranches": [
-      "session/agent_94a08a74-315f-40c7-a494-3b45cb91d0d9"
+      "chore/workflow-two-prs-monitor-guard",
+      "feat/ai-governance-pure-module",
+      "feat/commander-genesis-unit-a",
+      "feat/globe-reduced-motion",
+      "feat/globe-return-viewpoint",
+      "feat/phase-12-battle-command-lab",
+      "feat/test-isolation-shared-dev",
+      "feat/typescript-7-migration",
+      "feat/warfare-truth-notifications",
+      "fix/dev-session-recovery",
+      "fix/duplicate-asa-plot-mint",
+      "fix/shared-asa-chain-check"
     ],
     "staleBranches": [],
     "localOnlyBranches": [
-      "ops/frontier-halt-db-deploy"
+      "clean/phase-12-battle-command-lab",
+      "integration/consolidated-20261223",
+      "perf/commander-scoped-context",
+      "perf/commander-shared-world",
+      "perf/persistent-world-cache",
+      "preserve/battle-command-lab-4d3a651",
+      "preserve/battle-forensics-20261223",
+      "preserve/database-lab-1feb5b7",
+      "preserve/local-main-34f769a",
+      "preserve/phase12-checkout-wip-20261223",
+      "preserve/phase12-worktree-full-20261223",
+      "preserve/tokenomics-v2-v3-20261223",
+      "preserve/wip-109-20261223"
     ]
   }
 } as const;

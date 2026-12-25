@@ -9,9 +9,10 @@ import {
 const NOW = 10_000_000;
 const attack = (over: Partial<AttackInput> = {}): AttackInput => ({
   now: NOW,
+  actionId: "act-1",
   attacker: { faction: "NEXUS-7", lastAttackAt: null, inFlight: 0, resources: { iron: 500, fuel: 500 }, officersAvailable: 1 },
-  target: { ownerKind: "human", ownerFaction: null, affiliation: null, ownedCount: 5, recoveredAt: null, lastAttackedAt: null, lastLostParcelAt: null },
-  world: { aiInFlight: 0 },
+  target: { ownerKind: "human", ownerFaction: null, affiliation: null, ownedCount: 5, recoveredAt: null, lastAttackedAt: null, lastLostParcelAt: null, createdAt: NOW - 30 * 86_400_000, lastSeenAt: NOW - 60_000, recentAttackerFactions: [] },
+  world: { aiInFlight: 0, recentActionIds: [] },
   flags: { humanProtection: true, requireOfficer: false },
   ...over,
 });
@@ -25,6 +26,31 @@ describe("authorizeAttack (candidate military rules; nothing is wired in)", () =
     expect(authorizeAttack(attack({ target: tgt({ affiliation: "NEXUS-7" }) }))).toMatchObject({ ok: false, reason: "AFFILIATED_TARGET" });
     expect(authorizeAttack(attack({ target: tgt({ affiliation: "KRONOS" }) })).ok).toBe(true);
   });
+  it("allows only one active attack per faction", () => {
+    expect(MILITARY_POLICY.maxInFlightPerFaction).toBe(1);
+    expect(authorizeAttack(attack({ attacker: att({ inFlight: 1 }) }))).toMatchObject({ reason: "FACTION_IN_FLIGHT_CAP" });
+    expect(authorizeAttack(attack({ attacker: att({ inFlight: 0 }) })).ok).toBe(true);
+  });
+  it("protects the last plot of a human as well as an AI, with human protection off", () => {
+    const off = { humanProtection: false, requireOfficer: false };
+    expect(authorizeAttack(attack({ target: tgt({ ownedCount: 1 }), flags: off }))).toMatchObject({ reason: "LAST_PLOT" });
+    expect(authorizeAttack(attack({ target: tgt({ ownedCount: 2 }), flags: off })).ok).toBe(true);
+  });
+  it("refuses a repeated action id (duplicate worker or retry)", () => {
+    expect(authorizeAttack(attack({ world: { aiInFlight: 0, recentActionIds: ["act-0", "act-1"] } }))).toMatchObject({ reason: "DUPLICATE_ACTION" });
+    expect(authorizeAttack(attack({ world: { aiInFlight: 0, recentActionIds: ["act-0"] } })).ok).toBe(true);
+  });
+  it("shields new accounts for 48 hours, offline humans and a target another faction is already hitting (protection on)", () => {
+    const d = MILITARY_POLICY.newPlayerShieldMs;
+    expect(authorizeAttack(attack({ target: tgt({ createdAt: NOW - d + 1 }) }))).toMatchObject({ reason: "NEW_PLAYER_SHIELD" });
+    expect(authorizeAttack(attack({ target: tgt({ createdAt: NOW - d }) })).ok).toBe(true);
+    expect(authorizeAttack(attack({ target: tgt({ lastSeenAt: NOW - MILITARY_POLICY.offlineAfterMs - 1 }) }))).toMatchObject({ reason: "OFFLINE_TARGET" });
+    expect(authorizeAttack(attack({ target: tgt({ lastSeenAt: null }) }))).toMatchObject({ reason: "OFFLINE_TARGET" });
+    expect(authorizeAttack(attack({ target: tgt({ recentAttackerFactions: ["SPECTRE"] }) }))).toMatchObject({ reason: "PILE_ON" });
+    expect(authorizeAttack(attack({ target: tgt({ recentAttackerFactions: ["NEXUS-7"] }) })).ok).toBe(true);
+    const off = { humanProtection: false, requireOfficer: false };
+    expect(authorizeAttack(attack({ target: tgt({ createdAt: NOW, lastSeenAt: null, recentAttackerFactions: ["SPECTRE"] }), flags: off })).ok).toBe(true);
+  });
   it("spares an AI target's last plot and a recovering AI (LAST_PLOT, RECOVERY_SHIELD)", () => {
     expect(authorizeAttack(attack({ target: tgt({ ownerKind: "ai", ownerFaction: "SPECTRE", ownedCount: 1 }) }))).toMatchObject({ reason: "LAST_PLOT" });
     expect(authorizeAttack(attack({ target: tgt({ ownerKind: "ai", ownerFaction: "SPECTRE", recoveredAt: NOW - 1000 }) }))).toMatchObject({ reason: "RECOVERY_SHIELD" });
@@ -36,7 +62,7 @@ describe("authorizeAttack (candidate military rules; nothing is wired in)", () =
   });
   it("caps unresolved attacks per faction and globally", () => {
     expect(authorizeAttack(attack({ attacker: att({ inFlight: MILITARY_POLICY.maxInFlightPerFaction }) }))).toMatchObject({ reason: "FACTION_IN_FLIGHT_CAP" });
-    expect(authorizeAttack(attack({ world: { aiInFlight: MILITARY_POLICY.maxInFlightGlobal } }))).toMatchObject({ reason: "GLOBAL_IN_FLIGHT_CAP" });
+    expect(authorizeAttack(attack({ world: { aiInFlight: MILITARY_POLICY.maxInFlightGlobal, recentActionIds: [] } }))).toMatchObject({ reason: "GLOBAL_IN_FLIGHT_CAP" });
   });
   it("never allows an attack on credit (CANNOT_AFFORD at 30 iron + 20 fuel)", () => {
     expect(authorizeAttack(attack({ attacker: att({ resources: { iron: 29, fuel: 500 } }) }))).toMatchObject({ reason: "CANNOT_AFFORD" });
@@ -116,6 +142,8 @@ describe("territorial governance (candidate; forward-only, nothing is ever confi
     const noGap = { ...TERRITORY_POLICIES.strict, minGapH: 0 };
     expect(mayExpand(fac({ lastExpandH: 18, expandedAtH: [0, 6, 12, 18] }), world({ aiPlots: 100 }), 23.5, noGap)).toMatchObject({ reason: "DAILY_LIMIT" });
     expect(mayExpand(fac({ lastExpandH: 18, expandedAtH: [0, 6, 12, 18] }), world({ aiPlots: 100 }), 24, noGap).ok).toBe(true);
+    // stamps from the future (a reset clock) do not count against the day
+    expect(mayExpand(fac({ lastExpandH: null, expandedAtH: [100, 101, 102, 103] }), world({ aiPlots: 100 }), 5, noGap).ok).toBe(true);
   });
   it("keeps a 30 iron / 20 fuel reserve after the purchase", () => {
     const w = world({ aiPlots: 100 });
