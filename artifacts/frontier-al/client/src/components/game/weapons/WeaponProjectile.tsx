@@ -103,13 +103,14 @@ export function WeaponProjectile({ shot }: { shot: WeaponShot }) {
 
   return (
     <group>
-      <points>
+      {/* The particle buffer moves after mount, so its initial bounds are stale. */}
+      <points frustumCulled={false}>
         <bufferGeometry ref={geoRef}>
           <bufferAttribute attach="attributes-position" args={[positions, 3]} />
           <bufferAttribute attach="attributes-color" args={[colors, 3]} />
         </bufferGeometry>
         <pointsMaterial
-          size={0.05}
+          size={0.085}
           map={sprite}
           vertexColors
           transparent
@@ -119,8 +120,12 @@ export function WeaponProjectile({ shot }: { shot: WeaponShot }) {
         />
       </points>
       <mesh ref={projRef}>
-        <sphereGeometry args={[0.012, 10, 10]} />
-        <meshBasicMaterial color={headColor} />
+        <sphereGeometry args={[0.018, 12, 12]} />
+        <meshBasicMaterial color="#fff4ce" toneMapped={false} />
+        <sprite scale={[0.15, 0.15, 1]}>
+          <spriteMaterial map={sprite} color={headColor} blending={THREE.AdditiveBlending}
+            transparent depthWrite={false} toneMapped={false} />
+        </sprite>
       </mesh>
     </group>
   );

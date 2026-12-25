@@ -8,6 +8,8 @@ import { AlertTriangle, Brain, Crosshair, Hammer, Package, Shield, Swords } from
 import { formatAway, type WelcomeAction, type WelcomeBriefing } from "@shared/commanderMemory";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { markWelcomeSeen, useWelcomeBriefing } from "@/hooks/useTerritory";
+import { acknowledgeWarNotices, warNoticesKey } from "@/hooks/useWarNotices";
+import { queryClient } from "@/lib/queryClient";
 
 export const welcomeTitle = (b: WelcomeBriefing) => (b.commanderName ? `Welcome back. ${b.commanderName} reporting.` : "Welcome back, Commander.");
 
@@ -20,7 +22,7 @@ export function WelcomeBackView({ briefing, onAction, onClose }: {
   onClose: () => void;
 }) {
   const away = formatAway(briefing.awayMs);
-  const quiet = briefing.happened.length === 0 && briefing.completed.length === 0 && briefing.threats.length === 0 && !briefing.collect;
+  const quiet = (briefing.subplotWar ?? []).length === 0 && briefing.happened.length === 0 && briefing.completed.length === 0 && briefing.threats.length === 0 && !briefing.collect;
   return (
     <div data-testid="welcome-back" className="space-y-3">
       <header className="space-y-1">
@@ -39,6 +41,19 @@ export function WelcomeBackView({ briefing, onAction, onClose }: {
       {(briefing.attackers ?? []).length > 0 && (
         <Section icon={<Crosshair className="h-3.5 w-3.5" />} title="Who attacked" testid="welcome-attackers">
           {briefing.attackers.map((a) => <li key={a.opponent}>{describeAttacker(a)}</li>)}
+        </Section>
+      )}
+      {(briefing.subplotWar ?? []).length > 0 && (
+        <Section icon={<Swords className="h-3.5 w-3.5" />} title="Subplot battles" testid="welcome-subplot-war">
+          {briefing.subplotWar.map((v) => (
+            <li key={v.id} className="flex flex-col gap-1 py-0.5">
+              <span>{v.headline}</span>
+              <button type="button" data-testid={`welcome-subplot-go-${v.id}`} onClick={() => onAction({ kind: "open_base", parcelId: v.parcelId, label: `Show Plot #${v.plotId}` })}
+                className="min-h-11 self-start rounded-md border border-cyan-300/25 bg-cyan-500/10 px-3 text-[11px] font-semibold uppercase tracking-wider text-cyan-100 hover:bg-cyan-500/20">
+                Show Plot #{v.plotId}
+              </button>
+            </li>
+          ))}
         </Section>
       )}
       {briefing.happened.length > 0 && (
@@ -131,6 +146,10 @@ export function WelcomeBackBriefing({ playerId, onAction }: { playerId: string |
     marked.current = true;
     try { sessionStorage.setItem(seenKey(playerId, data?.lastSeenAt ?? null), "1"); } catch { /* private mode */ }
     void markWelcomeSeen(playerId).catch(() => undefined);
+    // Reading the report acknowledges exactly the subplot events it listed; later ones stay unread.
+    void acknowledgeWarNotices(playerId, (data?.briefing.subplotWar ?? []).map((v) => v.id))
+      .then(() => queryClient.invalidateQueries({ queryKey: warNoticesKey(playerId) }))
+      .catch(() => undefined);
   };
 
   if (!data) return null;

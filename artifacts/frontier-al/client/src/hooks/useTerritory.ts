@@ -125,16 +125,32 @@ export function useWelcomeBriefing(playerId: string | undefined) {
   });
 }
 
+/**
+ * The same report, on demand, for Quick Command. Always fresh when the sheet opens; a separate key so it never
+ * disturbs the once-per-return card. The root key keeps it in the private-cache set cleared on logout.
+ */
+export function useQuickCommandBriefing(playerId: string | undefined, enabled: boolean) {
+  return useQuery<WelcomeResponse>({
+    queryKey: ["commander-welcome", "quick", playerId],
+    queryFn: () => get(`/api/commander/${playerId}/welcome`),
+    enabled: !!playerId && enabled,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+}
+
 export async function markWelcomeSeen(playerId: string): Promise<void> {
   await post("/api/actions/commander/welcome-seen", { playerId });
 }
 
-export function useCommanderMemories(playerId: string | undefined) {
+export function useCommanderMemories(playerId: string | undefined, opts: { enabled?: boolean; staleTime?: number } = {}) {
   return useQuery<{ memories: import("@shared/commanderMemory").CommanderMemory[] }>({
     queryKey: ["commander-memories", playerId],
     queryFn: () => get(`/api/commander/${playerId}/memories`),
-    enabled: !!playerId,
-    staleTime: 30_000,
+    enabled: !!playerId && (opts.enabled ?? true),
+    staleTime: opts.staleTime ?? 30_000,
   });
 }
 

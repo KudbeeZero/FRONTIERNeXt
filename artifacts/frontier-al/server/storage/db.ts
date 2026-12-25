@@ -2908,7 +2908,7 @@ export class DbStorage implements IStorage {
       fuel: number;
       crystal: number;
     }
-  ): Promise<{ outcome: "attacker_wins" | "defender_wins"; battleId: string; attackerPower: number; defenderPower: number; log: { phase: string; message: string }[]; error?: string }> {
+  ): Promise<{ outcome: "attacker_wins" | "defender_wins"; battleId: string; attackerPower: number; defenderPower: number; log: { phase: string; message: string }[]; warRecord?: import("@shared/subplotWar").SubplotWarRecord; error?: string }> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
       await this.lockPlayers(tx, attackerId);
@@ -3007,12 +3007,35 @@ export class DbStorage implements IStorage {
         }).where(eq(subParcelsTable.id, subParcelId));
       }
 
+      // Durable record for both sides, written in the same transaction as the outcome.
+      const [parentRow] = await tx.select({ id: parcelsTable.id }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1);
+      const [defenderRow] = await tx.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, spRow.ownerId)).limit(1);
+      const { insertSubplotRecord } = await import("../war/subplotRecords.js");
+      const warRecord = await insertSubplotRecord(tx as unknown as DB, {
+        id: battleId, subParcelId, parentPlotId: spRow.parentPlotId, parentParcelId: parentRow?.id ?? "",
+        subIndex: spRow.subIndex, attackerId, defenderId: spRow.ownerId,
+        attackerName: attackerRow.name, defenderName: defenderRow?.name ?? "Unknown commander",
+        outcome: result.outcome, ownershipChanged: attackerWins, ts: now,
+      }, { attackerPower: result.attackerPower, defenderPower: result.defenderPower });
+
+      await this.addEvent({
+        type: "battle_resolved",
+        playerId: attackerId,
+        parcelId: parentRow?.id,
+        battleId,
+        description: attackerWins
+          ? `${warRecord.attackerName} captured subplot ${spRow.subIndex + 1} of plot #${spRow.parentPlotId} from ${warRecord.defenderName}.`
+          : `${warRecord.defenderName} held subplot ${spRow.subIndex + 1} of plot #${spRow.parentPlotId} against ${warRecord.attackerName}.`,
+        timestamp: now,
+      }, tx);
+
       return {
         outcome: result.outcome,
         battleId,
         attackerPower: result.attackerPower,
         defenderPower: result.defenderPower,
         log: result.log,
+        warRecord,
       };
     });
   }

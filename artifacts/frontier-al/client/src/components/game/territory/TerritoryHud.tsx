@@ -2,9 +2,9 @@
  * The buttons that open the territory, commander and development windows, and
  * the one place a commander's suggested action turns into a game request.
  */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Factory, TerminalSquare, Wrench } from "lucide-react";
+import { Factory, TerminalSquare, Wrench, Zap } from "lucide-react";
 import type { CommanderAction } from "@shared/commander";
 import { errorText, useTerritory, useTerritoryActions } from "@/hooks/useTerritory";
 import { collectSummary } from "@/lib/collectSummary";
@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { TacticalTerminal } from "../TacticalTerminal";
+import { QuickCommand } from "../commander/QuickCommand";
 import { WelcomeBackBriefing } from "../commander/WelcomeBackBriefing";
 import { DevPanel, useDevTools } from "../dev/DevPanel";
 import { TerritoryPanel } from "./TerritoryPanel";
@@ -42,6 +43,7 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
   const { claimStarter, build, collect } = useTerritoryActions(playerId);
   const { toast } = useToast();
   const isMobile = useIsMobile();
+  const [quickOpen, setQuickOpen] = useState(false);
 
   if (!playerId) return null;
 
@@ -105,6 +107,9 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
           className="fixed bottom-36 right-3 z-[49] flex flex-col items-end gap-2 md:bottom-4 md:left-1/2 md:right-auto md:-translate-x-1/2 md:flex-row"
           aria-label="Territory and command"
         >
+          <HudButton label="Quick" active={quickOpen} onClick={() => setQuickOpen((o) => !o)} testid="hud-quick">
+            <Zap className="h-4 w-4" />
+          </HudButton>
           <HudButton
             label={needsStart ? "Start here" : "Base"}
             active={!!ui.base}
@@ -154,6 +159,16 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
           onAction={onCommanderAction}
         />
       )}
+      <QuickCommand
+        playerId={playerId}
+        open={quickOpen}
+        onClose={() => setQuickOpen(false)}
+        onRun={(run) => {
+          setQuickOpen(false);
+          if (run.kind === "open_commander") territoryUi.openTerminal();
+          else void onCommanderAction(run.action);
+        }}
+      />
       <WelcomeBackBriefing playerId={playerId} onAction={(action) => void onCommanderAction(action)} />
       {ui.dev && dev.data && <DevPanel playerId={playerId} />}
     </>

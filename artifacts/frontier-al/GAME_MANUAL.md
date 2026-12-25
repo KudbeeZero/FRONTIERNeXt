@@ -224,7 +224,8 @@ Sub-parcel indices are row-major (0 = top-left, 4 = center, 8 = bottom-right).
 ### Defense
 
 - Sub-parcels inherit the defense level of the parent plot
-- Individual sub-parcels can be attacked and captured independently
+- Individual sub-parcels can be attacked and captured independently. A subplot strike resolves at once; if the attacker wins, that one subplot changes hands.
+- Both players are told: the attacker and the defender each get a private notice and a permanent record, shown in the War Room (Subplots tab) and, if the defender was away, in the Commander's report on return. Each entry has a button that flies to the plot. Other players never see these notices.
 - Losing sub-parcels removes the Full Control Bonus until all 9 are reclaimed
 
 ### Trading
@@ -447,12 +448,14 @@ Where:
 
 ### Outcome
 
-- `attackerPower > defenderPower` → **Attacker wins** — captures the territory
-- `attackerPower ≤ defenderPower` → **Defender wins** — territory remains
+- `attackerPower > defenderPower` → **Attacker wins the raid**. The plot **stays with its owner**: its defense level is halved, its influence is damaged (a plot with low influence earns no ASCEND until it is repaired), and the attacker pillages stored resources.
+- `attackerPower ≤ defenderPower` → **Defender wins** — the raid is repelled and nothing changes hands
+
+A raid on a main plot never transfers ownership. Only a subplot can change hands in battle.
 
 ### Pillage
 
-On a successful attack, the attacker steals **30% of all stored resources** (Iron, Fuel, Crystal) from the captured plot.
+On a successful raid, the attacker steals **30% of all stored resources** (Iron, Fuel, Crystal) from the raided plot.
 
 ### Worked Example
 
@@ -476,7 +479,7 @@ Result: 223.9 > 84.0 → **Attacker wins**
 
 When a battle resolves you'll see it play out as one **connected cinematic** on the
 globe: an *incoming-attack* telegraph builds on the defending plot, a strike arcs across
-the planet, and impact + a faction-coloured capture burst land on the target, with a HUD
+the planet, and impact + a faction-coloured victory burst land on the target, with a HUD
 callout narrating the beats (the battle watch modal shows the same sequence). It honours
 your OS **reduced-motion** setting and a **Battle Cinematics** toggle in globe settings.
 Two extras are **off by default** there — **Cinematic Camera** (gently follows *your*
@@ -512,7 +515,7 @@ When you lose a battle:
 
 ### Cascade Defense Penalty
 
-When a territory is captured, all **adjacent plots** owned by the defender lose **1 defense level**. This creates a cascading vulnerability effect across border territories.
+When a raid succeeds, all **adjacent plots** owned by the defender lose **1 defense level**. This creates a cascading vulnerability effect across border territories.
 
 ### Consecutive Loss Counter
 
@@ -921,7 +924,7 @@ If no wallet is connected, a placeholder address (`PLAYER_WALLET`) is used so th
 | **Reconquest** | AI faction's attempt to recapture a plot taken by a human player |
 | **ADR** | Adaptive Dominance Regulation — auto-balancing mechanism for AI factions |
 | **Morale Debuff** | Temporary attack power penalty after losing battles |
-| **Pillage** | 30% resource theft on successful territory capture |
+| **Pillage** | 30% resource theft on a successful raid |
 | **Season** | ~90-day competitive cycle with phases and rewards |
 | **Fibonacci Sphere** | Mathematical distribution method for placing plots uniformly on a sphere |
 | **Full Control Bonus** | +50% yield for owning all 9 sub-parcels of a plot |
