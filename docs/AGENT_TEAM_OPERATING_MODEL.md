@@ -55,3 +55,7 @@ Every handoff reports the package, base SHA, full head SHA, changed paths, indep
 ## 4. Report real progress
 
 Report PLAY, SEE, RELIABILITY for each milestone, not just a passing build. Distinguish report, simulation, local measured result and deployed behaviour. Report untested paths honestly; exact head and tree fingerprints matter. No shared process, provider, environment or production changes are authorized by this document.
+
+## Continuum shared evidence
+
+Use [the Continuum MCP plan](./CONTINUUM_MCP_PLAN.md) after the actual-engine pilot: shared immutable sanitized run IDs, local-only scoped tools, one authorized compute runner and no duplicate heavy tests. Claude 1 owns the run plan, Claude 2 consumes results for the Lab, Kilo independently verifies wake/cost/drift using [the density benchmark](./CONTINUUM_DENSITY_BENCHMARK.md). A separate Codex implementation assignment may deliver the MCP package to the lead; no separate merge authority. No tool may authorize game mutations or reveal private research.
