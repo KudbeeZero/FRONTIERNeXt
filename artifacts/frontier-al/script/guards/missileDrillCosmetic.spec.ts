@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 
-const APP = path.resolve(__dirname, "../../../../..");
+const APP = path.resolve(__dirname, "../..");
 const CLIENT_SRC = path.join(APP, "client/src");
 const SHARED = path.join(APP, "shared");
 
