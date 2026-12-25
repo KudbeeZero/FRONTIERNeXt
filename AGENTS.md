@@ -1,6 +1,6 @@
 # AGENTS.md: one-page operating card for every agent
 
-For Claude (both sessions), Kilo, Codex and any future agent. It is short on purpose. On a
+For Claude 1, Claude 2, Kilo, Codex and any future agent. It is short on purpose. On a
 conflict, [docs/PR_RULES.md](./docs/PR_RULES.md) wins for PRs, branches and coordination, and
 [CLAUDE.md](./CLAUDE.md) wins for the session loop and HARD RULES.
 
@@ -10,16 +10,17 @@ conflict, [docs/PR_RULES.md](./docs/PR_RULES.md) wins for PRs, branches and coor
 3. The plan for your lane, e.g. [docs/FRONTIER_AI_CIVILIZATION_PLAN.md](./docs/FRONTIER_AI_CIVILIZATION_PLAN.md).
 
 ## Lanes (who writes what)
-| Agent | Lane | Writes |
+Identify your assigned role explicitly; do not infer it from model or runtime. Read your own role card before writing:
+
+| Agent | Role | Scope |
 |---|---|---|
-| Claude (lead) | research, architecture, review, plan and rules; decides within the written plan | docs; stacked PRs it owns; never another lane's branch |
-| Claude 2 | application writer for the current unit | application code in its PR branch |
-| Kilo | QA and research | evidence and reports; no branches or pushes unless asked |
-| Codex | assigned units only | its own branch, after checking the open PRs |
+| [Claude 1](./CLAUDE1.md) (Opus 5.5) | lead and sole merger | architecture, plan, integration branch, own assigned paths, approvals |
+| [Claude 2](./CLAUDE2.md) (Sonnet 5.5) | application engineer | scoped implementation and focused tests on its contributor branch |
+| [Kilo](./KILO.md) (Mercury 3) | QA / performance | evidence, read-only by default; edit explicitly assigned paths only |
+| [Codex](./CODEX.md) | optional reviewer; inactive | owner-assigned scope only |
 | Owner | creative direction, economy, approvals | — |
 
-Only **one agent edits the shared checkout at a time**. Work elsewhere in a separate *clone*
-(never a new worktree). Check `git status`, the branch and `gh pr list` before you write.
+See [team operating model](./docs/AGENT_TEAM_OPERATING_MODEL.md): one coherent PR, three parallel packages, separate existing clones and contributor branches, exclusive file ownership. The lead alone integrates and merges. Never create a new worktree, switch another agent's branch, restart its services, or run overlapping full builds. Check `git status`, assigned base SHA and open PRs before writing. If your role is unknown, inspect read-only until assigned.
 
 ## The rules that cost the most when broken
 - **Secrets:** never print or commit `.env*`, `.local/state.json`, `.local/wallets.json`, keys or mnemonics.
@@ -40,12 +41,12 @@ Only **one agent edits the shared checkout at a time**. Work elsewhere in a sepa
 ## Fast loop (measure first, then build cheap)
 1. Reproduce or measure on the real code path (the one production runs, e.g. `DbStorage`, not `mem.ts`).
 2. Write the failing test. Make it pass with the smallest pure change.
-3. `corepack pnpm verify:quick` while working; `corepack pnpm verify:full` on the final head.
+3. `corepack pnpm verify:quick` while working; Claude 1 runs `corepack pnpm verify:full` on the final integrated head under the machine lock.
 4. Browser check for UI (desktop and mobile), with screenshots in the PR.
 5. Fill the PR template. Report PLAY / SEE / RELIABILITY with numbers.
 
 ## Where things live
 Game: `artifacts/frontier-al/` (server `server/`, client `client/`, shared rules `shared/`).
 AI engine: `server/storage/ai-*.ts`. Battle math: `server/engine/battle/`.
-Migrations: `artifacts/frontier-al/migrations/` (through `0023`).
+Migrations: `artifacts/frontier-al/migrations/` (check the current migration list; `0019` remains reserved for #302).
 Private research (never commit): the sibling folder `FRONTIER_AI_CIVILIZATION/`.
