@@ -15,3 +15,6 @@ Read [AGENTS.md](./AGENTS.md), [CLAUDE.md](./CLAUDE.md), [docs/PR_RULES.md](./do
 Inception reports Mercury 3's diffusion architecture supports very high output throughput (~1,068 tokens/s on its hardware) and a 1M-token context. Fast repetitive investigations, log triage and focused checks suit this profile; actual FRONTIER results depend on tools and hardware. [Mercury 3 release](https://www.inceptionlabs.ai/blog/introducing-mercury-3).
 
 **Provider continuity (checked 2026-12-25):** Inception's direct Mercury API closes after Dec 28, 2026. Check Kilo's configured provider and preserve work before the deadline; do not expose keys, change provider, run paid tests or silently substitute models. Report if its actual route is affected. [Official wind-down notice](https://docs.inceptionlabs.ai/support/wind-down).
+
+## Project Continuum
+Own independent local measurement and parity evidence for [Pilot 01](./docs/CONTINUUM_LOCAL_PILOT.md), when assigned: same fixtures and time, old scoped reference vs new output, read-only database, row/byte/latency and browser comparisons, realistic warm/cold samples. No active service interruption or paid/hosted tests. Report failures and actual observed timing; never equate research benchmarks with game speed.
