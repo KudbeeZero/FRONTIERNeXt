@@ -17,3 +17,5 @@ Opus 5.5 is suited to cross-module architecture, ambiguous tradeoffs and prolong
 
 ## Project Continuum
 Own the [mathematical Territory Lab pilot](./docs/CONTINUUM_LOCAL_PILOT.md): verify actual private engine source/backup and current pure reference, pin immutable fixtures/time and explicit semantic/unit mapping, define a dev-only read-only adapter and compare the two implementations. Assign exclusive paths, preserve provenance, integrate only after parity and failure evidence. No third independent PR, unauthorized migrations, real game mutations or private source disclosure. Viewport optimization is Pilot 02.
+
+Own the approved density experiment budget, fixture/version contract, local compute lease and shared MCP interface; accept Codex's specifically assigned server package only after review. Use evidence to decide hot/dormant thresholds; do not activate them live. See [MCP plan](./docs/CONTINUUM_MCP_PLAN.md) and [density benchmark](./docs/CONTINUUM_DENSITY_BENCHMARK.md).
