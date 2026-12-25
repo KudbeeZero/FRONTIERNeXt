@@ -54,6 +54,8 @@ export interface RunView {
   verdict: LabVerdict;
   tone: Tone;
   headline: string;
+  /** continuum-lab/2: how many differences are float64 representation only. Never a pass; null when there are none. */
+  representationSummary: string | null;
   /** The run's own status, shown beside the verdict; null for an invalid payload. */
   status: string | null;
   testFixture: boolean;
@@ -145,7 +147,7 @@ function pin(side: LabSide, key: "appSha" | "engineSha" | "engineMode" | "origin
 
 function emptyView(verdict: LabVerdict, problems: string[]): RunView {
   return {
-    verdict, tone: TONES[verdict], headline: HEADLINES[verdict](null), status: null, testFixture: false, testFixtureLabel: null, origin: "none", originLabel: null,
+    verdict, tone: TONES[verdict], headline: HEADLINES[verdict](null), status: null, representationSummary: null, testFixture: false, testFixtureLabel: null, origin: "none", originLabel: null,
     problems, reason: null, unavailable: { reference: null, continuum: null }, parity: null, rows: [], diffs: [],
     unreportedDifferences: [], unsupported: [], versions: [], meta: [], fixture: null, timing: [], timingNote: LAB_TIMING_NOTE,
   };
@@ -226,10 +228,19 @@ export function buildRunView(raw: unknown): RunView {
   }));
 
   const { reference: r, continuum: c, parity: p } = run;
+  // The same-float64 diagnostic is only believed from a run that obeys the contract; a violating run claims nothing.
+  if (verdict === "CONTRACT_VIOLATION") {
+    for (const x of rows) x.representation = null;
+    for (const x of diffs) x.representation = null;
+  }
+  const representationOnly = diffs.filter((d) => d.representation !== null).length;
+  const reported = diffs.filter((d) => d.kind !== "unsupported").length;
+  const representationSummary = representationOnly === 0 ? null
+    : `${representationOnly} of ${reported} difference${reported === 1 ? "" : "s"} round${representationOnly === 1 ? "s" : ""} to the same float64 as Frontier's value: representation only. None is an exact mathematical match.`;
   const origin: RunView["origin"] = ev.testFixture ? "test-fixture" : "experiment";
   const originLabel = ev.testFixture ? LAB_TEST_FIXTURE_LABEL : experimentLabel(r, c);
   return {
-    verdict, tone: TONES[verdict], headline: HEADLINES[verdict](run), status: run.status,
+    verdict, tone: TONES[verdict], headline: HEADLINES[verdict](run), status: run.status, representationSummary,
     testFixture: ev.testFixture, testFixtureLabel: ev.testFixture ? LAB_TEST_FIXTURE_LABEL : null, origin, originLabel,
     problems, reason: run.reason,
     unavailable: { reference: r.available ? null : r.unavailableReason, continuum: c.available ? null : c.unavailableReason },

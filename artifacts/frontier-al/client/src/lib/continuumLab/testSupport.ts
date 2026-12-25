@@ -3,7 +3,7 @@
  * builds a payload INSIDE a test to prove that the green state is reachable only through the full
  * contract rule, and it is named so in every test that uses it.
  */
-import { CONTINUUM_LAB_SCHEMA, float64ExactDecimal, type LabDecimal, type LabRun, type LabSide, type LabState } from "@shared/continuumLab";
+import { CONTINUUM_LAB_SCHEMA, float64ExactDecimal, labDecimalSub, type LabDecimal, type LabRun, type LabSide, type LabState } from "@shared/continuumLab";
 import { LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
 
 export const fixtureRun = (id: string): LabRun => {
@@ -86,5 +86,26 @@ export const syntheticSemanticFraction = (): LabRun => {
   run.continuum.state!.rewardProgress = dec("0");
   run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
   run.diffs = [{ path: "rewardProgress", kind: "semantic", reference: frontierDouble, continuum: "375/98", rawResidual: null, semanticReason: "The exact value is the fraction 375/98.", sameFloat64: null }];
+  return run;
+};
+
+/**
+ * SYNTHETIC, built in a test: a real-engine MISMATCH whose numeric differences sit on Frontier stocks that are
+ * exact float64 values (continuum-lab/2). Each entry gives Frontier's double and the exact text Continuum holds;
+ * `sameFloat64` and the residual are computed the way the contract requires, so the payload is contract-valid.
+ */
+export const syntheticNumericMismatch = (diffs: { resource: "iron" | "fuel" | "crystal" | "food"; frontier: number; continuum: string }[]): LabRun => {
+  const run = syntheticRealEnginePass();
+  run.runId = "lab-synthetic-numeric-1h";
+  run.status = "MISMATCH";
+  run.fixture = { ...run.fixture, id: "synthetic-numeric", label: "EXPERIMENT — synthetic payload built in a unit test" };
+  run.diffs = diffs.map((d) => {
+    const reference = float64ExactDecimal(d.frontier);
+    const continuum: LabDecimal = { value: d.continuum, scale: d.continuum.includes(".") ? d.continuum.split(".")[1].length : 0 };
+    run.reference.state!.stock[d.resource] = reference;
+    run.continuum.state!.stock[d.resource] = continuum;
+    return { path: `stock.${d.resource}` as const, kind: "numeric" as const, reference, continuum, rawResidual: labDecimalSub(continuum, reference).value, semanticReason: null, sameFloat64: Number(continuum.value) === Number(reference.value) };
+  });
+  run.parity = { compared: 14, exact: 14 - diffs.length, differing: diffs.length, unsupported: 0 };
   return run;
 };

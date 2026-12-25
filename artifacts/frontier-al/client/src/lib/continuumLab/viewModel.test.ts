@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LAB_TEST_FIXTURE_LABEL } from "@shared/continuumLabFixtures";
 import { buildRunView } from "./viewModel";
-import { float64ExactDecimal } from "@shared/continuumLab";
-import { dec, fixtureRun, syntheticRealEnginePass, syntheticSemanticFraction, syntheticUnsupportedExperiment } from "./testSupport";
+import { float64ExactDecimal, labDecimalSub } from "@shared/continuumLab";
+import { dec, fixtureRun, syntheticNumericMismatch, syntheticRealEnginePass, syntheticSemanticFraction, syntheticUnsupportedExperiment } from "./testSupport";
 
 const row = (v: ReturnType<typeof buildRunView>, path: string) => v.rows.find((r) => r.path === path)!;
 
@@ -410,5 +410,76 @@ describe("pending evidence names the schema actually served", () => {
     const { LAB_PENDING_STATUS } = await import("./strings");
     const { CONTINUUM_LAB_SCHEMA } = await import("@shared/continuumLab");
     expect(LAB_PENDING_STATUS).toContain(CONTINUUM_LAB_SCHEMA);
+  });
+});
+
+describe("continuum-lab/2: exact doubles, representation-only differences, invalid payloads", () => {
+  const isolated = () => syntheticNumericMismatch([{ resource: "iron", frontier: 416.32, continuum: "416.320000" }]);
+  it("a representation-only mismatch is still a red MISMATCH and says no difference is an exact match", () => {
+    const v = buildRunView(isolated());
+    expect(v.verdict).toBe("MISMATCH");
+    expect(v.tone).toBe("red");
+    expect(row(v, "stock.iron").marker).toBe("numeric");
+    expect(v.representationSummary).toMatch(/1 of 1 difference/i);
+    expect(v.representationSummary).toMatch(/same float64/i);
+    expect(v.representationSummary).toMatch(/none is an exact (mathematical )?match/i);
+  });
+  it("counts only the differences that round to the same double", () => {
+    const v = buildRunView(syntheticNumericMismatch([
+      { resource: "iron", frontier: 416.32, continuum: "416.320000" },
+      { resource: "fuel", frontier: 457, continuum: "457.500000" },
+    ]));
+    expect(v.verdict).toBe("MISMATCH");
+    expect(v.representationSummary).toMatch(/1 of 2 differences/i);
+    expect(row(v, "stock.iron").representation).not.toBeNull();
+    expect(row(v, "stock.fuel").representation).toBeNull();
+  });
+  it("has no summary when no difference is representation-only", () => {
+    expect(buildRunView(syntheticNumericMismatch([{ resource: "fuel", frontier: 457, continuum: "457.500000" }])).representationSummary).toBeNull();
+    expect(buildRunView(syntheticRealEnginePass()).representationSummary).toBeNull();
+  });
+  it("shows the exact double verbatim, never shortened, and the raw residual unrounded", () => {
+    const v = buildRunView(isolated());
+    const exact = float64ExactDecimal(416.32).value;
+    expect(exact.length).toBeGreaterThan(40);
+    expect(row(v, "stock.iron").reference).toBe(exact);
+    expect(row(v, "stock.iron").continuum).toBe("416.320000");
+    expect(v.diffs[0].residual).toBe(labDecimalSub({ value: "416.320000", scale: 6 }, float64ExactDecimal(416.32)).value);
+    expect(v.diffs[0].residual!.length).toBeGreaterThan(30);
+  });
+  it("a rounded float64 reference (not an exact double) can never be green, even if every field then looks equal", () => {
+    const run = syntheticRealEnginePass();
+    run.reference.state!.stock.iron = dec("416.32");
+    run.continuum.state!.stock.iron = dec("416.320000");
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("CONTRACT_VIOLATION");
+    expect(v.tone).toBe("red");
+    expect(v.problems.join(" ")).toMatch(/exact value of a float64/i);
+  });
+  it("a payload from the previous schema is INVALID and shows nothing", () => {
+    const old = JSON.parse(JSON.stringify(syntheticRealEnginePass())) as Record<string, unknown>;
+    old.schema = "continuum-lab/1";
+    const v = buildRunView(old);
+    expect(v.verdict).toBe("INVALID");
+    expect(v.rows).toHaveLength(0);
+    expect(v.headline).toMatch(/continuum-lab\/2/);
+  });
+  it("sameFloat64 claimed on a semantic difference is a contract violation and no indicator is shown", () => {
+    const run = syntheticSemanticFraction();
+    (run.diffs[0] as { sameFloat64: boolean | null }).sameFloat64 = true;
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("CONTRACT_VIOLATION");
+    expect(v.representationSummary).toBeNull();
+    expect(v.rows.every((r) => r.representation === null)).toBe(true);
+    expect(v.diffs.every((d) => d.representation === null)).toBe(true);
+  });
+  it("sameFloat64 claimed falsely on a numeric difference is a contract violation and shows no indicator", () => {
+    const run = syntheticNumericMismatch([{ resource: "iron", frontier: 416.32, continuum: "416.330000" }]);
+    (run.diffs[0] as { sameFloat64: boolean | null }).sameFloat64 = true;
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("CONTRACT_VIOLATION");
+    expect(v.tone).toBe("red");
+    expect(row(v, "stock.iron").representation).toBeNull();
+    expect(v.representationSummary).toBeNull();
   });
 });

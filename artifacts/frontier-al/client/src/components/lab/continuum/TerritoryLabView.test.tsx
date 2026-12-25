@@ -7,7 +7,7 @@ import { parseLabCatalog } from "@/lib/continuumLab/guards";
 import { buildRunView } from "@/lib/continuumLab/viewModel";
 import { LAB_AXIS_CORRECTNESS, LAB_BANNER, LAB_DENSITY_TEXT, LAB_FOOTNOTE, LAB_GUIDE, LAB_NO_RUN_TEXT, LAB_OFF_TEXT } from "@/lib/continuumLab/strings";
 import type { LabPageState, RunPanelState } from "@/lib/continuumLab/pageLoad";
-import { fixtureRun, syntheticRealEnginePass, syntheticUnsupportedExperiment } from "@/lib/continuumLab/testSupport";
+import { fixtureRun, syntheticNumericMismatch, syntheticRealEnginePass, syntheticUnsupportedExperiment } from "@/lib/continuumLab/testSupport";
 import { TerritoryLabView } from "./TerritoryLabView";
 
 const parsed = parseLabCatalog({
@@ -257,5 +257,25 @@ describe("correctness and performance, and evidence still to come", () => {
     const texts = [...h.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1].replace(/&#x27;/g, "'").replace(/&amp;/g, "&"));
     expect(texts.length).toBeGreaterThan(1);
     for (const t of texts) expect(labels.has(t), t).toBe(true);
+  });
+});
+
+describe("same float64 is not mathematical equality", () => {
+  const rep = () => html(on(ready(syntheticNumericMismatch([{ resource: "iron", frontier: 416.32, continuum: "416.320000" }])), "tf-mismatch-iron"));
+  it("a representation-only mismatch is red and carries the row note, the list note and the summary", () => {
+    const h = rep();
+    expect(h).toMatch(/data-testid="lab-verdict"[^>]*data-tone="red"/);
+    expect(h).toContain('data-testid="lab-same-float64-summary"');
+    expect(h).toContain("still not a match");
+    expect(h).not.toMatch(/EXACT MATCH/);
+  });
+  it("a run with no representation-only difference has no such summary", () => {
+    expect(html(on(ready(syntheticRealEnginePass()), "tf-mismatch-iron"))).not.toContain("lab-same-float64-summary");
+  });
+  it("long exact decimals and residuals can wrap instead of widening the page", () => {
+    const h = rep();
+    const row = h.slice(h.indexOf('data-row="stock.iron"'), h.indexOf('data-row="stock.fuel"'));
+    expect(row).toMatch(/break-all[^"]*"[^>]*>[^<]*416\.3199999999999/);
+    expect(h).toMatch(/break-all[^"]*">residual /);
   });
 });

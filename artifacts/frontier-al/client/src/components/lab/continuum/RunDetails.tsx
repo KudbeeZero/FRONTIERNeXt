@@ -53,6 +53,7 @@ export function RunDetails({ view }: { view: RunView }) {
           </ul>
         )}
         {view.parity && <p className="mt-2 text-xs text-foreground/80">{view.parity}</p>}
+        {view.representationSummary && <p data-testid="lab-same-float64-summary" className="mt-1 break-words text-xs text-amber-300">{view.representationSummary}</p>}
       </div>
 
       {view.rows.length > 0 && (
@@ -64,8 +65,8 @@ export function RunDetails({ view }: { view: RunView }) {
             {view.rows.map((r) => (
               <div key={r.path} data-row={r.path} data-marker={r.marker} className={`col-span-3 grid grid-cols-subgrid border-t border-border/40 py-1.5 ${MARKER_CLASS[r.marker]}`}>
                 <div data-testid="lab-row-label" className="break-normal text-muted-foreground [hyphens:none]">{r.label}</div>
-                <div className="break-words font-mono text-xs sm:text-sm">{r.reference}</div>
-                <div className="break-words font-mono text-xs sm:text-sm">
+                <div className={`${r.reference.length > 24 ? "break-all" : "break-words"} font-mono text-xs sm:text-sm`}>{r.reference}</div>
+                <div className={`${r.continuum.length > 24 ? "break-all" : "break-words"} font-mono text-xs sm:text-sm`}>
                   {r.continuum}
                   {r.marker !== "none" && !(r.marker === "unsupported" && r.continuum === "UNSUPPORTED") && <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-red-300">{MARKER_TEXT[r.marker]}</span>}
                   {r.residual !== null && <span className="mt-0.5 block break-all text-[11px] text-muted-foreground">residual {r.residual}</span>}
