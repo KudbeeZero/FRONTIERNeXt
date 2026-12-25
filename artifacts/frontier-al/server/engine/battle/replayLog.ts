@@ -89,7 +89,7 @@ export function buildReplayLog(i: ReplayLogInput): BattleLogEntry[] {
     ].join(", ");
     log.push({
       phase: "resolution",
-      message: `${i.attackerName} captured plot #${i.plotId} — pillaged ${spoils}.`,
+      message: `${i.attackerName} won the raid on plot #${i.plotId} (owner keeps the plot) — pillaged ${spoils}.`,
     });
   } else {
     log.push({

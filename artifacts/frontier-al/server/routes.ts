@@ -11,7 +11,7 @@ import { parcels as parcelsTable, plotNfts as plotNftsTable, players as playersT
 import { eq, sql, desc, lt } from "drizzle-orm";
 import { recommendTerraform, type TerraformGoal } from "./engine/narrative/advisor";
 import { plotTerminalBrief, type PlotOwnership } from "./engine/narrative/plotTerminal";
-import { broadcastRaw, markDirty, useStateFeed, wsClientCount } from "./wsServer";
+import { broadcastRaw, sendToPlayers, markDirty, useStateFeed, wsClientCount } from "./wsServer";
 import { StateFeed } from "./stateFeed";
 import { markStaleOnWrite, registerStateRoutes } from "./stateRoutes";
 import { clampIntervalMs } from "./util/intervals";
@@ -4026,6 +4026,11 @@ export async function registerRoutes(
       });
       if (result.error) return res.status(400).json({ error: result.error });
       markDirty();
+      // Private notice to exactly the two parties. The durable record (already written with the outcome) is what an
+      // offline defender reads on return; the record id is the dedupe key on the client, so a replay adds nothing.
+      if (result.warRecord) {
+        sendToPlayers([result.warRecord.attackerId, result.warRecord.defenderId], { type: "subplot_war_notice", record: result.warRecord });
+      }
       if (result.outcome === "attacker_wins") {
         const sp = await storage.getSubParcel(subParcelId);
         broadcastRaw({ type: "sub_parcel_battle_resolved", subParcelId, outcome: result.outcome, newOwnerId: attackerId });
@@ -4215,6 +4220,34 @@ export async function registerRoutes(
       res.json(computePlayerBattleStats(battles, playerId));
     } catch (err) {
       console.error("[players/battle-stats]", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  /** GET /api/players/:id/war-notices — the caller's own subplot battle records (attacker or defender).
+   *  Authorized per player: a session can only read its own. ?unseen=1 returns only unacknowledged ones. */
+  app.get("/api/players/:id/war-notices", async (req, res) => {
+    const playerId = await assertPlayerOwnership(req, res, req.params.id);
+    if (!playerId) return;
+    try {
+      const { listSubplotRecordsFor } = await import("./war/subplotRecords");
+      res.json({ records: await listSubplotRecordsFor(playerId, { unseenOnly: req.query.unseen === "1" }) });
+    } catch (err) {
+      console.error("[players/war-notices]", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  /** POST /api/players/:id/war-notices/ack — mark the caller's side of the given records as seen. */
+  app.post("/api/players/:id/war-notices/ack", async (req, res) => {
+    const playerId = await assertPlayerOwnership(req, res, req.params.id);
+    if (!playerId) return;
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x: unknown): x is string => typeof x === "string").slice(0, 100) : [];
+    try {
+      const { acknowledgeSubplotRecords } = await import("./war/subplotRecords");
+      res.json({ acknowledged: await acknowledgeSubplotRecords(playerId, ids) });
+    } catch (err) {
+      console.error("[players/war-notices/ack]", err);
       res.status(500).json({ error: "Internal server error" });
     }
   });

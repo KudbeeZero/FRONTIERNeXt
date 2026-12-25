@@ -49,6 +49,7 @@ import { useGameSocket, useLiveWorldEvents } from "@/hooks/useGameSocket";
 import { useQuery, useQueries } from "@tanstack/react-query";
 import { useGameState, useCurrentPlayer, useUpgrade, useAttack, useBuild, usePurchase, useCollectAll, useClaimAscend, useMintAvatar, useSwitchCommander, useSpecialAttack, useDeployDrone, useDeploySatellite, useOpenLootBox } from "@/hooks/useGameState";
 import { useToast } from "@/hooks/use-toast";
+import { useWarNotices } from "@/hooks/useWarNotices";
 import { queryClient, apiRequest, resolveApiUrl } from "@/lib/queryClient";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -126,6 +127,12 @@ export function GameLayout() {
   const { data: gameState, isLoading, error } = useGameState();
   const player = useCurrentPlayer(wallet.address);
   const { toast } = useToast();
+  // A live private notice to the attacker or defender of a subplot battle; the durable list is read again on reconnect.
+  useWarNotices(player?.id, (v) => toast({
+    title: v.role === "attacker" ? (v.won ? "Subplot captured" : "Subplot strike repelled") : (v.won ? "Subplot defended" : "Subplot lost"),
+    description: v.headline,
+    variant: v.role === "defender" && !v.won ? "destructive" : undefined,
+  }));
   const isMobile = useIsMobile();
   const { events: orbitalEvents, impactEvents } = useOrbitalEngine();
 
@@ -1331,6 +1338,7 @@ export function GameLayout() {
           events={gameState.events}
           players={gameState.players}
           equippedCommander={player?.commander ?? null}
+          playerId={player?.id}
           onWatchBattle={setWatchingBattleId}
           onViewOnGlobe={handleViewOnGlobe}
           onPlotSelect={setSelectedParcelId}
@@ -1509,6 +1517,7 @@ export function GameLayout() {
               events={gameState.events}
               players={gameState.players}
               equippedCommander={player?.commander ?? null}
+              playerId={player?.id}
               onWatchBattle={setWatchingBattleId}
               onViewOnGlobe={handleViewOnGlobe}
               onPlotSelect={setSelectedParcelId}
@@ -1826,6 +1835,7 @@ export function GameLayout() {
               players={gameState.players}
               onWatchBattle={setWatchingBattleId}
               onViewOnGlobe={handleViewOnGlobe}
+              playerId={player?.id}
             />
           )}
           {activeTab === "armory" && (

@@ -52,7 +52,36 @@ describe("deriveMemories", () => {
       ],
     }));
     const battles = m.filter((x) => x.kind === "battle").map((x) => x.title);
-    expect(battles).toEqual(["We held Plot #7 against KRONOS", "Our attack on Plot #8 failed against NEXUS-7"]);
+    expect(battles).toEqual(["We held Plot #7 against KRONOS", "Our raid on Plot #8 was repelled by NEXUS-7"]);
+  });
+
+  it("never says a main-plot raid took or lost a plot: ownership does not change", () => {
+    const m = deriveMemories(facts({}, {
+      battles: [
+        { plotId: 7, parcelId: "p7", opponent: "KRONOS", role: "attacker", resolveTs: NOW - 1, won: true },
+        { plotId: 8, parcelId: "p8", opponent: "NEXUS-7", role: "defender", resolveTs: NOW - 2, won: false },
+      ],
+    }));
+    const titles = m.filter((x) => x.kind === "battle").map((x) => x.title);
+    expect(titles).toEqual(["We won the raid on Plot #7; KRONOS keeps the plot", "NEXUS-7 won a raid on Plot #8; we keep the plot"]);
+    for (const t of titles) expect(t).not.toMatch(/\b(took|lost|capture)/i);
+  });
+
+  it("describes the away report truthfully for raids won, repelled and suffered", () => {
+    const b = buildWelcomeBriefing({
+      lastSeenAt: NOW - 3_600_000, commander: null, officers: [], memories: [],
+      context: { now: NOW, awayMs: 1, completed: [], overview: { advice: { code: "done" }, territories: [] } as any, battles: [
+        { plotId: 7, parcelId: "p7", opponent: "KRONOS", role: "attacker", resolveTs: NOW - 10, won: true },
+        { plotId: 8, parcelId: "p8", opponent: "NEXUS-7", role: "attacker", resolveTs: NOW - 20, won: false },
+        { plotId: 9, parcelId: "p9", opponent: "SPECTRE", role: "defender", resolveTs: NOW - 30, won: false },
+      ] },
+    });
+    expect(b.happened).toEqual([
+      "Won the raid on Plot #7 against KRONOS: the plot stays theirs",
+      "Raid on Plot #8 was repelled by NEXUS-7",
+      "SPECTRE won a raid on Plot #9: you keep the plot, but its influence is damaged until repaired",
+    ]);
+    expect(b.happened.join(" ")).not.toMatch(/\b(Took|Lost|Failed to take)\b/);
   });
 
   it("remembers Officers and the one assigned to lead, doctrine and focus preferences, and the current objective", () => {
@@ -200,5 +229,21 @@ describe("buildWelcomeBriefing", () => {
     expect(formatAway(30_000)).toBe("1 minute");
     expect(formatAway(3 * 3_600_000)).toBe("3 hours");
     expect(formatAway(4 * 86_400_000)).toBe("4 days");
+  });
+});
+
+describe("buildWelcomeBriefing subplot war section", () => {
+  it("carries only the already viewer-scoped subplot events, capped at eight", () => {
+    const view = (i: number) => ({ id: `b${i}`, role: "defender" as const, won: false, headline: `h${i}`, counterpart: "Alice", plotId: 12, subIndex: 3, parcelId: "parcel-12", ts: i, unseen: true });
+    const b = buildWelcomeBriefing({
+      lastSeenAt: NOW - 1, commander: null, officers: [], memories: [],
+      context: { now: NOW, awayMs: 1, completed: [], battles: [], overview: { advice: { code: "done" }, territories: [] } as any },
+      subplotWar: Array.from({ length: 10 }, (_, i) => view(i)),
+    });
+    expect(b.subplotWar).toHaveLength(8);
+    expect(buildWelcomeBriefing({
+      lastSeenAt: null, commander: null, officers: [], memories: [],
+      context: { now: NOW, awayMs: null, completed: [], battles: [], overview: { advice: { code: "done" }, territories: [] } as any },
+    }).subplotWar).toEqual([]);
   });
 });
