@@ -80,8 +80,8 @@ It needs no database and no chain. When the gate is off, every lab path answers 
 
 | Owner | Exclusive paths (under `artifacts/frontier-al/`) |
 |---|---|
-| Claude 1 | `shared/continuumLab*.ts` (frozen: changes need `continuum-lab/2`); `server/continuumLab/**`; `script/continuum-lab-preview.ts`; the lab proxy entry in `vite.config.ts`; the lab registration line in `server/routes.ts`; `docs/continuum-lab/**`; the external-engine adapter |
-| Claude 2 | `client/src/lib/continuumLab/**` (loader and view model; import the shared contract, never redefine it); `client/src/components/lab/continuum/**` and their tests |
+| Claude 1 | `shared/continuumLab*.ts` (`continuum-lab/2`; a change of rules needs a new schema version); `server/continuumLab/**`; `script/continuum-lab-preview.ts`; the lab proxy entry in `vite.config.ts`; the lab registration line in `server/routes.ts`; `docs/continuum-lab/**`; the external-engine adapter |
+| Claude 2, **exclusive** (owner, 2026-12-25) | `client/src/lib/continuumLab/**` (loader and view model; import the shared contract, never redefine it); `client/src/components/lab/continuum/**` and their tests. Nobody else edits these files: the lead reviews and merges, and sends UI findings to Claude 2 instead of patching them. A schema change that breaks these files is handed to Claude 2 with failing tests, not fixed in place |
 | Claude 2, reserved, coordinated | `client/src/App.tsx`: exactly one lazy import and one `<Route path="/lab/continuum">` before the catch-all route. Nobody else edits `App.tsx` on this branch. Claude 1 reviews the diff. |
 | Kilo | No code. A test catalogue and browser evidence against the fixture ids, in the evidence folder `continuum-lab-ui/kilo/` |
 
