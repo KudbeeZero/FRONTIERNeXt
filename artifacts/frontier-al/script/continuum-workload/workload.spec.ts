@@ -27,6 +27,9 @@ describe("the hub workload", () => {
     expect(engine).toContain("can only add cost");
     expect(engine).toContain("round trip");
   });
+  it("says how many samples stand behind each latency", () => {
+    expect(markdown([variant(false, false)])).toContain("4.0 / 4.0 (1)");
+  });
   it("says a variant was not recorded instead of showing numbers", () => {
     const text = markdown([variant(false, false), { ...variant(false, true), skipped: "CONTINUUM_ENGINE_DIR is unset" }]);
     expect(text).toContain("not recorded: CONTINUUM_ENGINE_DIR is unset");

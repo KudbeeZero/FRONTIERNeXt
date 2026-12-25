@@ -33,7 +33,7 @@ export interface VariantResult {
   engineByLength: { from: number; to: number; roundTripMs: number; computeMs: number; samples: number }[];
 }
 
-const ms = (s: Stats | null) => (s ? `${s.median.toFixed(1)} / ${s.p95.toFixed(1)}` : "not measured");
+const ms = (s: Stats | null) => (s ? `${s.median.toFixed(1)} / ${s.p95.toFixed(1)} (${s.n})` : "not measured");
 const table = (head: string[], rows: string[][]) => [head, head.map(() => "---"), ...rows].map((r) => `| ${r.join(" | ")} |`).join("\n");
 
 export function markdown(results: VariantResult[]): string {
@@ -41,7 +41,7 @@ export function markdown(results: VariantResult[]): string {
   const done = results.filter((v) => !v.skipped);
   const skipped = results.filter((v) => v.skipped).map((v) => `- ${name(v)}: not recorded: ${v.skipped}`);
   return [
-    "# Hub workload", "", "Milliseconds are median / 95th percentile. One machine; nothing here is projected to another.", ...(skipped.length ? ["", ...skipped] : []), "",
+    "# Hub workload", "", "Milliseconds are median / 95th percentile (samples). One machine; nothing here is projected to another.", ...(skipped.length ? ["", ...skipped] : []), "",
     "## Shared map read", "",
     "The map reads and hub actions below, by the shared-map setting. Variants with the engine present are listed too, so its effect on traffic can be seen.", "",
     table(["Variant", "Map, idle", "SQL per map read", "CPU ms per map read", "Map, during actions", "Action, alone", "Action, with map readers", "SQL per action"],
@@ -49,7 +49,7 @@ export function markdown(results: VariantResult[]): string {
     "", "## Engine", "",
     "The engine replaces nothing in Frontier: it only watches. So it can only add cost here, and this table is that cost.",
     "An action's request time also includes building the view of the whole history, with or without the engine.", "",
-    table(["Variant", "Frontier's functions", "Whole action request", "Accepted / refused", "Simulated hours", "Engine events per simulated hour"],
+    table(["Variant", "Frontier's functions", "Whole action request", "Steps done / refused (done includes constructions finishing and sabotage ending)", "Simulated hours", "Engine events per simulated hour"],
       done.map((v) => [name(v), ms(v.alone.game), ms(v.alone.actions), `${v.accepted} / ${v.refused}`, v.simulatedHours.toFixed(1), v.engineEvents === null ? "not measured" : (v.engineEvents / v.simulatedHours).toFixed(2)])),
     ...done.filter((v) => v.engineByLength.length).flatMap((v) => ["", `### Engine time against history length: ${name(v)}`, "",
       table(["Events in history", "Engine compute, median", "Engine round trip, median", "Samples"], v.engineByLength.map((b) => [`${b.from} to ${b.to}`, b.computeMs.toFixed(2), b.roundTripMs.toFixed(2), String(b.samples)]))]),
