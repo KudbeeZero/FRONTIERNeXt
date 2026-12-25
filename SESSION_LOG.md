@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #355
-- **PR Title:** fix(ui): name the network from ALGORAND_NETWORK, not a hardcoded "Algorand TestNet"
-- **Merge SHA:** 600c9da756a920f695f591b1eb8b3cb84999772e
-- **Date/Time (UTC):** 2026-12-25T08:48:54Z
-- **Files Changed:** artifacts/frontier-al/client/src/hooks/useBlockchainActions.ts,artifacts/frontier-al/client/src/lib/purchaseMode.ts,artifacts/frontier-al/script/guards/networkLabelHardcoded.spec.ts,artifacts/frontier-al/server/routes.ts,artifacts/frontier-al/shared/networkName.spec.ts,artifacts/frontier-al/shared/networkName.ts,session-notes/2026-12-25-network-label-from-config.md
+- **PR Number:** #356
+- **PR Title:** fix(ui): explain a missing WebGL context instead of a bare "Something went wrong"
+- **Merge SHA:** 1f5fd7c52d2be18b090ac1e63653af421360f847
+- **Date/Time (UTC):** 2026-12-25T08:55:30Z
+- **Files Changed:** artifacts/frontier-al/client/src/components/ErrorBoundary.test.tsx,artifacts/frontier-al/client/src/components/ErrorBoundary.tsx,session-notes/2026-12-25-no-webgl-guidance.md
