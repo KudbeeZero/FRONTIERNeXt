@@ -14,6 +14,7 @@ import {
   type LabConstruction,
   type LabDecimal,
   type LabDiff,
+  type LabHorizon,
   type LabRun,
   type LabSide,
   type LabState,
@@ -64,7 +65,11 @@ export interface RunView {
   origin: "experiment" | "test-fixture" | "none";
   originLabel: string | null;
   problems: string[];
+  /** The run's own free text, never the panel's statement; null when it only repeats an unavailable reason. */
   reason: string | null;
+  reasonLabel: string | null;
+  /** How much simulated time the result covers; null unless the run obeys the contract. */
+  simulatedTime: string | null;
   unavailable: { reference: string | null; continuum: string | null };
   parity: string | null;
   rows: RowView[];
@@ -108,6 +113,8 @@ const TONES: Record<LabVerdict, Tone> = {
 
 const unsupportedCell = (): Cell => ({ text: LAB_UNSUPPORTED_TEXT, key: LAB_UNSUPPORTED_TEXT });
 
+const SIMULATED_WORDS: Record<LabHorizon, string> = { "1h": "1 hour", "24h": "24 hours", "7d": "7 days", "30d": "30 days" };
+
 /** Display only; instants longer than 15 digits are shown as the raw string. */
 function instant(ms: string): string {
   if (ms.length > 15) return ms;
@@ -148,14 +155,14 @@ function pin(side: LabSide, key: "appSha" | "engineSha" | "engineMode" | "origin
 function emptyView(verdict: LabVerdict, problems: string[]): RunView {
   return {
     verdict, tone: TONES[verdict], headline: HEADLINES[verdict](null), status: null, representationSummary: null, testFixture: false, testFixtureLabel: null, origin: "none", originLabel: null,
-    problems, reason: null, unavailable: { reference: null, continuum: null }, parity: null, rows: [], diffs: [],
+    problems, reason: null, reasonLabel: null, simulatedTime: null, unavailable: { reference: null, continuum: null }, parity: null, rows: [], diffs: [],
     unreportedDifferences: [], unsupported: [], versions: [], meta: [], fixture: null, timing: [], timingNote: LAB_TIMING_NOTE,
   };
 }
 
 const HEADLINES: Record<LabVerdict, (run: LabRun | null) => string> = {
   EXPERIMENTAL_PASS: () => "EXACT MATCH — every compared field is identical",
-  MISMATCH: (r) => `MISMATCH — ${r ? r.parity.differing : 0} field${r?.parity.differing === 1 ? "" : "s"} differ`,
+  MISMATCH: (r) => `MISMATCH — ${r ? r.parity.differing : 0} ${r?.parity.differing === 1 ? "field differs" : "fields differ"}`,
   UNSUPPORTED: () => "UNSUPPORTED — part of this run is outside what the engine supports",
   UNAVAILABLE: () => "UNAVAILABLE — the engine did not run",
   FAILED: () => "FAILED — the run did not complete",
@@ -237,6 +244,10 @@ export function buildRunView(raw: unknown): RunView {
   const reported = diffs.filter((d) => d.kind !== "unsupported").length;
   const representationSummary = representationOnly === 0 ? null
     : `${representationOnly} of ${reported} difference${reported === 1 ? "" : "s"} round${representationOnly === 1 ? "s" : ""} to the same float64 as Frontier's value: representation only. None is an exact mathematical match.`;
+  const repeatsUnavailable = run.reason !== null && (run.reason === r.unavailableReason || run.reason === c.unavailableReason);
+  const reason = repeatsUnavailable ? null : run.reason;
+  const reasonLabel = reason === null ? null : verdict === "CONTRACT_VIOLATION" ? "The run's own claim (not trusted)" : "Recorded reason";
+  const simulatedTime = verdict === "CONTRACT_VIOLATION" ? null : `Simulated time: ${SIMULATED_WORDS[run.horizon]} (${instant(run.t0Ms)} → ${instant(run.targetMs)})`;
   const origin: RunView["origin"] = ev.testFixture ? "test-fixture" : "experiment";
   const originLabel = ev.testFixture ? LAB_TEST_FIXTURE_LABEL : verdict === "CONTRACT_VIOLATION"
     ? "EXPERIMENT — claimed as a recorded run, but it breaks the result rules, so nothing here is vouched for"
@@ -244,7 +255,7 @@ export function buildRunView(raw: unknown): RunView {
   return {
     verdict, tone: TONES[verdict], headline: HEADLINES[verdict](run), status: run.status, representationSummary,
     testFixture: ev.testFixture, testFixtureLabel: ev.testFixture ? LAB_TEST_FIXTURE_LABEL : null, origin, originLabel,
-    problems, reason: run.reason,
+    problems, reason, reasonLabel, simulatedTime,
     unavailable: { reference: r.available ? null : r.unavailableReason, continuum: c.available ? null : c.unavailableReason },
     parity: `${p.compared} compared · ${p.exact} exact · ${p.differing} differing · ${p.unsupported} unsupported`,
     rows, diffs, unreportedDifferences: unreported, unsupported: [...run.unsupported],

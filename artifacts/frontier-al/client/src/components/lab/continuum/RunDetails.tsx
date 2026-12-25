@@ -44,7 +44,13 @@ export function RunDetails({ view }: { view: RunView }) {
             {view.testFixtureLabel ? <span data-testid="lab-test-fixture">{view.testFixtureLabel}</span> : view.originLabel}
           </p>
         )}
-        {view.reason && <p className="mt-2 text-sm break-words">{view.reason}</p>}
+        {view.simulatedTime && <p data-testid="lab-simulated-time" className="mt-1 break-words text-xs text-foreground/80">{view.simulatedTime}</p>}
+        {view.reason && (
+          <p data-testid="lab-reason" className="mt-2 break-words text-sm">
+            <span className="font-semibold">{view.reasonLabel}: </span>
+            {view.reason}
+          </p>
+        )}
         {view.unavailable.reference && <p className="mt-1 text-sm break-words">Frontier reference unavailable: {view.unavailable.reference}</p>}
         {view.unavailable.continuum && <p className="mt-1 text-sm break-words">Continuum unavailable: {view.unavailable.continuum}</p>}
         {view.problems.length > 0 && (

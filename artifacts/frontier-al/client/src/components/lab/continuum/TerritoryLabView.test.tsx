@@ -7,7 +7,7 @@ import { parseLabCatalog } from "@/lib/continuumLab/guards";
 import { buildRunView } from "@/lib/continuumLab/viewModel";
 import { LAB_AXIS_CORRECTNESS, LAB_BANNER, LAB_DENSITY_TEXT, LAB_FOOTNOTE, LAB_GUIDE, LAB_NO_RUN_TEXT, LAB_OFF_TEXT } from "@/lib/continuumLab/strings";
 import type { LabPageState, RunPanelState } from "@/lib/continuumLab/pageLoad";
-import { fixtureRun, syntheticNumericMismatch, syntheticRealEnginePass, syntheticUnsupportedExperiment } from "@/lib/continuumLab/testSupport";
+import { fixtureRun, syntheticAtHorizon, syntheticNumericMismatch, syntheticRealEnginePass, syntheticUnsupportedExperiment } from "@/lib/continuumLab/testSupport";
 import { TerritoryLabView } from "./TerritoryLabView";
 
 const parsed = parseLabCatalog({
@@ -277,5 +277,30 @@ describe("same float64 is not mathematical equality", () => {
     const row = h.slice(h.indexOf('data-row="stock.iron"'), h.indexOf('data-row="stock.fuel"'));
     expect(row).toMatch(/break-all[^"]*"[^>]*>[^<]*416\.3199999999999/);
     expect(h).toMatch(/break-all[^"]*">residual /);
+  });
+});
+
+describe("horizons and reasons on the page", () => {
+  const count = (h: string, s: string) => h.split(s).length - 1;
+  it("the verdict box says how much simulated time the result covers", () => {
+    expect(html(on(ready(syntheticAtHorizon("30d")), "tf-mismatch-iron"))).toContain("Simulated time: 30 days");
+  });
+  it("a failed run's reason appears once, not twice", () => {
+    const run = fixtureRun("lab-tf-failed-adapter-24h");
+    expect(count(html(on(ready(run), "tf-failed-adapter")), run.reason!)).toBe(1);
+  });
+  it("the run's own reason is visibly attributed to the run", () => {
+    const run = syntheticNumericMismatch([{ resource: "fuel", frontier: 457, continuum: "457.500000" }]);
+    run.reason = "REASON-FROM-THE-RUN";
+    expect(html(on(ready(run), "tf-mismatch-iron"))).toMatch(/data-testid="lab-reason"[^>]*>(<span[^>]*>)?Recorded reason[\s\S]{0,80}REASON-FROM-THE-RUN/);
+  });
+  it("a fixture that only has a 30d run can only be opened at 30d", () => {
+    const run = syntheticAtHorizon("30d");
+    run.fixture = { ...run.fixture, id: "synthetic-long" };
+    const p = parseLabCatalog({ schema: CONTINUUM_LAB_SCHEMA, runs: [{ runId: run.runId, fixture: run.fixture, horizon: run.horizon, status: run.status, continuumProvenance: "real-engine" }] });
+    if (!p.ok) throw new Error("catalog");
+    const h = html({ gate: "on", status, catalog: p.catalog, selection: { fixtureId: "synthetic-long", horizon: "30d" }, unknownRunParam: false, run: ready(run) });
+    const enabled = [...h.matchAll(/<button[^>]*data-horizon="(\w+)"[^>]*>/g)].filter((m) => !/\sdisabled(=""|\s|>)/.test(m[0])).map((m) => m[1]);
+    expect(enabled).toEqual(["30d"]);
   });
 });

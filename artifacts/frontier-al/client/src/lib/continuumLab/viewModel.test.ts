@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LAB_TEST_FIXTURE_LABEL } from "@shared/continuumLabFixtures";
 import { buildRunView } from "./viewModel";
 import { float64ExactDecimal, labDecimalSub } from "@shared/continuumLab";
-import { dec, fixtureRun, syntheticNumericMismatch, syntheticRealEnginePass, syntheticSemanticFraction, syntheticUnsupportedExperiment } from "./testSupport";
+import { dec, fixtureRun, syntheticAtHorizon, syntheticNumericMismatch, syntheticRealEnginePass, syntheticSemanticFraction, syntheticUnsupportedExperiment } from "./testSupport";
 
 const row = (v: ReturnType<typeof buildRunView>, path: string) => v.rows.find((r) => r.path === path)!;
 
@@ -112,7 +112,8 @@ describe("unavailable, failed and timed-out runs", () => {
   });
   it.each([["lab-tf-failed-adapter-24h", /rejected/], ["lab-tf-timeout-24h", /5000 ms/]])("%s shows its reason", (id, re) => {
     const v = buildRunView(fixtureRun(id));
-    expect(v.reason).toMatch(re);
+    // visible either as the recorded reason or, when identical, only as the unavailable reason
+    expect(`${v.reason ?? ""} ${v.unavailable.continuum ?? ""}`).toMatch(re);
     expect(row(v, "stock.iron").continuum).toBe("unavailable");
   });
 });
@@ -496,5 +497,58 @@ describe("an experiment that breaks the contract is not vouched for", () => {
   });
   it("a well-formed experiment still says so", () => {
     expect(buildRunView(syntheticRealEnginePass()).originLabel).toMatch(/actual engines/i);
+  });
+});
+
+describe("headline grammar", () => {
+  it("one differing field 'differs'; several 'differ'", () => {
+    expect(buildRunView(syntheticNumericMismatch([{ resource: "fuel", frontier: 457, continuum: "457.500000" }])).headline).toBe("MISMATCH — 1 field differs");
+    expect(buildRunView(syntheticNumericMismatch([{ resource: "fuel", frontier: 457, continuum: "457.500000" }, { resource: "food", frontier: 180, continuum: "181.000000" }])).headline).toBe("MISMATCH — 2 fields differ");
+  });
+});
+
+describe("simulated time is stated with the verdict", () => {
+  it.each([
+    ["1h", "1 hour"], ["24h", "24 hours"], ["7d", "7 days"], ["30d", "30 days"],
+  ] as const)("%s reads as %s, with its start and target", (h, words) => {
+    const v = buildRunView(syntheticAtHorizon(h));
+    expect(v.verdict).toBe("EXPERIMENTAL_PASS");
+    expect(v.simulatedTime).toContain(`Simulated time: ${words}`);
+    expect(v.simulatedTime).toContain("2027-01-01 00:00:00 UTC");
+  });
+  it("is not claimed for a run that breaks the contract or cannot be read", () => {
+    const run = syntheticAtHorizon("7d"); run.targetMs = run.t0Ms;
+    expect(buildRunView(run).simulatedTime).toBeNull();
+    expect(buildRunView({}).simulatedTime).toBeNull();
+  });
+});
+
+describe("the run's recorded reason", () => {
+  it("two different texts (timeout fixture) are both kept", () => {
+    const v = buildRunView(fixtureRun("lab-tf-timeout-24h"));
+    expect(v.reason).toMatch(/exceeded the 5000 ms budget/);
+    expect(v.unavailable.continuum).toMatch(/Timed out after 5000 ms/);
+  });
+  it("a reason identical to the unavailable reason is shown once", () => {
+    const run = fixtureRun("lab-tf-failed-adapter-24h");
+    expect(run.reason).toBe(run.continuum.unavailableReason);
+    const v = buildRunView(run);
+    expect(v.unavailable.continuum).toBe(run.reason);
+    expect(v.reason).toBeNull();
+  });
+  it("a different reason is kept and labelled as the run's own", () => {
+    const run = syntheticNumericMismatch([{ resource: "fuel", frontier: 457, continuum: "457.500000" }]);
+    run.reason = "one field differs";
+    const v = buildRunView(run);
+    expect(v.reason).toBe("one field differs");
+    expect(v.reasonLabel).toBe("Recorded reason");
+  });
+  it("on a run that breaks the contract it is labelled as an untrusted claim", () => {
+    const run = syntheticRealEnginePass();
+    run.reason = "everything matches";
+    run.targetMs = run.t0Ms;
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("CONTRACT_VIOLATION");
+    expect(v.reasonLabel).toBe("The run's own claim (not trusted)");
   });
 });

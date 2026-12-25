@@ -3,7 +3,7 @@
  * builds a payload INSIDE a test to prove that the green state is reachable only through the full
  * contract rule, and it is named so in every test that uses it.
  */
-import { CONTINUUM_LAB_SCHEMA, float64ExactDecimal, labDecimalSub, type LabDecimal, type LabRun, type LabSide, type LabState } from "@shared/continuumLab";
+import { CONTINUUM_LAB_SCHEMA, LAB_HORIZON_MS, float64ExactDecimal, labDecimalSub, type LabHorizon, type LabDecimal, type LabRun, type LabSide, type LabState } from "@shared/continuumLab";
 import { LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
 
 export const fixtureRun = (id: string): LabRun => {
@@ -107,5 +107,15 @@ export const syntheticNumericMismatch = (diffs: { resource: "iron" | "fuel" | "c
     return { path: `stock.${d.resource}` as const, kind: "numeric" as const, reference, continuum, rawResidual: labDecimalSub(continuum, reference).value, semanticReason: null, sameFloat64: Number(continuum.value) === Number(reference.value) };
   });
   run.parity = { compared: 14, exact: 14 - diffs.length, differing: diffs.length, unsupported: 0 };
+  return run;
+};
+
+/** SYNTHETIC, built in a test: the exact-match run stretched to another recorded horizon. */
+export const syntheticAtHorizon = (horizon: LabHorizon): LabRun => {
+  const run = syntheticRealEnginePass();
+  run.runId = `lab-synthetic-pass-${horizon}`;
+  run.horizon = horizon;
+  run.targetMs = String(BigInt(run.t0Ms) + BigInt(LAB_HORIZON_MS[horizon]));
+  for (const s of [run.reference, run.continuum]) { s.state!.atMs = run.targetMs; s.state!.accruedAtMs = run.targetMs; }
   return run;
 };
