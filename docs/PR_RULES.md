@@ -20,7 +20,7 @@ this file wins for pull requests, branches, CI and coordination.
   two-PR limit. Financial PRs (#302 and any funds/ASA/auth change) never join a stack.
 - **Maximise each PR.** Group the implementation, its tests, its docs and its evidence for one
   concern in one PR; do not open a PR for every minor task and do not manufacture PRs.
-- **One logical concern per PR.** A stack is how a large concern is split honestly.
+- **One logical concern per PR.** A coherent milestone may contain multiple parallel work packages owned by different agents. Integrate them into the lead-owned PR rather than opening a PR per contributor. A stack is how a large concern is split honestly; unrelated concerns and financial work must still follow their own rules.
 
 ## 2. Size
 
@@ -148,6 +148,8 @@ independent reviews in §6.
   pass. Those gates are read-only checks on enablement, not conditions for merging.
 
 ## 7. Agent coordination (shared checkout)
+
+**Parallel contribution (owner, 2026-12-25):** Claude 1 is the lead and sole integration/merge owner. Claude 2 and Kilo may work concurrently on distinct packages in the same coherent PR using their existing clones and separate contributor branches off a pinned common base. The lead assigns exclusive file paths, interfaces and service ownership before work starts. Contributors deliver exact committed SHAs and evidence; the lead reviews and integrates their commits into the single PR, verifies the final combined head and merges only after §6. Contributors do not open duplicate PRs, push to the lead branch, or merge. No change to PR limits, financial gates or deployment authority. See [AGENT_TEAM_OPERATING_MODEL.md](./AGENT_TEAM_OPERATING_MODEL.md) and the root role cards.
 
 - **Only one implementation agent modifies the shared checkout at a time.**
   Other agents perform read-only reviews.
