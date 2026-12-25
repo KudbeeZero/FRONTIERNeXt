@@ -1,5 +1,5 @@
 import type { RunView, Tone } from "@/lib/continuumLab/viewModel";
-import { LAB_DENSITY_TEXT } from "@/lib/continuumLab/strings";
+import { LAB_AXIS_CORRECTNESS, LAB_AXIS_PERFORMANCE, LAB_DENSITY_TEXT, LAB_GUIDE, LAB_NOT_MEASURED, LAB_PENDING_EVIDENCE, LAB_PENDING_STATUS } from "@/lib/continuumLab/strings";
 
 export const TONE_CLASS: Record<Tone, string> = {
   green: "border-emerald-500/50 bg-emerald-500/10 text-emerald-300",
@@ -35,9 +35,15 @@ function Section({ title, children, testId }: { title: string; children: React.R
 export function RunDetails({ view }: { view: RunView }) {
   return (
     <div className="space-y-3" data-testid="lab-run">
+      <p data-testid="lab-guide" className="rounded-md border border-border/60 bg-card/40 p-3 text-sm text-muted-foreground">{LAB_GUIDE}</p>
+      <p data-testid="lab-axis-correctness" className="pt-1 font-display text-xs font-bold uppercase tracking-widest text-foreground/90">{LAB_AXIS_CORRECTNESS}</p>
       <div data-testid="lab-verdict" data-tone={view.tone} data-verdict={view.verdict} className={`rounded-md border p-3 sm:p-4 ${TONE_CLASS[view.tone]}`}>
         <p className="font-display text-sm uppercase tracking-wide break-words">{view.headline}</p>
-        {view.testFixtureLabel && <p data-testid="lab-test-fixture" className="mt-1 text-xs font-semibold tracking-wide break-words">{view.testFixtureLabel}</p>}
+        {view.originLabel && (
+          <p data-testid="lab-origin" data-origin={view.origin} className="mt-1 text-xs font-semibold tracking-wide break-words">
+            {view.testFixtureLabel ? <span data-testid="lab-test-fixture">{view.testFixtureLabel}</span> : view.originLabel}
+          </p>
+        )}
         {view.reason && <p className="mt-2 text-sm break-words">{view.reason}</p>}
         {view.unavailable.reference && <p className="mt-1 text-sm break-words">Frontier reference unavailable: {view.unavailable.reference}</p>}
         {view.unavailable.continuum && <p className="mt-1 text-sm break-words">Continuum unavailable: {view.unavailable.continuum}</p>}
@@ -51,17 +57,17 @@ export function RunDetails({ view }: { view: RunView }) {
 
       {view.rows.length > 0 && (
         <Section title="Frontier reference beside Continuum" testId="lab-compare">
-          <div className="grid grid-cols-[minmax(5.5rem,0.9fr)_minmax(0,1.2fr)_minmax(0,1.2fr)] gap-x-2 text-sm">
+          <div className="grid grid-cols-[minmax(7.75rem,0.9fr)_minmax(0,1.1fr)_minmax(0,1.1fr)] gap-x-2 text-sm">
             <div className="py-1 text-xs uppercase tracking-wide text-muted-foreground">Field</div>
             <div className="py-1 text-xs uppercase tracking-wide text-muted-foreground">Frontier reference</div>
             <div className="py-1 text-xs uppercase tracking-wide text-muted-foreground">Continuum</div>
             {view.rows.map((r) => (
               <div key={r.path} data-row={r.path} data-marker={r.marker} className={`col-span-3 grid grid-cols-subgrid border-t border-border/40 py-1.5 ${MARKER_CLASS[r.marker]}`}>
-                <div className="break-words text-muted-foreground">{r.label}</div>
+                <div data-testid="lab-row-label" className="break-normal text-muted-foreground [hyphens:none]">{r.label}</div>
                 <div className="break-words font-mono text-xs sm:text-sm">{r.reference}</div>
                 <div className="break-words font-mono text-xs sm:text-sm">
                   {r.continuum}
-                  {r.marker !== "none" && <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-red-300">{MARKER_TEXT[r.marker]}</span>}
+                  {r.marker !== "none" && !(r.marker === "unsupported" && r.continuum === "UNSUPPORTED") && <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-red-300">{MARKER_TEXT[r.marker]}</span>}
                   {r.residual !== null && <span className="mt-0.5 block break-all text-[11px] text-muted-foreground">residual {r.residual}</span>}
                   {r.representation && <span data-testid="lab-same-float64" className="mt-0.5 block text-[11px] text-amber-300">{r.representation}</span>}
                 </div>
@@ -120,7 +126,7 @@ export function RunDetails({ view }: { view: RunView }) {
       )}
 
       {view.timing.length > 0 && (
-        <Section title="Timing" testId="lab-timing">
+        <Section title={LAB_AXIS_PERFORMANCE} testId="lab-timing">
           <div className="grid grid-cols-4 gap-x-2 text-sm">
             <div />
             <div className="text-xs uppercase tracking-wide text-muted-foreground">Compute</div>
@@ -129,9 +135,9 @@ export function RunDetails({ view }: { view: RunView }) {
             {view.timing.map((t) => (
               <div key={t.side} className="col-span-4 grid grid-cols-subgrid border-t border-border/40 py-1">
                 <div className="text-muted-foreground">{t.side}</div>
-                <div className="font-mono text-xs">{t.compute}</div>
-                <div className="font-mono text-xs">{t.adapter}</div>
-                <div className="font-mono text-xs">{t.total}</div>
+                {[t.compute, t.adapter, t.total].map((x, i) => (
+                  <div key={i} data-timing={x === LAB_NOT_MEASURED ? "missing" : "measured"} className={x === LAB_NOT_MEASURED ? "text-xs italic text-muted-foreground" : "font-mono text-xs"}>{x}</div>
+                ))}
               </div>
             ))}
           </div>
@@ -139,8 +145,16 @@ export function RunDetails({ view }: { view: RunView }) {
         </Section>
       )}
 
-      <Section title="Wake rate, replay depth, density and drift" testId="lab-density">
+      <Section title="Performance at scale and replay — not measured yet" testId="lab-density">
         <p className="text-sm text-muted-foreground">{LAB_DENSITY_TEXT}</p>
+        <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+          {LAB_PENDING_EVIDENCE.map((k) => (
+            <li key={k} data-pending={k} className="flex flex-col gap-0.5 rounded border border-border/40 px-2 py-1 sm:flex-row sm:justify-between sm:gap-x-3">
+              <span>{k}</span>
+              <span className="text-xs italic text-muted-foreground">{LAB_PENDING_STATUS}</span>
+            </li>
+          ))}
+        </ul>
       </Section>
     </div>
   );

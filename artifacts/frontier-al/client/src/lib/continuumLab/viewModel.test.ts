@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LAB_TEST_FIXTURE_LABEL } from "@shared/continuumLabFixtures";
 import { buildRunView } from "./viewModel";
 import { float64ExactDecimal } from "@shared/continuumLab";
-import { dec, fixtureRun, syntheticRealEnginePass } from "./testSupport";
+import { dec, fixtureRun, syntheticRealEnginePass, syntheticSemanticFraction, syntheticUnsupportedExperiment } from "./testSupport";
 
 const row = (v: ReturnType<typeof buildRunView>, path: string) => v.rows.find((r) => r.path === path)!;
 
@@ -167,6 +167,108 @@ describe("nothing in the view carries a path", () => {
   });
 });
 
+describe("unsupported fields (a recorded run whose engine does not model reward progress)", () => {
+  const view = () => buildRunView(syntheticUnsupportedExperiment());
+  it("shows UNSUPPORTED in the Continuum column, never the engine's placeholder value", () => {
+    const r = row(view(), "rewardProgress");
+    expect(r.continuum).toBe("UNSUPPORTED");
+    expect(r.marker).toBe("unsupported");
+    expect(r.reference).toBe("6");
+  });
+  it("shows UNSUPPORTED in the differences list too, not a dash or a number", () => {
+    const d = view().diffs.find((x) => x.path === "rewardProgress")!;
+    expect(d.continuum).toBe("UNSUPPORTED");
+    expect(d.reference).toBe("6");
+  });
+  it("the verdict is UNSUPPORTED (amber), and the other 13 rows keep their exact values", () => {
+    const v = view();
+    expect(v.verdict).toBe("UNSUPPORTED");
+    expect(v.tone).toBe("amber");
+    expect(v.rows.filter((r) => r.marker === "none")).toHaveLength(13);
+    expect(v.unreportedDifferences).toEqual([]);
+  });
+  it("the headline does not say the reference lacks support", () => {
+    expect(view().headline).not.toMatch(/neither side/i);
+    expect(view().headline).toMatch(/UNSUPPORTED/);
+  });
+  it("a path listed as unsupported without a diff entry also shows UNSUPPORTED on the Continuum side", () => {
+    const run = syntheticUnsupportedExperiment();
+    run.diffs = [];
+    const v = buildRunView(run);
+    expect(row(v, "rewardProgress").continuum).toBe("UNSUPPORTED");
+    expect(row(v, "rewardProgress").marker).toBe("unsupported");
+  });
+});
+
+describe("experiment or test fixture: always stated", () => {
+  it("a recorded experiment with both engines real says so and is not labelled a test fixture", () => {
+    const v = buildRunView(syntheticUnsupportedExperiment());
+    expect(v.origin).toBe("experiment");
+    expect(v.originLabel).toMatch(/^EXPERIMENT/);
+    expect(v.originLabel).toMatch(/recorded/i);
+    expect(v.testFixture).toBe(false);
+  });
+  it("an experiment whose Continuum side did not run says the engine did not run", () => {
+    const run = syntheticUnsupportedExperiment();
+    run.continuum = { ...run.continuum, available: false, unavailableReason: "a construction completes inside the window", engineSha: null, engineMode: null, originalRepresentation: null, state: null, timing: null };
+    run.diffs = [];
+    run.parity = { compared: 0, exact: 0, differing: 0, unsupported: 0 };
+    run.unsupported = ["construction-boundary"];
+    const v = buildRunView(run);
+    expect(v.origin).toBe("experiment");
+    expect(v.originLabel).toMatch(/did not run/i);
+  });
+  it("every shared fixture is a test fixture and never an experiment", () => {
+    for (const id of ["lab-tf-mismatch-iron-24h", "lab-tf-unsupported-reward-24h", "lab-tf-pass-without-engine-24h"]) {
+      const v = buildRunView(fixtureRun(id));
+      expect(v.origin).toBe("test-fixture");
+      expect(v.originLabel).toBe(LAB_TEST_FIXTURE_LABEL);
+      expect(v.originLabel).not.toMatch(/^EXPERIMENT /);
+    }
+  });
+  it("an invalid payload has no origin", () => {
+    expect(buildRunView({ nope: 1 }).origin).toBe("none");
+  });
+  it("timing notes: an experiment's total includes process start-up; a fixture's timings are not measurements", () => {
+    expect(buildRunView(syntheticUnsupportedExperiment()).timingNote).toMatch(/start-up/i);
+    expect(buildRunView(fixtureRun("lab-tf-mismatch-iron-24h")).timingNote).toMatch(/not measurements/i);
+    expect(buildRunView(syntheticUnsupportedExperiment()).timingNote).toMatch(/single territory/i);
+  });
+});
+
+describe("provenance of a side that did not run", () => {
+  it("says so next to the provenance, so a side that never ran is not shown as plain real-engine", () => {
+    const run = syntheticUnsupportedExperiment();
+    run.continuum = { ...run.continuum, available: false, unavailableReason: "a construction completes inside the window", engineSha: null, engineMode: null, originalRepresentation: null, state: null, timing: null };
+    run.diffs = [];
+    run.parity = { compared: 0, exact: 0, differing: 0, unsupported: 0 };
+    run.unsupported = ["construction-boundary"];
+    const prov = buildRunView(run).versions.find((x) => x.label === "Provenance")!;
+    expect(prov.reference).toBe("real-engine");
+    expect(prov.continuum).toBe("real-engine (did not run)");
+  });
+});
+
+describe("a semantic difference on a decimal field: the diff holds the truth, not the state placeholder", () => {
+  it("the row shows the exact value the difference reports, never the engine's placeholder 0", () => {
+    const v = buildRunView(syntheticSemanticFraction());
+    const r = row(v, "rewardProgress");
+    expect(v.verdict).toBe("MISMATCH");
+    expect(r.marker).toBe("semantic");
+    expect(r.continuum).toBe("375/98");
+    expect(r.reference).toBe("3.82653061224489743352705772849731147289276123046875");
+  });
+  it("a semantic difference on construction keeps the readable state text in the row", () => {
+    const v = buildRunView(fixtureRun("lab-tf-semantic-construction-24h"));
+    expect(row(v, "construction").continuum).toMatch(/level 2/);
+  });
+  it("a numeric difference keeps the state values in its row", () => {
+    const v = buildRunView(fixtureRun("lab-tf-mismatch-iron-24h"));
+    expect(row(v, "stock.iron").continuum).not.toBe("UNSUPPORTED");
+    expect(row(v, "stock.iron").marker).toBe("numeric");
+  });
+});
+
 describe("an unsupported field never shows a placeholder value", () => {
   /** SYNTHETIC, built in this test: the shape the real-engine adapter records when the engine does not model a field. */
   const unsupportedReward = () => {
@@ -236,5 +338,69 @@ describe("continuum-lab/2: a representation-only difference is named, still red,
     expect(r.representation).toMatch(/same float64/i);
     expect(v.diffs[0].representation).toMatch(/same float64/i);
     expect(v.rows.find((x) => x.path === "stock.fuel")!.representation).toBeNull();
+  });
+});
+
+describe("a missing measurement never looks like zero", () => {
+  it("absent timings read 'not measured', never '0 ms'", () => {
+    const run = syntheticRealEnginePass();
+    run.continuum.timing = null;
+    run.reference.timing = { computeMs: dec("0.200"), adapterMs: null, totalMs: dec("0.200") };
+    const v = buildRunView(run);
+    const cont = v.timing.find((t) => t.side === "Continuum")!;
+    const ref = v.timing.find((t) => t.side === "Frontier reference")!;
+    expect([cont.compute, cont.adapter, cont.total]).toEqual(["not measured", "not measured", "not measured"]);
+    expect(ref.adapter).toBe("not measured");
+    expect(ref.compute).toBe("0.200 ms");
+  });
+  it("a measured zero stays visibly a measurement, distinct from a missing one", () => {
+    const run = syntheticRealEnginePass();
+    run.reference.timing = { computeMs: dec("0"), adapterMs: null, totalMs: dec("0") };
+    const ref = buildRunView(run).timing.find((t) => t.side === "Frontier reference")!;
+    expect(ref.compute).toBe("0 ms");
+    expect(ref.adapter).toBe("not measured");
+  });
+  it("a side that did not run has no timing figures at all", () => {
+    const run = syntheticUnsupportedExperiment();
+    run.continuum = { ...run.continuum, available: false, unavailableReason: "did not run", engineSha: null, engineMode: null, originalRepresentation: null, state: null, timing: null };
+    run.diffs = []; run.parity = { compared: 0, exact: 0, differing: 0, unsupported: 0 }; run.unsupported = ["x"];
+    const cont = buildRunView(run).timing.find((t) => t.side === "Continuum")!;
+    expect(`${cont.compute} ${cont.adapter} ${cont.total}`).not.toMatch(/\d/);
+  });
+});
+
+describe("duplicate difference paths (FI 1: the shared validator accepts them; the panel must not hide that)", () => {
+  const dup = () => {
+    const run = fixtureRun("lab-tf-mismatch-iron-24h");
+    run.diffs = [run.diffs[0], JSON.parse(JSON.stringify(run.diffs[0]))];
+    return run;
+  };
+  it("is reported as a problem and can never be green", () => {
+    const v = buildRunView(dup());
+    expect(v.problems.join(" ")).toMatch(/more than once|duplicate/i);
+    expect(v.tone).not.toBe("green");
+  });
+  it("still lists every reported difference", () => {
+    expect(buildRunView(dup()).diffs).toHaveLength(2);
+  });
+});
+
+describe("the verdict comes from the contract rule, never from the raw status (FI 2)", () => {
+  it("a run whose raw status is PASS but which breaks the rules is red and has no exact-match wording", () => {
+    const run = fixtureRun("lab-tf-pass-without-engine-24h");
+    expect(run.status).toBe("PASS");
+    const v = buildRunView(run);
+    expect(v.tone).toBe("red");
+    expect(v.headline).not.toMatch(/EXACT MATCH/);
+  });
+});
+
+describe("correctness and performance are separate questions", () => {
+  it("a green run keeps its performance numbers out of the verdict", () => {
+    const run = syntheticRealEnginePass();
+    run.continuum.timing = { computeMs: dec("999.000"), adapterMs: dec("999.000"), totalMs: dec("999.000") };
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("EXPERIMENTAL_PASS");
+    expect(v.headline).not.toMatch(/ms|fast|slow|speed/i);
   });
 });

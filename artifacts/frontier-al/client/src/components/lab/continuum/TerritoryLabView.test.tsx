@@ -5,9 +5,9 @@ import { CONTINUUM_LAB_SCHEMA, LAB_HORIZONS, type LabRun, type LabStatus } from 
 import { LAB_TEST_FIXTURE_LABEL, LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
 import { parseLabCatalog } from "@/lib/continuumLab/guards";
 import { buildRunView } from "@/lib/continuumLab/viewModel";
-import { LAB_BANNER, LAB_DENSITY_TEXT, LAB_FOOTNOTE, LAB_NO_RUN_TEXT, LAB_OFF_TEXT } from "@/lib/continuumLab/strings";
+import { LAB_AXIS_CORRECTNESS, LAB_BANNER, LAB_DENSITY_TEXT, LAB_FOOTNOTE, LAB_GUIDE, LAB_NO_RUN_TEXT, LAB_OFF_TEXT } from "@/lib/continuumLab/strings";
 import type { LabPageState, RunPanelState } from "@/lib/continuumLab/pageLoad";
-import { fixtureRun, syntheticRealEnginePass } from "@/lib/continuumLab/testSupport";
+import { fixtureRun, syntheticRealEnginePass, syntheticUnsupportedExperiment } from "@/lib/continuumLab/testSupport";
 import { TerritoryLabView } from "./TerritoryLabView";
 
 const parsed = parseLabCatalog({
@@ -152,5 +152,110 @@ describe("a run", () => {
     expect(h).not.toContain("private/research");
     expect(h).not.toContain("<script>");
     expect(h).toContain("&lt;script&gt;");
+  });
+});
+
+describe("experiments next to test fixtures", () => {
+  const exRun = syntheticUnsupportedExperiment();
+  const exCatalog = (() => {
+    const p = parseLabCatalog({
+      schema: CONTINUUM_LAB_SCHEMA,
+      runs: [exRun, ...LAB_TEST_FIXTURE_RUNS].map((x) => ({ runId: x.runId, fixture: x.fixture, horizon: x.horizon, status: x.status, continuumProvenance: x.continuum.provenance })),
+    });
+    if (!p.ok) throw new Error("catalog");
+    return p.catalog;
+  })();
+  const onEx = (run: RunPanelState, fixtureId: string): LabPageState => ({ gate: "on", status, catalog: exCatalog, selection: { fixtureId, horizon: "24h" }, unknownRunParam: false, run });
+
+  it("the chooser groups recorded experiments apart from test fixtures", () => {
+    const h = html(onEx({ kind: "none" }, "synthetic-unsupported"));
+    const ex = h.indexOf('data-group="experiments"');
+    const tf = h.indexOf('data-group="test-fixtures"');
+    expect(ex).toBeGreaterThan(-1);
+    expect(tf).toBeGreaterThan(ex);
+    const exGroup = h.slice(ex, tf);
+    expect(exGroup).toContain("synthetic-unsupported");
+    expect(exGroup).not.toContain("tf-mismatch-iron");
+    expect(h.slice(tf)).toContain("tf-mismatch-iron");
+  });
+  it("an experiment run states EXPERIMENT and shows no TEST FIXTURE label", () => {
+    const h = html(onEx(ready(exRun), "synthetic-unsupported"));
+    expect(h).toMatch(/data-testid="lab-origin"[^>]*data-origin="experiment"/);
+    expect(h).not.toContain('data-testid="lab-test-fixture"');
+  });
+  it("a fixture run states TEST FIXTURE through the same origin element", () => {
+    const h = html(onEx(ready(fixtureRun("lab-tf-mismatch-iron-24h")), "tf-mismatch-iron"));
+    expect(h).toMatch(/data-testid="lab-origin"[^>]*data-origin="test-fixture"/);
+    expect(h).toContain(LAB_TEST_FIXTURE_LABEL);
+  });
+  it("the unsupported row prints UNSUPPORTED in the Continuum cell and not the placeholder", () => {
+    const h = html(onEx(ready(exRun), "synthetic-unsupported"));
+    const start = h.indexOf('data-row="rewardProgress"');
+    const rowHtml = h.slice(start, h.indexOf("</div></div>", start));
+    expect(rowHtml).toContain("UNSUPPORTED");
+    expect(rowHtml).toContain(">6<");
+    expect(rowHtml).not.toMatch(/>0</);
+  });
+  it("the row labels never break inside a word", () => {
+    const h = html(onEx(ready(exRun), "synthetic-unsupported"));
+    const labels = h.match(/<div[^>]*data-testid="lab-row-label"[^>]*>/g) ?? [];
+    expect(labels).toHaveLength(14);
+    for (const l of labels) {
+      expect(l).toContain("break-normal");
+      expect(l).not.toContain("break-words");
+    }
+  });
+});
+
+describe("an unsupported row says UNSUPPORTED once", () => {
+  it("does not repeat the word as a second marker under the value", () => {
+    const h = html(on(ready(syntheticUnsupportedExperiment()), "tf-mismatch-iron"));
+    const start = h.indexOf('data-row="rewardProgress"');
+    const rowHtml = h.slice(start, h.indexOf("</div></div>", start));
+    expect(rowHtml.match(/unsupported/gi)).toHaveLength(2); // data-marker attribute + the value
+  });
+});
+
+describe("correctness and performance, and evidence still to come", () => {
+  const pass = () => html(on(ready(syntheticRealEnginePass()), "tf-mismatch-iron"));
+  it("states what each of the two questions is, once, before the result", () => {
+    const h = pass();
+    expect(h).toContain(LAB_GUIDE);
+    expect(h.indexOf(LAB_GUIDE)).toBeLessThan(h.indexOf('data-testid="lab-verdict"'));
+  });
+  it("marks the comparison as mathematical correctness and the timing as performance, not correctness", () => {
+    const h = pass();
+    expect(h).toContain(LAB_AXIS_CORRECTNESS);
+    expect(h).toMatch(/data-testid="lab-timing"[\s\S]*not correctness/i);
+    expect(h.indexOf(LAB_AXIS_CORRECTNESS)).toBeLessThan(h.indexOf('data-testid="lab-compare"'));
+  });
+  it("lists wake rate, replay depth, density and drift as not measured, with no figure", () => {
+    const h = pass();
+    const start = h.indexOf('data-testid="lab-density"');
+    const section = h.slice(start);
+    for (const k of ["Wake rate", "Replay depth", "Density", "Drift"]) expect(section).toContain(k);
+    expect(section.match(/not measured/gi)!.length).toBeGreaterThanOrEqual(4);
+  });
+  it("takes nothing about density or replay from the payload", () => {
+    const run = syntheticRealEnginePass() as unknown as Record<string, unknown>;
+    run.density = { value: "PAYLOAD-DENSITY-777" };
+    run.replay = "PAYLOAD-REPLAY-777";
+    const h = html(on(ready(run), "tf-mismatch-iron"));
+    expect(h).not.toContain("PAYLOAD-DENSITY-777");
+    expect(h).not.toContain("PAYLOAD-REPLAY-777");
+  });
+  it("a missing timing is styled as missing, not as a number", () => {
+    const run = syntheticRealEnginePass();
+    run.continuum.timing = null;
+    const h = html(on(ready(run), "tf-mismatch-iron"));
+    expect(h).toMatch(/data-timing="missing"/);
+    expect(h).not.toMatch(/>0 ms</);
+  });
+  it("the raw PASS status of a catalog entry is never rendered by the chooser (FI 2)", () => {
+    const h = html(on({ kind: "none" }, null));
+    const labels = new Set<string>(["Choose a fixture…", ...LAB_TEST_FIXTURE_RUNS.map((r) => r.fixture.label)]);
+    const texts = [...h.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1].replace(/&#x27;/g, "'").replace(/&amp;/g, "&"));
+    expect(texts.length).toBeGreaterThan(1);
+    for (const t of texts) expect(labels.has(t), t).toBe(true);
   });
 });

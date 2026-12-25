@@ -33,6 +33,8 @@ export function TerritoryLabView({ state, onSelect }: Props) {
   if (state.gate === "error") return <Frame><p role="alert" data-testid="lab-error" className="text-red-300 break-words">{state.message}</p></Frame>;
 
   const fixtures = fixturesOf(state.catalog);
+  const experiments = fixtures.filter((f) => f.kind === "experiment");
+  const testFixtures = fixtures.filter((f) => f.kind !== "experiment");
   const current = fixtures.find((f) => f.id === state.selection?.fixtureId) ?? null;
   const horizon = state.selection?.horizon ?? null;
 
@@ -52,7 +54,16 @@ export function TerritoryLabView({ state, onSelect }: Props) {
             }}
           >
             <option value="">Choose a fixture…</option>
-            {fixtures.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            {experiments.length > 0 && (
+              <optgroup label="Recorded experiments (actual engines)" data-group="experiments">
+                {experiments.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+              </optgroup>
+            )}
+            {testFixtures.length > 0 && (
+              <optgroup label="Test fixtures (synthetic, not results)" data-group="test-fixtures">
+                {testFixtures.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+              </optgroup>
+            )}
           </select>
         </label>
         <div role="group" aria-label="Simulated time" className="flex gap-2">

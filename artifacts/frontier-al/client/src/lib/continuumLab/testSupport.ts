@@ -3,7 +3,7 @@
  * builds a payload INSIDE a test to prove that the green state is reachable only through the full
  * contract rule, and it is named so in every test that uses it.
  */
-import { CONTINUUM_LAB_SCHEMA, type LabDecimal, type LabRun, type LabSide, type LabState } from "@shared/continuumLab";
+import { CONTINUUM_LAB_SCHEMA, float64ExactDecimal, type LabDecimal, type LabRun, type LabSide, type LabState } from "@shared/continuumLab";
 import { LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
 
 export const fixtureRun = (id: string): LabRun => {
@@ -53,3 +53,38 @@ export const syntheticRealEnginePass = (): LabRun => ({
   unsupported: [],
   evidenceRef: "synthetic-in-test",
 });
+
+/**
+ * SYNTHETIC, built in a test, shaped like a recorded experiment whose engine does not model reward progress:
+ * the engine state carries a placeholder `0` there, and the run reports the field as unsupported.
+ */
+export const syntheticUnsupportedExperiment = (): LabRun => {
+  const run = syntheticRealEnginePass();
+  run.runId = "lab-synthetic-unsupported-24h";
+  run.status = "UNSUPPORTED";
+  run.fixture = { ...run.fixture, id: "synthetic-unsupported", label: "EXPERIMENT — synthetic payload built in a unit test" };
+  run.reference.state!.rewardProgress = dec("6");
+  run.continuum.state!.rewardProgress = dec("0");
+  run.parity = { compared: 14, exact: 13, differing: 0, unsupported: 1 };
+  run.unsupported = ["rewardProgress"];
+  run.diffs = [{ path: "rewardProgress", kind: "unsupported", reference: dec("6"), continuum: null, rawResidual: null, semanticReason: "The engine does not model reward progress yet.", sameFloat64: null }];
+  return run;
+};
+
+/**
+ * SYNTHETIC, built in a test, shaped like a recorded run where the exact value is a fraction the decimal state
+ * cannot hold: the engine state carries a placeholder `0`, and only the semantic diff states the exact value.
+ * continuum-lab/2: the float64 reference is the exact binary value of Frontier's double, never its shortest decimal.
+ */
+export const syntheticSemanticFraction = (): LabRun => {
+  const run = syntheticRealEnginePass();
+  run.runId = "lab-synthetic-fraction-1h";
+  run.status = "MISMATCH";
+  run.fixture = { ...run.fixture, id: "synthetic-fraction", label: "EXPERIMENT — synthetic payload built in a unit test" };
+  const frontierDouble = float64ExactDecimal(3.8265306122448974);
+  run.reference.state!.rewardProgress = frontierDouble;
+  run.continuum.state!.rewardProgress = dec("0");
+  run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+  run.diffs = [{ path: "rewardProgress", kind: "semantic", reference: frontierDouble, continuum: "375/98", rawResidual: null, semanticReason: "The exact value is the fraction 375/98.", sameFloat64: null }];
+  return run;
+};
