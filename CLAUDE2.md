@@ -13,3 +13,6 @@ Read [AGENTS.md](./AGENTS.md), [CLAUDE.md](./CLAUDE.md), [docs/PR_RULES.md](./do
 
 ## Why this model
 Sonnet 5.5 is well matched to iterative coding, feature implementation, UI craft and terminal workflows; it can tackle substantial bounded tasks at lower typical cost than Opus. [Anthropic release and evaluations](https://www.anthropic.com/claude-sonnet-5-5).
+
+## Project Continuum
+Own the scoped client experience in [Pilot 01](./docs/CONTINUUM_LOCAL_PILOT.md), once Claude 1 assigns paths and API contract. Preserve full-globe fallback and visible map correctness when zooming, panning and refreshing. Evidence desktop/mobile; maintain private research boundaries and do not alter settlement or resource balances.
