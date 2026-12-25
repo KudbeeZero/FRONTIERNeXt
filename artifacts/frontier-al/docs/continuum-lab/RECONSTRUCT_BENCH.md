@@ -2,53 +2,64 @@
 
 ## Read this first
 
-- **No construction completion was compared.** Real build timers never end on the hour grid the engine requires.
-- **Power shortages are mostly untested:** only 8 of 38 power-short cases were covered. Coverage overall is 72 of 120.
+- **With exact fractions and real millisecond times, the engine and Frontier's rules agree.** 200 of 200 cases, 1,200 of 1,200
+  quantities equal as fractions, including 80 constructions completing inside the window and 64 power-short bases.
+- **This is correctness, not speed.** No speed comparison was made, and nothing here shows Continuum is faster than Frontier.
+- **The evidence is weak on rates.** Only 49 of the 200 cases end with a store still filling, and no 30-day case does. A full
+  store hides a rate error. 60 near-empty cases are written to close this; their engine run is pending.
 - **Settlement is a small part of a real request.** `settle()` costs about 1.35 us per base for any window length, about 6% of a
-  2,000-base map read (measured by the lead, Pilot 02). Even a free settlement could save only about that 6%, so a large ratio
-  between two settlement engines would mislead.
-- **No speed comparison was made.** The engine results here were produced by four processes in parallel, and the engine starts one
-  process per case (about 300 ms). Their timings are not used.
-- **Nothing here shows Continuum is faster than Frontier.** Pilot 01's single local runs had the engine's own compute at 3 to 5 ms
-  per territory against about 0.1 ms for `settle()`, before process start-up.
-- **The engine cannot yet express most of the game:** no player events, no construction off the hour grid (so no real construction
-  timer), and no rate that is not exact in micro-units per day.
+  2,000-base map read (measured by the lead, Pilot 02). Even a free settlement could save only about that 6%.
+- **Player events and ownership changes are not compared.** A rate change inside a window (other than one construction)
+  cannot be expressed in the engine input.
 
-## Correctness on supported cases
+## Exact comparison (`continuum-territory-input/2`)
 
-120 seeded synthetic cases (30 each at 1h, 24h, 7d, 30d), all dormant sparse territories inside the engine's declared limits
-(`experiments.ts`, code commit `79b1c43`). The lead ran them at engine SHA `948971849f6c0887d0b370737b510e94893f962d`; results in
-`FRONTIER_EVIDENCE/reconstruct-bench-engine-79b1c43-r2`, `MANIFEST.sha256` =
-`3cfe20bb89bde9acaac3a2ff0da970b3604568a1140b8fb87a820edb01d6294e` (all 120 files match it). The first folder is invalid
-(wrong engine entry file) and is not used.
+The lead ran the 200 cases of `experiments.ts` (app commit `2f6e645`) at engine SHA
+`a21485d4fb705c1c5f99f7bab6790bd5cddebf85`. Results are in `FRONTIER_EVIDENCE/reconstruct-exact-a21485d`,
+`MANIFEST.sha256` = `ce9871178418d9844733796c6206e8b40ab92c9c93c20dc692fea44a7e0a0dcd` (all files match).
 
-Every file was accepted by `compare.ts`: same input hash, same `settle()` reference as computed here, pinned engine.
+`exactCheck.ts` holds each engine fraction against `oracle.ts`, an event-ordered statement of `settle()`'s rule in exact
+rationals, and rebuilds the engine input from the case alone. **0 quantities unequal and 0 inputs different.** No tolerance.
 
-| Result | Cases |
-|---|---|
-| Exactly equal | 36 |
-| Differ only by rounding to the same float64 | 34 |
-| Differ by float accumulation beyond that | 2 |
-| **Rule divergence** | **0** |
-| Unsupported by the engine | 48 |
+Against Frontier's float64 the lead reports 1,093 of 1,200 quantities equal and a largest difference of 2.8e-13 (2.48 ulp).
 
-Coverage is **72 of 120**. The lab's own statuses are 36 PASS, 36 MISMATCH, 48 UNSUPPORTED, with 38 differences: 36 numeric
-`sameFloat64`, 1 other numeric (`stock.iron`, -3.2e-14) and 1 semantic (`rewardProgress` 10597/2044, whose nearest float64 is
-Frontier's). Largest numeric residual 4.55e-14.
+## How a difference is classified
 
-All 48 unsupported cases are rates with no exact value in micro-units per day. 30 of them are power-short bases and 18 are fully
-powered. Of 38 power-short cases only 8 were covered.
+`EXACT`, `FLOAT_REPRESENTATION`, `RULE_DIVERGENCE`, `UNEXPLAINED` (`attribute.ts`). Representation means the candidate's
+nearest float64 is Frontier's, or the candidate equals the exact oracle and Frontier is within the forward error bound of its
+own float operations. Being close is not enough: an injected 1e-9 of iron is a divergence. Where there is no exact reference
+(two Frontier replays), a differing number is `UNEXPLAINED`.
 
-**Not compared at all**
+## Why 48 of 120 could not run on the old `/1` input
 
-- **Construction completions: none.** Every generated timer ends within 240 s of the start, which is never on the hour grid.
-- Player events (build, collect) and their history.
-- Ownership changes. No territory settlement changes ownership.
-- Reward payouts (rolls, minerals, loot boxes). Only reward progress was compared.
-- 0 h windows, and any base that was not dormant.
+`/1` holds rates as whole micro-units per day, on an hour grid. Across the 48 refused cases (`units.ts`):
 
-A `rewardProgress` fraction counts as accumulation only when it is within 1e-9 (relative) of Frontier's double; otherwise it is a
-divergence. The one such case here is within it.
+| Hardest cause in the case | Cases | Offending rates | Example |
+|---|---|---|---|
+| Float noise: the exact rate fits, its float64 does not | 31 | 106 | research 5/3 per minute |
+| Non-terminating: no finite number of micro-units a day | 17 | 110 | iron 744/325 per minute |
+
+No case needed only a finer scale. `/2` takes rates as fractions per millisecond, which removes both causes without rounding.
+
+## Earlier `/1` run
+
+120 dormant cases at engine `948971849f6c0887d0b370737b510e94893f962d`
+(`reconstruct-bench-engine-79b1c43-r2`; the first folder is invalid): 36 exact, 36 float representation, 48 unsupported,
+0 divergence, 0 unexplained under the current rule.
+
+## Scheduling fixture (research only)
+
+`scheduler.ts` fixes a contract and its tests; it is not wired to the server. Events are ordered by time, kind rank, then id.
+A redelivered id is ignored; the same id with other content is a conflict. A late event replays from a checkpoint, or is
+refused as `too-late`. Nothing is rewound past an event marked irreversible (a paid reward cannot be taken back). One wake
+applies a bounded number of events and defers the rest. Hot/cold mode has two thresholds and a minimum dwell, and does not
+change results. Limits: ids are remembered without bound, nothing is persisted, and no cost was measured.
+
+## Found by reading code, not reproduced
+
+Four paths in `server/storage/db.ts` (orbital event, data centre build, sabotage, narrative resource boost) change a parcel's
+`yieldMultiplier` without settling territory bases first. The next `settle()` would apply the new value to the whole unsettled
+period. A biome change would do the same. Reported to the lead; no live path was changed.
 
 ## Frontier side (synthetic territories, one machine)
 
@@ -64,7 +75,7 @@ small fleets (Windows timer resolution). A clean re-recording is pending.
   per dense territory over 7 or 30 days.
 - Seven dense cells were skipped by the 1.5 million event bound. Dense 30 d timelines are cut at 2,000 events per territory.
 - A restart from the serialised state mid-way ended identical in every checked case (no database was exercised).
-- Settling hourly instead of once gave representation-only differences in 5 to 7% of 24 h cases and no divergence.
+- Settling hourly instead of once stayed within float64 rounding of the exact rules, with no divergence (100 cases per cell).
 - Redelivered events: the harness applies an event id once. This does not test a protection in the game.
 - Persistence time and database operations: not measured.
 
@@ -73,12 +84,12 @@ small fleets (Windows timer resolution). A clean re-recording is pending.
 ```
 node node_modules/tsx/dist/cli.mjs script/reconstruct-bench/run.ts <folder outside the repo> --sizes 100,1000,5000 --repeat 20 \
   --engine-results <folder of lab-<id>.json>
+node node_modules/tsx/dist/cli.mjs script/reconstruct-bench/exactCheck.ts <folder holding runs/<id>.json> [near-empty]
 ```
 
-Check `~/.frontier/verify.lock` first. The runner never starts or locates the engine; its holder runs `runExperiment` over
-`RECONSTRUCT_EXPERIMENTS` and returns the files.
+Check `~/.frontier/verify.lock` before timing. Neither command starts or locates the engine; its holder runs the cases and
+returns the files.
 
 ## Not built
 
-The adaptive scheduler experiment (on hold by the lead), the Lab page for these results, and density sweeps of the engine side: with
-no event support there is no density to sweep.
+The Lab page for these results, engine timings, and engine runs with player events.
