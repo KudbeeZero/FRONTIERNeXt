@@ -407,6 +407,16 @@ describe.skipIf(!BASE)("AI-01 atomic AI launch (Postgres)", () => {
       await expect(storage.deployAttack(action(b, t2), opts)).rejects.toThrow(/operation/i);
       expect(await battlesBy(b)).toBe(0);
     });
+
+    it("an operation id reused for a different target is refused, not replayed as a success", async () => {
+      process.env.AI_LAUNCH_ATOMIC = "true";
+      const ai = await aiPlayer("vanguard");
+      const [t1, t2] = await targets(2);
+      const opts = launchOpts();
+      await storage.deployAttack(action(ai, t1), opts);
+      await expect(storage.deployAttack(action(ai, t2), opts)).rejects.toThrow(/another target/i);
+      expect(await battlesBy(ai)).toBe(1);
+    });
   });
 
   // ── 4. the bypass is closed, only when the flag is on ───────────────────────

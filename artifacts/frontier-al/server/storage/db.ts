@@ -1626,6 +1626,8 @@ export class DbStorage implements IStorage {
         const [seen] = await tx.select().from(battlesTable).where(eq(battlesTable.id, launch.operationId));
         if (seen) {
           if (seen.attackerId !== attackerRow.id) throw new Error("Operation id already names another attacker's battle");
+          // A replay must be the SAME launch: a reused id aimed at a different parcel is a caller bug, never a silent success.
+          if (seen.targetParcelId !== action.targetParcelId) throw new Error("Operation id already names a launch against another target");
           return rowToBattle(seen);
         }
       }
