@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LAB_RUN_ID_PATTERN } from "@shared/continuumLab";
 import { ENGINE_ENTRY, engineInput, runExperiment, type LabExperiment } from "../../server/continuumLab/engineAdapter";
-import { PINNED_ENGINE_SHA, compareWithEngine, runsFromFolder, stats } from "./compare";
+import { PINNED_ENGINE_SHA, classify, compareWithEngine, runsFromFolder, stats } from "./compare";
 import { RECONSTRUCT_EXPERIMENTS } from "./experiments";
 
 const dirs: string[] = [];
@@ -64,4 +64,14 @@ describe("statistics", () => {
     expect(stats(Array.from({ length: 100 }, (_, i) => i + 1))).toEqual({ median: 50.5, p95: 95, n: 100 });
     expect(stats([])).toBeNull();
   });
+});
+
+describe("a reward-progress fraction is judged by its size", () => {
+  const withFraction = (continuum: string) => classify({
+    status: "MISMATCH", continuum: { state: {} },
+    diffs: [{ path: "rewardProgress", kind: "semantic", reference: { value: "0.142857142857142849212692681248881854116916656494140625", scale: 54 }, continuum, sameFloat64: null }],
+  } as unknown as Parameters<typeof classify>[0]);
+  it("next to Frontier's double it is accumulation", () => expect(withFraction("1/7")).toBe("beyond-representation"));
+  it.each(["2/7", "1/1000", "7/1"])("%s is a different rule", (f) => expect(withFraction(f)).toBe("divergence"));
+  it("a fraction that cannot be read is a different rule", () => expect(withFraction("1/0")).toBe("divergence"));
 });

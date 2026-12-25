@@ -2,6 +2,8 @@
 
 ## Read this first
 
+- **No construction completion was compared.** Real build timers never end on the hour grid the engine requires.
+- **Power shortages are mostly untested:** only 8 of 38 power-short cases were covered. Coverage overall is 72 of 120.
 - **Settlement is a small part of a real request.** `settle()` costs about 1.35 us per base for any window length, about 6% of a
   2,000-base map read (measured by the lead, Pilot 02). Even a free settlement could save only about that 6%, so a large ratio
   between two settlement engines would mislead.
@@ -45,8 +47,8 @@ powered. Of 38 power-short cases only 8 were covered.
 - Reward payouts (rolls, minerals, loot boxes). Only reward progress was compared.
 - 0 h windows, and any base that was not dormant.
 
-One limit of the classifier: it counts any `rewardProgress` fraction as accumulation without checking its size. The single such case
-was checked by hand. To be fixed before the next run.
+A `rewardProgress` fraction counts as accumulation only when it is within 1e-9 (relative) of Frontier's double; otherwise it is a
+divergence. The one such case here is within it.
 
 ## Frontier side (synthetic territories, one machine)
 

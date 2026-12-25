@@ -46,15 +46,23 @@ function rejection(run: LabRun, ex: LabExperiment): string | null {
   return null;
 }
 
-function classify(run: LabRun): RowClass {
+const referenceOf = (d: LabRun["diffs"][number]) => Number((d.reference as { value: string }).value);
+const near = (residual: number, reference: number) => Math.abs(residual) <= REPRESENTATION * Math.max(1, Math.abs(reference));
+/** "p/q" as a number; anything unreadable is NaN, which is near nothing. */
+function fractionValue(v: unknown): number {
+  const m = typeof v === "string" ? /^([0-9]+)\/([1-9][0-9]*)$/.exec(v) : null;
+  return m ? Number(m[1]) / Number(m[2]) : NaN;
+}
+
+export function classify(run: LabRun): RowClass {
   if (run.status === "UNSUPPORTED") return "unsupported";
   if (!run.continuum.state) return "engine-failed";
   if (run.diffs.length === 0) return "exact";
   if (run.diffs.every((d) => d.sameFloat64 === true)) return "representation";
   const small = (d: LabRun["diffs"][number]) =>
     d.sameFloat64 === true
-    || (d.kind === "semantic" && d.path === "rewardProgress")
-    || (d.kind === "numeric" && d.rawResidual !== null && Math.abs(Number(d.rawResidual)) <= REPRESENTATION * Math.max(1, Math.abs(Number((d.reference as { value: string }).value))));
+    || (d.kind === "semantic" && d.path === "rewardProgress" && near(fractionValue(d.continuum) - referenceOf(d), referenceOf(d)))
+    || (d.kind === "numeric" && d.rawResidual !== null && near(Number(d.rawResidual), referenceOf(d)));
   return run.diffs.every(small) ? "beyond-representation" : "divergence";
 }
 
