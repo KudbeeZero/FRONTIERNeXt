@@ -44,7 +44,7 @@ export function SubplotWarList({ views, onShow, onSeen }: {
             {v.role === "attacker" ? <Swords className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> : <Shield className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">{v.headline}</p>
-              <p className="text-xs text-muted-foreground">{v.role === "attacker" ? "You attacked" : "You defended"} · {ago(v.ts)}{v.unseen ? " · new" : ""}</p>
+              <p className="text-xs text-muted-foreground">{v.role === "attacker" ? "You attacked" : "Your subplot was attacked"} · {ago(v.ts)}{v.unseen ? " · new" : ""}</p>
             </div>
           </div>
           <button type="button" data-testid={`subplot-war-show-${v.id}`} onClick={() => onShow(v)}

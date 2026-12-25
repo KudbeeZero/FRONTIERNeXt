@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { onSocketOpen, onSubplotWarNotice } from "@/hooks/useGameSocket";
-import { mergeSubplotNotices, viewSubplotWar, type SubplotWarRecord, type SubplotWarView } from "@shared/subplotWar";
+import { claimLiveToast, mergeSubplotNotices, viewSubplotWar, type SubplotWarRecord, type SubplotWarView } from "@shared/subplotWar";
 
 interface Response { records: SubplotWarRecord[] }
 
@@ -41,7 +41,7 @@ export function useWarNotices(playerId: string | undefined, onLive?: (view: Subp
       const view = viewSubplotWar(record, playerId);
       if (!view) return; // not ours: ignore, whatever the socket delivered
       qc.setQueryData<Response>(warNoticesKey(playerId), (old) => ({ records: mergeSubplotNotices(old?.records ?? [], [record]) }));
-      if (!toasted.has(record.id)) { toasted.add(record.id); liveRef.current?.(view); }
+      if (claimLiveToast(toasted, record.id, !!liveRef.current)) liveRef.current?.(view);
     });
     const offOpen = onSocketOpen(() => {
       // The mount fetch already ran moments ago on the very first open; only reconnects need a re-read.

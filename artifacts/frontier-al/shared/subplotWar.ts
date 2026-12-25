@@ -70,3 +70,13 @@ export function mergeSubplotNotices<T extends { id: string; ts: number }>(held: 
   for (const r of [...incoming, ...held]) byId.set(r.id, r);
   return [...byId.values()].sort((a, b) => b.ts - a.ts);
 }
+
+/**
+ * Whether this hook instance should pop a live toast for a battle. Only an instance that has a handler may claim an id,
+ * otherwise a sibling instance without one (War Room, Battles) would mark the battle handled and the toast would never show.
+ */
+export function claimLiveToast(seen: Set<string>, id: string, hasHandler: boolean): boolean {
+  if (!hasHandler || seen.has(id)) return false;
+  seen.add(id);
+  return true;
+}

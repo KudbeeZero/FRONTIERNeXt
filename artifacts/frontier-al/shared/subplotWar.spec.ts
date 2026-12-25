@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { viewSubplotWar, mergeSubplotNotices, unseenFor, type SubplotWarRecord } from "./subplotWar";
+import { viewSubplotWar, mergeSubplotNotices, unseenFor, claimLiveToast, type SubplotWarRecord } from "./subplotWar";
 
 const rec = (over: Partial<SubplotWarRecord> = {}): SubplotWarRecord => ({
   id: "b1", subParcelId: "sp1", parentPlotId: 12, parentParcelId: "parcel-12", subIndex: 3,
@@ -47,5 +47,19 @@ describe("unseen and dedupe", () => {
     const b = rec({ id: "2", ts: 2 });
     const merged = mergeSubplotNotices([b, a], [a, b, rec({ id: "3", ts: 3 })]);
     expect(merged.map((r) => r.id)).toEqual(["3", "2", "1"]);
+  });
+});
+
+describe("claimLiveToast", () => {
+  it("toasts a battle once, even when it is delivered again after a reconnect", () => {
+    const seen = new Set<string>();
+    expect(claimLiveToast(seen, "b1", true)).toBe(true);
+    expect(claimLiveToast(seen, "b1", true)).toBe(false);
+    expect(claimLiveToast(seen, "b2", true)).toBe(true);
+  });
+  it("an instance without a handler never claims the battle, so the one with a handler still toasts", () => {
+    const seen = new Set<string>();
+    expect(claimLiveToast(seen, "b1", false)).toBe(false);
+    expect(claimLiveToast(seen, "b1", true)).toBe(true);
   });
 });
