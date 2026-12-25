@@ -69,8 +69,8 @@ The normal HUD and `TerritoryHud` are not touched.
 ## Preview ports and procedure (the shared game server on :5000 is never restarted)
 
 1. **Claude 1 runs the lab API preview on `127.0.0.1:5110`.** It mounts only the lab router, with the gate on, no database and no chain.
-2. **Claude 2 runs Vite on `127.0.0.1:3012`** with `CONTINUUM_LAB_API=http://127.0.0.1:5110`. Vite then proxies `/api/dev/continuum` there and everything else as usual. Port 3010 belongs to another agent and 3011 to Claude 1; do not use either.
-3. **Kilo browses `http://127.0.0.1:3012/lab/continuum`** at 1440×900 and 390×844, and starts or stops nothing.
+2. **Claude 2 runs Vite on `127.0.0.1:3012`; the lead's integrated build (UI + adapter on `feat/continuum-lab`) runs on `127.0.0.1:3013`** with `CONTINUUM_LAB_API=http://127.0.0.1:5110`. Vite then proxies `/api/dev/continuum` there and everything else as usual. Port 3010 belongs to another agent and 3011 to Claude 1; do not use either.
+3. **Kilo browses `http://127.0.0.1:3013/lab/continuum`** (the integrated build) at 1440×900 and 390×844, and starts or stops nothing.
 4. **Until the preview exists, Claude 2 tests against the shared fixtures directly.** Import `LAB_TEST_FIXTURE_RUNS` and serve them through a stubbed `fetch`.
 
 ## Experiment runs (actual engine, recorded offline)
@@ -80,18 +80,26 @@ the external engine as a separate process (`CONTINUUM_ENGINE_DIR`, source kept o
 writes one JSON per run to `CONTINUUM_LAB_RUNS_DIR`, which must be outside the repo. The lab serves those
 files when `CONTINUUM_LAB_RUNS_DIR` is set. There is still no compute endpoint.
 
-| runId | what | result (2026-12-25) |
-|---|---|---|
-| `lab-ex-constant-rate-1h` | constant-rate production, 1 h | UNSUPPORTED: 13/14 fields exact (all five stocks, zero residual); reward progress not modelled by the engine |
-| `lab-ex-cap-saturation-24h` | cap saturation, 24 h | UNSUPPORTED: 13/14 exact, cap applied identically; reward progress not modelled |
-| `lab-ex-construction-boundary-24h` | construction completes inside the window | UNSUPPORTED: the engine refuses this semantics today |
+Results recorded 2026-12-25 (app `f4c66e3`, engine `3e56147`, unmodified runtime). Phase-1 runs (app `e530298`,
+engine `532c84a`) are kept beside them in the evidence folder.
 
-- Engine module phase 1 supports only constant rates over whole hours plus the cap.
-- The construction boundary and rate changes are added only once both engines share the semantics.
-- No run is an `EXPERIMENTAL_PASS` until every contract field matches.
-- A field the engine does not report is `UNSUPPORTED`. The panel shows it as UNSUPPORTED, never its placeholder state value.
+| runId | what | result |
+|---|---|---|
+| `lab-ex-constant-rate-1h` | constant-rate production, 1 h | **EXPERIMENTAL_PASS**: 14/14 fields exact, reward progress 6 = 6 |
+| `lab-ex-cap-saturation-24h` | cap saturation, 24 h | **EXPERIMENTAL_PASS**: 14/14 fields exact, cap and reward cap applied identically |
+| `lab-ex-reward-partial-1h` | the mine fills after 25 minutes | MISMATCH, 13/14. The exact value is 2.5; Frontier's float64 gives 2.4999999999999885 (`1900 − 1880.4` = 19.59999999999991). Raw residual 0.0000000000000115 |
+| `lab-ex-reward-fraction-1h` | the mine fills after 375/9.8 minutes | MISMATCH (semantic), 13/14. The exact value is 375/98, which has no terminating decimal; float64 gives 3.8265306122448974 |
+| `lab-ex-construction-boundary-24h` | construction completes inside the window | UNSUPPORTED: the engine refuses this semantics |
+
+- The engine models constant rates over whole hours, the storage cap and reward progress.
+  - Reward progress is computed only when the adapter passes `reward` (stored progress, `REWARD_ROLL_MINUTES`, `REWARD_PROGRESS_CAP`) as data.
+  - It is computed in exact rational arithmetic, and a value with no terminating decimal is reported as a fraction, never rounded.
+- The construction boundary and rate changes come next. They are added only once both engines share the semantics.
+- A field the engine does not report is `UNSUPPORTED`: the panel shows UNSUPPORTED, never its placeholder state value. A semantic difference on a quantity shows the engine's exact text, such as `375/98`.
 
 ## Not claimed
 
-- No full experimental PASS: reward progress, construction boundaries and rate changes are not yet modelled by the engine.
+- Exact parity is shown for constant rates over whole hours, the storage cap and reward progress only.
+  Construction boundaries and rate changes are not modelled yet, so those runs stay UNSUPPORTED.
+- The two reward MISMATCH runs are not engine faults. They are float64 rounding in Frontier's `settle()`, measured exactly. Whether that rounding matters for payouts is not assessed here.
 - No timing in a fixture is a measurement. Experiment timings are single local runs (one base). They say nothing about scale, and the total includes process start-up.
