@@ -25,6 +25,7 @@ const MANIFEST_LINE = /^([0-9a-f]{64}) [ *](lab-[a-z0-9-]+\.json)$/;
 export const TRUSTED_LAB_MANIFESTS: readonly { set: string; sha256: string }[] = [
   { set: "app-c36bee2-engine-9489718 (9 experiments, historical)", sha256: "441feaa57fbda7c5735fae9ce0e37630f05272dbf469cfbbc81dfcdc22c0cb79" },
   { set: "app-36ecd5b-engine-9489718 (the original 12 experiments)", sha256: "c8541c65458bcf8480a355052349300c73b30aa872c9e255df5f23f4ce1a9809" },
+  { set: "app-a570667-engine-9489718 (the original 12 recorded again, plus ex-power-underpowered-1h)", sha256: "f571196a0d343b94a68e90c27c2e0507ed8208420d753d0f2ff9b52cc54d5e74" },
 ];
 
 const sha256 = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");

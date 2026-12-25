@@ -126,7 +126,7 @@ The normal HUD and `TerritoryHud` are not touched.
 
 **/2 previews:**
 - **Pinned /2 results** (app `c36bee2`, 9 experiments): lab API `127.0.0.1:5111`, page `http://127.0.0.1:3014/lab/continuum`.
-- **Current set** (app `36ecd5b`, 12 experiments including 7 d and 30 d): API `127.0.0.1:5112`, page `http://127.0.0.1:3015/lab/continuum`.
+- **Current set** (app `a570667`, 13 experiments: the original 12 and `ex-power-underpowered-1h`): API `127.0.0.1:5112`, page `http://127.0.0.1:3015/lab/continuum`.
 - 3014 keeps the bundle of `fdfa65c`, as part of the pinned evidence. 3015 is a frozen bundle of the integrated head of this branch. Claude 2's Vite on 3012 also reads 5112.
 - The /1 previews (5110, 3013) are stopped. The /1 runs are preserved with a manifest, and their screenshots are in the evidence folder.
 - A /1 reader shows /2 runs as INVALID, by design.
@@ -151,6 +151,12 @@ The `c36bee2` re-recording (`continuum-lab-runs-v2/app-c36bee2-engine-9489718`, 
 The comparison of every /1 and /2 experiment, with an exact oracle separating representation from actual errors, is in
 [V1_V2_COMPARISON.md](./V1_V2_COMPARISON.md). The current set (`36ecd5b`) has 6 PASS and 6 MISMATCH; it adds two reachable
 boundary experiments and three long-horizon ones (7 d, 7 d with a boundary, 30 d).
+
+**Set `a570667` (served now): 13 experiments, 7 PASS and 6 MISMATCH.** The `36ecd5b` folder stays untouched. Its 12 experiments were
+recorded again on the new app commit and are identical apart from the app commit and the timings. The addition is
+`lab-ex-power-underpowered-1h`, a PASS 14/14: supply 55, demand 64, so efficiency is 55/64. Fuel is the one resource the
+shortage must not reduce, and it ends at 240 (scaled by the shortage it would be 206.25). Nothing reaches the cap. As in every run,
+the engine receives the rates as data; the rates themselves are checked against hand-computed values in `engineAdapter.spec.ts`.
 
 Recorded 2026-12-25, app `b8b0c5d`, engine `9489718` (unmodified runtime), folder `continuum-lab-runs-v2/app-b8b0c5d-engine-9489718`.
 **3 EXPERIMENTAL_PASS, 6 MISMATCH, 0 UNSUPPORTED.** Every residual below is exact.
@@ -211,7 +217,7 @@ How the panel shows them:
 
 ## Not claimed
 
-- Exact parity (/2, `36ecd5b`) is shown for six synthetic bases. It covers whole-hour windows of 24 h, 7 d and 30 d, with at most one construction per window.
+- Exact parity (/2, `a570667`) is shown for seven synthetic runs. It covers whole-hour windows of 1 h, 24 h, 7 d and 30 d, with at most one construction per window.
   - Long horizons are recorded since `36ecd5b` (`long-7d`, `long-boundary-7d`, `long-30d`), on bases kept below the cap.
   - Sub-hour instants are refused.
 - The engine does not derive rates or caps. Frontier's `ratesPerMinute` and `capacityOf` (including power efficiency) give the before and after values, and the adapter passes them as data. Parity tests time integration, the cap, the boundary split, construction application and reward progress; it does not independently test the rate formulas.

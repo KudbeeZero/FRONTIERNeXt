@@ -6,5 +6,8 @@
 - **Contract:** `continuum-lab/2`. Float64 references are written exactly and residuals are never rounded.
 - **Results (app `36ecd5b`, engine `9489718`):** 12 experiments, 6 exact matches (two boundary runs on reachable bases, 7 d, 7 d with a
   boundary, 30 d, and one weak saturated run) and 6 mismatches, all in Frontier's float64. See `docs/continuum-lab/V1_V2_COMPARISON.md`.
+- **Later the same day (app `a570667`):** 13 experiments, 7 exact matches and 6 float64 mismatches. The contract now refuses diffs that do
+  not describe the two states and results not settled to the target. Recorded runs are served only against a pinned manifest.
+  The owner approved keeping `continuum-lab/2`; see "Compatibility exception" in `docs/continuum-lab/CONTRACT_HANDOFF.md`.
 - **Open:** partial reward across a boundary, several constructions in one window, sub-hour instants, and whether 26 ulp in reward
   progress can ever cost a player a roll.

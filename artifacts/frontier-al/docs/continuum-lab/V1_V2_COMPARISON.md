@@ -92,6 +92,12 @@ A test now requires every experiment to pass the Headquarters rule; it failed fi
 
 **Long-horizon parity holds at 7 d and 30 d.** Frontier's `settle()` is one multiplication per segment, so its float error does not grow with the horizon. The engine's 720 hourly steps over 30 days stay exact.
 
+## Added after this comparison (`a570667`)
+
+`power-underpowered-1h` closes a gap that an independent review found: no experiment had a Power Plant while power was short, so a rule
+that wrongly scaled fuel by efficiency would have gone unnoticed. Result: **PASS** 14/14, iron 825, fuel 240, crystal 103.125,
+food 773.4375, research 309.375. The oracle agrees with both sides on every field. The other 12 are unchanged.
+
 ## Not claimed
 
 - **Rates and caps are inputs to the engine.** Frontier's `ratesPerMinute` and `capacityOf`, including power efficiency, are passed as data, so parity does not test those formulas. The oracle does recompute them exactly from the source literals, and agrees.
