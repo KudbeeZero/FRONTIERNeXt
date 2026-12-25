@@ -5,12 +5,20 @@
  * Base: tundra, richness 98 (the terrain of plot 220 on the local world), HQ 3, Mine 1, Farm 1, Power Plant 1,
  * Warehouse 3. Power supply 55 >= demand 19, so efficiency is 1. Cap 1900 per resource.
  * Per-minute rates: iron 6.272, crystal 0.784, fuel 7.2, food 2.5, research 0.
+ *
+ * Those rates are not binary fractions, so Frontier's float64 stocks carry representation error that a decimal-exact
+ * engine does not (continuum-lab/2 reports it, never waives it). The PLAINS experiments use richness 100 on plains,
+ * where every multiplier (1, 1, 1, fertility 1.5) and every rate is exact in binary: there a difference can only be a
+ * difference of rules, which is what a construction boundary is meant to test.
  */
 import { terrainOf, type BaseState } from "@shared/territory";
 import type { LabExperiment } from "./engineAdapter";
 
 const T0 = 1_798_761_600_000; // 2027-01-01T00:00:00Z, on the hour grid
 const terrain = terrainOf("tundra", 98, 1);
+const plains = terrainOf("plains", 100, 1);
+const H = 3_600_000;
+const empty = { iron: 0, fuel: 0, crystal: 0, food: 0, research: 0 };
 const start = (over: Partial<BaseState> = {}): BaseState => ({
   buildings: { headquarters: 3, mine: 1, farm: 1, power_plant: 1, warehouse: 3 },
   construction: null,
@@ -58,5 +66,43 @@ export const LAB_EXPERIMENTS: readonly LabExperiment[] = [
     t0Ms: T0,
     terrain,
     start: start({ construction: { type: "mine", level: 2, startedAt: T0, completesAt: T0 + 3_600_000 } }),
+  },
+  // PLAINS. HQ 1 supplies 10 power; Mine 1 + Warehouse 6 demand 20, so efficiency is exactly 1/2 (iron 4, crystal 0.5
+  // per minute, no fuel). A Power Plant completes at +5h: supply 35, efficiency 1 (iron 8, crystal 1, fuel 4). Cap 2700.
+  // Crystal never fills: 0.5 x 300 + 1 x 1140 = 1290. Iron and fuel fill after the boundary, inside the last segment.
+  {
+    id: "ex-power-boundary-24h",
+    title: "a Power Plant completes 5 hours in: power efficiency rises from 1/2 to 1 (plains, exact in binary)",
+    horizon: "24h",
+    t0Ms: T0,
+    terrain: plains,
+    start: start({
+      buildings: { headquarters: 1, mine: 1, warehouse: 6 },
+      stock: { ...empty },
+      construction: { type: "power_plant", level: 1, startedAt: T0, completesAt: T0 + 5 * H },
+    }),
+  },
+  // PLAINS. Cap 700 binds before the boundary (iron at 87.5 min, crystal at 700 min); a Warehouse completes at +20h and
+  // the cap rises to 1100. Crystal then grows again for 240 minutes: 700 + 240 = 940. Rates do not change.
+  {
+    id: "ex-warehouse-boundary-24h",
+    title: "the storage cap binds, then a Warehouse completes 20 hours in and raises it (plains, exact in binary)",
+    horizon: "24h",
+    t0Ms: T0,
+    terrain: plains,
+    start: start({
+      buildings: { headquarters: 1, mine: 1, power_plant: 1, warehouse: 1 },
+      stock: { ...empty },
+      construction: { type: "warehouse", level: 2, startedAt: T0, completesAt: T0 + 20 * H },
+    }),
+  },
+  // The realistic tundra base: iron and fuel fill to 1900 before a Warehouse completes at +5h (cap 2300 after).
+  {
+    id: "ex-warehouse-boundary-tundra-24h",
+    title: "the storage cap binds, then a Warehouse completes 5 hours in and raises it (realistic tundra base)",
+    horizon: "24h",
+    t0Ms: T0,
+    terrain,
+    start: start({ construction: { type: "warehouse", level: 4, startedAt: T0, completesAt: T0 + 5 * H } }),
   },
 ];

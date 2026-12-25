@@ -245,6 +245,31 @@ describe("construction completing inside the window (phase 3): post-construction
       capMicro: "1900000000",
     });
   });
+  const byId = (id: string) => LAB_EXPERIMENTS.find((e) => e.id === id)!;
+  const perDay = (perMinute: number) => String(perMinute * 1440 * 1_000_000);
+  it("power boundary (plains, exact in binary): efficiency 1/2 before, 1 after; the cap stays 2700", () => {
+    const p = engineInput(byId("ex-power-boundary-24h"));
+    expect("input" in p && p.input.ratesMicroPerDay).toEqual({ iron: perDay(4), fuel: "0", crystal: perDay(0.5), food: "0", research: "0" });
+    expect("input" in p && p.input.afterConstruction).toEqual({
+      ratesMicroPerDay: { iron: perDay(8), fuel: perDay(4), crystal: perDay(1), food: "0", research: "0" },
+      capMicro: "2700000000",
+    });
+  });
+  it("warehouse boundary (plains): rates unchanged, the cap rises from 700 to 1100", () => {
+    const p = engineInput(byId("ex-warehouse-boundary-24h"));
+    expect("input" in p && p.input.capMicro).toBe("700000000");
+    expect("input" in p && p.input.afterConstruction).toEqual({
+      ratesMicroPerDay: { iron: perDay(8), fuel: perDay(4), crystal: perDay(1), food: "0", research: "0" },
+      capMicro: "1100000000",
+    });
+  });
+  it("warehouse boundary on the realistic tundra base: the cap rises from 1900 to 2300", () => {
+    const p = engineInput(byId("ex-warehouse-boundary-tundra-24h"));
+    expect("input" in p && p.input.afterConstruction).toEqual({
+      ratesMicroPerDay: { iron: "9031680000", fuel: "10368000000", crystal: "1128960000", food: "3600000000", research: "0" },
+      capMicro: "2300000000",
+    });
+  });
   it("no construction, or one completing after the target: no afterConstruction is sent", () => {
     const p = engineInput(ONE_HOUR);
     expect("input" in p && p.input.afterConstruction).toBeUndefined();
