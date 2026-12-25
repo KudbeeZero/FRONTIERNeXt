@@ -1,7 +1,8 @@
 /**
  * The seeded cases for the engine comparison, as the lab adapter's LabExperiment objects. SYNTHETIC territories.
  * The holder of the engine runs `runExperiment(ex, ...)` over RECONSTRUCT_EXPERIMENTS and returns one
- * `lab-<id>.json` (continuum-lab/2) per case; compare.ts reads that folder.
+ * `lab-<id>.json` (continuum-lab/2) per case; compare.ts reads that folder. NEAR_EMPTY_CASES are for the exact /2
+ * comparison (exactCheck.ts) and carry their own `targetMs`.
  */
 import { LAB_HORIZON_MS } from "@shared/continuumLab";
 import { BUILDING_TYPES, buildBlocker, buildSeconds } from "@shared/territory";
@@ -55,3 +56,39 @@ function constructionCases(kind: "real-timer" | "hour-grid"): LabExperiment[] {
 }
 
 export const RECONSTRUCT_EXPERIMENTS: LabExperiment[] = [...DORMANT, ...constructionCases("real-timer"), ...constructionCases("hour-grid")];
+
+export interface ExactWindowCase extends Omit<LabExperiment, "horizon"> { targetMs: number }
+
+/**
+ * Stores start nearly empty so that a rate error shows. The window is `targetMs - t0Ms`, 1 ms to 2 h, and is not one of
+ * the lab horizons. SYNTHETIC.
+ */
+export const NEAR_EMPTY_CASES: ExactWindowCase[] = (() => {
+  const next = rng(EXPERIMENT_SEED * 104729);
+  const t0Ms = DORMANT[0].t0Ms;
+  const windows = [1, 2, 999, 1_000, 59_999, 60_000, 420_001, 1_799_999, 3_600_000, 7_200_000];
+  const terrains = DORMANT.map((e) => e.terrain);
+  return Array.from({ length: 60 }, (_, i) => {
+    const group = i < 20 ? "dormant" : i < 30 ? "finished-before-t0" : (["ends-1ms-before", "ends-at-target", "ends-1ms-after"] as const)[i % 3];
+    const window = windows[i % windows.length];
+    const targetMs = t0Ms + window;
+    // Short of power every other case: supply 30, demand 39. Otherwise 13.
+    const n = i % 2 === 0 ? 3 : 1;
+    const start = {
+      buildings: { headquarters: 3, mine: n, farm: n, ...(i % 4 === 1 ? { power_plant: 1 } : {}) },
+      construction: null,
+      stock: { iron: Math.floor(next() * 4), fuel: 0, crystal: Math.floor(next() * 4), food: 0, research: 0 },
+      accruedAt: t0Ms,
+      rewardProgress: Math.floor(next() * 4) / 2,
+    } as LabExperiment["start"];
+    if (group !== "dormant") {
+      const open = BUILDING_TYPES.filter((t) => !buildBlocker(start, t));
+      const type = open[Math.floor(next() * open.length)];
+      const level = (start.buildings[type] ?? 0) + 1;
+      const completesAt = group === "finished-before-t0" ? t0Ms - 1 - Math.floor(next() * 100_000)
+        : targetMs + (group === "ends-1ms-before" ? -1 : group === "ends-at-target" ? 0 : 1);
+      start.construction = { type, level, startedAt: completesAt - buildSeconds(type, level) * 1000, completesAt };
+    }
+    return { id: `empty-${group}-${i}`, title: `near-empty stores, ${group}, ${window} ms`, t0Ms, targetMs, terrain: terrains[Math.floor(next() * terrains.length)], start };
+  });
+})();
