@@ -89,9 +89,12 @@ The normal HUD and `TerritoryHud` are not touched.
 
 ## Preview ports and procedure (the shared game server on :5000 is never restarted)
 
-**/2 previews (current):** lab API `127.0.0.1:5111` serving the /2 runs (app `b8b0c5d`); frozen bundle of `fdfa65c` on
-`127.0.0.1:3014`. Browse `http://127.0.0.1:3014/lab/continuum`. The /1 previews below (5110, 3013) stay up unchanged as
-the frozen /1 evidence until Claude 2 moves 3012 to the /2 code; a /1 reader shows /2 runs as INVALID, by design.
+**/2 previews:**
+- **Pinned /2 results** (app `c36bee2`, 9 experiments): lab API `127.0.0.1:5111`, page `http://127.0.0.1:3014/lab/continuum`.
+- **Current set** (app `36ecd5b`, 12 experiments including 7 d and 30 d): API `127.0.0.1:5112`, page `http://127.0.0.1:3015/lab/continuum`.
+- Both pages are the frozen bundle of `fdfa65c` (the client is unchanged since).
+- The /1 previews (5110, 3013) are stopped. The /1 runs are preserved with a manifest, and their screenshots are in the evidence folder.
+- A /1 reader shows /2 runs as INVALID, by design.
 
 1. **Claude 1 runs the lab API preview on `127.0.0.1:5110`.** It mounts only the lab router, with the gate on, no database and no chain.
 2. **Claude 2 runs Vite on `127.0.0.1:3012`; the lead's integrated build (UI + adapter on `feat/continuum-lab`) runs on `127.0.0.1:3013`** with `CONTINUUM_LAB_API=http://127.0.0.1:5110`. Vite then proxies `/api/dev/continuum` there and everything else as usual. Port 3010 belongs to another agent and 3011 to Claude 1; do not use either.
@@ -105,7 +108,14 @@ the external engine as a separate process (`CONTINUUM_ENGINE_DIR`, source kept o
 writes one JSON per run to `CONTINUUM_LAB_RUNS_DIR`, which must be outside the repo. The lab serves those
 files when `CONTINUUM_LAB_RUNS_DIR` is set. There is still no compute endpoint.
 
-### continuum-lab/2 results (current)
+### continuum-lab/2 results (pinned at `c36bee2`)
+
+The `c36bee2` re-recording (`continuum-lab-runs-v2/app-c36bee2-engine-9489718`, read-only, SHA-256 manifest) is identical to the
+`b8b0c5d` recording below apart from the app commit and the timings.
+**Two of its PASS runs are retired:** `power-boundary-24h` and `warehouse-boundary-24h` start from bases the game's build rule forbids.
+The comparison of every /1 and /2 experiment, with an exact oracle separating representation from actual errors, is in
+[V1_V2_COMPARISON.md](./V1_V2_COMPARISON.md). The current set (`36ecd5b`) has 7 PASS and 5 MISMATCH; it adds two reachable
+boundary experiments and three long-horizon ones (7 d, 7 d with a boundary, 30 d).
 
 Recorded 2026-12-25, app `b8b0c5d`, engine `9489718` (unmodified runtime), folder `continuum-lab-runs-v2/app-b8b0c5d-engine-9489718`.
 **3 EXPERIMENTAL_PASS, 6 MISMATCH, 0 UNSUPPORTED.** Every residual below is exact.
@@ -166,8 +176,8 @@ How the panel shows them:
 
 ## Not claimed
 
-- Exact parity is shown only for three synthetic bases (/2). It covers whole-hour windows of 24 h and one construction per window.
-  - Longer horizons (7 d, 30 d) are not recorded: every stock in these bases is at its cap long before 7 d, so such a run would only repeat the cap value. They wait for a base that stays unsaturated.
+- Exact parity (/2, `36ecd5b`) is shown for seven synthetic bases. It covers whole-hour windows of 24 h, 7 d and 30 d, with at most one construction per window.
+  - Long horizons are recorded since `36ecd5b` (`long-7d`, `long-boundary-7d`, `long-30d`), on bases kept below the cap.
   - Sub-hour instants are refused.
 - The engine does not derive rates or caps. Frontier's `ratesPerMinute` and `capacityOf` (including power efficiency) give the before and after values, and the adapter passes them as data. Parity tests time integration, the cap, the boundary split, construction application and reward progress; it does not independently test the rate formulas.
 - Reward progress reaches its cap of 6 in every 24 h run, so the boundary runs do not test partial reward across a boundary.
