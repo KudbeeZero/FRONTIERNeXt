@@ -23,6 +23,25 @@ const start = (over: Partial<BaseState> = {}): BaseState => ({
 export const LAB_EXPERIMENTS: readonly LabExperiment[] = [
   { id: "ex-constant-rate-1h", title: "constant-rate production for one hour", horizon: "1h", t0Ms: T0, terrain, start: start() },
   { id: "ex-cap-saturation-24h", title: "storage cap saturation over one day", horizon: "24h", t0Ms: T0, terrain, start: start() },
+  // Reward progress below its cap: iron and crystal start near full, so the mine stops being productive inside the hour.
+  // Crystal room 19.6 / 0.784 per minute = exactly 25 minutes (iron's room is shorter), so the exact progress is 2.5.
+  {
+    id: "ex-reward-partial-1h",
+    title: "reward progress when the mine fills after 25 minutes",
+    horizon: "1h",
+    t0Ms: T0,
+    terrain,
+    start: start({ stock: { iron: 1880, fuel: 25, crystal: 1880.4, food: 30, research: 0 } }),
+  },
+  // Crystal room 30 / 0.784 = 375/9.8 minutes: the exact progress 375/98 has no terminating decimal, so no float64 equals it.
+  {
+    id: "ex-reward-fraction-1h",
+    title: "reward progress whose exact value has no terminating decimal",
+    horizon: "1h",
+    t0Ms: T0,
+    terrain,
+    start: start({ stock: { iron: 1880, fuel: 25, crystal: 1870, food: 30, research: 0 } }),
+  },
   {
     id: "ex-construction-boundary-24h",
     title: "a construction completes inside the window (engine support pending)",
