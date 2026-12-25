@@ -59,6 +59,7 @@ function labelOf(a: ShadowStep["action"]): string {
     case "yield-upgrade": return "Upgrade yield";
     case "sabotage": return "Enemy sabotage";
     case "sabotage-ends": return "Sabotage ends";
+    case "construction-finished": { const n = pretty(a.building); return `${n[0].toUpperCase()}${n.slice(1)} level ${a.level} finished`; }
     case "terraform-boost": return "Terraform: boost resources";
     case "terraform-desert": return "Terraform: turn into desert";
     case "orbital-strike": return "Orbital strike";
@@ -238,28 +239,26 @@ export class ShadowSession {
     await this.record(action, labelOf(action), cost);
   }
 
-  /** Time passes. What happens on the way is told to the engine at its own instant: constructions finishing, sabotage ending. */
+  /** Time passes. A construction finishing and a sabotage ending are told to the engine, and shown, at their own instant. */
   private async wait(ms: number) {
     const { clock, db } = this.deps, target = clock.now() + ms;
-    let left = ms;
-    for (;;) {
-      const until = this.game.sabotagedUntil, c = this.game.base.construction;
+    while (clock.now() < target) {
+      const from = clock.now(), until = this.game.sabotagedUntil, c = this.game.base.construction;
       // The game's cleanup restores a sabotaged plot once the time is over; here it runs at the first moment it can.
-      const ends = until !== null && until + 1 <= target ? until + 1 : null;
-      const stop = Math.min(ends ?? target, target);
-      const finished = c && c.completesAt <= stop ? c : null;
-      const from = clock.now();
+      const ends = until === null ? Infinity : until + 1, finishes = c ? c.completesAt : Infinity;
+      const stop = Math.min(target, ends, finishes);
       clock.set(stop);
-      const cost = await this.play(async () => { if (ends !== null) await runDebuffCleanup(db as never); });
-      if (finished) {
-        const { type, level, completesAt } = finished;
-        this.log.terms(completesAt, termsOf({ ...this.last.buildings, [type]: level }, this.last.terrain, null));
-      }
-      if (ends === null) { await this.record({ kind: "wait", ms: left }, labelOf({ kind: "wait", ms: left }), cost); return; }
-      this.changedTerms();
-      await this.record({ kind: "sabotage-ends" }, `${labelOf({ kind: "sabotage-ends" })} after ${duration(stop - from)}`, cost);
-      left = target - stop;
-      if (left === 0) return;
+      // Only the cleanup writes. The game settles a finished construction the next time it touches the base, as always.
+      const cost = await this.play(async () => { if (stop === ends) await runDebuffCleanup(db as never); });
+      if (c && stop === finishes) {
+        this.log.terms(stop, termsOf({ ...this.last.buildings, [c.type]: c.level }, this.last.terrain, null));
+        if (stop === ends) this.changedTerms();
+        const done = { kind: "construction-finished", building: c.type, level: c.level } as const;
+        await this.record(done, labelOf(done), cost);
+      } else if (stop === ends) {
+        this.changedTerms();
+        await this.record({ kind: "sabotage-ends" }, labelOf({ kind: "sabotage-ends" }), cost);
+      } else await this.record({ kind: "wait", ms: stop - from }, labelOf({ kind: "wait", ms: stop - from }), cost);
     }
   }
 
