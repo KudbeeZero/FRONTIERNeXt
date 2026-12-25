@@ -1,0 +1,279 @@
+/**
+ * Continuum Lab engine adapter (`continuum-lab/1`). Owner: Claude 1.
+ *
+ * Runs one synthetic base two ways and reconciles the results exactly:
+ *   reference  Frontier's own pure `settle()` from shared/territory.ts (float64), in this process;
+ *   continuum  the external engine, run as a separate process from CONTINUUM_ENGINE_DIR (its source stays outside this
+ *              repository), fed explicit timestamped inputs in integer micro-units.
+ * The two sides never share a transition: this file derives the engine's inputs (rates, cap, stock) from the base, and
+ * the engine does its own production and cap arithmetic.
+ *
+ * No value is approximated on the way: a float that does not convert exactly to micro-units makes the run UNSUPPORTED,
+ * and quantities are compared as decimal strings with exact residuals. Nothing here reads or writes game state.
+ */
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import { performance } from "node:perf_hooks";
+import {
+  capacityOf,
+  ratesPerMinute,
+  settle,
+  BUILDING_TYPES,
+  TERRITORY_RESOURCES,
+  type BaseState,
+  type Terrain,
+} from "@shared/territory";
+import {
+  CONTINUUM_LAB_SCHEMA,
+  LAB_BUILDINGS,
+  LAB_HORIZON_MS,
+  LAB_RESOURCES,
+  isLabDecimal,
+  labDecimalSub,
+  type LabDecimal,
+  type LabDiff,
+  type LabHorizon,
+  type LabRun,
+  type LabRunStatus,
+  type LabSide,
+  type LabState,
+} from "@shared/continuumLab";
+
+export const ENGINE_ENTRY = "directive-008-territory/run-lab.mjs";
+export const ENGINE_TIMEOUT_MS = 5000;
+
+export interface LabExperiment {
+  id: string;
+  title: string;
+  horizon: LabHorizon;
+  t0Ms: number;
+  terrain: Terrain;
+  start: BaseState;
+}
+
+/** The engine's reply (`continuum-territory-output/1`); only these fields are read. */
+export interface EngineOutput {
+  schema: "continuum-territory-output/1";
+  engineMode?: string;
+  engineSha?: string;
+  engineTreeClean?: boolean;
+  runtimeUnmodified?: boolean;
+  computeMs?: string;
+  processed: boolean;
+  failed?: boolean;
+  reason?: string;
+  unsupported: string[];
+  state?: { stockMicro: Record<string, string>; buildings: Record<string, number>; construction: unknown; accruedAtMs: string; rewardProgress?: string };
+}
+
+// ── Exact conversions ─────────────────────────────────────────────────────────
+
+/** A float64 as its shortest round-trip decimal (the value JavaScript itself prints). Refuses exponents. */
+export function floatToDecimal(x: number): LabDecimal {
+  if (!Number.isFinite(x)) throw new Error(`not finite: ${x}`);
+  const s = (Object.is(x, -0) ? 0 : x).toString();
+  if (/e/i.test(s)) throw new Error(`out of plain decimal range: ${s}`);
+  return { value: s, scale: s.includes(".") ? s.split(".")[1].length : 0 };
+}
+
+/** Integer micro-units as a decimal with scale 6. */
+export function microToDecimal(micro: string): LabDecimal {
+  const neg = micro.startsWith("-");
+  const digits = (neg ? micro.slice(1) : micro).padStart(7, "0");
+  const value = `${digits.slice(0, -6)}.${digits.slice(-6)}`;
+  return { value: neg && /[1-9]/.test(digits) ? `-${value}` : value, scale: 6 };
+}
+
+/** `x * factor` in integer micro-units, exactly, or null when x has more precision than that. */
+export function exactMicro(x: number, factor: bigint): string | null {
+  const d = floatToDecimal(x);
+  if (d.value.startsWith("-")) return null;
+  const [int, frac = ""] = d.value.split(".");
+  const scaled = BigInt(int + frac) * factor * 1_000_000n;
+  const div = 10n ** BigInt(frac.length);
+  return scaled % div === 0n ? (scaled / div).toString() : null;
+}
+
+const isZero = (v: string) => /^-?0(\.0+)?$/.test(v);
+
+/** A decimal string reported by the engine, kept exactly; refuses anything that is not a canonical decimal. */
+export function decimalString(v: string): LabDecimal {
+  const d = { value: v, scale: v.includes(".") ? v.split(".")[1].length : 0 };
+  if (!isLabDecimal(d)) throw new Error(`not a canonical decimal: ${v}`);
+  return d;
+}
+
+// ── Inputs and the two sides ──────────────────────────────────────────────────
+
+export function engineInput(ex: LabExperiment): { input: Record<string, unknown> } | { unsupported: string } {
+  const rates = ratesPerMinute(ex.start.buildings, ex.terrain);
+  const ratesMicroPerDay: Record<string, string> = {};
+  const stockMicro: Record<string, string> = {};
+  for (const r of TERRITORY_RESOURCES) {
+    const perDay = exactMicro(rates[r], 1440n);
+    if (perDay === null) return { unsupported: `rate of ${r} (${rates[r]}/min) is not exact in micro-units per day` };
+    ratesMicroPerDay[r] = perDay;
+    const s = exactMicro(ex.start.stock[r], 1n);
+    if (s === null) return { unsupported: `stock of ${r} (${ex.start.stock[r]}) is not exact in micro-units` };
+    stockMicro[r] = s;
+  }
+  const capMicro = exactMicro(capacityOf(ex.start.buildings), 1n);
+  if (capMicro === null) return { unsupported: "capacity is not exact in micro-units" };
+  const c = ex.start.construction;
+  return {
+    input: {
+      schema: "continuum-territory-input/1",
+      t0Ms: String(ex.t0Ms),
+      targetMs: String(ex.t0Ms + LAB_HORIZON_MS[ex.horizon]),
+      ratesMicroPerDay,
+      capMicro,
+      stockMicro,
+      buildings: Object.fromEntries(BUILDING_TYPES.map((b) => [b, ex.start.buildings[b] ?? 0])),
+      construction: c ? { type: c.type, level: c.level, startedAtMs: String(c.startedAt), completesAtMs: String(c.completesAt) } : null,
+    },
+  };
+}
+
+function referenceState(s: BaseState): LabState {
+  const c = s.construction;
+  return {
+    atMs: String(s.accruedAt),
+    stock: Object.fromEntries(LAB_RESOURCES.map((r) => [r, floatToDecimal(s.stock[r])])) as LabState["stock"],
+    buildings: Object.fromEntries(LAB_BUILDINGS.map((b) => [b, s.buildings[b] ?? 0])) as LabState["buildings"],
+    construction: c ? { type: c.type, level: c.level, startedAtMs: String(c.startedAt), completesAtMs: String(c.completesAt) } : null,
+    accruedAtMs: String(s.accruedAt),
+    rewardProgress: floatToDecimal(s.rewardProgress ?? 0),
+  };
+}
+
+/** Runs the engine as a separate process. Never throws: unavailable, failure and timeout come back as values. */
+export async function runEngine(
+  engineDir: string | undefined,
+  input: Record<string, unknown>,
+  timeoutMs = ENGINE_TIMEOUT_MS,
+): Promise<{ kind: "ok"; output: EngineOutput; totalMs: number } | { kind: "unavailable" | "failed" | "timeout"; reason: string }> {
+  if (!engineDir) return { kind: "unavailable", reason: "No external engine is configured (CONTINUUM_ENGINE_DIR is unset)." };
+  const started = performance.now();
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [join(engineDir, ENGINE_ENTRY)], { cwd: engineDir, stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    let settled = false;
+    const done = (v: Parameters<typeof resolve>[0]) => { if (!settled) { settled = true; clearTimeout(timer); resolve(v); } };
+    const timer = setTimeout(() => { child.kill(); done({ kind: "timeout", reason: `The engine exceeded the ${timeoutMs} ms budget.` }); }, timeoutMs);
+    child.stdout.on("data", (b) => { out += b; });
+    child.on("error", (e) => done({ kind: "unavailable", reason: `The engine could not be started: ${e.message}` }));
+    child.on("close", (code) => {
+      if (code !== 0) return done({ kind: "failed", reason: `The engine exited with code ${code}.` });
+      try {
+        const output = JSON.parse(out) as EngineOutput;
+        if (output.schema !== "continuum-territory-output/1") return done({ kind: "failed", reason: "The engine answered with an unknown schema." });
+        done({ kind: "ok", output, totalMs: performance.now() - started });
+      } catch {
+        done({ kind: "failed", reason: "The engine's answer was not JSON." });
+      }
+    });
+    child.stdin.end(JSON.stringify(input));
+  });
+}
+
+// ── Reconciliation ────────────────────────────────────────────────────────────
+
+const ms = (x: number) => floatToDecimal(x);
+
+export async function runExperiment(
+  ex: LabExperiment,
+  opts: { engineDir?: string; appSha: string | null; timeoutMs?: number },
+): Promise<LabRun> {
+  const targetMs = ex.t0Ms + LAB_HORIZON_MS[ex.horizon];
+  const t = performance.now();
+  const refState = referenceState(settle(ex.start, ex.terrain, targetMs));
+  const refMs = performance.now() - t;
+  const reference: LabSide = {
+    engine: "frontier-settle", provenance: "real-engine", available: true, unavailableReason: null,
+    appSha: opts.appSha, engineSha: null, engineMode: "settle", originalRepresentation: "float64",
+    state: refState, timing: { computeMs: ms(Number(refMs.toFixed(3))), adapterMs: null, totalMs: ms(Number(refMs.toFixed(3))) },
+  };
+
+  const prepared = engineInput(ex);
+  const inputJson = JSON.stringify("input" in prepared ? prepared.input : { id: ex.id, unsupported: prepared.unsupported });
+  const hash = `sha256:${createHash("sha256").update(inputJson).digest("hex")}`;
+  const off = (reason: string): LabSide => ({
+    engine: "continuum", provenance: "real-engine", available: false, unavailableReason: reason, appSha: opts.appSha,
+    engineSha: null, engineMode: null, originalRepresentation: null, state: null, timing: null,
+  });
+  const run = (status: LabRunStatus, continuum: LabSide, diffs: LabDiff[], unsupported: string[], reason: string | null, engineSha: string | null): LabRun => {
+    const differing = diffs.filter((d) => d.kind !== "unsupported").length;
+    const unsup = diffs.filter((d) => d.kind === "unsupported").length;
+    const compared = continuum.state ? LAB_RESOURCES.length + LAB_BUILDINGS.length + 3 : 0;
+    return {
+      schema: CONTINUUM_LAB_SCHEMA,
+      runId: `lab-${ex.id}`,
+      status, reason,
+      fixture: { id: ex.id, label: `EXPERIMENT — ${ex.title}`, hash, kind: "experiment", synthetic: true },
+      horizon: ex.horizon, t0Ms: String(ex.t0Ms), targetMs: String(targetMs),
+      reference, continuum,
+      parity: { compared, exact: compared - differing - unsup, differing, unsupported: unsup },
+      diffs, unsupported,
+      evidenceRef: `run-${hash.slice(7, 23)}-${(engineSha ?? "noengine").slice(0, 12)}`,
+    };
+  };
+
+  if (!("input" in prepared)) return run("UNSUPPORTED", off(prepared.unsupported), [], ["input-mapping"], null, null);
+  const engine = await runEngine(opts.engineDir, prepared.input, opts.timeoutMs);
+  if (engine.kind === "unavailable") return run("UNAVAILABLE", off(engine.reason), [], [], null, null);
+  if (engine.kind === "timeout") return run("TIMEOUT", off(engine.reason), [], [], engine.reason, null);
+  if (engine.kind !== "ok") return run("FAILED", off(engine.reason), [], [], engine.reason, null);
+
+  const o = engine.output;
+  // The engine commit counts only when its tree is clean and its runtime is the pinned, unmodified one.
+  const engineSha = o.engineSha && /^[0-9a-f]{40}$/.test(o.engineSha) && o.engineTreeClean && o.runtimeUnmodified ? o.engineSha : null;
+  if (o.failed) return run("FAILED", off(o.reason ?? "The engine reported a failure."), [], [], o.reason ?? "The engine reported a failure.", engineSha);
+  if (!o.processed || !o.state) {
+    return run("UNSUPPORTED", off(o.reason ?? "The engine does not support this input."), [], o.unsupported.length ? o.unsupported : ["unknown"], null, engineSha);
+  }
+
+  try {
+  const cState: LabState = {
+    atMs: o.state.accruedAtMs,
+    stock: Object.fromEntries(LAB_RESOURCES.map((r) => [r, microToDecimal(o.state!.stockMicro[r])])) as LabState["stock"],
+    buildings: Object.fromEntries(LAB_BUILDINGS.map((b) => [b, Number(o.state!.buildings[b] ?? 0)])) as LabState["buildings"],
+    construction: (o.state.construction as LabState["construction"]) ?? null,
+    accruedAtMs: o.state.accruedAtMs,
+    // When the engine does not report reward progress, this placeholder is never compared or shown as a result:
+    // the field is listed in `unsupported` and carries an unsupported diff.
+    rewardProgress: o.state.rewardProgress !== undefined ? decimalString(o.state.rewardProgress) : { value: "0", scale: 0 },
+  };
+  const engineMs = Number(o.computeMs ?? "0");
+  const continuum: LabSide = {
+    engine: "continuum", provenance: "real-engine", available: true, unavailableReason: null, appSha: opts.appSha,
+    engineSha, engineMode: o.engineMode ?? null, originalRepresentation: "integer-micro-units", state: cState,
+    timing: { computeMs: ms(engineMs), adapterMs: ms(Number(Math.max(0, engine.totalMs - engineMs).toFixed(3))), totalMs: ms(Number(engine.totalMs.toFixed(3))) },
+  };
+
+  const diffs: LabDiff[] = [];
+  const numeric = (path: string, a: LabDecimal, b: LabDecimal) => {
+    const residual = labDecimalSub(b, a).value;
+    if (!isZero(residual)) diffs.push({ path, kind: "numeric", reference: a, continuum: b, rawResidual: residual, semanticReason: null });
+  };
+  for (const r of LAB_RESOURCES) numeric(`stock.${r}`, refState.stock[r], cState.stock[r]);
+  for (const b of LAB_BUILDINGS) numeric(`buildings.${b}`, { value: String(refState.buildings[b]), scale: 0 }, { value: String(cState.buildings[b]), scale: 0 });
+  if (JSON.stringify(refState.construction) !== JSON.stringify(cState.construction)) {
+    diffs.push({ path: "construction", kind: "semantic", reference: JSON.stringify(refState.construction), continuum: JSON.stringify(cState.construction), rawResidual: null, semanticReason: "The two sides disagree on the construction state." });
+  }
+  numeric("accruedAtMs", { value: refState.accruedAtMs, scale: 0 }, { value: cState.accruedAtMs, scale: 0 });
+  const unsupported = [...o.unsupported];
+  // Never assume a field the engine did not report: reward progress without a value is unsupported.
+  if (o.state.rewardProgress === undefined && !unsupported.includes("rewardProgress")) unsupported.push("rewardProgress");
+  if (!unsupported.includes("rewardProgress")) numeric("rewardProgress", refState.rewardProgress, cState.rewardProgress);
+  else {
+    diffs.push({ path: "rewardProgress", kind: "unsupported", reference: refState.rewardProgress, continuum: null, rawResidual: null, semanticReason: "The engine's territory module does not model reward progress yet." });
+  }
+  const differing = diffs.some((d) => d.kind !== "unsupported");
+  const status: LabRunStatus = differing ? "MISMATCH" : unsupported.length ? "UNSUPPORTED" : "PASS";
+  return run(status, continuum, diffs, unsupported, null, engineSha);
+  } catch (error) {
+    const reason = `The engine's answer could not be reconciled: ${(error as Error).message}`;
+    return run("FAILED", off(reason), [], [], reason, engineSha);
+  }
+}
