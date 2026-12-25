@@ -5,7 +5,7 @@
  *
  * Numbers: every quantity is an exact fraction. `text` is for reading only and never decides a verdict.
  */
-import { TERRITORY_RESOURCES, type Buildings, type BuildingType, type Construction, type TerritoryResource } from "./territory";
+import { type Buildings, type BuildingType, type Construction, type TerritoryResource } from "./territory";
 import { float64ExactDecimal } from "./continuumLab";
 
 export const SHADOW_SCHEMA = "continuum-shadow/1" as const;
@@ -14,11 +14,11 @@ export const SHADOW_API = {
   view: "/api/dev/continuum/shadow",
   /** POST { action }: one ShadowAction; answers the new view, or 409 { error } when the game refuses. */
   act: "/api/dev/continuum/shadow/act",
-  /** POST: a new synthetic territory with an empty history. */
+  /** POST { scenario? }: a new synthetic territory with an empty history. */
   reset: "/api/dev/continuum/shadow/reset",
   /** POST: plays the whole history again on a new territory and compares the end states. Answers ShadowReplay. */
   replay: "/api/dev/continuum/shadow/replay",
-  /** POST: stops the engine process and starts a new one, then answers the view. */
+  /** POST: stops the engine process and starts a new one, then answers the view. The session is kept. */
   restartEngine: "/api/dev/continuum/shadow/restart-engine",
 } as const;
 
@@ -32,17 +32,36 @@ export type ShadowAction =
   | { kind: "terraform-boost" }
   | { kind: "terraform-desert" }
   | { kind: "orbital-strike" };
+/** quiet: a small base that is left alone. hub: a developed base that is worked all the time. Same rules, same actions. */
+export const SHADOW_SCENARIOS = ["quiet", "hub"] as const;
+export type ShadowScenario = (typeof SHADOW_SCENARIOS)[number];
 export const SHADOW_MAX_WAIT_MS = 30 * 86_400_000;
 
 export interface Fraction { num: string; den: string }
 export interface Quantity extends Fraction { text: string }
 
 /**
- * equal: the same number. rounding: less than one billionth apart, the size of float64 rounding over a session; shown, never
- * hidden. different: anything larger. missing: the engine gave no answer.
+ * equal: the same number. rounding: not equal, and no further apart than float64 rounding can explain; the bound is worked out
+ * from the number of operations and the size of the numbers (roundingBound) and sent with the row. different: anything larger.
+ * missing: the engine gave no answer.
  */
 export type ShadowVerdict = "equal" | "rounding" | "different" | "missing";
-export interface ShadowRow { name: string; frontier: Quantity; continuum: Quantity | null; difference: Quantity | null; verdict: ShadowVerdict }
+export interface ShadowRow { name: string; frontier: Quantity; continuum: Quantity | null; difference: Quantity | null; roundingBound: Quantity; verdict: ShadowVerdict }
+
+/** What happened since the step before. `rates` and `capacity` are the ones in force up to this step. */
+export interface ShadowInterval {
+  fromMs: string;
+  toMs: string;
+  ratesPerMinute: Record<TerritoryResource, number>;
+  capacity: number;
+  /** The engine's ledger for the interval. Null without an answer. */
+  engine: Record<TerritoryResource, { produced: Quantity; overflow: Quantity; collected: Quantity }> | null;
+  /**
+   * What each side added to the player's side of things: change in stored plus collected. For the engine this is produced minus
+   * overflow. Frontier gaining or losing something in an interval of zero length means a change was applied to past time.
+   */
+  gained: ShadowRow[];
+}
 
 export interface ShadowStep {
   seq: number;
@@ -55,6 +74,9 @@ export interface ShadowStep {
   verdict: ShadowVerdict;
   /** Set on the first step after which a row was `different`. */
   firstDifference: string | null;
+  /** Null for a refused action. */
+  interval: ShadowInterval | null;
+  stored: ShadowRow[];
   cost: ShadowCost | null;
 }
 
@@ -69,6 +91,7 @@ export interface ShadowCost {
 export interface ShadowView {
   schema: typeof SHADOW_SCHEMA;
   sessionId: string;
+  scenario: ShadowScenario;
   startedAtMs: string;
   nowMs: string;
   engine: { connected: boolean; sha: string | null; reason: string | null };
@@ -135,19 +158,28 @@ export function textOf(r: Rat, places = 6): string {
 }
 export const quantity = (r: Rat): Quantity => ({ ...toWire(r), text: textOf(r) });
 
-const BILLIONTH = 1_000_000_000n;
-export function verdictOf(difference: Rat): ShadowVerdict {
+const abs = (r: Rat): Rat => ({ n: r.n < 0n ? -r.n : r.n, d: r.d });
+const above = (a: Rat, b: Rat) => a.n * b.d > b.n * a.d;
+
+/**
+ * The most that float64 rounding can move a stored amount. One settlement computes a rate, a time and a sum in at most 24
+ * rounded operations (counting inputs such as 0.8 that no double holds), each off by at most 2^-53 of numbers no larger than
+ * `largest`; errors of `settlements` settlements add up.
+ */
+export const roundingBound = (settlements: number, largest: Rat): Rat => rmul(rat(24n * BigInt(settlements), 2n ** 53n), largest);
+
+export function verdictOf(difference: Rat, bound: Rat): ShadowVerdict {
   if (difference.n === 0n) return "equal";
-  const n = difference.n < 0n ? -difference.n : difference.n;
-  return n * BILLIONTH < difference.d ? "rounding" : "different";
+  return above(abs(difference), bound) ? "different" : "rounding";
 }
 const ORDER: ShadowVerdict[] = ["equal", "rounding", "missing", "different"];
 export const worst = (vs: ShadowVerdict[]): ShadowVerdict => vs.reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a), "equal" as ShadowVerdict);
 
-export function row(name: string, frontier: Rat, continuum: Rat | null): ShadowRow {
-  if (!continuum) return { name, frontier: quantity(frontier), continuum: null, difference: null, verdict: "missing" };
+export function row(name: string, frontier: Rat, continuum: Rat | null, bound: Rat): ShadowRow {
+  const roundingBound = quantity(bound);
+  if (!continuum) return { name, frontier: quantity(frontier), continuum: null, difference: null, roundingBound, verdict: "missing" };
   const d = rsub(frontier, continuum);
-  return { name, frontier: quantity(frontier), continuum: quantity(continuum), difference: quantity(d), verdict: verdictOf(d) };
+  return { name, frontier: quantity(frontier), continuum: quantity(continuum), difference: quantity(d), roundingBound, verdict: verdictOf(d, bound) };
 }
 
 export const isShadowAction = (x: unknown): x is ShadowAction => {
@@ -157,4 +189,3 @@ export const isShadowAction = (x: unknown): x is ShadowAction => {
   if (a.kind === "build") return ["headquarters", "mine", "farm", "power_plant", "warehouse", "research_facility"].includes(a.building);
   return ["collect", "yield-upgrade", "sabotage", "terraform-boost", "terraform-desert", "orbital-strike"].includes((a as { kind: string }).kind);
 };
-export { TERRITORY_RESOURCES };
