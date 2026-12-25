@@ -65,11 +65,12 @@ refused as `too-late`. Nothing is rewound past an event marked irreversible (a p
 applies a bounded number of events and defers the rest. Hot/cold mode has two thresholds and a minimum dwell, and does not
 change results. Limits: ids are remembered without bound, nothing is persisted, and no cost was measured.
 
-## Found by reading code, not reproduced
+## Yield and biome changes without settling
 
-Four paths in `server/storage/db.ts` (orbital event, data centre build, sabotage, narrative resource boost) change a parcel's
-`yieldMultiplier` without settling territory bases first. The next `settle()` would apply the new value to the whole unsettled
-period. A biome change would do the same. Reported to the lead; no live path was changed.
+Found by reading code here; the lead reports it confirmed on Postgres, with nine live paths (yield and mine upgrades, orbital
+events, data centre build, sabotage and its end, narrative boost, biome change by terraform). Each changes terrain without
+settling territory bases first, so the next `settle()` applies the new value to the whole unsettled period. The lead's fix is on
+`fix/settle-before-rate-change` (not merged). The `/3` timelines assume the correct rule: settle first, then change.
 
 ## Frontier side (synthetic territories, one machine)
 
