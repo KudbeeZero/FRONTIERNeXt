@@ -16,6 +16,15 @@ const MARKER_CLASS: Record<string, string> = {
   unreported: "bg-red-500/20",
 };
 
+// A value with spaces (an instant, a construction line) wraps between words; only an unbroken decimal may split.
+const wrapClass = (text: string) => (text.length > 24 && !text.includes(" ") ? "break-all" : "break-words");
+
+// The millisecond value of an instant stays whole, in smaller type so it fits a narrow column.
+function Value({ text }: { text: string }) {
+  const m = /^(.*) (\(\d+\))$/.exec(text);
+  return m ? <>{m[1]} <span className="whitespace-nowrap text-[10px] sm:text-[11px]">{m[2]}</span></> : <>{text}</>;
+}
+
 const MARKER_TEXT: Record<string, string> = {
   numeric: "differs",
   semantic: "meaning differs",
@@ -64,16 +73,16 @@ export function RunDetails({ view }: { view: RunView }) {
 
       {view.rows.length > 0 && (
         <Section title="Frontier reference beside Continuum" testId="lab-compare">
-          <div className="grid grid-cols-[minmax(7.75rem,0.9fr)_minmax(0,1.1fr)_minmax(0,1.1fr)] gap-x-2 text-sm">
+          <div className="grid grid-cols-[minmax(6.25rem,0.9fr)_minmax(0,1.1fr)_minmax(0,1.1fr)] gap-x-2 text-sm sm:grid-cols-[minmax(7.75rem,0.9fr)_minmax(0,1.1fr)_minmax(0,1.1fr)]">
             <div className="py-1 text-xs uppercase tracking-wide text-muted-foreground">Field</div>
             <div className="py-1 text-xs uppercase tracking-wide text-muted-foreground">Frontier reference</div>
             <div className="py-1 text-xs uppercase tracking-wide text-muted-foreground">Continuum</div>
             {view.rows.map((r) => (
               <div key={r.path} data-row={r.path} data-marker={r.marker} className={`col-span-3 grid grid-cols-subgrid border-t border-border/40 py-1.5 ${MARKER_CLASS[r.marker]}`}>
                 <div data-testid="lab-row-label" className="break-normal text-muted-foreground [hyphens:none]">{r.label}</div>
-                <div className={`${r.reference.length > 24 ? "break-all" : "break-words"} font-mono text-xs sm:text-sm`}>{r.reference}</div>
-                <div className={`${r.continuum.length > 24 ? "break-all" : "break-words"} font-mono text-xs sm:text-sm`}>
-                  {r.continuum}
+                <div className={`${wrapClass(r.reference)} font-mono text-xs sm:text-sm`}><Value text={r.reference} /></div>
+                <div className={`${wrapClass(r.continuum)} font-mono text-xs sm:text-sm`}>
+                  <Value text={r.continuum} />
                   {r.marker !== "none" && !(r.marker === "unsupported" && r.continuum === "UNSUPPORTED") && <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-red-300">{MARKER_TEXT[r.marker]}</span>}
                   {r.residual !== null && <span className="mt-0.5 block break-all text-[11px] text-muted-foreground">residual {r.residual}</span>}
                   {r.representation && <span data-testid="lab-same-float64" className="mt-0.5 block text-[11px] text-amber-300">{r.representation}</span>}

@@ -304,3 +304,13 @@ describe("horizons and reasons on the page", () => {
     expect(enabled).toEqual(["30d"]);
   });
 });
+
+describe("instants wrap between words, never inside a number", () => {
+  it("keeps the millisecond value whole and does not break-all a value that has spaces", () => {
+    const run = syntheticAtHorizon("7d");
+    const h = html(on(ready(run)));
+    const row = h.slice(h.indexOf('data-row="accruedAtMs"'), h.indexOf('data-row="rewardProgress"'));
+    expect(row.match(new RegExp(`<span class="whitespace-nowrap[^"]*">\\(${run.targetMs}\\)</span>`, "g"))).toHaveLength(2);
+    expect(row).not.toContain("break-all");
+  });
+});
