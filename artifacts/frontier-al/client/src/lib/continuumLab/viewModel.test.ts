@@ -317,3 +317,67 @@ describe("an exact value without a terminating decimal is shown exactly", () => 
     expect(v.verdict).toBe("MISMATCH");
   });
 });
+
+describe("a missing measurement never looks like zero", () => {
+  it("absent timings read 'not measured', never '0 ms'", () => {
+    const run = syntheticRealEnginePass();
+    run.continuum.timing = null;
+    run.reference.timing = { computeMs: dec("0.200"), adapterMs: null, totalMs: dec("0.200") };
+    const v = buildRunView(run);
+    const cont = v.timing.find((t) => t.side === "Continuum")!;
+    const ref = v.timing.find((t) => t.side === "Frontier reference")!;
+    expect([cont.compute, cont.adapter, cont.total]).toEqual(["not measured", "not measured", "not measured"]);
+    expect(ref.adapter).toBe("not measured");
+    expect(ref.compute).toBe("0.200 ms");
+  });
+  it("a measured zero stays visibly a measurement, distinct from a missing one", () => {
+    const run = syntheticRealEnginePass();
+    run.reference.timing = { computeMs: dec("0"), adapterMs: null, totalMs: dec("0") };
+    const ref = buildRunView(run).timing.find((t) => t.side === "Frontier reference")!;
+    expect(ref.compute).toBe("0 ms");
+    expect(ref.adapter).toBe("not measured");
+  });
+  it("a side that did not run has no timing figures at all", () => {
+    const run = syntheticUnsupportedExperiment();
+    run.continuum = { ...run.continuum, available: false, unavailableReason: "did not run", engineSha: null, engineMode: null, originalRepresentation: null, state: null, timing: null };
+    run.diffs = []; run.parity = { compared: 0, exact: 0, differing: 0, unsupported: 0 }; run.unsupported = ["x"];
+    const cont = buildRunView(run).timing.find((t) => t.side === "Continuum")!;
+    expect(`${cont.compute} ${cont.adapter} ${cont.total}`).not.toMatch(/\d/);
+  });
+});
+
+describe("duplicate difference paths (FI 1: the shared validator accepts them; the panel must not hide that)", () => {
+  const dup = () => {
+    const run = fixtureRun("lab-tf-mismatch-iron-24h");
+    run.diffs = [run.diffs[0], JSON.parse(JSON.stringify(run.diffs[0]))];
+    return run;
+  };
+  it("is reported as a problem and can never be green", () => {
+    const v = buildRunView(dup());
+    expect(v.problems.join(" ")).toMatch(/more than once|duplicate/i);
+    expect(v.tone).not.toBe("green");
+  });
+  it("still lists every reported difference", () => {
+    expect(buildRunView(dup()).diffs).toHaveLength(2);
+  });
+});
+
+describe("the verdict comes from the contract rule, never from the raw status (FI 2)", () => {
+  it("a run whose raw status is PASS but which breaks the rules is red and has no exact-match wording", () => {
+    const run = fixtureRun("lab-tf-pass-without-engine-24h");
+    expect(run.status).toBe("PASS");
+    const v = buildRunView(run);
+    expect(v.tone).toBe("red");
+    expect(v.headline).not.toMatch(/EXACT MATCH/);
+  });
+});
+
+describe("correctness and performance are separate questions", () => {
+  it("a green run keeps its performance numbers out of the verdict", () => {
+    const run = syntheticRealEnginePass();
+    run.continuum.timing = { computeMs: dec("999.000"), adapterMs: dec("999.000"), totalMs: dec("999.000") };
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("EXPERIMENTAL_PASS");
+    expect(v.headline).not.toMatch(/ms|fast|slow|speed/i);
+  });
+});

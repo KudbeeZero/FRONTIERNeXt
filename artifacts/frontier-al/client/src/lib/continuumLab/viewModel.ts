@@ -19,7 +19,7 @@ import {
   type LabVerdict,
 } from "@shared/continuumLab";
 import { LAB_TEST_FIXTURE_LABEL } from "@shared/continuumLabFixtures";
-import { LAB_TIMING_NOTE, LAB_TIMING_NOTE_EXPERIMENT, LAB_TIMING_NOTE_FIXTURE, LAB_UNSUPPORTED_TEXT } from "./strings";
+import { LAB_NOT_MEASURED, LAB_TIMING_NOTE, LAB_TIMING_NOTE_EXPERIMENT, LAB_TIMING_NOTE_FIXTURE, LAB_UNSUPPORTED_TEXT } from "./strings";
 import { shownText } from "./guards";
 
 export type Tone = "green" | "red" | "amber" | "test";
@@ -73,7 +73,7 @@ export interface RunView {
 }
 
 const NOT_REPORTED = "not reported";
-const NOT_MEASURED = "not measured";
+const NOT_MEASURED = LAB_NOT_MEASURED;
 const UNAVAILABLE = "unavailable";
 
 const LABELS: Record<string, string> = {
@@ -197,6 +197,11 @@ export function buildRunView(raw: unknown): RunView {
   });
 
   const problems = [...ev.problems];
+  const seenPaths = new Set<string>();
+  for (const d of run.diffs) {
+    if (seenPaths.has(d.path)) { const m = `${d.path} is reported more than once in the differences.`; if (!problems.includes(m)) problems.push(m); }
+    seenPaths.add(d.path);
+  }
   let verdict = ev.verdict;
   if (unreported.length > 0) {
     problems.push(`The two sides hold different values at ${unreported.join(", ")}, but the run reports no difference there.`);

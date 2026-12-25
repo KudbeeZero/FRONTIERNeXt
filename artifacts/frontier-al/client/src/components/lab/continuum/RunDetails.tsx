@@ -1,5 +1,5 @@
 import type { RunView, Tone } from "@/lib/continuumLab/viewModel";
-import { LAB_DENSITY_TEXT } from "@/lib/continuumLab/strings";
+import { LAB_AXIS_CORRECTNESS, LAB_AXIS_PERFORMANCE, LAB_DENSITY_TEXT, LAB_GUIDE, LAB_NOT_MEASURED, LAB_PENDING_EVIDENCE, LAB_PENDING_STATUS } from "@/lib/continuumLab/strings";
 
 export const TONE_CLASS: Record<Tone, string> = {
   green: "border-emerald-500/50 bg-emerald-500/10 text-emerald-300",
@@ -35,6 +35,8 @@ function Section({ title, children, testId }: { title: string; children: React.R
 export function RunDetails({ view }: { view: RunView }) {
   return (
     <div className="space-y-3" data-testid="lab-run">
+      <p data-testid="lab-guide" className="rounded-md border border-border/60 bg-card/40 p-3 text-sm text-muted-foreground">{LAB_GUIDE}</p>
+      <p data-testid="lab-axis-correctness" className="pt-1 font-display text-xs font-bold uppercase tracking-widest text-foreground/90">{LAB_AXIS_CORRECTNESS}</p>
       <div data-testid="lab-verdict" data-tone={view.tone} data-verdict={view.verdict} className={`rounded-md border p-3 sm:p-4 ${TONE_CLASS[view.tone]}`}>
         <p className="font-display text-sm uppercase tracking-wide break-words">{view.headline}</p>
         {view.originLabel && (
@@ -122,7 +124,7 @@ export function RunDetails({ view }: { view: RunView }) {
       )}
 
       {view.timing.length > 0 && (
-        <Section title="Timing" testId="lab-timing">
+        <Section title={LAB_AXIS_PERFORMANCE} testId="lab-timing">
           <div className="grid grid-cols-4 gap-x-2 text-sm">
             <div />
             <div className="text-xs uppercase tracking-wide text-muted-foreground">Compute</div>
@@ -131,9 +133,9 @@ export function RunDetails({ view }: { view: RunView }) {
             {view.timing.map((t) => (
               <div key={t.side} className="col-span-4 grid grid-cols-subgrid border-t border-border/40 py-1">
                 <div className="text-muted-foreground">{t.side}</div>
-                <div className="font-mono text-xs">{t.compute}</div>
-                <div className="font-mono text-xs">{t.adapter}</div>
-                <div className="font-mono text-xs">{t.total}</div>
+                {[t.compute, t.adapter, t.total].map((x, i) => (
+                  <div key={i} data-timing={x === LAB_NOT_MEASURED ? "missing" : "measured"} className={x === LAB_NOT_MEASURED ? "text-xs italic text-muted-foreground" : "font-mono text-xs"}>{x}</div>
+                ))}
               </div>
             ))}
           </div>
@@ -141,8 +143,16 @@ export function RunDetails({ view }: { view: RunView }) {
         </Section>
       )}
 
-      <Section title="Wake rate, replay depth, density and drift" testId="lab-density">
+      <Section title="Performance at scale and replay — not measured yet" testId="lab-density">
         <p className="text-sm text-muted-foreground">{LAB_DENSITY_TEXT}</p>
+        <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+          {LAB_PENDING_EVIDENCE.map((k) => (
+            <li key={k} data-pending={k} className="flex flex-col gap-0.5 rounded border border-border/40 px-2 py-1 sm:flex-row sm:justify-between sm:gap-x-3">
+              <span>{k}</span>
+              <span className="text-xs italic text-muted-foreground">{LAB_PENDING_STATUS}</span>
+            </li>
+          ))}
+        </ul>
       </Section>
     </div>
   );
