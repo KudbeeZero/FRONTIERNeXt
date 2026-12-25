@@ -48,8 +48,25 @@ this file wins for pull requests, branches, CI and coordination.
   to be committed, or that is preserved on purpose and recorded in the handoff.
 - Keep local work that is not ready in a named local branch. Do not push it.
 - Delete the branch and its worktree after merge.
-- **Worktrees:** do not create new worktrees. Remove a worktree when its work is merged
-  or the owner has said it may go.
+- **Worktrees:** do not create new worktrees. They share one `.git`, so one agent's stash, reset or
+  hook run reaches another agent's work. Remove a worktree when its work is merged or the owner has
+  said it may go.
+- **Workspaces and folders (owner, 2026-12-25).** Nothing new is created loose beside the project.
+  The project's parent folder (`testLM` on the owner's machine) holds only:
+  - `FRONTIERNeXt`: the shared checkout that runs the playtest stack;
+  - `workspaces/<agent>`: **one** clone per agent (`lead`, `claude2`, `kilo`). Reuse it by switching
+    branches; do not make a clone per PR. A second clone for the same agent needs a reason recorded
+    in the handoff and is deleted when that work is merged;
+  - `FRONTIER_EVIDENCE/<topic>`: screenshots, logs and audit records;
+  - `backups/`: database backups and safety copies (keep the newest three database backups);
+  - the private research folders (never pushed, never cleaned by this rule).
+  Temporary files go in the agent's own session scratch folder, not beside the project.
+- **Cleanup (owner, 2026-12-25).** The agent that made a clone or backup removes it when its work is
+  merged, or when it is older than 7 days, after checking that it holds nothing unique:
+  `git status` clean, `git log --branches --not --remotes` empty and `git stash list` empty (or the
+  stash is recorded and preserved). Anything that fails the check is reported to the lead, not
+  deleted. Another agent's clone, backup or evidence is never deleted without that agent's or the
+  owner's yes. Every removal is listed in the session report.
 
 ## 5. Lifecycle, gates and CI cost
 
