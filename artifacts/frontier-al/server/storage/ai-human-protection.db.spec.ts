@@ -10,8 +10,6 @@
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { Pool, Client } from "pg";
 import { authorizeAttack, type AttackRule } from "@shared/aiGovernance";
 import { ShadowState, buildAttackInput, loadHumanFacts } from "./ai-governance-shadow";
@@ -245,10 +243,10 @@ describe.skipIf(!BASE)("AI human protection from the constitution (real engine, 
     "ai_action", // db.ts: switching commander is logged with the player's own id
   ];
 
-  it("the presence allow-list is exactly the actor events, and each type is a literal db.ts writes", () => {
+  // The list is pinned to the types the server really writes by ai-presence-events.spec.ts (it parses every writer file);
+  // this copy only makes a change to the list show up here, next to the behaviour it drives.
+  it("the presence allow-list is exactly the actor events", () => {
     expect([...engine.HUMAN_PRESENCE_EVENTS].sort()).toEqual([...ACTOR_EVENTS].sort());
-    const source = readFileSync(fileURLToPath(new URL("./db.ts", import.meta.url)), "utf8");
-    for (const t of ACTOR_EVENTS) expect(source, `db.ts no longer writes type "${t}"`).toMatch(new RegExp(`type:\\s*"${t}"`));
   });
 
   for (const t of ACTOR_EVENTS) {
