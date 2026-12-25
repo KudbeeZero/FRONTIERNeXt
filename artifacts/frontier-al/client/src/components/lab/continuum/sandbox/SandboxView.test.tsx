@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { rat } from "@shared/continuumShadow";
+import { testView } from "@/lib/continuumLab/sandbox/testFixture";
+import { SandboxView, type SandboxState } from "./SandboxView";
+
+const html = (state: SandboxState) => renderToStaticMarkup(createElement(SandboxView, { state, onAct: () => {}, onReset: () => {}, onReplay: () => {}, onRestartEngine: () => {} }));
+const ready = (view = testView(), over: Partial<Extract<SandboxState, { kind: "ready" }>> = {}): SandboxState => ({ kind: "ready", view, busy: false, message: null, replay: null, ...over });
+const green = 'data-verdict="equal"';
+const panel = (h: string) => h.slice(h.indexOf('data-testid="verdict"'), h.indexOf('data-testid="verdict"') + 200);
+
+describe("the sandbox page", () => {
+  it("off and error say so and show no territory", () => {
+    expect(html({ kind: "off" })).toContain("shadow mode is off");
+    for (const s of [{ kind: "off" }, { kind: "error", message: "boom" }, { kind: "loading" }] as SandboxState[]) {
+      expect(html(s)).not.toContain("territory-scene");
+      expect(html(s)).not.toContain(green);
+    }
+  });
+  it("shows the territory, clock, time jumps, the server's actions, history and both sides", () => {
+    const h = html(ready());
+    for (const id of ["territory-scene", "sandbox-clock", "building-headquarters", "construction", "power", "store-iron", "jump-1h", "jump-24h", "jump-7d", "jump-30d", "act-collect", "act-build-warehouse", "sandbox-reset", "sandbox-replay", "history", "costs"]) expect(h, id).toContain(`data-testid="${id}"`);
+    expect(h).toContain("Another building is under construction");
+    expect(h).toContain("+1d 1h");
+    expect(h).toMatch(/synthetic/i);
+  });
+  it("is green only when the engine is connected, every check passes and the numbers are equal", () => {
+    expect(panel(html(ready()))).toContain(green);
+    for (const v of [
+      testView({ engine: { connected: false, sha: null, reason: "engine not installed" } }),
+      testView({ checks: [{ name: "conservation", ok: false, detail: "iron is off" }] }),
+      testView({}, rat(121n)),
+      testView({}, rat(120n * 10n ** 12n + 1n, 10n ** 12n)),
+    ]) expect(panel(html(ready(v)))).not.toContain(green);
+    expect(html(ready(testView({ engine: { connected: false, sha: null, reason: "engine not installed" } })))).toContain("engine not installed");
+  });
+  it("shows a difference plainly, with both values and the exact fraction", () => {
+    const h = html(ready(testView({}, rat(121n, 1n))));
+    expect(h).toContain('data-verdict="different"');
+    expect(h).toContain("121/1");
+    expect(h).toContain("first differs: stored iron");
+  });
+  it("never calls a tiny difference equal, and says what the threshold is", () => {
+    const h = html(ready(testView({}, rat(120n * 10n ** 12n + 1n, 10n ** 12n))));
+    expect(h).toContain("within 1e-9");
+    expect(panel(h)).not.toContain(green);
+  });
+  it("reports a replay that does not match, and a refusal", () => {
+    expect(html(ready(testView(), { replay: { schema: "continuum-shadow/1", steps: 2, identical: false, original: "a", replayed: "b" } }))).toContain("Replay does not match");
+    expect(html(ready(testView(), { message: "Not enough iron" }))).toContain("Not enough iron");
+  });
+  it("disables actions while one is in flight, and stacks in one column on a phone", () => {
+    expect(html(ready(testView(), { busy: true }))).toMatch(/data-testid="jump-1h"[^>]*disabled|disabled=""[^>]*data-testid="jump-1h"/);
+    expect(html(ready())).toMatch(/grid-cols-1[^"]*lg:grid-cols-2/);
+  });
+});
