@@ -136,6 +136,21 @@ describe.skipIf(!BASE)("shadow session on the real game code", () => {
     expect(v.nowMs).toBe(String(T0 + HOUR));
   });
 
+  it("gives a construction that finishes during a wait its own step, with the rates of each part", async () => {
+    const s = await start();
+    await s.act({ kind: "build", building: "power_plant" }); // 30 s
+    await s.act(wait(HOUR));
+    const v = s.view(), [, finished, rest] = v.steps;
+    expect(v.steps.map((x) => x.action.kind)).toEqual(["build", "construction-finished", "wait"]);
+    expect(finished).toMatchObject({ label: "Power plant level 1 finished", atMs: String(T0 + 30_000), interval: { ratesPerMinute: { fuel: 0 } } });
+    expect(rest.interval).toMatchObject({ fromMs: finished.atMs, toMs: String(T0 + HOUR) });
+    expect(rest.interval!.ratesPerMinute.fuel).toBeGreaterThan(0);
+    expect(["equal", "rounding"]).toContain(v.verdict);
+    // Looking at the moment in between is only a look: the game's own row was not settled there.
+    const { rows } = await pool.query("SELECT accrued_at::text AS at FROM territory_bases WHERE parcel_id = (SELECT id FROM parcels ORDER BY plot_id DESC LIMIT 1)");
+    expect(rows[0].at).toBe(String(T0));
+  });
+
   it("records a refusal, changes nothing and does not tell the engine", async () => {
     const s = await start();
     await expect(s.act({ kind: "build", building: "farm" }).then(() => s.act({ kind: "build", building: "mine" }))).rejects.toThrow(/already being built/);
