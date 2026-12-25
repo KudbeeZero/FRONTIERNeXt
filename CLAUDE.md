@@ -44,8 +44,9 @@ artifact, not trust.
 
 ## Invariants
 
-- **Pull requests follow [docs/PR_RULES.md](./docs/PR_RULES.md)** (canonical): at most two open PRs,
-  one concern per PR, draft-first, owner approval for merges and for any third PR. The older
+- **Pull requests follow [docs/PR_RULES.md](./docs/PR_RULES.md)** (canonical): at most two independent open PRs,
+  or up to five as a GitHub stack (owner, 2026-12-25), one concern per PR, draft-first, local security
+  and architecture checks, owner approval for merges and for any PR beyond those limits. The older
   sentence "one open PR at a time" is superseded.
 - **Local-first verification (owner, 2026-12-23).** GitHub CI is manual-only. Work continuously; do not
   wait on CI. Routine nonfinancial PRs merge on a `pnpm verify:full` **PASS** stamp for the exact head
@@ -71,7 +72,7 @@ transfer, authentication, production infrastructure, destructive migrations, Mai
 deployment, paid spending, or a third open PR. Standing authorization never waives `/mainnet-gate`,
 `algo-auditor` or independent financial review.
 
-**Limits that always apply:** at most two open PRs; one writer per checkout; never discard or
+**Limits that always apply:** at most two independent open PRs, or up to five stacked (docs/PR_RULES.md §1); one writer per checkout; never discard or
 overwrite another contributor's uncommitted work or stashes (preserve them, verify the hash, then
 coordinate); one scoped unit per session.
 
@@ -255,8 +256,11 @@ These belong to the game and are enforced by gates; see
 - **Don't reintroduce mock/demo data** into plot/HUD surfaces — they are live,
   server-driven.
 - Don't change globe/combat/canvas behavior outside a scoped, audited unit.
-- Verify `VITE_TEST_GLOBE` reads `false` before any deploy; migrations `0000`–`0008`
-  must be applied.
+- Verify `VITE_TEST_GLOBE` reads `false` before any deploy; all migrations in
+  `artifacts/frontier-al/migrations/` must be applied (currently through `0023`).
+- **AI land acquisition is slow and bounded (owner, 2026-12-25):** each AI faction buys at most 6 plots a day, at least 2 h apart; all AI together hold at most 25% of buyable land, each faction at most a quarter of that; cost rises with holdings; the AI never buys into the last 50% of free land (human reserve). Existing land is never confiscated. Spec: `docs/FRONTIER_AI_CIVILIZATION_PLAN.md` Phase D.
+- **No AI subplot integration (owner, 2026-12-25):** the AI never buys, builds on, strikes or owns subplots. Subplots stay human-only until a separate owner-approved design.
+- **AI rules ship behind a flag that defaults off**; evidence uses membership/ownership at the time of the event, never today's value.
 
 ## Conventions for new work
 

@@ -9,7 +9,7 @@
 
 | # | Name | Path | Purpose | Status | Inputs → Outputs | Writes? | Risk | Dashboard? | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | AI Faction Engine | `server/storage/ai-engine.ts` (loop `routes.ts:~3062`, pure core `engine/ai/reconquest.ts`) | 4 AI factions mine/expand/attack/reconquest every 20s | active (gated `AI_ENABLED`) | game state → DB mutations + `ai_action` events + taunts (`engine/narrative/factionVoice.ts`) | yes | write | **yes** (card + AiFactionLog feed) | KEEP. Next: telegraphed "operations" (playbook B4). Fix: empty `catch {}` swallows failures — add error surface |
+| 1 | AI Faction Engine | `server/storage/ai-engine.ts` (loop `routes.ts:~3366`, pure core `engine/ai/reconquest.ts`) | 4 AI factions mine/expand/attack/reconquest on a 120 s default cadence (floor 30 s, `AI_TURN_INTERVAL_MS`; verified 2026-12-24) | active (gated `AI_ENABLED`) | game state → DB mutations + `ai_action` events + taunts (`engine/narrative/factionVoice.ts`) | yes | write | **yes** (card + AiFactionLog feed) | KEEP. Next: telegraphed "operations" (playbook B4). Fix: empty `catch {}` swallows failures — add error surface |
 | 2 | Battle Auto-Resolver | `routes.ts:~2996` | resolves due battles | active | battles → DB + WS | yes | write | yes | KEEP |
 | 3 | Battle Tick Broadcaster | `routes.ts:~3093` | countdown WS ticks | active | clock → WS | no | none | roll into #2's card | KEEP |
 | 4 | Orbital Event Checker | `routes.ts:~3074` | impact events every 5 min | active | schedule → DB | yes | write | yes | KEEP |
@@ -71,6 +71,7 @@ depth. Each is one branch/PR per the branch machine.
 | Release Captain | `pr-gate`/`closeout` skills + PR watcher panel | skills exist |
 | Memory/State Librarian | baton + session-notes indexer | 75 session notes + audits |
 | Training Scribe | session-note distiller into durable docs | this suite |
+| AI Civilization Architect (research lane) | [AI civilization plan](./FRONTIER_AI_CIVILIZATION_PLAN.md), roadmap Phase 27 | private sibling workspace; read-only against the game; no application writes |
 | HERMES Router | message/task router between agents | **contracts-first mock PR** (FIRST_10_PRS #9) |
 | Deployment Watcher | Fly/Cloudflare deploy status panel | fly-deploy workflow |
 | Feature Flag Auditor | flag inventory panel + pre-deploy check | truth doc §7 flag table |
