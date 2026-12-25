@@ -57,7 +57,7 @@ import { registerTerritoryRoutes } from "./territory/routes";
 import { registerCommanderGenesisRoutes } from "./commander/genesisRoutes";
 import { registerDevRoutes } from "./dev/routes";
 import { atomicPurchaseEnabled } from "./purchase/service";
-import { refuseWhenAtomic } from "./purchase/guard";
+import { refuseWhenAtomic, refuseUnsellableParcel } from "./purchase/guard";
 import { recordPurchaseTransition, newIntentId, queryRecentChainEvents, queryPurchaseIntents, summarizePurchaseFunnel, summarizeChainHealth } from "./services/chain/chainEventStore";
 import {
   bootstrapFactionIdentities,
@@ -2112,7 +2112,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/actions/purchase", refuseWhenAtomic, async (req, res) => {
+  app.post("/api/actions/purchase", refuseWhenAtomic, refuseUnsellableParcel((id) => storage.getParcel(id)), async (req, res) => {
     try {
       const action = purchaseActionSchema.parse(req.body);
 
