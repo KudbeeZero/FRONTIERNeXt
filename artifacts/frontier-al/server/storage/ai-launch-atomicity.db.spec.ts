@@ -215,6 +215,20 @@ describe.skipIf(!BASE)("AI-01 atomic AI launch (Postgres)", () => {
       }
     }, 60_000);
 
+    it("a faction with an attack already in flight cannot launch another, even with its cooldown free", async () => {
+      process.env.AI_LAUNCH_ATOMIC = "true";
+      const ai = await aiPlayer("vanguard"); // attack_cooldown_until is 0: only the in-flight cap can refuse
+      const [t] = await targets(1);
+      const [filler] = await targets(1, "filler-target");
+      await pool.query(
+        "INSERT INTO battles (id, attacker_id, defender_id, target_parcel_id, attacker_power, defender_power, troops_committed, resources_burned, start_ts, resolve_ts, status) VALUES ($1,$2,'x',$3,1,1,1,'{\"iron\":30,\"fuel\":20}',$4,$5,'pending')",
+        [randomUUID(), ai, filler, Date.now(), Date.now() + 10 * MIN],
+      );
+      await expect(storage.deployAttack(action(ai, t), launchOpts())).rejects.toThrow(/FACTION_IN_FLIGHT_CAP/);
+      expect(await battlesBy(ai)).toBe(MILITARY_POLICY.maxInFlightPerFaction); // only the seeded one
+      expect(await cooldownOf(ai)).toBe(0); // a refusal does not consume the cooldown
+    });
+
     it("global cap: concurrent launches from different factions never push the total past maxInFlightGlobal", async () => {
       process.env.AI_LAUNCH_ATOMIC = "true";
       const slots = 4;
