@@ -311,7 +311,7 @@ describe("an exact value without a terminating decimal is shown exactly", () => 
     run.reference.state!.rewardProgress = float64ExactDecimal(1 / 30); // continuum-lab/2: the double's exact value
     run.continuum.state!.rewardProgress = dec("0");
     run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
-    run.diffs = [{ path: "rewardProgress", kind: "semantic", reference: float64ExactDecimal(1 / 30), continuum: "1/30", rawResidual: null, semanticReason: "no terminating decimal", sameFloat64: null }];
+    run.diffs = [{ path: "rewardProgress", kind: "semantic", reference: float64ExactDecimal(1 / 30), continuum: "1/30", rawResidual: null, semanticReason: "The fraction 1/30 has no terminating decimal.", sameFloat64: null }];
     const v = buildRunView(run);
     const r = row(v, "rewardProgress");
     expect(r.marker).toBe("semantic");
