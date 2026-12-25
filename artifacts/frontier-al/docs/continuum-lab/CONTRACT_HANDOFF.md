@@ -1,7 +1,8 @@
 # Continuum Lab: frozen contract and parallel handoff
 
-Status: **contract frozen 2026-12-25 (`continuum-lab/1`).** This is a contract-first handoff. It does
-not show that any external engine runs. Every served run today is a labelled TEST FIXTURE.
+Status: **contract frozen 2026-12-25 (`continuum-lab/1`).** The seven TEST FIXTURE runs are synthetic and
+labelled. Recorded **experiment** runs (below) come from the actual external engine and are served next to
+them, never mixed: every run states its fixture kind and provenance.
 
 ## What is frozen
 
@@ -72,8 +73,25 @@ The normal HUD and `TerritoryHud` are not touched.
 3. **Kilo browses `http://127.0.0.1:3012/lab/continuum`** at 1440×900 and 390×844, and starts or stops nothing.
 4. **Until the preview exists, Claude 2 tests against the shared fixtures directly.** Import `LAB_TEST_FIXTURE_RUNS` and serve them through a stubbed `fetch`.
 
+## Experiment runs (actual engine, recorded offline)
+
+`script/continuum-lab-record.ts` runs each synthetic base through Frontier's real `settle()` and through
+the external engine as a separate process (`CONTINUUM_ENGINE_DIR`, source kept outside this repo). It
+writes one JSON per run to `CONTINUUM_LAB_RUNS_DIR`, which must be outside the repo. The lab serves those
+files when `CONTINUUM_LAB_RUNS_DIR` is set. There is still no compute endpoint.
+
+| runId | what | result (2026-12-25) |
+|---|---|---|
+| `lab-ex-constant-rate-1h` | constant-rate production, 1 h | UNSUPPORTED: 13/14 fields exact (all five stocks, zero residual); reward progress not modelled by the engine |
+| `lab-ex-cap-saturation-24h` | cap saturation, 24 h | UNSUPPORTED: 13/14 exact, cap applied identically; reward progress not modelled |
+| `lab-ex-construction-boundary-24h` | construction completes inside the window | UNSUPPORTED: the engine refuses this semantics today |
+
+- Engine module phase 1 supports only constant rates over whole hours plus the cap.
+- The construction boundary and rate changes are added only once both engines share the semantics.
+- No run is an `EXPERIMENTAL_PASS` until every contract field matches.
+- A field the engine does not report is `UNSUPPORTED`. The panel shows it as UNSUPPORTED, never its placeholder state value.
+
 ## Not claimed
 
-- No external engine has run.
-- No served run is real-engine.
-- No timing in a fixture is a measurement.
+- No full experimental PASS: reward progress, construction boundaries and rate changes are not yet modelled by the engine.
+- No timing in a fixture is a measurement. Experiment timings are single local runs (one base). They say nothing about scale, and the total includes process start-up.

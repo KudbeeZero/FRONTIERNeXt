@@ -19,5 +19,6 @@ const app = express();
 registerContinuumLabRoutes(app);
 app.use((_req, res) => void res.status(404).json({ error: "Not found" }));
 app.listen(port, "127.0.0.1", () => {
-  console.log(`[continuum-lab] read-only preview on http://127.0.0.1:${port}/api/dev/continuum (TEST FIXTURE runs only)`);
+  const served = process.env.CONTINUUM_LAB_RUNS_DIR ? "recorded experiment runs + TEST FIXTURE runs" : "TEST FIXTURE runs only";
+  console.log(`[continuum-lab] read-only preview on http://127.0.0.1:${port}/api/dev/continuum (${served})`);
 });
