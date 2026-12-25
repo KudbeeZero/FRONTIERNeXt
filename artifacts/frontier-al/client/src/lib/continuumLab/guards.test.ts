@@ -44,6 +44,8 @@ describe("parseLabCatalog", () => {
   });
   it("refuses duplicate run ids", () => {
     expect(parseLabCatalog({ schema: CONTINUUM_LAB_SCHEMA, runs: [summaries[0], summaries[0]] }).ok).toBe(false);
+    // the same id on two different fixtures: only the run-id rule catches this
+    expect(parseLabCatalog({ schema: CONTINUUM_LAB_SCHEMA, runs: [summaries[0], { ...summaries[1], runId: summaries[0].runId }] }).ok).toBe(false);
   });
   it("refuses two runs for the same fixture and horizon", () => {
     expect(parseLabCatalog({ schema: CONTINUUM_LAB_SCHEMA, runs: [summaries[0], { ...summaries[0], runId: "lab-other-24h" }] }).ok).toBe(false);
