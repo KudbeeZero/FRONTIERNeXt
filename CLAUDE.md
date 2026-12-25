@@ -10,6 +10,10 @@ artifact, not trust.
 > (further down) is the map of *what* you're working in. Read the loop rules first;
 > they override default behavior.
 
+## Agent identity and parallel contribution
+
+Both Claude sessions read this file, but their responsibilities differ. Claude 1 (Opus 5.5) is the lead and sole merger; read [CLAUDE1.md](./CLAUDE1.md). Claude 2 (Sonnet 5.5) is the scoped implementation engineer; read [CLAUDE2.md](./CLAUDE2.md). Kilo uses [KILO.md](./KILO.md); Codex is inactive unless assigned. The [team operating model](./docs/AGENT_TEAM_OPERATING_MODEL.md) governs parallel contributions to a single integration PR. The lead alone runs the merge/closeout part of /ship. Contributors hand off committed SHAs and evidence instead of opening duplicate PRs or merging. If the current role is not explicitly assigned, remain read-only until clarified. Do not change other sessions' checkouts or services.
+
 ## Every chat
 
 > The Session Relay Protocol is now a **single-agent end-to-end run** via `/ship`
@@ -28,14 +32,14 @@ artifact, not trust.
    lines: Current unit · NEXT · Last result · Definition of done · HARD RULES).
    It is the single source of truth for what's next. Full history is in
    [docs/HANDOFF_LOG.md](./docs/HANDOFF_LOG.md).
-2. **Run `/ship`.** It reads the baton, branches off clean `origin/main`,
+2. **Run the applicable role's loop.** Only Claude 1 owns the integration PR and executes the merge/closeout portion of `/ship`. For a contributor, complete the assigned package, keep its own branch, and deliver its exact commit and evidence to Claude 1. **For the lead, run `/ship`.** It reads the baton, branches off clean `origin/main`,
    implements exactly one unit (failing-first test for any behavior change),
    self-verifies (`pnpm verify:quick` while working, `pnpm verify:full` on the final head),
    **self-audits its own diff** before opening the PR, opens **exactly one** PR into `main` with
    an Audit checklist, confirms the gate for that PR (see Invariants), squash-merges,
    syncs `main`, and rewrites the concise baton (Current → NEXT). No interim
    manual audit step, no waiting on a second chat.
-3. **End-of-run state is non-negotiable:** `main` verified on its real head commit,
+3. **Lead end-of-run state is non-negotiable (contributors finish with a clean, pushed handoff and do not touch main):** `main` verified on its real head commit,
    the loop closed (or, when the gate cannot be completed, the PR left open with "unverified" in
    its description), and **everything pushed**: **what the owner sees on github.com
    must be exactly what you have locally.** The container is ephemeral; unpushed
