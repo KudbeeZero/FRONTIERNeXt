@@ -92,7 +92,7 @@ The normal HUD and `TerritoryHud` are not touched.
 **/2 previews:**
 - **Pinned /2 results** (app `c36bee2`, 9 experiments): lab API `127.0.0.1:5111`, page `http://127.0.0.1:3014/lab/continuum`.
 - **Current set** (app `36ecd5b`, 12 experiments including 7 d and 30 d): API `127.0.0.1:5112`, page `http://127.0.0.1:3015/lab/continuum`.
-- Both pages are the frozen bundle of `fdfa65c` (the client is unchanged since).
+- 3014 keeps the bundle of `fdfa65c`, as part of the pinned evidence. 3015 is a frozen bundle of the integrated head of this branch. Claude 2's Vite on 3012 also reads 5112.
 - The /1 previews (5110, 3013) are stopped. The /1 runs are preserved with a manifest, and their screenshots are in the evidence folder.
 - A /1 reader shows /2 runs as INVALID, by design.
 

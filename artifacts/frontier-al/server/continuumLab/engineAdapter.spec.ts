@@ -24,7 +24,6 @@ afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true 
 function stubEngine(script: string): string {
   const dir = mkdtempSync(join(tmpdir(), "lab-stub-"));
   dirs.push(dir);
-  mkdirSync(join(dir, "directive-008-territory"), { recursive: true });
   writeFileSync(join(dir, ENGINE_ENTRY), `process.stdin.resume(); process.stdin.on("end", () => { ${script} });`);
   return dir;
 }
@@ -125,6 +124,14 @@ describe("engine outcomes, each a valid continuum-lab/2 run (STUB engines)", () 
     expect(evaluateLabRun(run).verdict).toBe("UNAVAILABLE");
   });
 
+  it("the engine's entry file is configuration, never a private path written in this repository", async () => {
+    expect(ENGINE_ENTRY).toBe("run-lab.mjs");
+    const dir = stubEngine("process.exit(1);"); // the default entry crashes, so only the configured one can answer
+    mkdirSync(join(dir, "module"), { recursive: true });
+    writeFileSync(join(dir, "module", "entry.mjs"), `process.stdin.resume(); process.stdin.on("end", () => { process.stdout.write(${JSON.stringify(JSON.stringify(exactDay({ unsupported: [] }, { rewardProgress: "6" })))}); });`);
+    const run = await runExperiment(DAY, { engineDir: dir, engineEntry: "module/entry.mjs", appSha: APP });
+    expect(run.status).toBe("PASS");
+  });
   it("engine too slow: TIMEOUT", async () => {
     const run = await runExperiment(ONE_HOUR, { engineDir: stubEngine("setTimeout(() => {}, 10000);"), appSha: APP, timeoutMs: 300 });
     expect(run.status).toBe("TIMEOUT");
