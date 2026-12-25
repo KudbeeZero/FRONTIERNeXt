@@ -1,5 +1,6 @@
 # AI civilizations: architecture and plan
 
+**See also:** [FRONTIER_AI_CIVILIZATION_PLAN.md](./FRONTIER_AI_CIVILIZATION_PLAN.md) (roadmap Phase 27) for the wider civilization plan; the Box here stays optional and advisory.
 **Status:** plan only. Nothing here is built. No Upstash account, Box, schedule or database was created, and nothing was spent.
 **Docs and prices read:** 2026-12-19. Re-check them before buying anything.
 
