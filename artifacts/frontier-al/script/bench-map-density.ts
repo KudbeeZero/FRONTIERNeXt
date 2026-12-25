@@ -34,7 +34,7 @@ async function serve() {
   app.use(compression());
   const fixed = process.env.BENCH_NOW ? () => Number(process.env.BENCH_NOW) : undefined;
   const handler = territoryMapHandler(store, {
-    shared: process.env.BENCH_SERIES === "map-shared-read", revision: () => 0, now: fixed,
+    shared: process.env.BENCH_SERIES === "map-shared-read", now: fixed,
     fail: (res, e) => { console.error(e); return res.status(500).end(); },
   });
   app.get("/api/territory-map", (req, res) => { requests++; void handler(req, res); });

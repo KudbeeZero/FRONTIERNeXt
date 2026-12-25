@@ -12,7 +12,7 @@ import { eq, sql, desc, lt } from "drizzle-orm";
 import { changeFaction } from "./storage/factionMembership";
 import { recommendTerraform, type TerraformGoal } from "./engine/narrative/advisor";
 import { plotTerminalBrief, type PlotOwnership } from "./engine/narrative/plotTerminal";
-import { broadcastRaw, sendToPlayers, markDirty, useStateFeed, worldRevision, wsClientCount } from "./wsServer";
+import { broadcastRaw, sendToPlayers, markDirty, useStateFeed, wsClientCount } from "./wsServer";
 import { StateFeed } from "./stateFeed";
 import { markStaleOnWrite, registerStateRoutes } from "./stateRoutes";
 import { clampIntervalMs } from "./util/intervals";
@@ -4563,7 +4563,7 @@ export async function registerRoutes(
     playerIdForRequest: (req) => getAuth(req)?.playerId ?? null,
     writeLimiter: actionsLimiter,
   });
-  registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldRevision, worldState: () => stateFeed.refresh() });
+  registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldState: () => stateFeed.refresh() });
   registerDevRoutes(app, { markDirty });
   // Read-only Continuum Lab: 404 unless CONTINUUM_LOCAL_LAB=true on a local, non-production server.
   registerContinuumLabRoutes(app);

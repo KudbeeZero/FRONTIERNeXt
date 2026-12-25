@@ -89,6 +89,8 @@ export interface TerritoryStore {
   mutate<T>(playerId: string, parcelId: string, fn: (ctx: MutateContext) => Mutation<T>): Promise<T>;
   claimStarter(playerId: string, parcelId: string | null, now: number): Promise<PlotRow>;
   allBases(): Promise<{ plot: PlotRow; base: BaseRow }[]>;
+  /** Changes whenever any writer, on any server, commits. Equal values mean allBases() would return the same rows. Optional. */
+  mapVersion?(): Promise<string>;
   touch(playerId: string, now: number): Promise<void>;
   /** Recent rare-drop rewards, newest first. */
   rewardHistory(playerId: string, limit?: number): Promise<RewardRecord[]>;

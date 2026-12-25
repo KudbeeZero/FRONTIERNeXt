@@ -36,14 +36,14 @@ async function serve() {
   const [{ default: express }, { default: compression }, { db }, { DbTerritoryStore }, { territoryMapHandler }, { sql }] = await Promise.all([
     import("express"), import("compression"), import("../server/db"), import("../server/territory/dbStore"), import("../server/territory/mapRead"), import("drizzle-orm"),
   ]);
-  const store = new DbTerritoryStore(db!) as any;
-  let reads = 0, checks = 0, requests = 0, revision = 0;
-  const all = store.allBases.bind(store), version = store.mapVersion?.bind(store);
+  const store = new DbTerritoryStore(db!);
+  let reads = 0, checks = 0, requests = 0;
+  const all = store.allBases.bind(store), version = store.mapVersion.bind(store);
   store.allBases = () => { reads++; return all(); };
-  if (version) store.mapVersion = () => { checks++; return version(); };
+  store.mapVersion = () => { checks++; return version(); };
   const app = express();
   app.use(compression());
-  const handler = territoryMapHandler(store, { shared: process.env.BENCH_SERIES === "map-shared-read", revision: () => revision, fail: (res: any, e: unknown) => { console.error(e); return res.status(500).end(); } } as any);
+  const handler = territoryMapHandler(store, { shared: process.env.BENCH_SERIES === "map-shared-read", fail: (res, e) => { console.error(e); return res.status(500).end(); } });
   app.get("/api/territory-map", (req, res) => { requests++; void handler(req, res); });
   app.get("/usage", (_req, res) => { const c = process.cpuUsage(); res.json({ cpuMs: (c.user + c.system) / 1000, reads, checks, requests }); });
   app.post("/write/:kind/:plot/:v", async (req, res) => {
@@ -58,7 +58,6 @@ async function serve() {
       }
     });
     res.json({ ok: true });
-    revision++; // as the game does: marked changed in the process that made the write
   });
   const s = app.listen(0, "127.0.0.1", () => process.stdout.write(`READY ${(s.address() as net.AddressInfo).port}\n`));
 }
@@ -101,7 +100,7 @@ function versionsOf(body: string): Float64Array | null {
 async function cell(ports: number[], writesPerSecond: number, windowMs: number, next: () => number, committed: Float64Array) {
   const usage = async () => (await Promise.all(ports.map(async (p) => JSON.parse(text(await call("GET", p, "/usage")))))).reduce((a, b) => ({ cpuMs: a.cpuMs + b.cpuMs, reads: a.reads + b.reads, checks: a.checks + b.checks, requests: a.requests + b.requests }));
   const before = await usage(), t0 = performance.now(), running = () => performance.now() - t0 < windowMs;
-  const seen: { reader: number; at: number; before: Float64Array; r: { body: Buffer; br: boolean } }[] = [];
+  const seen: { reader: number; at: number; before: Float64Array; r: { body: Buffer; br: boolean }; probe?: boolean }[] = [];
   const lat: number[] = [], writeLat: number[] = [];
   let bad = 0;
   const reader = async (id: number) => {
@@ -111,11 +110,18 @@ async function cell(ports: number[], writesPerSecond: number, windowMs: number, 
       if (r.status !== 200) bad++; else seen.push({ reader: id, at: performance.now(), before: known, r });
     }
   };
+  /** The hardest case: a read sent the moment a write is acknowledged, to another server when there is one. */
+  const probes: Promise<void>[] = [];
+  const probe = async (reader: number, port: number) => {
+    const known = committed.slice(), r = await call("GET", port, "/api/territory-map");
+    if (r.status !== 200) bad++; else seen.push({ reader, at: performance.now(), before: known, r, probe: true });
+  };
   const writer = async (id: number) => {
     if (!writesPerSecond) return;
     const every = (1000 * WRITERS) / writesPerSecond, mine = Array.from({ length: HOT }, (_, i) => i).filter((i) => (i >> 1) % WRITERS === id && (i >= PAIRS || i % 2 === 0));
     for (let n = 0; running(); n++) {
       const due = t0 + (n + id / WRITERS) * every, wait = due - performance.now();
+      if (due - t0 >= windowMs) break;
       if (wait > 0) await sleep(wait);
       if (!running()) break;
       const p = mine[(n * 7) % mine.length], v = next(), kind = p < PAIRS ? "pair" : p < SOLO ? "solo" : "owner";
@@ -123,9 +129,11 @@ async function cell(ports: number[], writesPerSecond: number, windowMs: number, 
       if (r.status !== 200) throw new Error(`write failed (${r.status})`);
       writeLat.push(performance.now() - a);
       committed[p] = v; if (kind === "pair") committed[p + 1] = v;
+      probes.push(probe(CLIENTS + id, ports[(n + id + 1) % ports.length]));
     }
   };
   await Promise.all([...Array.from({ length: CLIENTS }, (_, i) => reader(i)), ...Array.from({ length: WRITERS }, (_, i) => writer(i))]);
+  await Promise.all(probes);
   const seconds = (performance.now() - t0) / 1000, after = await usage();
   const last = await Promise.all(ports.map(async (p) => text(await call("GET", p, "/api/territory-map"))));
 
@@ -147,10 +155,11 @@ async function cell(ports: number[], writesPerSecond: number, windowMs: number, 
       if (got[i] < prev[i]) back = true; else max[i] = got[i];
     }
     newest.set(s.reader, max);
-    errors.staleBuild += +build; errors.staleOwner += +owner; errors.torn += +torn; errors.backwards += +back;
+    // Probes of one writer overlap each other, so order means nothing for them.
+    errors.staleBuild += +build; errors.staleOwner += +owner; errors.torn += +torn; errors.backwards += +(back && !s.probe);
   }
   const n = after.requests - before.requests;
-  return { requests: n, seconds, writes: writeLat.length, bad, errors, lat, writeMedian: writeLat.length ? quantile(writeLat, 0.5) : null, cpuMs: after.cpuMs - before.cpuMs, reads: after.reads - before.reads, checks: after.checks - before.checks, distinct: parsed.size };
+  return { requests: n, seconds, checked: seen.length, writes: writeLat.length, bad, errors, lat, writeMedian: writeLat.length ? quantile(writeLat, 0.5) : null, cpuMs: after.cpuMs - before.cpuMs, reads: after.reads - before.reads, checks: after.checks - before.checks, distinct: parsed.size };
 }
 
 async function record(outDir: string, trial: boolean) {
@@ -163,7 +172,7 @@ async function record(outDir: string, trial: boolean) {
   const root = mkdtempSync(path.join(os.tmpdir(), "frontier-bench-"));
   const free = await new Promise<number>((ok) => { const p = net.createServer().listen(0, "127.0.0.1", () => { const { port } = p.address() as net.AddressInfo; p.close(() => ok(port)); }); });
   const postgres = await startPostgres({ dataDir: path.join(root, "pg"), port: free, password: randomBytes(16).toString("hex"), database: "frontier_bench" });
-  const rates = trial ? [0, 100] : [0, 1, 10, 100, 300], instanceCounts = [1, 3], repetitions = trial ? 1 : 3, windowMs = trial ? 1000 : 1200;
+  const rates = trial ? [1, 10, 100] : [0, 1, 10, 100, 300], instanceCounts = [1, 3], repetitions = trial ? 1 : 3, windowMs = trial ? 1000 : 1200;
   const cells: any[] = [];
   try {
     await migrate(postgres.url);
@@ -195,7 +204,7 @@ async function record(outDir: string, trial: boolean) {
   const summary = instanceCounts.flatMap((instances) => rates.flatMap((rate) => SERIES.map((series) => {
     const c = cells.filter((x) => x.series === series && x.instances === instances && x.writesPerSecond === rate), lat = c.flatMap((x) => x.lat);
     const sum = (k: string) => c.reduce((a, x) => a + x.errors[k], 0), med = (f: (x: any) => number) => round(quantile(c.map(f), 0.5), 3);
-    return { instances, writesPerSecond: rate, series, repetitions: c.length, responsesChecked: lat.length, httpErrors: c.reduce((a, x) => a + x.bad, 0),
+    return { instances, writesPerSecond: rate, series, repetitions: c.length, responsesChecked: c.reduce((a, x) => a + x.checked, 0), httpErrors: c.reduce((a, x) => a + x.bad, 0),
       staleBuild: sum("staleBuild"), staleOwner: sum("staleOwner"), torn: sum("torn"), lost: sum("lost"), backwards: sum("backwards"), disagree: sum("disagree"), staleAtRest: sum("staleAtRest"),
       achievedWritesPerSecond: med((x) => x.writes / x.seconds), throughputRps: med((x) => x.requests / x.seconds), latencyMs: { median: quantile(lat, 0.5), p95: quantile(lat, 0.95), n: lat.length },
       cpuMsPerRequest: med((x) => x.cpuMs / x.requests), mapReadsPerRequest: med((x) => x.reads / x.requests), versionChecksPerRequest: med((x) => x.checks / x.requests), writeMedianMs: c[0].writeMedian === null ? null : med((x) => x.writeMedian) };

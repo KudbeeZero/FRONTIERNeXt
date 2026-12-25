@@ -280,18 +280,10 @@ export function initWsServer(httpServer: Server): WebSocketServer {
   return _wss;
 }
 
-let _revision = 0;
-
 /** Mark game state as changed. Next flush tick will broadcast. */
 export function markDirty(): void {
   _feed?.markStale();
   _dirty = true;
-  _revision++;
-}
-
-/** Changes on every markDirty(): a cached view of the world is valid only while this stays the same. */
-export function worldRevision(): number {
-  return _revision;
 }
 
 /** Send a pre-serialized object to all open clients. Internal use only. */
