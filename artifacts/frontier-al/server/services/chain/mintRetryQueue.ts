@@ -106,6 +106,8 @@ export async function enqueuePlotMintRetry(params: EnqueuePlotMintRetryParams): 
  *    calls `refundAlgoPayment`.
  */
 export async function drainPlotMintRetries(): Promise<void> {
+  // HALT_DB: also covers the one-off startup drain, which bypasses the interval guard.
+  if (isDbHalted()) return;
   let rows: typeof plotMintRetryQueue.$inferSelect[];
   try {
     rows = await db

@@ -89,6 +89,8 @@ export async function enqueueAscendTransfer(params: EnqueueParams): Promise<void
  *    before a retry is allowed.
  */
 export async function drainAscendTransfers(): Promise<void> {
+  // HALT_DB: also covers the one-off startup drain, which bypasses the interval guard.
+  if (isDbHalted()) return;
   // Lazily resolve ASA ID at drain time — this is the SEV2 #6 fix.
   const asaId = getAscendAsaId();
   if (!asaId) {
