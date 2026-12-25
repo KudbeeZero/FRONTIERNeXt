@@ -64,6 +64,19 @@ describe("the sandbox page", () => {
     for (const text of ["Rate 9.8/min", "limit 700", "made 150", "lost 30", "gained 120", "lasted 1h"]) expect(h).toContain(text);
     expect(h).toContain("changed past time");
   });
+  it("offers a 20 minute wait, before the longer ones", () => {
+    const h = html(ready());
+    expect(h.indexOf('data-testid="jump-20m"')).toBeGreaterThan(-1);
+    expect(h.indexOf('data-testid="jump-20m"')).toBeLessThan(h.indexOf('data-testid="jump-1h"'));
+  });
+  it("explains in plain words when Frontier changed past time, and only then", () => {
+    const h = html(ready());
+    expect(h).toContain('data-testid="past-time"');
+    expect(h).toContain("Known game defect");
+    const quiet = testView();
+    expect(html(ready({ ...quiet, steps: quiet.steps.filter((s) => s.interval?.fromMs !== s.interval?.toMs) }))).not.toContain('data-testid="past-time"');
+    expect(html(ready(testView({ sessionId: "fixture:preview" })))).not.toContain('data-testid="past-time"');
+  });
   it("offers both scenarios and says which is loaded", () => {
     const h = html(ready(testView({ scenario: "hub" })));
     expect(h).toContain('data-testid="scenario-quiet"');
