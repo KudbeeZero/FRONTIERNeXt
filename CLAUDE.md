@@ -53,7 +53,9 @@ artifact, not trust.
   commit with a clean tree, complete reviews and browser verification for UI changes. Financial,
   blockchain, ASA, auth, infrastructure and migration PRs also need a green **manual** CI run
   (`gh workflow run ci.yml --ref <branch>`) plus their gates. SKIPPED or stale is never PASS; never merge
-  a failed or unverified change. One monitor per run or operation; never a duplicate. Security scanning
+  a failed or unverified change. `verify:full` and `verify:release` take a machine-wide lock
+  (`~/.frontier/verify.lock`, #351/#353) and wait while another clone's run holds it: overlapping runs made
+  passing tests time out. Never delete another run's lock or write it by hand. One monitor per run or operation; never a duplicate. Security scanning
   (CodeQL) and independent security reviews stay in place.
 - **Nothing lands on `main` unreviewed.**
 - **Never over-claim** — a result is not "validated" unless a test backs it. Say
@@ -157,7 +159,7 @@ FRONTIERNeXt/
 │   │   ├── client/            React + three.js (globe, HUD, combat); Vite
 │   │   ├── server/            Express + WebSocket; engine/, services/, storage/, weapons/, veritas/
 │   │   ├── shared/            cross-cut types & config (schema.ts, economy-config.ts, orbitalEngine.ts…)
-│   │   ├── migrations/        Drizzle SQL migrations 0000–0008
+│   │   ├── migrations/        SQL migrations 0000–0024 (0019 reserved for #302)
 │   │   ├── docs/              ADRs, runbooks, audits, DATA_RECONCILIATION
 │   │   └── *.md               player + builder docs (GAME_MANUAL, ECONOMICS, ARCHITECTURE, DEPLOYMENT…)
 │   ├── api-server/            @workspace/api-server — shared API infrastructure
@@ -210,7 +212,7 @@ FRONTIERNeXt/
 | Command | What it does |
 |---|---|
 | `check` | `tsc` typecheck |
-| `test:server` | server unit tests (battle engine, tuning, rng, economy) — **244/244 last green** |
+| `test:server` | server unit tests (battle engine, tuning, rng, economy); current counts: `pnpm verify:status` |
 | `coverage:server` | **CI coverage gate** — fails if the deterministic game-math core drops below **80%** lines (curated `include`; ~93% today). `coverage:server:full` prints the whole-package figure (~22%) informationally — *not* a global-80% claim |
 | `test` | client unit tests (terraform, parcels) |
 | `dev` / `dev:server` / `dev:client` | run server (`:5000`) / client (`:3000`) |
@@ -257,7 +259,7 @@ These belong to the game and are enforced by gates; see
   server-driven.
 - Don't change globe/combat/canvas behavior outside a scoped, audited unit.
 - Verify `VITE_TEST_GLOBE` reads `false` before any deploy; all migrations in
-  `artifacts/frontier-al/migrations/` must be applied (currently through `0023`).
+  `artifacts/frontier-al/migrations/` must be applied (currently through `0024`; `0019` is reserved for #302).
 - **AI land acquisition is slow and bounded (owner, 2026-12-25):** each AI faction buys at most 6 plots a day, at least 2 h apart; all AI together hold at most 25% of buyable land, each faction at most a quarter of that; cost rises with holdings; the AI never buys into the last 50% of free land (human reserve). Existing land is never confiscated. Spec: `docs/FRONTIER_AI_CIVILIZATION_PLAN.md` Phase D.
 - **No AI subplot integration (owner, 2026-12-25):** the AI never buys, builds on, strikes or owns subplots. Subplots stay human-only until a separate owner-approved design.
 - **AI rules ship behind a flag that defaults off**; evidence uses membership/ownership at the time of the event, never today's value.
