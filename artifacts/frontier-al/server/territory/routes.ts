@@ -11,7 +11,8 @@ import { FOCUSES, personaFor, type CommanderSession } from "@shared/commander";
 import { DbTerritoryStore } from "./dbStore";
 import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
-import { build, collect, getMapBases, getOverview } from "./service";
+import { build, collect, getOverview } from "./service";
+import { sharedMapEnabled, territoryMapHandler } from "./mapRead";
 import { briefing, respond, starterClaimedReply, threatStatus } from "../commander/engine";
 import type { GameState } from "@shared/schema";
 import { storage } from "../storage";
@@ -33,6 +34,8 @@ const BRIEFING_AFTER_MS = 10 * 60_000;
 interface Deps {
   assertPlayerOwnership(req: Request, res: Response, playerId?: string): Promise<string | null>;
   markDirty(): void;
+  /** Changes on every markDirty(). */
+  worldRevision(): number;
   /** The shared world state (never older than the last write), so a question does not reload every plot. */
   worldState(): Promise<GameState>;
 }
@@ -79,13 +82,7 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   const body = (req: Request) => req.body;
   const params = (req: Request) => ({ ...req.query, playerId: req.params.playerId });
 
-  app.get("/api/territory-map", async (_req, res) => {
-    try {
-      res.json({ bases: await getMapBases(store, Date.now()) });
-    } catch (error) {
-      fail(res, error);
-    }
-  });
+  app.get("/api/territory-map", territoryMapHandler(store, { shared: sharedMapEnabled(process.env), revision: deps.worldRevision, fail }));
 
   app.get("/api/territory/:playerId", as(
     z.object({ playerId: z.string() }),
