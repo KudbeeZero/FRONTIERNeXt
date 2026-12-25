@@ -7,6 +7,8 @@ import { buildBlocker, buildSeconds } from "@shared/territory";
 import { ENGINE_ENTRY, engineInput, runExperiment, type LabExperiment } from "../../server/continuumLab/engineAdapter";
 import { PINNED_ENGINE_SHA, classify, compareWithEngine, runsFromFolder, stats } from "./compare";
 import { RECONSTRUCT_EXPERIMENTS } from "./experiments";
+import { toNumber, toText } from "./exact";
+import { oracle } from "./oracle";
 
 const dirs: string[] = [];
 const temp = () => { const d = mkdtempSync(join(tmpdir(), "rb-")); dirs.push(d); return d; };
@@ -86,12 +88,15 @@ describe("statistics", () => {
   });
 });
 
-describe("a reward-progress fraction is judged by its size", () => {
-  const withFraction = (continuum: string) => classify({
-    status: "MISMATCH", continuum: { state: {} },
-    diffs: [{ path: "rewardProgress", kind: "semantic", reference: { value: "0.142857142857142849212692681248881854116916656494140625", scale: 54 }, continuum, sameFloat64: null }],
-  } as unknown as Parameters<typeof classify>[0]);
-  it("next to Frontier's double it is accumulation", () => expect(withFraction("1/7")).toBe("beyond-representation"));
-  it.each(["2/7", "1/1000", "7/1"])("%s is a different rule", (f) => expect(withFraction(f)).toBe("divergence"));
-  it("a fraction that cannot be read is a different rule", () => expect(withFraction("1/0")).toBe("divergence"));
+describe("a returned difference is attributed, not waved through", () => {
+  const ex = RECONSTRUCT_EXPERIMENTS.find((e) => e.horizon === "1h" && (e.start.buildings.mine ?? 0) > 0 && "input" in engineInput(e))!;
+  const end = ex.t0Ms + 3_600_000;
+  const truth = oracle(ex.start, ex.terrain, end);
+  const run = (path: string, continuum: unknown) => ({ status: "MISMATCH", targetMs: String(end), continuum: { state: {} }, diffs: [{ path, continuum }] }) as unknown as Parameters<typeof classify>[0];
+  it("the exact value is representation at worst", () => expect(["exact", "float-representation"]).toContain(classify(run("rewardProgress", toText(truth.rewardProgress)), ex).class));
+  it.each(["2/7919", "1000/1", "not a number"])("an injected reward progress of %s is not agreement", (v) => expect(["rule-divergence", "unexplained"]).toContain(classify(run("rewardProgress", v), ex).class));
+  it("one billionth of extra iron is not representation", () => {
+    expect(classify(run("stock.iron", { value: toNumber(truth.stock.iron) + 1e-9 + "" }), ex).class).toBe("rule-divergence");
+  });
+  it("a building or construction difference is a rule difference", () => expect(classify(run("buildings.mine", { value: "9" }), ex).class).toBe("rule-divergence"));
 });

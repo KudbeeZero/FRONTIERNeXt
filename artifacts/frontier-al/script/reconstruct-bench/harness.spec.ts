@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildBlocker, BUILDING_TYPES, capacityOf, powerOf, settle, MAX_BUILDING_LEVEL } from "@shared/territory";
 import { DENSITIES, HORIZONS, generateWorkload, profileOf } from "./workload";
-import { compareRuns, reconstruct, replay, type ReplayResult } from "./frontier";
+import { compareRuns, driftOutcome, reconstruct, replay, type ReplayResult } from "./frontier";
 import { declaredEngineSupport } from "./engineLimits";
 
 const make = (density: (typeof DENSITIES)[number], horizon: keyof typeof HORIZONS = "24h", count = 200, seed = 7) => generateWorkload({ seed, density, horizon, count });
@@ -67,22 +67,35 @@ describe("Frontier's lazy settlement", () => {
 
 describe("comparison", () => {
   const base = (): ReplayResult => replay(make("dense", "24h", 1).cases[0]);
-  it("separates exact, representation-only and rule divergence", () => {
+  it("separates exact, an unattributed number and a rule difference", () => {
     const a = base();
     expect(compareRuns(a, structuredClone(a)).class).toBe("exact");
     const b = structuredClone(a);
-    b.state.stock.iron += 1e-9;
-    expect(compareRuns(a, b)).toMatchObject({ class: "representation", paths: ["stock.iron"] });
+    // No exact reference here, so no difference between two numbers can be called rounding, however small.
+    for (const v of [a.state.stock.iron * (1 + Number.EPSILON), a.state.stock.iron + 1e-9, a.state.stock.iron + 1, NaN]) {
+      b.state.stock.iron = v;
+      expect(compareRuns(a, b)).toEqual({ class: "unexplained", paths: ["stock.iron"] });
+    }
     const c = structuredClone(a);
-    c.state.stock.iron += 1;
-    expect(compareRuns(a, c).class).toBe("divergence");
+    c.state.accruedAt += 1;
+    expect(compareRuns(a, c).class).toBe("rule-divergence");
     const d = structuredClone(a);
     d.state.buildings.mine = (d.state.buildings.mine ?? 0) + 1;
-    expect(compareRuns(a, d).class).toBe("divergence");
+    expect(compareRuns(a, d).class).toBe("rule-divergence");
     const e = structuredClone(a);
     e.history.pop();
-    expect(compareRuns(a, e)).toMatchObject({ class: "divergence", paths: ["history"] });
+    expect(compareRuns(a, e)).toMatchObject({ class: "rule-divergence", paths: ["history"] });
   });
+});
+
+describe("hourly settling against the exact rules", () => {
+  const c = make("sparse", "7d", 20).cases.find((x) => (x.start.buildings.mine ?? 0) > 0)!;
+  let step = c.start;
+  for (let at = c.t0Ms; at < c.targetMs; at += 3_600_000) step = settle(step, c.terrain, at);
+  step = settle(step, c.terrain, c.targetMs);
+  it("the drift it has is rounding", () => expect(["EXACT", "FLOAT_REPRESENTATION"]).toContain(driftOutcome(c, step, 169)));
+  it("a millionth of extra iron is not", () => expect(driftOutcome(c, { ...step, stock: { ...step.stock, iron: step.stock.iron + 1e-6 } }, 169)).toBe("RULE_DIVERGENCE"));
+  it("a building difference is not", () => expect(driftOutcome(c, { ...step, buildings: { ...step.buildings, mine: 99 } }, 169)).toBe("RULE_DIVERGENCE"));
 });
 
 describe("what the pinned engine says it supports", () => {

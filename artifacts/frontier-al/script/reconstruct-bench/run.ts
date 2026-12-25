@@ -14,7 +14,7 @@ import { settle } from "@shared/territory";
 import { compareWithEngine, runsFromFolder, stats, PINNED_ENGINE_SHA } from "./compare";
 import { declaredEngineSupport } from "./engineLimits";
 import { RECONSTRUCT_EXPERIMENTS } from "./experiments";
-import { compareRuns, reconstruct, replay } from "./frontier";
+import { compareRuns, driftOutcome, reconstruct, replay } from "./frontier";
 import { DENSITIES, EVENT_RATE, HORIZONS, MAX_EVENTS_PER_CASE, generateWorkload, profileOf, type Horizon, type Workload } from "./workload";
 
 const args = process.argv.slice(2);
@@ -78,7 +78,7 @@ for (const density of DENSITIES) {
       const eventProcessing = timed({ ...w, cases: sample, count: sample.length }, (x) => { for (const c of x.cases) sink += replay(c).settleCalls; });
       // Frontier against itself: a restart from the serialised row mid-way, and hourly settlements against one.
       // Redelivery exercises this harness applying an event id once, not a protection in the game.
-      const check = { restartExact: 0, harnessRedeliveryExact: 0, checked: Math.min(count, 100), drift: { exact: 0, representation: 0, divergence: 0 } };
+      const check = { restartExact: 0, harnessRedeliveryExact: 0, checked: Math.min(count, 100), drift: { EXACT: 0, FLOAT_REPRESENTATION: 0, RULE_DIVERGENCE: 0, UNEXPLAINED: 0 } };
       let replayDepthTotal = 0, replayDepthMax = 0, rejected = 0;
       for (const c of w.cases) { replayDepthTotal += c.events.length; replayDepthMax = Math.max(replayDepthMax, c.events.length); }
       for (const c of w.cases.slice(0, check.checked)) {
@@ -91,8 +91,7 @@ for (const density of DENSITIES) {
         let step = c.start;
         for (let at = c.t0Ms; at < c.targetMs; at += 3_600_000) step = settle(step, c.terrain, at);
         step = settle(step, c.terrain, c.targetMs);
-        const once = replay(quiet);
-        check.drift[compareRuns(once, { ...once, state: step }).class]++;
+        check.drift[driftOutcome(quiet, step, hours + 1)]++;
       }
       const eligible = w.cases.filter((c) => declaredEngineSupport(c).supported).length;
       cells.push({

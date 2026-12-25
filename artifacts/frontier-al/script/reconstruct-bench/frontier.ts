@@ -3,8 +3,10 @@
  * settle() from the stored row (`reconstruct`). Replaying a timeline (`replay`) is event processing, timed separately.
  * Build costs are not charged here: the inventory is a player balance outside settlement.
  */
-import { collectStock, settle, startBuild, TERRITORY_RESOURCES, emptyStock, type BaseState, type Stock } from "@shared/territory";
+import { capacityOf, collectStock, settle, startBuild, TERRITORY_RESOURCES, emptyStock, type BaseState, type Stock } from "@shared/territory";
 import { rollBaseRewards } from "@shared/baseRewards";
+import { attribute, type Outcome } from "./attribute";
+import { oracle } from "./oracle";
 import { rng, type TerritoryCase } from "./workload";
 
 export const reconstruct = (c: TerritoryCase): BaseState => settle(c.start, c.terrain, c.targetMs);
@@ -59,18 +61,13 @@ export function replay(c: TerritoryCase, opts: { restartAfter?: number } = {}): 
   return { state, collected, rewards, history, settleCalls: settleCalls + 1, duplicates, rejected };
 }
 
-export type DiffClass = "exact" | "representation" | "divergence";
-/** A float difference this small, relative to the value, is representation; anything else is a rule difference. */
-const REPRESENTATION = 1e-9;
+export type DiffClass = "exact" | "rule-divergence" | "unexplained";
 
+/** Two Frontier runs. There is no exact value to hold a number against, so a difference is never called rounding. */
 export function compareRuns(a: ReplayResult, b: ReplayResult): { class: DiffClass; paths: string[] } {
   const paths: string[] = [];
   let diverged = false;
-  const num = (path: string, x: number, y: number) => {
-    if (x === y) return;
-    paths.push(path);
-    if (Math.abs(x - y) > REPRESENTATION * Math.max(1, Math.abs(x))) diverged = true;
-  };
+  const num = (path: string, x: number, y: number) => { if (x !== y) paths.push(path); };
   const same = (path: string, x: unknown, y: unknown) => {
     if (JSON.stringify(x) !== JSON.stringify(y)) { paths.push(path); diverged = true; }
   };
@@ -81,5 +78,18 @@ export function compareRuns(a: ReplayResult, b: ReplayResult): { class: DiffClas
   same("accruedAt", a.state.accruedAt, b.state.accruedAt);
   same("rewards", a.rewards, b.rewards);
   same("history", a.history, b.history);
-  return { class: diverged ? "divergence" : paths.length ? "representation" : "exact", paths };
+  return { class: diverged ? "rule-divergence" : paths.length ? "unexplained" : "exact", paths };
+}
+
+/** Float operations in one settle(). */
+const OPERATIONS_PER_SETTLE = 16;
+
+/** A quiet window settled `settles` times, held against the exact rules applied once. */
+export function driftOutcome(c: TerritoryCase, state: BaseState, settles: number): Outcome {
+  const truth = oracle(c.start, c.terrain, c.targetMs);
+  if (JSON.stringify([state.buildings, state.construction]) !== JSON.stringify([truth.buildings, truth.construction])) return "RULE_DIVERGENCE";
+  const magnitude = capacityOf(truth.buildings);
+  const outcomes = [...TERRITORY_RESOURCES.map((r) => [truth.stock[r], state.stock[r], magnitude] as const), [truth.rewardProgress, state.rewardProgress ?? 0, 6] as const]
+    .map(([exact, reference, size]) => attribute({ candidate: exact, oracle: exact, reference, magnitude: size, operations: OPERATIONS_PER_SETTLE * settles }).outcome);
+  return (["RULE_DIVERGENCE", "UNEXPLAINED", "FLOAT_REPRESENTATION"] as const).find((o) => outcomes.includes(o)) ?? "EXACT";
 }

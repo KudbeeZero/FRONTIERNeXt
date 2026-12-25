@@ -8,6 +8,10 @@ import { join } from "node:path";
 import { evaluateLabRun, float64ExactDecimal, LAB_RESOURCES, type LabRun } from "@shared/continuumLab";
 import { settle } from "@shared/territory";
 import { engineInput, type LabExperiment } from "../../server/continuumLab/engineAdapter";
+import type { TerritoryResource } from "@shared/territory";
+import { attribute, type Attribution } from "./attribute";
+import { R, fromDecimal, rat, toNumber } from "./exact";
+import { PROGRESS_CAP, ROLL_MINUTES, capacity, exactRates, oracle } from "./oracle";
 
 export const PINNED_ENGINE_SHA = "948971849f6c0887d0b370737b510e94893f962d";
 
@@ -19,8 +23,8 @@ export function stats(values: number[]): Stat | null {
   return { median: s.length % 2 ? s[Math.floor(mid)] : (s[mid - 1] + s[mid]) / 2, p95: s[Math.ceil(0.95 * s.length) - 1], n: s.length };
 }
 
-export type RowClass = "exact" | "representation" | "beyond-representation" | "divergence" | "unsupported" | "engine-failed" | "not-returned" | "rejected";
-export interface Row { caseId: string; horizon: string; class: RowClass; why: string | null; paths: string[]; engineComputeMs: number | null; engineTotalMs: number | null }
+export type RowClass = "exact" | "float-representation" | "rule-divergence" | "unexplained" | "unsupported" | "engine-failed" | "not-returned" | "rejected";
+export interface Row { caseId: string; horizon: string; class: RowClass; why: string | null; paths: string[]; attributions: { path: string; attribution: Attribution }[]; engineComputeMs: number | null; engineTotalMs: number | null }
 export interface Comparison { status: "RUN" | "NOT RUN — no engine results"; compared: number; rows: Row[] }
 
 /** Returns the run for a case, or null when there is none. */
@@ -30,9 +34,6 @@ export type EngineRuns = (ex: LabExperiment) => Promise<unknown | null>;
 export const runsFromFolder = (dir: string): EngineRuns => async (ex) => {
   try { return JSON.parse(readFileSync(join(dir, `lab-${ex.id}.json`), "utf8")) as unknown; } catch { return null; }
 };
-
-/** A residual this small relative to the value is float accumulation, not a different rule. */
-const REPRESENTATION = 1e-9;
 
 /** Why a returned run cannot be used for this case, or null. */
 function rejection(run: LabRun, ex: LabExperiment): string | null {
@@ -46,30 +47,54 @@ function rejection(run: LabRun, ex: LabExperiment): string | null {
   return null;
 }
 
-const referenceOf = (d: LabRun["diffs"][number]) => Number((d.reference as { value: string }).value);
-const near = (residual: number, reference: number) => Math.abs(residual) <= REPRESENTATION * Math.max(1, Math.abs(reference));
-/** "p/q" as a number; anything unreadable is NaN, which is near nothing. */
-function fractionValue(v: unknown): number {
-  const m = typeof v === "string" ? /^([0-9]+)\/([1-9][0-9]*)$/.exec(v) : null;
-  return m ? Number(m[1]) / Number(m[2]) : NaN;
-}
+const exactText = (v: unknown): R | null => {
+  if (typeof v !== "string") return null;
+  const f = /^([0-9]+)\/([1-9][0-9]*)$/.exec(v);
+  if (f) return rat(BigInt(f[1]), BigInt(f[2]));
+  try { return fromDecimal(v); } catch { return null; }
+};
 
-export function classify(run: LabRun): RowClass {
-  if (run.status === "UNSUPPORTED") return "unsupported";
-  if (!run.continuum.state) return "engine-failed";
-  if (run.diffs.length === 0) return "exact";
-  if (run.diffs.every((d) => d.sameFloat64 === true)) return "representation";
-  const small = (d: LabRun["diffs"][number]) =>
-    d.sameFloat64 === true
-    || (d.kind === "semantic" && d.path === "rewardProgress" && near(fractionValue(d.continuum) - referenceOf(d), referenceOf(d)))
-    || (d.kind === "numeric" && d.rawResidual !== null && near(Number(d.rawResidual), referenceOf(d)));
-  return run.diffs.every(small) ? "beyond-representation" : "divergence";
+/** Every quantity of a returned run, attributed against the exact oracle. */
+export function attributeRun(run: LabRun, ex: LabExperiment): { path: string; attribution: Attribution }[] {
+  const truth = oracle(ex.start, ex.terrain, Number(run.targetMs));
+  const settled = settle(ex.start, ex.terrain, Number(run.targetMs));
+  const cap = Number(capacity(truth.buildings).n);
+  const slowest = Math.min(...[exactRates(ex.start.buildings, ex.terrain), exactRates(truth.buildings, ex.terrain)].flatMap((r) => [r.iron, r.crystal]).filter((r) => r.n > 0n).map(toNumber));
+  // Reward progress divides the room left by a rate, so the cap's rounding is scaled by it.
+  const rewardMagnitude = Math.max(toNumber(PROGRESS_CAP), Number.isFinite(slowest) ? cap / slowest / toNumber(ROLL_MINUTES) : 0);
+  return run.diffs.map((d) => {
+    const resource = d.path.startsWith("stock.") ? (d.path.slice(6) as TerritoryResource) : null;
+    if (!resource && d.path !== "rewardProgress") return { path: d.path, attribution: attribute({ candidate: null, reference: 0, oracle: null, magnitude: 1, operations: 0 }) };
+    return {
+      path: d.path,
+      attribution: attribute({
+        candidate: exactText(d.continuum && typeof d.continuum === "object" ? d.continuum.value : d.continuum),
+        reference: resource ? settled.stock[resource] : (settled.rewardProgress ?? 0),
+        oracle: resource ? truth.stock[resource] : truth.rewardProgress,
+        magnitude: resource ? cap : rewardMagnitude,
+        operations: OPERATIONS_PER_SEGMENT * Math.max(1, truth.segments),
+      }),
+    };
+  });
+}
+/** settle() takes at most this many rounded operations per interval: the rate product, the elapsed minutes, the add. */
+const OPERATIONS_PER_SEGMENT = 16;
+
+/** The worst outcome of a run decides its class. A difference in anything that is not a quantity is a rule difference. */
+export function classify(run: LabRun, ex: LabExperiment): { class: RowClass; attributions: { path: string; attribution: Attribution }[] } {
+  if (run.status === "UNSUPPORTED") return { class: "unsupported", attributions: [] };
+  if (!run.continuum.state) return { class: "engine-failed", attributions: [] };
+  if (run.diffs.length === 0) return { class: "exact", attributions: [] };
+  if (run.diffs.some((d) => d.path !== "rewardProgress" && !d.path.startsWith("stock."))) return { class: "rule-divergence", attributions: [] };
+  const attributions = attributeRun(run, ex);
+  const has = (o: Attribution["outcome"]) => attributions.some((a) => a.attribution.outcome === o);
+  return { class: has("RULE_DIVERGENCE") ? "rule-divergence" : has("UNEXPLAINED") ? "unexplained" : has("FLOAT_REPRESENTATION") ? "float-representation" : "exact", attributions };
 }
 
 export async function compareWithEngine(experiments: LabExperiment[], source: EngineRuns | null): Promise<Comparison> {
   const rows: Row[] = [];
   for (const ex of source ? experiments : []) {
-    const row: Row = { caseId: ex.id, horizon: ex.horizon, class: "not-returned", why: null, paths: [], engineComputeMs: null, engineTotalMs: null };
+    const row: Row = { caseId: ex.id, horizon: ex.horizon, class: "not-returned", why: null, paths: [], attributions: [], engineComputeMs: null, engineTotalMs: null };
     rows.push(row);
     const raw = await source!(ex);
     if (raw === null) continue;
@@ -78,11 +103,11 @@ export async function compareWithEngine(experiments: LabExperiment[], source: En
     const why = !judged.run || judged.verdict === "INVALID" || judged.verdict === "CONTRACT_VIOLATION" ? `contract verdict ${judged.verdict}` : rejection(judged.run, ex);
     if (why) { row.class = "rejected"; row.why = why; continue; }
     const run = judged.run!;
-    row.class = classify(run);
+    Object.assign(row, classify(run, ex));
     row.paths = run.diffs.length ? run.diffs.map((d) => d.path) : run.unsupported;
     row.engineComputeMs = run.continuum.timing ? Number(run.continuum.timing.computeMs.value) : null;
     row.engineTotalMs = run.continuum.timing ? Number(run.continuum.timing.totalMs.value) : null;
   }
-  const compared = rows.filter((r) => ["exact", "representation", "beyond-representation", "divergence"].includes(r.class)).length;
+  const compared = rows.filter((r) => ["exact", "float-representation", "rule-divergence", "unexplained"].includes(r.class)).length;
   return { status: rows.some((r) => r.class !== "not-returned") ? "RUN" : "NOT RUN — no engine results", compared, rows };
 }
