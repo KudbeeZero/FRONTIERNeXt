@@ -51,6 +51,11 @@ export default defineConfig({
         }
       : {}),
     proxy: {
+      // Continuum Lab preview (docs/continuum-lab): set CONTINUUM_LAB_API=http://127.0.0.1:5110.
+      "/api/dev/continuum": {
+        target: process.env.CONTINUUM_LAB_API ?? "http://0.0.0.0:5000",
+        changeOrigin: true,
+      },
       "/api": {
         target: "http://0.0.0.0:5000",
         changeOrigin: true,
