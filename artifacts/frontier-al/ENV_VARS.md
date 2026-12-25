@@ -26,6 +26,9 @@
 | AI_HUMAN_LOSS_RECOVERY_MIN | Minutes after a human loses a plot before AI may attack them again. | `60` |
 | AI_HUMAN_NEWCOMER_HOURS | Hours a new human (never attacked, at most 3 plots) is shielded from AI attacks. Their last remaining plot is also shielded. | `24` |
 | AI_HUMAN_RETALIATION_HOURS | Hours during which a faction the human attacked may answer, ignoring the newcomer, last-plot and loss shields (only that faction). | `2` |
+| AI_GOVERNANCE_SHADOW | **Shadow mode** for the candidate AI governance rules (`shared/aiGovernance.ts`). Off unless exactly `1` or `true`. When on, each AI attack and expansion is checked against the rules with real inputs and every would-be denial is counted and logged as one `[ai-governance-shadow]` JSON line (plus a summary every 10 minutes). It never blocks, delays or changes an action and writes nothing. Needs `AI_ENABLED=true` to see anything. | `false` |
+| AI_GOVERNANCE_SHADOW_LOG_WINDOW_MS | Optional. Log at most one denial line per (action, faction, rule) per window, with a `suppressed` count on the next line. `0` logs every denial. Counters are always exact. | `0` |
+| AI_GOVERNANCE_SHADOW_FACTS_TIMEOUT_MS | Optional. Longest the shadow waits for one human's record (faction, activity, battles) before skipping the human-only rules for that tick and counting it as unavailable. | `1500` |
 | FORCE_NEW_ASA | Force new ASA creation on startup | `false` |
 | ADMIN_KEY | Admin API key for privileged endpoints. **In production a missing key now FAILS CLOSED** (admin endpoints return 503) instead of granting open access. Sent via `x-admin-key` header only in prod. | random secret string |
 | API_RATE_LIMIT | Coarse per-IP request ceiling across all `/api/*` (per minute). Anti-bulk-scrape / DoS backstop. | `1000` (default) |

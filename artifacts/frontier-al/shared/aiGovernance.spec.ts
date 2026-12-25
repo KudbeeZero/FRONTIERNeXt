@@ -11,7 +11,7 @@ const attack = (over: Partial<AttackInput> = {}): AttackInput => ({
   now: NOW,
   actionId: "act-1",
   attacker: { faction: "NEXUS-7", lastAttackAt: null, inFlight: 0, resources: { iron: 500, fuel: 500 }, officersAvailable: 1 },
-  target: { ownerKind: "human", ownerFaction: null, affiliation: null, ownedCount: 5, recoveredAt: null, lastAttackedAt: null, lastLostParcelAt: null, createdAt: NOW - 30 * 86_400_000, lastSeenAt: NOW - 60_000, recentAttackerFactions: [] },
+  target: { kind: "parcel", ownerKind: "human", ownerFaction: null, affiliation: null, ownedCount: 5, recoveredAt: null, lastAttackedAt: null, lastLostParcelAt: null, createdAt: NOW - 30 * 86_400_000, lastSeenAt: NOW - 60_000, recentAttackerFactions: [] },
   world: { aiInFlight: 0, recentActionIds: [] },
   flags: { humanProtection: true, requireOfficer: false },
   ...over,
@@ -90,6 +90,21 @@ describe("authorizeAttack (candidate military rules; nothing is wired in)", () =
       expect(v.allFailures).toEqual(RULE_ORDER.filter((r) => v.allFailures.includes(r)));
       expect(v.allFailures).toEqual(expect.arrayContaining(["FACTION_IN_FLIGHT_CAP", "CANNOT_AFFORD", "OFFICER_UNAVAILABLE"]));
     }
+  });
+  it("never targets a subplot, whatever else is true (SUBPLOT_TARGET: AI has no subplot system)", () => {
+    const subplot = tgt({ kind: "subplot" });
+    expect(authorizeAttack(attack({ target: subplot }))).toMatchObject({ ok: false, reason: "SUBPLOT_TARGET" });
+    // Not overridable: with every optional flag off and every other check clean, it is still refused.
+    const off = { humanProtection: false, requireOfficer: false };
+    expect(authorizeAttack(attack({ target: { ...subplot, ownerKind: "ai", ownerFaction: "SPECTRE", ownedCount: 50 }, flags: off }))).toMatchObject({ ok: false, reason: "SUBPLOT_TARGET" });
+    // A parcel with the same facts is allowed, so the refusal is about the kind and nothing else.
+    expect(authorizeAttack(attack({ target: tgt({ kind: "parcel" }) })).ok).toBe(true);
+  });
+  it("reports SUBPLOT_TARGET first, ahead of every other failing rule", () => {
+    const v = authorizeAttack(attack({ attacker: att({ inFlight: 9 }), target: tgt({ kind: "subplot", affiliation: "NEXUS-7", ownedCount: 1 }) }));
+    expect(v).toMatchObject({ ok: false, reason: "SUBPLOT_TARGET" });
+    if (!v.ok) expect(v.allFailures).toEqual(expect.arrayContaining(["AFFILIATED_TARGET", "LAST_PLOT", "FACTION_IN_FLIGHT_CAP"]));
+    expect(RULE_ORDER[0]).toBe("SUBPLOT_TARGET");
   });
   it("is pure: it does not modify its input", () => {
     const input = attack(); const copy = JSON.stringify(input);
