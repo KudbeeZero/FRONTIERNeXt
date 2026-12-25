@@ -18,6 +18,7 @@ import {
   type BatchStatusCallback,
 } from "@/lib/algorand";
 import { useToast } from "@/hooks/use-toast";
+import { algorandNetworkLabel } from "@shared/networkName";
 import { queryClient } from "@/lib/queryClient";
 import { withWalletOperation, isWalletOperationInProgress } from "@/lib/walletOperationLock";
 
@@ -324,7 +325,7 @@ export function useBlockchainActions() {
           setLastTxId(txId);
           toast({
             title: "Transaction Confirmed",
-            description: `Action recorded on Algorand TestNet. TX: ${txId.slice(0, 8)}...`,
+            description: `Action recorded on ${algorandNetworkLabel(network)}. TX: ${txId.slice(0, 8)}...`,
           });
           return txId;
         } catch (error: unknown) {
@@ -349,7 +350,7 @@ export function useBlockchainActions() {
         }
       });
     },
-    [isReady, address, toast, guardSigningOperation]
+    [isReady, address, toast, guardSigningOperation, network]
   );
 
   const signMineAction = useCallback(
