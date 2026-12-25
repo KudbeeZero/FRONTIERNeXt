@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Badge } from "./Badge";
 import { elapsed } from "./elapsed";
-import { StepInspector } from "./StepInspector";
+import { movedPastTime, StepInspector } from "./StepInspector";
 import { TerritoryScene } from "./TerritoryScene";
 
 export type SandboxState =
@@ -12,7 +12,7 @@ export type SandboxState =
   | { kind: "ready"; view: ShadowView; busy: boolean; message: string | null; replay: ShadowReplay | null };
 interface Props { state: SandboxState; onAct: (a: ShadowAction) => void; onReset: (scenario: ShadowScenario) => void; onReplay: () => void; onRestartEngine: () => void }
 
-const JUMPS = [["1h", 1], ["24h", 24], ["7d", 168], ["30d", 720]] as const;
+const JUMPS = [["20m", 20], ["1h", 60], ["24h", 1440], ["7d", 10_080], ["30d", 43_200]] as const;
 export { elapsed };
 
 export const isFixture = (v: ShadowView) => v.sessionId.startsWith("fixture:");
@@ -49,6 +49,7 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
   if (state.kind === "error") return <p role="alert" className="break-words text-red-300">{state.message}</p>;
   const { view, busy, message, replay } = state;
   const verdict = shownVerdict(view);
+  const rewritten = isFixture(view) ? [] : view.steps.filter((s) => movedPastTime(s).length);
   const last = view.steps[view.steps.length - 1];
   const button = (id: string, label: string, run: () => void, blocked: string | null = null) => (
     <span key={id} className="flex flex-col">
@@ -65,7 +66,7 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span data-testid="sandbox-clock" className="font-mono text-lg">{elapsed(Number(view.nowMs) - Number(view.startedAtMs))}</span>
-        {JUMPS.map(([label, hours]) => button(`jump-${label}`, `+${label}`, () => onAct({ kind: "wait", ms: hours * 3_600_000 })))}
+        {JUMPS.map(([label, minutes]) => button(`jump-${label}`, `+${label}`, () => onAct({ kind: "wait", ms: minutes * 60_000 })))}
       </div>
       {message && <p role="alert" className="text-sm text-amber-300">{message}</p>}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -84,6 +85,13 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
         <div className="space-y-3">
           <section className="rounded-md border border-border/60 bg-card/60 p-3">
             <p data-testid="verdict" className="flex items-center gap-2 text-sm">Frontier and engine now: <Badge verdict={verdict} /></p>
+            {rewritten.length > 0 && (
+              <div data-testid="past-time" className="my-2 rounded border border-red-400/60 p-2 text-xs">
+                <p className="font-bold text-red-300">Known game defect: a new rate was applied to time that had already passed.</p>
+                {rewritten.slice(-3).map((s) => <p key={s.seq}>{s.label}, with no time passing: {movedPastTime(s).map((g) => `${g.name} moved by ${g.frontier.text} (engine ${g.continuum?.text ?? "no answer"})`).join(", ")}.</p>)}
+                <p className="text-muted-foreground">The engine keeps the old rate until the change, and uses the new one after it. Nothing is corrected here, and no real balance is involved.</p>
+              </div>
+            )}
             {!view.engine.connected && <p className="text-xs text-amber-300">Engine not connected: {view.engine.reason ?? "no reason given"}.</p>}
             <p className="break-all text-[10px] text-muted-foreground">Engine {view.engine.sha ?? "unknown"} · {SHADOW_SCHEMA}</p>
             {view.checks.filter((c) => !c.ok).map((c) => <p key={c.name} className="text-xs text-red-300">Check failed, {c.name}: {c.detail}</p>)}
