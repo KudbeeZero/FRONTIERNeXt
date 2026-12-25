@@ -18,8 +18,7 @@ this file wins for pull requests, branches, CI and coordination.
   (`stack 2/4`), its base and what it depends on.
 - Independent PRs that do not depend on each other are not a stack and count against the
   two-PR limit. Financial PRs (#302 and any funds/ASA/auth change) never join a stack.
-- **Maximise each PR.** Group the implementation, its tests, its docs and its evidence for one
-  concern in one PR; do not open a PR for every minor task and do not manufacture PRs.
+- **Maximise each useful PR.** Start with one concrete player-facing or reliability outcome and its acceptance criteria. Group all related code, regression tests, docs, UI checks and evidence for that outcome; the three agents can deliver separate work packages into the same integration branch. Do not open a PR per bug observation, agent, file or commit. Do not inflate a PR with unrelated concerns, harmless churn, or financially sensitive changes to fill a quota. The size limits and reviewer comprehension still win: split a genuine oversized unit into reviewable stacked increments under §1–2.
 - **One logical concern per PR.** A coherent milestone may contain multiple parallel work packages owned by different agents. Integrate them into the lead-owned PR rather than opening a PR per contributor. A stack is how a large concern is split honestly; unrelated concerns and financial work must still follow their own rules.
 
 ## 2. Size
@@ -34,9 +33,8 @@ this file wins for pull requests, branches, CI and coordination.
 
 ## 3. Commits
 
-- **As many meaningful commits as the work needs.** Each commit builds and its tests pass,
-  and each tells one step of the story (test first, then the change, then docs and evidence).
-- **Squash merge.** `main` receives one commit per PR, subject `type(scope): summary (#n)`.
+- **Meaningful commits; no arbitrary quota.** As a planning heuristic, most routine PRs will have roughly 3–10 coherent commits; fewer or more are fine if the unit benefits. Each completed change is reviewable, builds and has relevant tests; a deliberately failing-first test checkpoint may be recorded as evidence and fixed in the next commit. Never combine unrelated edits just to meet a target. Preserve authorship and traceability of contributing commits. GitHub recommends [focused commits](https://docs.github.com/en/contributing/collaborating-on-github-docs/using-git-on-github-docs) and [reviewable changes](https://docs.github.com/en/pull-requests/concepts/helping-others-review-your-changes); it does not prescribe a per-branch commit count.
+- **Squash merge.** `main` receives one commit per PR, subject `type(scope): summary (#n)`. A PR compares exactly one source/head branch to one target/base branch; separately reviewed work from multiple contributor branches is integrated by Claude 1 before final verification. Contributor branches do not need separate PRs if part of this unit.
 - Do not rewrite history that has been pushed or reviewed. Rewriting an unpublished
   local branch is allowed.
 
@@ -89,8 +87,7 @@ this file wins for pull requests, branches, CI and coordination.
   recorded in the PR. Never describe an incomplete, pending or stale run as passing.
   The dependency audit is reported as `WARN` with advisory counts (main already carries
   known advisories); a PR that raises the critical or high count says so in its body.
-- **Push once per review round.** Batch review fixes into one commit. Do not push
-  progress updates or every incremental edit.
+- **Push at meaningful checkpoints, not every edit.** Batch related local commits and review fixes into one push per review round. Contributors push completed packages to their own branches; Claude 1 integrates them and pushes the combined candidate once it is ready. Preserve completed work and evidence; don't defer necessary backup/preservation merely to minimize push counts. Update the shared PR body with package status, exact head and evidence. No cosmetic pushes, empty commits or repeated CI dispatches.
 - **GitHub CI is manual** (`gh workflow run ci.yml --ref <branch>`). The workflow file is
   kept unchanged apart from its triggers, and its header shows how to restore them. Run it
   for releases, for financial/auth/infrastructure PRs, and when `verify:full` cannot
@@ -100,6 +97,18 @@ this file wins for pull requests, branches, CI and coordination.
   passes after. The PR names it.
 - **Verify before claiming.** Report command output, not memory. Say "untested" when
   something is untested.
+
+### Cost-conscious verification matrix (owner, 2026-12-25)
+
+| Moment | Local verification | Hosted GitHub CI |
+|---|---|---|
+| During work | Focused failing-first tests; relevant typecheck/lint as needed | No routine dispatch |
+| Contributor handoff / meaningful push | `verify:quick` and focused package evidence | No routine dispatch |
+| Lead's final integrated routine PR | One `verify:full` on exact final head; browser acceptance for UI; security and architecture checklist | Manual CI not required for routine PRs when all local gates complete |
+| Financial, ASA, auth, infrastructure, migration or release candidate | Final full/release verification and relevant independent review | One required manual run on the final head, as specified by §5–6; start alongside final local verification where practical |
+| Required local step cannot run | Record blocker and use approved equivalent CI evidence; remain gated if requirements are not met | Dispatch only the necessary workflow; do not call a skipped test PASS |
+
+The existing CI workflow is already manual-only (`workflow_dispatch`). Keep that behavior; no automatic full CI on every push, no duplicate full runs per contributor or review edit. If a meaningful change invalidates prior evidence, rerun the required final gate on the new exact head; do not claim stale results. The docs-only post-verification exception under §6 remains narrowly scoped. Do not disable CodeQL, secret scanning, dependency/security protections, branch protection or required independent reviews to save CI minutes. Never bypass a required gate or merge while final verification is incomplete. 
 
 ### Local security and architecture check (every PR, no CI needed)
 
