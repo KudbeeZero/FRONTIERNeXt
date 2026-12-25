@@ -81,21 +81,30 @@ settling territory bases first, so the next `settle()` applies the new value to 
 
 ## Frontier side (synthetic territories, one machine)
 
-45 cells: sparse, mixed, dense; 0h, 1h, 24h, 7d, 30d; 100, 1,000, 5,000 territories. Recording
-`FRONTIER_EVIDENCE/continuum-reconstruct/frontier-side-ee3e66b/recording.json`, seed 1, 20 repetitions, i7-6700HQ, Node 24.
+45 cells: sparse, mixed, dense; 0h, 1h, 24h, 7d, 30d; 100, 1,000, 5,000 territories. Seed 1, 20 repetitions, app commit
+`7231e8a4f6a8b999ed51138120f74408479136ff`, i7-6700HQ (8 threads), Node 24. Recordings in
+`FRONTIER_EVIDENCE/continuum-reconstruct`, each with a CPU load sample every 30 s beside it:
 
-**The timings are provisional.** A `verify:full` run was using the machine at the same time. Its CPU figures are also unusable for
-small fleets (Windows timer resolution). A clean re-recording is pending.
+| Run | Load mean / max | Use | `recording.json` sha256 |
+|---|---|---|---|
+| `frontier-side-7231e8a` | 47% / 76% | quoted below | `dab0bddff87ece8a29c5cad9ec36664a3985679b23870302f95c28a8975b3432` |
+| `frontier-side-7231e8a-run2` | 70% / 100% | disturbed, not quoted | `093364d64f09a9088234c41e29927fc1163e8b8c23c3d00ad15fe16c05e01b21` |
+| `frontier-side-7231e8a-run3` | 35% / 65% | repeat of run 1 | `6a21567bfecd3e47c804b0de721666ff220d5e7392528d7df7c7506dda747128` |
 
-- A read (one `settle()` from the stored row): median about 1 to 4.5 us per territory for every density and horizon above 0 h. It does
-  not grow with the length of the absence.
-- Replaying a whole timeline (event processing, which the game pays at each event, not at read) grows with events: up to about 10 ms
-  per dense territory over 7 or 30 days.
-- Seven dense cells were skipped by the 1.5 million event bound. Dense 30 d timelines are cut at 2,000 events per territory.
-- A restart from the serialised state mid-way ended identical in every checked case (no database was exercised).
-- Settling hourly instead of once stayed within float64 rounding of the exact rules, with no divergence (100 cases per cell).
+**The machine was not idle.** Other processes were running, including the lead's small database tests. Across the 32 cells above
+0 h, run 3 / run 1 has a median of 0.94 (reads) and 0.97 (events), but single cells vary from 0.5 to 1.6 times. Read these as
+order of magnitude, not as figures to two places. Run 2 was 1.7 times slower at the median.
+
+- A read (one `settle()` from the stored row), above 0 h: median per cell 1.2 to 4.5 us in run 1 (typical 1.7) and 1.3 to 2.5 us in
+  run 3. It does not grow with the length of the absence.
+- Replaying a whole timeline (event processing, which the game pays at each event, not at read) grows with events: about
+  1.5 ms per mixed territory and 12 ms per dense one over 30 days.
+- Four dense cells were skipped by the 1.5 million event bound. Dense 30 d timelines are cut at 2,000 events per territory.
+- A restart from the serialised state mid-way ended identical in 100 of 100 checked cases per cell (no database involved).
+- Settling hourly instead of once stayed within float64 rounding of the exact rules, with no divergence.
+- No CPU figures: the windows are below the resolution of the Windows process timer.
 - Redelivered events: the harness applies an event id once. This does not test a protection in the game.
-- Persistence time and database operations: not measured.
+- Persistence time and database operations: not measured. **No engine timing was taken, so there is no comparison.**
 
 ## Run it
 
