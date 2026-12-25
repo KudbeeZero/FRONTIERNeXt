@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { settle, terrainOf } from "@shared/territory";
+import { MAX_BUILDING_LEVEL, settle, terrainOf } from "@shared/territory";
 import { evaluateLabRun, float64ExactDecimal, labDecimalSub } from "@shared/continuumLab";
 import { LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
 import { engineInput, exactMicro, floatToDecimal, microToDecimal, runExperiment, ENGINE_ENTRY } from "./engineAdapter";
@@ -235,6 +235,15 @@ describe("reward progress (phase 2): explicit inputs, exact comparison (STUB eng
   });
 });
 
+describe("every experiment starts from a base the game can actually reach", () => {
+  it.each(LAB_EXPERIMENTS.map((e) => [e.id, e] as const))("%s: levels 0..MAX_BUILDING_LEVEL, a construction one level up", (_id, ex) => {
+    for (const lv of Object.values(ex.start.buildings)) expect(Number.isInteger(lv) && lv! >= 0 && lv! <= MAX_BUILDING_LEVEL).toBe(true);
+    const c = ex.start.construction;
+    if (c) expect(c.level).toBe((ex.start.buildings[c.type] ?? 0) + 1);
+    if (c) expect(c.level).toBeLessThanOrEqual(MAX_BUILDING_LEVEL);
+  });
+});
+
 describe("construction completing inside the window (phase 3): post-construction rates and cap as data", () => {
   const BOUNDARY = LAB_EXPERIMENTS.find((e) => e.id === "ex-construction-boundary-24h")!;
   it("passes the rates and cap of the buildings after the construction, exact in micro-units", () => {
@@ -247,12 +256,12 @@ describe("construction completing inside the window (phase 3): post-construction
   });
   const byId = (id: string) => LAB_EXPERIMENTS.find((e) => e.id === id)!;
   const perDay = (perMinute: number) => String(perMinute * 1440 * 1_000_000);
-  it("power boundary (plains, exact in binary): efficiency 1/2 before, 1 after; the cap stays 2700", () => {
+  it("power boundary (plains, exact in binary): efficiency 1/4 before, 7/8 after; the cap stays 1500", () => {
     const p = engineInput(byId("ex-power-boundary-24h"));
-    expect("input" in p && p.input.ratesMicroPerDay).toEqual({ iron: perDay(4), fuel: "0", crystal: perDay(0.5), food: "0", research: "0" });
+    expect("input" in p && p.input.ratesMicroPerDay).toEqual({ iron: perDay(6), fuel: "0", crystal: perDay(0.75), food: perDay(3.75), research: "0" });
     expect("input" in p && p.input.afterConstruction).toEqual({
-      ratesMicroPerDay: { iron: perDay(8), fuel: perDay(4), crystal: perDay(1), food: "0", research: "0" },
-      capMicro: "2700000000",
+      ratesMicroPerDay: { iron: perDay(21), fuel: perDay(4), crystal: perDay(2.625), food: perDay(13.125), research: "0" },
+      capMicro: "1500000000",
     });
   });
   it("warehouse boundary (plains): rates unchanged, the cap rises from 700 to 1100", () => {
@@ -263,11 +272,12 @@ describe("construction completing inside the window (phase 3): post-construction
       capMicro: "1100000000",
     });
   });
-  it("warehouse boundary on the realistic tundra base: the cap rises from 1900 to 2300", () => {
+  it("warehouse boundary on the realistic tundra base: the cap rises from 1500 to 1900", () => {
     const p = engineInput(byId("ex-warehouse-boundary-tundra-24h"));
+    expect("input" in p && p.input.capMicro).toBe("1500000000");
     expect("input" in p && p.input.afterConstruction).toEqual({
       ratesMicroPerDay: { iron: "9031680000", fuel: "10368000000", crystal: "1128960000", food: "3600000000", research: "0" },
-      capMicro: "2300000000",
+      capMicro: "1900000000",
     });
   });
   it("no construction, or one completing after the target: no afterConstruction is sent", () => {

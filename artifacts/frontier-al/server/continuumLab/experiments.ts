@@ -67,19 +67,20 @@ export const LAB_EXPERIMENTS: readonly LabExperiment[] = [
     terrain,
     start: start({ construction: { type: "mine", level: 2, startedAt: T0, completesAt: T0 + 3_600_000 } }),
   },
-  // PLAINS. HQ 1 supplies 10 power; Mine 1 + Warehouse 6 demand 20, so efficiency is exactly 1/2 (iron 4, crystal 0.5
-  // per minute, no fuel). A Power Plant completes at +5h: supply 35, efficiency 1 (iron 8, crystal 1, fuel 4). Cap 2700.
-  // Crystal never fills: 0.5 x 300 + 1 x 1140 = 1290. Iron and fuel fill after the boundary, inside the last segment.
+  // PLAINS, every level within MAX_BUILDING_LEVEL. HQ 1 supplies 10 power; Mine 3 + Farm 2 + Warehouse 3 demand 40, so
+  // efficiency is exactly 1/4 (iron 6, crystal 0.75, food 3.75 per minute, no fuel). A Power Plant completes at +22h:
+  // supply 35, efficiency exactly 7/8 (iron 21, crystal 2.625, food 13.125, fuel 4). Cap 1500 throughout.
+  // Iron and food fill before the boundary. Crystal 0.75 x 1320 + 2.625 x 120 = 1305 and fuel 4 x 120 = 480 never fill.
   {
     id: "ex-power-boundary-24h",
-    title: "a Power Plant completes 5 hours in: power efficiency rises from 1/2 to 1 (plains, exact in binary)",
+    title: "a Power Plant completes 22 hours in: power efficiency rises from 1/4 to 7/8 (plains, exact in binary)",
     horizon: "24h",
     t0Ms: T0,
     terrain: plains,
     start: start({
-      buildings: { headquarters: 1, mine: 1, warehouse: 6 },
+      buildings: { headquarters: 1, mine: 3, farm: 2, warehouse: 3 },
       stock: { ...empty },
-      construction: { type: "power_plant", level: 1, startedAt: T0, completesAt: T0 + 5 * H },
+      construction: { type: "power_plant", level: 1, startedAt: T0, completesAt: T0 + 22 * H },
     }),
   },
   // PLAINS. Cap 700 binds before the boundary (iron at 87.5 min, crystal at 700 min); a Warehouse completes at +20h and
@@ -96,13 +97,17 @@ export const LAB_EXPERIMENTS: readonly LabExperiment[] = [
       construction: { type: "warehouse", level: 2, startedAt: T0, completesAt: T0 + 20 * H },
     }),
   },
-  // The realistic tundra base: iron and fuel fill to 1900 before a Warehouse completes at +5h (cap 2300 after).
+  // The realistic tundra base one Warehouse level lower: iron and fuel fill to 1500 (with a fractional remainder) before
+  // the Warehouse completes at +5h; the cap is then 1900.
   {
     id: "ex-warehouse-boundary-tundra-24h",
     title: "the storage cap binds, then a Warehouse completes 5 hours in and raises it (realistic tundra base)",
     horizon: "24h",
     t0Ms: T0,
     terrain,
-    start: start({ construction: { type: "warehouse", level: 4, startedAt: T0, completesAt: T0 + 5 * H } }),
+    start: start({
+      buildings: { headquarters: 3, mine: 1, farm: 1, power_plant: 1, warehouse: 2 },
+      construction: { type: "warehouse", level: 3, startedAt: T0, completesAt: T0 + 5 * H },
+    }),
   },
 ];
