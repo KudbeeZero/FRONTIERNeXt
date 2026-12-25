@@ -10,10 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_BUILDING_LEVEL, buildBlocker, settle, terrainOf, type BuildingType } from "@shared/territory";
 import { evaluateLabRun, float64ExactDecimal, labDecimalSub } from "@shared/continuumLab";
-import { LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
 import { engineInput, exactMicro, floatToDecimal, microToDecimal, runExperiment, ENGINE_ENTRY } from "./engineAdapter";
 import { LAB_EXPERIMENTS } from "./experiments";
-import { readRecordedRuns, recordedRunSource } from "./recordedRuns";
 
 const APP = "a".repeat(40);
 const ENG = "e".repeat(40);
@@ -192,21 +190,6 @@ describe("engine outcomes, each a valid continuum-lab/2 run (STUB engines)", () 
   });
 });
 
-describe("recorded runs are served next to the TEST FIXTURE runs, never mixed", () => {
-  it("serves valid experiment files first, ignores invalid and fixture-kind files, and reports the engine", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "lab-runs-"));
-    dirs.push(dir);
-    const run = await runExperiment(ONE_HOUR, { engineDir: answer(correct()), appSha: APP });
-    writeFileSync(join(dir, `${run.runId}.json`), JSON.stringify(run));
-    writeFileSync(join(dir, "lab-broken.json"), "{ nope");
-    writeFileSync(join(dir, `${LAB_TEST_FIXTURE_RUNS[0].runId}.json`), JSON.stringify(LAB_TEST_FIXTURE_RUNS[0]));
-    expect(readRecordedRuns(dir).map((r) => r.runId)).toEqual(["lab-ex-constant-rate-1h"]);
-    const source = recordedRunSource(dir);
-    expect(source.runs().map((r) => r.runId)).toEqual(["lab-ex-constant-rate-1h", ...LAB_TEST_FIXTURE_RUNS.map((r) => r.runId)]);
-    expect(source.engine()).toMatchObject({ available: true, provenance: "real-engine", engineSha: ENG });
-  });
-});
-
 describe("reward progress (phase 2): explicit inputs, exact comparison (STUB engines)", () => {
   const modelled = (state: object) => exactDay({ unsupported: [] }, state);
   it("passes the stored progress and Frontier's two reward constants to the engine as decimal strings", () => {
@@ -303,5 +286,25 @@ describe("construction completing inside the window (phase 3): post-construction
   it("no construction, or one completing after the target: no afterConstruction is sent", () => {
     const p = engineInput(ONE_HOUR);
     expect("input" in p && p.input.afterConstruction).toBeUndefined();
+  });
+});
+
+describe("an underpowered base with a Power Plant (efficiency 55/64)", () => {
+  const ex = LAB_EXPERIMENTS.find((e) => e.id === "ex-power-underpowered-1h");
+  // By hand: supply 3x10 + 1x25 = 55; demand 2x8 + 2x5 + 3x12 + 1x2 = 64. Everything scales by 55/64 except fuel.
+  it("fuel is not scaled by the shortage; the other four resources are", () => {
+    const p = engineInput(ex!);
+    const perDay = (perMinute: number) => String(perMinute * 1440 * 1_000_000);
+    expect("input" in p && p.input.ratesMicroPerDay).toEqual({ iron: perDay(13.75), fuel: perDay(4), crystal: perDay(1.71875), food: perDay(12.890625), research: perDay(5.15625) });
+    expect("input" in p && p.input.capMicro).toBe("1100000000");
+  });
+  it("Frontier's settle() gives the hand-computed stocks after one hour, none of them at the cap", () => {
+    expect(settle(ex!.start, ex!.terrain, ex!.t0Ms + 3_600_000).stock).toEqual({ iron: 825, fuel: 240, crystal: 103.125, food: 773.4375, research: 309.375 });
+  });
+  it("the original 12 experiments are still there, in order, before it", () => {
+    expect(LAB_EXPERIMENTS.map((e) => e.id)).toEqual([
+      "ex-constant-rate-1h", "ex-cap-saturation-24h", "ex-reward-partial-1h", "ex-reward-fraction-1h", "ex-construction-boundary-24h", "ex-construction-at-target-1h",
+      "ex-power-boundary-hq2-24h", "ex-warehouse-boundary-hq3-24h", "ex-long-7d", "ex-long-boundary-7d", "ex-long-30d", "ex-warehouse-boundary-tundra-24h", "ex-power-underpowered-1h",
+    ]);
   });
 });

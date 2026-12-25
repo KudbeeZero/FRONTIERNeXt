@@ -11,7 +11,8 @@ them, never mixed: every run states its fixture kind and provenance.
 |---|---|
 | Schema, enums, verdict rule, decimal maths, gate predicate, API paths | `shared/continuumLab.ts` |
 | Seven deterministic TEST FIXTURE runs and their expected verdicts | `shared/continuumLabFixtures.ts` |
-| Contract tests (50) | `shared/continuumLab.spec.ts` (`test:server` config) |
+| Contract tests | `shared/continuumLab.spec.ts` (`test:server` config) |
+| Trusted recordings (pinned manifest hashes) and the evidence loader | `server/continuumLab/recordedRuns.ts` |
 
 Rules a reader can rely on:
 - Quantities are canonical decimal strings with an explicit `scale`; instants are integer-millisecond strings. Never parse them through `Number` for display.
@@ -45,6 +46,40 @@ the double Frontier holds and the number it prints. /2 resolves this explicitly 
 
 Inputs go the other way: a float64 input (rates, starting stocks) is read as its shortest round-trip decimal and must be
 exact in micro-units, or the run is UNSUPPORTED before any engine runs.
+
+## Compatibility exception: validation tightened within continuum-lab/2 (owner, 2026-12-25)
+
+A change of rules normally needs a new schema version. The owner approved one exception: the checks below were added without
+moving to `continuum-lab/3`. An independent review had shown that altered files could still read as valid.
+
+| Rule | What is now refused (`CONTRACT_VIOLATION`) |
+|---|---|
+| 6. State agreement | a state difference that no diff reports; a diff value that is not the value in its state; a semantic difference where the states are the same; an exact text that is not a non-terminating fraction, or that `semanticReason` does not name; a non-zero number left in the state behind such a fraction |
+| 7. Settlement time | a reference that is not settled to `targetMs`; a continuum state at another instant, unless the run reports the shortfall as an `accruedAtMs` difference (a MISMATCH) |
+
+Why the version stays at /2:
+- No shape, field, enum, API path or verdict name changed. The checks enforce only what a run already claims.
+- Every recorded /2 run in the two pinned sets and all seven TEST FIXTURE runs keep their verdicts.
+- A reader built before the change still reads every new run. It only misses the extra refusals.
+- **A valid run cannot become a PASS because of this change.** The checks only add refusals.
+
+The exception covers this change only. The next change of rules needs a new schema version.
+
+## Trusted recordings
+
+The contract sees one file. It refuses `375/98` edited to `1/3` on its own, because the reason still names 375/98. It
+cannot refuse a file where the fraction **and** its reason were both changed: that file is self-consistent. The manifest can.
+
+A runs folder is accepted as a whole or not at all (`loadRecordedEvidence`):
+1. its `MANIFEST.sha256` must hash to a value in `TRUSTED_LAB_MANIFESTS`, which is reviewed code outside the folder, so
+   rewriting the manifest to fit an altered file does not help;
+2. the folder holds exactly the runs the manifest lists, each with its recorded hash;
+3. every run is a valid /2 experiment.
+
+A refused folder serves no recorded run. The TEST FIXTURE runs stay, and `/status` gives the reason. The folder is checked on
+every request. To check a folder without a server: `node node_modules/tsx/dist/cli.mjs script/continuum-lab-verify.ts <folder>`.
+
+The pin proves that the files are the ones that were reviewed. It does not prove that the engine computed them correctly.
 
 ## Interface (local-only, read-only, no compute endpoint)
 

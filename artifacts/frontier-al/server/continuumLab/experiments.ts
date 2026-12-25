@@ -151,4 +151,18 @@ export const LAB_EXPERIMENTS: readonly LabExperiment[] = [
       construction: { type: "warehouse", level: 3, startedAt: T0, completesAt: T0 + 5 * H },
     }),
   },
+  // UNDERPOWERED WITH A POWER PLANT (added 2026-12-25; the 12 above had no such base). PLAINS, richness 100. Supply
+  // 3x10 + 25 = 55, demand 2x8 + 2x5 + 3x12 + 2 = 64: efficiency 55/64, exact in binary. Fuel is the one resource the
+  // shortage must not reduce: 4 per minute, 240 in the hour (scaled it would be 206.25). Cap 1100, nothing fills.
+  {
+    id: "ex-power-underpowered-1h",
+    title: "an underpowered base with a Power Plant: everything slows to 55/64 except fuel (plains, exact in binary)",
+    horizon: "1h",
+    t0Ms: T0,
+    terrain: plains,
+    start: start({
+      buildings: { headquarters: 3, mine: 2, farm: 2, power_plant: 1, warehouse: 1, research_facility: 3 },
+      stock: { ...empty },
+    }),
+  },
 ];

@@ -33,6 +33,16 @@
  *
  * Also new in continuum-lab/2: each compared path appears in `diffs` at most once (a duplicate would let parity
  * double-count one field).
+ *
+ * Validation tightened within continuum-lab/2 (owner-approved exception, 2026-12-25; no new schema version). No shape,
+ * field, enum or verdict changed; these checks only enforce what a run already claims, and every recorded and fixture
+ * run keeps its verdict. See docs/continuum-lab/CONTRACT_HANDOFF.md, "Compatibility exception".
+ *   6. State agreement: when both states are present, `diffs` names every path where they differ and no other, and
+ *      each decimal in a diff is the value its state holds. An exact text on a quantity is a fraction with no
+ *      terminating decimal, named in `semanticReason`, and that state holds only a zero placeholder.
+ *   7. Settlement time: the reference is settled to `targetMs`. The continuum state is too, unless the run reports
+ *      the shortfall as an `accruedAtMs` difference (so it can never pass).
+ * One file cannot prove its own origin: a consistent forgery is refused by the trusted manifest, not by this contract.
  */
 
 export const CONTINUUM_LAB_SCHEMA = "continuum-lab/2" as const;
@@ -419,6 +429,75 @@ function shapeProblems(raw: unknown): string[] {
   return p;
 }
 
+const whole = (x: number | string): LabDecimal => ({ value: String(x), scale: 0 });
+const isQuantityPath = (path: string) => path.startsWith("stock.") || path === "rewardProgress";
+const FRACTION = /^-?(0|[1-9][0-9]*)\/([1-9][0-9]*)$/;
+
+/** The value a state holds at a compared path: a decimal, or the construction as canonical text. */
+function stateValueAt(s: LabState, path: string): LabDecimal | string {
+  if (path.startsWith("stock.")) return s.stock[path.slice("stock.".length) as LabResource];
+  if (path.startsWith("buildings.")) return whole(s.buildings[path.slice("buildings.".length) as LabBuilding]);
+  if (path === "rewardProgress") return s.rewardProgress;
+  if (path === "accruedAtMs") return whole(s.accruedAtMs);
+  const c = s.construction;
+  return c ? [c.type, c.level, c.startedAtMs, c.completesAtMs].join(" ") : "none";
+}
+
+const sameValue = (a: LabDecimal | string, b: LabDecimal | string) =>
+  typeof a === "string" || typeof b === "string" ? a === b : sameQuantity(a, b);
+
+/** True when n/d has a finite decimal expansion: d, in lowest terms, has no prime factor but 2 and 5. */
+function terminatesInDecimal(fraction: string): boolean {
+  const [n, d] = fraction.replace("-", "").split("/").map((x) => BigInt(x));
+  let a = n, b = d;
+  while (b !== BigInt(0)) [a, b] = [b, a % b];
+  let rest = d / a;
+  for (const f of [BigInt(2), BigInt(5)]) while (rest % f === BigInt(0)) rest /= f;
+  return rest === BigInt(1);
+}
+
+/** Rule 6: `diffs` describes exactly how the two states differ. */
+function stateAgreementProblems(r: LabRun, a: LabState, b: LabState): string[] {
+  const p: string[] = [];
+  const reported = new Set(r.diffs.map((d) => d.path));
+  for (const path of LAB_COMPARED_PATHS) {
+    if (!reported.has(path) && !sameValue(stateValueAt(a, path), stateValueAt(b, path))) p.push(`the states differ at ${path} but no difference is reported`);
+  }
+  r.diffs.forEach((d, i) => {
+    for (const [name, stated, state] of [["reference", d.reference, a], ["continuum", d.continuum, b]] as const) {
+      const held = stateValueAt(state, d.path);
+      if (isLabDecimal(stated)) {
+        if (!sameValue(stated, held)) p.push(`diffs[${i}]: ${name} is not the value in its state`);
+      } else if (isQuantityPath(d.path)) {
+        if (d.kind === "semantic") {
+          if (typeof stated !== "string" || !FRACTION.test(stated)) p.push(`diffs[${i}]: ${name} must be a fraction or the state's decimal`);
+          else {
+            if (terminatesInDecimal(stated)) p.push(`diffs[${i}]: ${stated} terminates in decimal, so it is a numeric difference`);
+            const named: string[] = (d.semanticReason ?? "").match(/-?[0-9]+\/[0-9]+/g) ?? [];
+            if (!named.includes(stated)) p.push(`diffs[${i}]: semanticReason does not name the fraction ${stated}`);
+          }
+        }
+        // The value is not in the state, so the state may hold only the placeholder, never a number to misread.
+        if (typeof held !== "string" && !isZeroDecimal(held.value)) p.push(`diffs[${i}]: the ${name} state must hold only a zero placeholder at ${d.path}`);
+      }
+    }
+    if (d.kind === "semantic" && !isQuantityPath(d.path) && sameValue(stateValueAt(a, d.path), stateValueAt(b, d.path))) {
+      p.push(`diffs[${i}]: the states do not differ at ${d.path}`);
+    }
+  });
+  return p;
+}
+
+/** Rule 7: the result is taken at the target instant. */
+function settlementTimeProblems(r: LabRun, a: LabState | null, b: LabState | null): string[] {
+  const p: string[] = [];
+  if (a && a.atMs !== r.targetMs) p.push("reference state is not at targetMs");
+  if (a && a.accruedAtMs !== r.targetMs) p.push("reference settlement did not reach targetMs");
+  const reportedShort = b !== null && b.atMs === b.accruedAtMs && r.diffs.some((d) => d.path === "accruedAtMs");
+  if (b && b.atMs !== r.targetMs && !reportedShort) p.push("continuum state is not at targetMs");
+  return p;
+}
+
 function ruleProblems(r: LabRun): string[] {
   const p: string[] = [];
   if (BigInt(r.targetMs) - BigInt(r.t0Ms) !== BigInt(LAB_HORIZON_MS[r.horizon])) p.push("targetMs - t0Ms must equal the horizon");
@@ -460,6 +539,8 @@ function ruleProblems(r: LabRun): string[] {
       if (!nonEmpty(d.semanticReason)) p.push(`diffs[${i}]: ${d.kind} needs a semanticReason`);
     }
   });
+  p.push(...settlementTimeProblems(r, r.reference.state, r.continuum.state));
+  if (r.reference.state && r.continuum.state) p.push(...stateAgreementProblems(r, r.reference.state, r.continuum.state));
   const pa = r.parity;
   if (pa.differing !== differing) p.push("parity.differing does not match diffs");
   if (pa.unsupported !== unsupported) p.push("parity.unsupported does not match diffs");

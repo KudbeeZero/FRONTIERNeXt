@@ -302,3 +302,153 @@ describe("continuum-lab/2 numeric representation: the reference is the exact val
     expect(evaluateLabRun(run).problems.join(" ")).toMatch(/sameFloat64/);
   });
 });
+
+describe("continuum-lab/2 state agreement: the diffs describe the two states, completely and truthfully (2026-12-25)", () => {
+  /** A valid MISMATCH: iron differs by 0.000010, and diffs and states agree. */
+  const mismatch = () => {
+    const run = hypotheticalRealPass();
+    run.status = "MISMATCH";
+    run.continuum.state!.stock.iron = { value: "119.999990", scale: 6 };
+    run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+    run.diffs = [{ path: "stock.iron", kind: "numeric", reference: { value: "120.000000", scale: 6 }, continuum: { value: "119.999990", scale: 6 }, rawResidual: "-0.000010", semanticReason: null, sameFloat64: false }];
+    return run;
+  };
+  /** A valid semantic MISMATCH: the exact reward progress is a fraction no decimal can hold. */
+  const fraction = () => {
+    const run = hypotheticalRealPass();
+    const reference = float64ExactDecimal(3.8265306122448974);
+    run.status = "MISMATCH";
+    run.reference.state!.rewardProgress = reference;
+    run.continuum.state!.rewardProgress = { value: "0", scale: 0 };
+    run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+    run.diffs = [{ path: "rewardProgress", kind: "semantic", reference, continuum: "375/98", rawResidual: null, semanticReason: "The exact reward progress is the fraction 375/98.", sameFloat64: null }];
+    return run;
+  };
+  const refused = (run: LabRun, problem: RegExp) => {
+    const e = evaluateLabRun(run);
+    expect(e.verdict).toBe("CONTRACT_VIOLATION");
+    expect(e.problems.join("\n")).toMatch(problem);
+  };
+
+  it("controls: the unaltered runs keep their verdicts", () => {
+    expect(evaluateLabRun(mismatch())).toMatchObject({ verdict: "MISMATCH", problems: [] });
+    expect(evaluateLabRun(fraction())).toMatchObject({ verdict: "MISMATCH", problems: [] });
+    expect(evaluateLabRun(hypotheticalRealPass())).toMatchObject({ verdict: "EXPERIMENTAL_PASS", problems: [] });
+  });
+
+  it.each([
+    ["stock.fuel", (r: LabRun) => { r.continuum.state!.stock.fuel = { value: "7", scale: 0 }; }],
+    ["buildings.mine", (r: LabRun) => { r.continuum.state!.buildings.mine = 3; }],
+    ["construction", (r: LabRun) => { r.continuum.state!.construction = { type: "mine", level: 3, startedAtMs: r.t0Ms, completesAtMs: r.targetMs }; }],
+    ["rewardProgress", (r: LabRun) => { r.continuum.state!.rewardProgress = { value: "1", scale: 0 }; }],
+  ] as const)("a state difference at %s that no diff reports is refused", (path, alter) => {
+    const run = mismatch();
+    alter(run);
+    refused(run, new RegExp(`the states differ at ${path.replace(".", "\\.")} but no difference is reported`));
+  });
+
+  it("listing a field as unsupported does not excuse an unreported difference", () => {
+    const run = mismatch();
+    run.continuum.state!.stock.fuel = { value: "7", scale: 0 };
+    run.unsupported = ["stock.fuel"];
+    refused(run, /the states differ at stock\.fuel/);
+  });
+
+  it("a displayed state value that is not the one in its diff is refused, on either side", () => {
+    const c = mismatch();
+    c.continuum.state!.stock.iron = { value: "7", scale: 0 };
+    refused(c, /diffs\[0\]: continuum is not the value in its state/);
+    const r = mismatch();
+    r.reference.state!.stock.iron = { value: "121", scale: 0 };
+    refused(r, /diffs\[0\]: reference is not the value in its state/);
+  });
+
+  it("an invented but self-consistent pair of values is refused", () => {
+    const run = mismatch();
+    run.diffs = [{ ...run.diffs[0], reference: { value: "1", scale: 0 }, continuum: { value: "3", scale: 0 }, rawResidual: "2" }];
+    refused(run, /is not the value in its state/);
+  });
+
+  it("a building level in a diff must be the level in the state", () => {
+    const run = mismatch();
+    run.continuum.state!.buildings.mine = 1;
+    run.parity = { compared: 14, exact: 12, differing: 2, unsupported: 0 };
+    const level = { path: "buildings.mine", kind: "numeric" as const, reference: { value: "2", scale: 0 }, continuum: { value: "1", scale: 0 }, rawResidual: "-1", semanticReason: null, sameFloat64: false };
+    run.diffs = [run.diffs[0], level];
+    expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
+    run.diffs = [run.diffs[0], { ...level, continuum: { value: "0", scale: 0 }, rawResidual: "-2" }];
+    refused(run, /diffs\[1\]: continuum is not the value in its state/);
+  });
+
+  it("a semantic difference is refused when the two states are the same there", () => {
+    const run = mismatch();
+    run.parity = { compared: 14, exact: 12, differing: 2, unsupported: 0 };
+    run.diffs = [run.diffs[0], { path: "construction", kind: "semantic", reference: "a", continuum: "b", rawResidual: null, semanticReason: "They disagree.", sameFloat64: null }];
+    refused(run, /diffs\[1\]: the states do not differ at construction/);
+  });
+
+  it("a fraction edited on its own (375/98 -> 1/3) no longer agrees with its reason", () => {
+    const run = fraction();
+    run.diffs[0].continuum = "1/3";
+    refused(run, /semanticReason does not name the fraction 1\/3/);
+    const longer = fraction();
+    longer.diffs[0].continuum = "75/98"; // "375/98" contains it: the whole fraction must be named
+    refused(longer, /semanticReason does not name the fraction 75\/98/);
+  });
+
+  it("an exact text on a quantity must be a fraction with no terminating decimal, and the state then holds only the zero placeholder", () => {
+    const quarter = fraction();
+    quarter.diffs[0] = { ...quarter.diffs[0], continuum: "1/4", semanticReason: "The fraction 1/4." };
+    refused(quarter, /1\/4 terminates in decimal/);
+    const words = fraction();
+    words.diffs[0].continuum = "about four";
+    refused(words, /must be a fraction/);
+    const shown = fraction();
+    shown.continuum.state!.rewardProgress = { value: "7", scale: 0 };
+    refused(shown, /placeholder/);
+  });
+
+  // The contract sees one file. Forging the fraction AND its reason is consistent, so only the trusted manifest
+  // (server/continuumLab/recordedRuns.ts) can refuse it. This test records that limit; it is not a wish.
+  it("LIMIT: a consistent forgery of the fraction and its reason still satisfies the contract", () => {
+    const run = fraction();
+    run.diffs[0] = { ...run.diffs[0], continuum: "1/3", semanticReason: "The exact reward progress is the fraction 1/3." };
+    expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
+  });
+});
+
+describe("continuum-lab/2 settlement time: a result is taken at the target (2026-12-25)", () => {
+  const refused = (run: LabRun, problem: RegExp) => {
+    const e = evaluateLabRun(run);
+    expect(e.verdict).toBe("CONTRACT_VIOLATION");
+    expect(e.problems.join("\n")).toMatch(problem);
+  };
+  it.each(["reference", "continuum"] as const)("PASS: the %s state must be at targetMs", (side) => {
+    const run = hypotheticalRealPass();
+    run[side].state!.atMs = run.t0Ms;
+    refused(run, new RegExp(`${side} state is not at targetMs`));
+  });
+  it("PASS: two sides that stopped at the same earlier instant agree with each other but did not finish", () => {
+    const run = hypotheticalRealPass();
+    for (const s of [run.reference, run.continuum]) s.state!.accruedAtMs = "1";
+    refused(run, /reference settlement did not reach targetMs/);
+  });
+  it("a MISMATCH cannot rest on a reference that did not settle to the target", () => {
+    const run = hypotheticalRealPass();
+    run.status = "MISMATCH";
+    run.reference.state!.accruedAtMs = run.t0Ms;
+    run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+    run.diffs = [{ path: "accruedAtMs", kind: "numeric", reference: { value: run.t0Ms, scale: 0 }, continuum: { value: run.targetMs, scale: 0 }, rawResidual: "86400000", semanticReason: null, sameFloat64: false }];
+    refused(run, /reference settlement did not reach targetMs/);
+  });
+  it("an engine that honestly reports stopping early is a MISMATCH that shows it, not a violation", () => {
+    const run = hypotheticalRealPass();
+    const early = String(BigInt(run.targetMs) - 3_600_000n);
+    run.status = "MISMATCH";
+    run.continuum.state!.atMs = early;
+    run.continuum.state!.accruedAtMs = early;
+    run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+    run.diffs = [{ path: "accruedAtMs", kind: "numeric", reference: { value: run.targetMs, scale: 0 }, continuum: { value: early, scale: 0 }, rawResidual: "-3600000", semanticReason: null, sameFloat64: false }];
+    expect(evaluateLabRun(run)).toMatchObject({ verdict: "MISMATCH", problems: [] });
+  });
+});
