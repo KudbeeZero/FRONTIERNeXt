@@ -234,3 +234,16 @@ describe("experiment or test fixture: always stated", () => {
     expect(buildRunView(syntheticUnsupportedExperiment()).timingNote).toMatch(/single territory/i);
   });
 });
+
+describe("provenance of a side that did not run", () => {
+  it("says so next to the provenance, so a side that never ran is not shown as plain real-engine", () => {
+    const run = syntheticUnsupportedExperiment();
+    run.continuum = { ...run.continuum, available: false, unavailableReason: "a construction completes inside the window", engineSha: null, engineMode: null, originalRepresentation: null, state: null, timing: null };
+    run.diffs = [];
+    run.parity = { compared: 0, exact: 0, differing: 0, unsupported: 0 };
+    run.unsupported = ["construction-boundary"];
+    const prov = buildRunView(run).versions.find((x) => x.label === "Provenance")!;
+    expect(prov.reference).toBe("real-engine");
+    expect(prov.continuum).toBe("real-engine (did not run)");
+  });
+});

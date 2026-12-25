@@ -216,7 +216,7 @@ export function buildRunView(raw: unknown): RunView {
     parity: `${p.compared} compared · ${p.exact} exact · ${p.differing} differing · ${p.unsupported} unsupported`,
     rows, diffs, unreportedDifferences: unreported, unsupported: [...run.unsupported],
     versions: [
-      { label: "Provenance", reference: r.provenance, continuum: c.provenance },
+      { label: "Provenance", reference: provenanceText(r), continuum: provenanceText(c) },
       { label: "App commit", reference: pin(r, "appSha"), continuum: pin(c, "appSha") },
       { label: "Engine commit", reference: pin(r, "engineSha"), continuum: pin(c, "engineSha") },
       { label: "Engine mode", reference: pin(r, "engineMode"), continuum: pin(c, "engineMode") },
@@ -241,6 +241,8 @@ export function buildRunView(raw: unknown): RunView {
     timingNote: ev.testFixture ? `${LAB_TIMING_NOTE} ${LAB_TIMING_NOTE_FIXTURE}` : `${LAB_TIMING_NOTE} ${LAB_TIMING_NOTE_EXPERIMENT}`,
   };
 }
+
+const provenanceText = (s: LabSide) => (s.available ? s.provenance : `${s.provenance} (did not run)`);
 
 function experimentLabel(r: LabSide, c: LabSide): string {
   if (!r.available) return "EXPERIMENT — recorded run; the Frontier reference did not run";

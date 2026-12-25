@@ -65,7 +65,7 @@ export function RunDetails({ view }: { view: RunView }) {
                 <div className="break-words font-mono text-xs sm:text-sm">{r.reference}</div>
                 <div className="break-words font-mono text-xs sm:text-sm">
                   {r.continuum}
-                  {r.marker !== "none" && <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-red-300">{MARKER_TEXT[r.marker]}</span>}
+                  {r.marker !== "none" && !(r.marker === "unsupported" && r.continuum === "UNSUPPORTED") && <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-red-300">{MARKER_TEXT[r.marker]}</span>}
                   {r.residual !== null && <span className="mt-0.5 block text-[11px] text-muted-foreground">residual {r.residual}</span>}
                 </div>
               </div>

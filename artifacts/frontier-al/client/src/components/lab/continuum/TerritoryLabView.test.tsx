@@ -206,3 +206,12 @@ describe("experiments next to test fixtures", () => {
     }
   });
 });
+
+describe("an unsupported row says UNSUPPORTED once", () => {
+  it("does not repeat the word as a second marker under the value", () => {
+    const h = html(on(ready(syntheticUnsupportedExperiment()), "tf-mismatch-iron"));
+    const start = h.indexOf('data-row="rewardProgress"');
+    const rowHtml = h.slice(start, h.indexOf("</div></div>", start));
+    expect(rowHtml.match(/unsupported/gi)).toHaveLength(2); // data-marker attribute + the value
+  });
+});
