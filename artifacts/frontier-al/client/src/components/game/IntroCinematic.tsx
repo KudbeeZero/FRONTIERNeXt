@@ -65,10 +65,13 @@ export function IntroCinematic() {
   const planetY = 120 - eased * 120;
   const titleOn = phase === "title";
 
+  // A click anywhere on the intro ends it. The intro is opaque and covers the faction picker for its
+  // whole run, so without this a player's click on a card was swallowed and nothing happened (audit C1).
   return (
     <div
+      onClick={finish}
       style={{
-        position: "fixed", inset: 0, zIndex: 300, overflow: "hidden",
+        position: "fixed", inset: 0, zIndex: 300, overflow: "hidden", cursor: "pointer",
         background: "radial-gradient(circle at 50% 120%, #0a1230 0%, #050818 55%, #01030a 100%)",
         display: "flex", alignItems: "center", justifyContent: "center",
         fontFamily: "'Courier New', 'SF Mono', monospace", color: "#e0eaff",
