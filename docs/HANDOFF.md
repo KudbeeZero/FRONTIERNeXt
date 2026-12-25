@@ -6,7 +6,7 @@
 
 ## Gameplay handoff (2026-12-24)
 
-At `9dd10f7`, the shared checkout and GitHub main agreed. Check the current head and active writer before editing. The older Genesis branch is historical. Keep one application writer and leave other agents' stashes intact.
+At `ef1e364` (includes #337), GitHub main was verified on 2026-12-24; the shared checkout may be on another branch. Check the current head and active writer before editing. The older Genesis branch is historical. Keep one application writer and leave other agents' stashes intact.
 
 - **Already on main.** War Room and Strike forecasts (#316–317), AI and Commander performance (#318–321), upgrades, economy and panels (#322–324), base mining and Collect All (#325–328), local verification and TypeScript 7 (#329–330), wallet-free development entry (#331), personal Commander, Genesis and memory (#332–334).
 - **Next gameplay check.** Reproduce a won main-plot raid with two disposable players. The resolver preserves ownership. Verify the manual and returning report describe the actual outcome. Check subplot transfers separately, including what an offline defender sees. Keep current ownership and ASCEND rules pending owner decisions.
@@ -21,6 +21,10 @@ These links pin preserved snapshots. Treat experimental results as research unti
 - [Tokenomics V2](https://github.com/KudbeeZero/FRONTIERNeXt/tree/f2b854b80cb0a632375ab2c1c16d87d2ac6d5bea/FRONTIER_AUDIT_OUTPUT/TOKENOMICS_V2) and [V3](https://github.com/KudbeeZero/FRONTIERNeXt/tree/f2b854b80cb0a632375ab2c1c16d87d2ac6d5bea/FRONTIER_AUDIT_OUTPUT/TOKENOMICS_V3)
 - [Battle loss investigation](https://github.com/KudbeeZero/FRONTIERNeXt/blob/34f769a7997263b2b98f32b71fb4d69eef67d84f/BATTLE_LOSS_FORENSICS.md) and [player experience](https://github.com/KudbeeZero/FRONTIERNeXt/blob/34f769a7997263b2b98f32b71fb4d69eef67d84f/PLAYER_EXPERIENCE_SCORECARD.md)
 - [Phase 12 audit archive](https://github.com/KudbeeZero/FRONTIERNeXt/tree/98cc8e9bd0653e426f36715b90ed7583dfffdb46/FRONTIER_AUDIT_OUTPUT) contains mixed work. Inspect individual files before reuse.
+
+### AI Civilization Engine (plan only, 2026-12-24)
+
+Owner directive received; plan in [FRONTIER_AI_CIVILIZATION_PLAN.md](./FRONTIER_AI_CIVILIZATION_PLAN.md), roadmap Phase 27. Research runs in a private sibling workspace (`FRONTIER_AI_CIVILIZATION/`); the repo gets only sanitized, flag-gated units AI-01…AI-10, one PR at a time. **Nothing is built or enabled.** First facts (live, read-only): AI hold 2,436 of 21,000 parcels, 0 ASCEND, 0 Officers; `commandAuthority` lets any AI attack; `deployAttack` enforces cooldown and caps for humans only. Next step: owner approves the sequencing and pilot numbers. AI-01 waits for #338 and a free PR slot.
 
 ## Historical baton (2026-12-21)
 - **Focus (owner, 2026-12-20): local development only. Do not deploy to Fly.** The `Deploy to Fly` GitHub workflow (id `299422168`) was **disabled** by API on 2026-12-20 at the owner's request, so merges to `main` no longer deploy (re-enable: `gh api -X PUT repos/KudbeeZero/FRONTIERNeXt/actions/workflows/299422168/enable`). Fly and production are parked. `DB Push` and the production DB diagnose workflow are manual-only; do not dispatch them. Verify on the local stack (`corepack pnpm run local`) and say "not on production" when claiming results.

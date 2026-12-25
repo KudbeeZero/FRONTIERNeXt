@@ -1,0 +1,188 @@
+# FRONTIER AI Civilization Engine — implementation plan
+
+> **Status: plan only (2026-12-24).** Nothing in this file is built or active. Every number marked
+> *pilot* is a proposal for a LocalNet experiment, not a live game rule. The roadmap entry is
+> [Phase 27](./FRONTIER_MASTER_ROADMAP.md); the baton is [HANDOFF.md](./HANDOFF.md). Rules that
+> govern PRs, gates and coordination stay in [PR_RULES.md](./PR_RULES.md) and win over this file.
+
+## 1. Goal and non-goals
+
+**Goal.** The four AI factions behave like economically accountable civilizations: they earn what
+they spend, buy their military assets, obey cooldowns and protections, can choose to do nothing, and
+leave an auditable record of every decision — while remaining entertaining and never crushing a
+small human population.
+
+**Non-goals (this plan never does these).** Change player ownership, balances or history; touch
+#302 or the financial hold; create wallets or issue tokens for AI; spend money; write to a hosted
+database; transfer or destroy an NFT; publish private research; let an LLM authorize an action.
+
+## 2. Verified baseline (do not trust older docs over this)
+
+### 2.1 Live census (read-only `GET /api/game/state`, local stack, 2026-12-25 00:34 UTC)
+
+| Faction | Parcels | ASCEND | Iron | Fuel | Crystal | Officers |
+|---|---:|---:|---:|---:|---:|---:|
+| NEXUS-7 | 1,132 | 0 | 9,531 | 1,645 | 1,715 | 0 |
+| SPECTRE | 1,102 | 0 | 2,259 | 6,141 | 1,661 | 0 |
+| VANGUARD | 117 | 0 | 2,272 | 375 | 1,755 | 0 |
+| KRONOS | 85 | 0 | 5 | 568 | 2,632 | 0 |
+
+25 players (21 human, 4 AI); 2,452 of 21,000 parcels owned; AI hold 2,436 (11.6%); humans hold 16
+across 2 accounts. The directive's historical baseline said 2,449 owned; an earlier local database
+snapshot of mine said 2,179. These differ and are **not reconciled** — Phase A resolves them.
+Counts are a snapshot of the owner's playtest database, not a production figure.
+
+### 2.2 Code facts (checked against `origin/main` `ef1e364`)
+
+| Fact | Evidence (under `artifacts/frontier-al/`) |
+|---|---|
+| AI turns run only when `AI_ENABLED=true`; default cadence 120 s, floor 30 s; one in-process interval | `server/routes.ts:3366`, `server/util/backgroundIntervals.ts:14` |
+| Each tick skips a faction ~60% of the time (`Math.random() > 0.4`) and uses `Math.random()` for choices, so runs are not replayable | `server/storage/ai-engine.ts:269,335,708` |
+| AI attack cooldown 60 s; expedition cooldown 10 min; max 12 AI battles at once | `ai-engine.ts:105,120,107` |
+| The cooldown, commander and concurrent-attack checks in `deployAttack` apply to **humans only**; AI limits exist only in the AI loop | `server/storage/db.ts:1608,1616,1625`; `mem.ts:865` |
+| `commandAuthority` returns `canAttack: true` for any AI, regardless of Officers | `shared/personalCommander.ts:65-66` |
+| Land cap is a share of the planet: 25% per faction (5,250 parcels), checked in `mayExpand` | `server/storage/ai-civilization.ts:39,133` |
+| AI pays iron and fuel (attacks, builds, expansion); `ai-engine.ts` never references ASCEND (checked by search); no ledger rows were found in the files read | `ai-engine.ts:294,455,621` |
+| A second AI loop exists in the in-memory store | `server/storage/mem.ts:1499` |
+| Recovery timestamps are rebuilt from world history after restart | `ai-engine.ts:634` |
+
+**Consequence for the pilot numbers.** The proposed 1,050-parcel individual cap (5% of the planet)
+is below what NEXUS-7 (1,132) and SPECTRE (1,102) already own, so the rule "preserve existing
+ownership, freeze expansion above the limit" applies to two factions on day one.
+
+### 2.3 Stale or contradictory documents (to correct, not to follow)
+
+| Document | Problem | Action |
+|---|---|---|
+| `FRONTIER_AGENT_REGISTRY.md` row 1 | says "every 20 s" and loop `routes.ts:~3062` | corrected in this PR |
+| `HANDOFF.md` | "At `9dd10f7`"; pre-deploy line says migrations `0000`–`0018` (main has `0022`) | head line refreshed; migration line flagged |
+| Root `CLAUDE.md` | says migrations `0000`–`0008`, tests "244/244" | out of scope here; flagged for the next docs sweep |
+| `UPSTASH_AI_CIVILIZATIONS.md` | accurate on the cooldown gap; predates the AI-civilization plan | pointer added |
+| `FRONTIER_MASTER_ROADMAP.md` Phase 25 | July 2026 queue; gameplay work since then is not in it | Phase 27 added; Phase 25 not reordered |
+
+## 3. Lanes and ownership
+
+| Lane | Default owner | Where | May write to |
+|---|---|---|---|
+| Research, policy, simulation, skills, MCP spec, founder paper | Codex (owner directive) | sibling workspace `testLM/FRONTIER_AI_CIVILIZATION/`, private local Git + verified bundle | its own workspace only |
+| Application integration (AI-01 … AI-10) | Claude (sole application writer) | this repo, one PR at a time | repo, via PR_RULES |
+| Simulation scale-out and performance | Kilo | research workspace | research only |
+| Gameplay verification, playtest evidence | Claude 2 | `FRONTIER_PLAYTEST/` | evidence only |
+| Owner decisions (numbers, economy, financial) | Owner | chat | — |
+
+Rules: confirm current assignments before touching a file; the shared checkout stays on whatever
+branch its writer chose; no new worktrees; no force-push; never edit another agent's folder or
+stash. Private research is not copied into this repo — the
+repo receives only sanitized, owner-reviewed integration specs.
+
+## 4. Research workstream (phases A–I)
+
+Order and dependencies. Phases A and B are the starting pair and run first, in parallel. Nothing
+in the integration queue starts before its listed research exit criterion.
+
+| Phase | Output (prefix = file in the research workspace) | Exit criterion | Feeds |
+|---|---|---|---|
+| A Live census | `01_*` census, roster, balances, territory | every player/faction reconciled: parcel owner IDs vs player arrays vs leaderboard vs faction totals; one observation timestamp; orphans listed | all |
+| B Forensic engine audit | `02_*` forensics, action flow, rule-gap CSV, currency flow | all 25 directive questions answered with file:line; the VANGUARD attacks 3.163 s and 21.341 s apart traced to a demonstrable cause or marked unexplained | AI-01, AI-06 |
+| C Military constitution | `03_*` | executable policy + authorization matrix + cooldown JSON; atomic-commit design | AI-01, AI-02, AI-03 |
+| D Territorial constitution | `04_*` | cap, cost and reserve models compared (A–D); human-first reserve | AI-04, AI-05 |
+| F Treasury | `06_*` | conservation identity holds exactly in tests; ASCEND question answered | AI-06 |
+| E Four civilizations | `05_*` | identical legal baseline; personalities change only priorities; "do nothing" is a legal choice | AI-07 |
+| G Memory | `07_*` | deterministic memory model; PostgreSQL authoritative | AI-08 |
+| H Simulation lab | `08_*`, `src/`, `tests/` | seeded runs across populations and horizons; multiple seeds; hashes recorded; cohort model validated against agent-level runs | all |
+| I Experience | `09_*` | missile drills stay cosmetic; Commander questions use attributable data only | AI-09, AI-10 |
+| Skills, MCP spec, paper | `skills/`, `10_*`, `12_*` | eight skill files + registry; MCP spec labelled *proposed*; paper labels VERIFIED / MEASURED / SIMULATED / PROPOSED / UNVERIFIED | — |
+
+Milestone discipline: commit each milestone in the research repo, create a Git bundle, record the
+commit SHA, tree SHA and bundle SHA-256, restore into a temporary clone and run a representative
+test there. A phase is not complete until that is done. Do not claim the economy is balanced from
+a single seed; do not present simulated operating costs as invoices.
+
+## 5. Integration queue (AI-01 … AI-10)
+
+One PR at a time. Today `#302` (financial hold) and draft `#338` are open, so **a third PR needs
+owner approval** (PR_RULES §1). No AI-xx PR opens before a slot is free and its research exit
+criterion is met. Migration numbers are not reserved yet: `0023` belongs to #338; the next AI
+migration takes the next free number at PR time.
+
+All behavior changes ship **behind a flag that defaults OFF** (e.g. `AI_POLICY_PILOT`), are enabled
+only on LocalNet by the owner, and carry a failing-first test. Pilot numbers are config, not code
+constants.
+
+| Unit | Scope | Main files (verify before editing) | DB | Gate / lane | Depends on |
+|---|---|---|---|---|---|
+| AI-01 | One authorization function used by every AI attack; closes the AI bypass in `deployAttack`; durable cooldown, unique operation ID, atomic commit, explainable denial | `server/storage/db.ts` (~1604–1660), `mem.ts` (~863), `ai-engine.ts` (`launchAttack`), new pure `shared/aiPolicy.ts` | likely an `ai_operations` table (additive) | write; local gates; owner approves numbers | B, C |
+| AI-02 | Human protection and faction immunity: new-player, defeat-recovery, repeat-target, last-parcel, same-faction | `server/engine/ai/humanProtection.ts`, `reconquest.ts` | none expected | write | AI-01 |
+| AI-03 | Paid AI Officers and deployment authority; compare iron/fuel/crystal vs earned ASCEND | `shared/personalCommander.ts` (`commandAuthority`, line 65), `db.ts` | additive columns/table | **financial-adjacent: owner approval each time**; no real ASCEND debit without it | AI-01, F |
+| AI-04 | Progressive acquisition cost, spacing, adjacency, reserve | `ai-civilization.ts` (`mayExpand`), `ai-expansion.ts` | none | write | D |
+| AI-05 | Global and per-faction ownership limits; freeze above limit; preserve existing land | `ai-civilization.ts` | none | write | AI-04 |
+| AI-06 | AI economic ledger with exact conservation tests | new `server/storage/aiLedger.ts` | additive table | write; no wallets, no chain | F |
+| AI-07 | Faction personalities and explainable decision score; "do nothing" | `ai-engine.ts`, `shared/factionIdentity.ts` | none | write | E, AI-06 |
+| AI-08 | Diplomacy and persistent faction memory (PostgreSQL authoritative) | new `server/storage/aiMemory.ts` | additive tables | write; privacy tests | G |
+| AI-09 | Faction intelligence dashboard (client) | `client/src/components/game/…` | none | UI; browser evidence | AI-06, AI-08 |
+| AI-10 | Commander faction questions from attributable data | `server/commander/*` | none | read-only data; privacy tests | AI-09 |
+
+Every PR must state: files, reused code, DB change, compatibility, tests, rollback (flag off +
+revert), performance impact, migration risk, conflicts with active contributors (notably #338 on
+war and battle files), and the owner decision it needs.
+
+Read-only MCP tools (`faction_census` … `ai_world_health`) are a **proposal** in the research spec;
+none exist today. They are implemented only after the data they read exists (after AI-06/AI-08),
+as a separate unit, with no write-capable tools.
+
+## 6. The 22 invariants → where each is proven
+
+Failing-first tests; database tests use explicitly disposable local databases only
+(`docs/DATABASE_TEST_ISOLATION.md`). The owner's playtest database is never used destructively.
+
+| # | Invariant | Unit |
+|---|---|---|
+| 1–2, 4–5 | No attack without a purchased, unlocked Officer; none during faction cooldown; none duplicated | AI-01 (+AI-03 for Officers) |
+| 3, 9, 10, 19 | Resources suffice; no hidden creation; no negative balance; every economic event has a ledger entry | AI-06 |
+| 6–8 | No attack on protected, same-faction or last-parcel human | AI-02 |
+| 11–13 | Individual cap, global cap, no duplicate expansion charge | AI-04/05 |
+| 14 | No ownership transfer from an ordinary main-plot raid | AI-01 regression (behavior already shipped by #338; keep as a guard) |
+| 15 | No simulated-missile damage | already structural in #337 (no API calls); add a regression test with AI-01 |
+| 16, 22 | No private memory leakage; no authorization from AI-generated text | AI-08, AI-10 |
+| 17–18 | No cooldown reset or duplicate settlement after restart/recovery | AI-01 |
+| 20 | No loss of existing player territory | AI-02, AI-05 |
+| 21 | No database operation against an unverified environment | all (existing isolation harness) |
+
+Concurrency (duplicate workers, interrupted transactions, lost acknowledgements) is exercised in
+the simulation lab first, then reproduced as database tests in AI-01 and AI-06.
+
+## 7. Boundaries that never change in this workstream
+
+No hosted database writes; no external paid resources; no new Upstash provisioning; no blockchain
+transaction; no wallet signing; no secret rotation; no merge of application changes by research
+agents; PostgreSQL is the only authoritative record (Redis and QStash are never the sole record);
+vector retrieval and any LLM may suggest but never authorize, mint, reset a cooldown or grant
+ownership; AI factions never read private Commander memories, wallets or admin data. AI missile
+drills (#337) stay cosmetic and separate from live engagements and battle records.
+
+## 8. Owner decisions needed (nothing proceeds on these by default)
+
+1. Pilot numbers (cooldowns, 1,050 / 3,150 caps, Officer cost 100 iron / 50 fuel / 10 crystal) — approve, change, or run as simulation only.
+2. Officers bought with resources vs earned ASCEND (AI-03 is financial-adjacent).
+3. Whether AI should earn ASCEND, and at what emission (Phase F answers; the owner decides).
+4. Whether existing AI land above a cap may ever be reduced (this plan says never; preserve and freeze).
+5. Sequencing against #338 and the batching branch, and approval for a third open PR if wanted.
+6. Whether the research workspace may later publish a sanitized summary.
+
+## 9. Risks
+
+| Risk | Mitigation |
+|---|---|
+| World goes silent under a 12 h Officer lock | simulate before choosing; cooldown classes per action type |
+| AI economy cannot fund Officers (KRONOS holds 5 iron today) | simulate affordability; never grant free Officers |
+| Mem-store and DB-store divergence | policy lives in one pure module used by both; do not unify the stores |
+| Merge conflicts with #338 (war/battle files, migration number) | AI-01 waits for #338; rebase on its merge |
+| Single-seed conclusions | multiple seeds; record seeds, hashes, runtime versions |
+| Research leaks private material | sanitized specs only; scan before any publication |
+
+## 10. Done means
+
+Per unit: failing-first tests green, `pnpm verify:full` PASS on the exact head, browser evidence for
+UI units, flag default OFF, rollback documented, PLAY / SEE / RELIABILITY reported. For the whole
+workstream: the research package is committed, bundled and restore-tested; every integration PR
+that landed is traceable to a research exit criterion; nothing was claimed beyond its evidence.
