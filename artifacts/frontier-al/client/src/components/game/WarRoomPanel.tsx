@@ -54,29 +54,29 @@ function BattleCard({ battle, players, onWatch, onViewOnGlobe }: { battle: Battl
       )}
       data-testid={`battle-card-${battle.id}`}
     >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <Swords className={cn(
             "w-4 h-4",
             battle.status === "pending" ? "text-destructive animate-pulse" : "text-muted-foreground"
           )} />
-          <span className="font-display text-sm uppercase tracking-wide">
+          <span className="font-display text-sm uppercase tracking-wide truncate">
             Battle #{battle.id.slice(0, 6)}
           </span>
         </div>
-        <Badge variant={battle.status === "pending" ? "destructive" : "secondary"} className="text-xs">
+        <Badge variant={battle.status === "pending" ? "destructive" : "secondary"} className="text-xs shrink-0">
           {battle.status === "pending" ? "IN PROGRESS" : battle.outcome === "attacker_wins" ? "ATTACKER WON" : "DEFENDER WON"}
         </Badge>
       </div>
 
-      <div className="flex items-center justify-between text-sm">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-1 text-sm">
+        <div className="flex items-center gap-2 min-w-0">
           {attacker?.isAI ? <Bot className="w-3 h-3 text-muted-foreground" /> : <User className="w-3 h-3 text-muted-foreground" />}
-          <span className="font-mono">{attacker?.name || "Unknown"}</span>
+          <span className="font-mono truncate">{attacker?.name || "Unknown"}</span>
         </div>
-        <ChevronRight className="w-4 h-4 text-muted-foreground" />
-        <div className="flex items-center gap-2">
-          <span className="font-mono">{defender?.name || "Unclaimed"}</span>
+        <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-mono truncate">{defender?.name || "Unclaimed"}</span>
           {defender?.isAI ? <Bot className="w-3 h-3 text-muted-foreground" /> : <User className="w-3 h-3 text-muted-foreground" />}
         </div>
       </div>
@@ -91,7 +91,7 @@ function BattleCard({ battle, players, onWatch, onViewOnGlobe }: { battle: Battl
         </div>
       )}
 
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
         <span className="text-muted-foreground">
           Power: <span className="font-mono text-foreground">{Math.round(battle.attackerPower)}</span> vs <span className="font-mono text-foreground">{Math.round(battle.defenderPower)}</span>
         </span>
@@ -100,12 +100,12 @@ function BattleCard({ battle, players, onWatch, onViewOnGlobe }: { battle: Battl
         </span>
       </div>
 
-      <div className="flex gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {onViewOnGlobe && (
           <Button
             variant="outline"
             size="sm"
-            className="flex-1 h-7 text-[10px] font-display uppercase tracking-wide gap-1.5 border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10"
+            className="flex-1 min-w-[6.5rem] h-7 text-[10px] font-display uppercase tracking-wide gap-1.5 border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10"
             onClick={() => onViewOnGlobe(battle.targetParcelId)}
           >
             <Globe className="w-3 h-3" />
@@ -116,7 +116,7 @@ function BattleCard({ battle, players, onWatch, onViewOnGlobe }: { battle: Battl
           <Button
             variant="outline"
             size="sm"
-            className="flex-1 h-7 text-[10px] font-display uppercase tracking-wide gap-1.5"
+            className="flex-1 min-w-[6.5rem] h-7 text-[10px] font-display uppercase tracking-wide gap-1.5"
             onClick={() => onWatch(battle.id)}
           >
             <Eye className="w-3 h-3" />
@@ -292,8 +292,8 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
         )}
       </div>
 
-      <Tabs defaultValue="battles" className="flex-1 flex flex-col">
-        <TabsList className="w-full justify-start overflow-x-auto rounded-none border-b border-border p-0 h-auto bg-transparent">
+      <Tabs defaultValue="battles" className="flex-1 min-h-0 flex flex-col">
+        <TabsList className="w-full justify-start flex-wrap rounded-none border-b border-border p-0 h-auto bg-transparent">
           <TabsTrigger
             value="battles"
             className="shrink-0 px-3 font-display uppercase tracking-wide text-xs rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent py-3"
@@ -327,8 +327,8 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="battles" className="flex-1 m-0 p-0">
-          <ScrollArea className="h-full max-h-[400px]">
+        <TabsContent value="battles" className="flex-1 min-h-0 m-0 p-0">
+          <ScrollArea className="h-full">
             <div className="p-4 space-y-3">
               {activeBattles.length === 0 && recentBattles.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
@@ -354,8 +354,8 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
           </ScrollArea>
         </TabsContent>
 
-        <TabsContent value="events" className="flex-1 m-0 p-0">
-          <ScrollArea className="h-full max-h-[400px]">
+        <TabsContent value="events" className="flex-1 min-h-0 m-0 p-0">
+          <ScrollArea className="h-full">
             <div className="p-4">
               {recentEvents.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
@@ -371,8 +371,8 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
           </ScrollArea>
         </TabsContent>
 
-        <TabsContent value="subplots" className="flex-1 m-0 p-0">
-          <ScrollArea className="h-full max-h-[400px]">
+        <TabsContent value="subplots" className="flex-1 min-h-0 m-0 p-0">
+          <ScrollArea className="h-full">
             <div className="p-4">
               <SubplotWarList
                 views={warNotices.views}
@@ -383,15 +383,15 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
           </ScrollArea>
         </TabsContent>
 
-        <TabsContent value="ai" className="flex-1 m-0 p-0">
-          <ScrollArea className="h-full max-h-[400px]">
+        <TabsContent value="ai" className="flex-1 min-h-0 m-0 p-0">
+          <ScrollArea className="h-full">
             <div className="p-4">
               <AIActivityFeed players={players} events={events} />
             </div>
           </ScrollArea>
         </TabsContent>
 
-        <TabsContent value="targets" className="mt-0 flex flex-col flex-1">
+        <TabsContent value="targets" className="mt-0 flex flex-col flex-1 min-h-0">
           <div className="p-2 border-b border-border">
             <Select value={biomeFilter} onValueChange={setBiomeFilter}>
               <SelectTrigger className="h-7 text-xs">

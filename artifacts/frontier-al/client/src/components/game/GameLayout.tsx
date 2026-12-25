@@ -8,6 +8,7 @@ import { panelToClose, shouldHandleEscape } from "@/lib/panelStack";
 import { claimedAscendAmount, pendingAscendTotal } from "@/lib/ascendPending";
 import type { LivePulse } from "@/components/game/PlanetGlobe";
 import { BattleWatchModal } from "./BattleWatchModal";
+import { BattleLaunchDialog } from "./BattleLaunchDialog";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CommTerminal } from "./CommTerminal";
 import { type NavTab } from "@/lib/panelNav";
@@ -249,6 +250,8 @@ export function GameLayout() {
    *  Battlefront to open (replaces the retired global AttackModal). */
   const [attackIntent, setAttackIntent] = useState(0);
   const [watchingBattleId, setWatchingBattleId] = useState<string | null>(null);
+  /** The centered battle window (War Table). Every attack request opens it. */
+  const [launchOpen, setLaunchOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>("map");
   // Single source of truth for "what panel is showing" — shared by mobile's
   // fullscreen panel and the desktop rail. The rail has no "map" equivalent
@@ -500,16 +503,12 @@ export function GameLayout() {
   };
 
   /**
-   * Route an attack request to the Commander flow instead of the (retired)
-   * global AttackModal. Prefills the target from the selected parcel, surfaces
-   * the Commander panel (right rail on desktop, fullscreen on mobile), and
-   * signals the Battlefront to open. The on-chain attack still fires via
-   * handleAttackConfirm → attackMutation (unchanged).
+   * Every attack request opens the centered battle window (War Table), prefilled with the selected
+   * parcel. The attack itself still fires via handleAttackConfirm → attackMutation (unchanged).
    */
   const handleRequestAttack = (parcelId?: string) => {
     if (parcelId) setSelectedParcelId(parcelId);
-    setActiveTab("commander");
-    setAttackIntent((n) => n + 1);
+    setLaunchOpen(true);
   };
 
   const handleAttackConfirm = async (troops: number, iron: number, fuel: number, crystal: number, commanderId?: string, sourceParcelId?: string) => {
@@ -529,6 +528,7 @@ export function GameLayout() {
           queueAttackAction(selectedParcel.plotId, troops, iron, fuel, crystal);
           const battleId = data?.id as string | undefined;
           toast({ title: "Attack Deployed", description: "Battle will resolve in 10 minutes." });
+          setLaunchOpen(false);
           if (battleId) setWatchingBattleId(battleId);
           // Battle launched — planner draft is consumed; clear it.
           clearDraft();
@@ -1952,7 +1952,7 @@ export function GameLayout() {
           delegates to MobilePlotSheet internally on mobile (see its own
           isMobile switch), so enabling it here is what actually makes the
           mobile terminal-readout and LandSheet fixes (above) reachable. */}
-      {showsPlotSurface(activeTab, isMobile) && selectedParcel && showSelectedPlotPanel && (
+      {showsPlotSurface(activeTab, isMobile) && selectedParcel && showSelectedPlotPanel && !launchOpen && (
         <SelectedPlotPanel
           parcel={selectedParcel}
           player={player}
@@ -2021,6 +2021,24 @@ export function GameLayout() {
             selected={selectedParcel}
             onShowOnMap={flyToParcelOnMap}
             onPlanAttack={(parcelId) => handleRequestAttack(parcelId)}
+          />
+        </ErrorBoundary>
+      )}
+
+      {player && gameState && (
+        <ErrorBoundary>
+          <BattleLaunchDialog
+            open={launchOpen}
+            onOpenChange={setLaunchOpen}
+            player={player}
+            allParcels={gameState.parcels}
+            ownedParcels={gameState.parcels.filter((p) => p.ownerId === player.id)}
+            selectedParcel={selectedParcel}
+            battles={gameState.battles}
+            onSelectTarget={setSelectedParcelId}
+            onAttack={handleAttackConfirm}
+            isAttacking={attackMutation.isPending}
+            onOpenMap={() => { setLaunchOpen(false); setActiveTab("map"); }}
           />
         </ErrorBoundary>
       )}
