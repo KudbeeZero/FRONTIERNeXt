@@ -1,0 +1,435 @@
+/**
+ * Continuum Lab result contract, version `continuum-lab/1` (FROZEN 2026-12-25).
+ *
+ * One definition for the server (which records and serves runs) and the client (which only renders
+ * them). Changing any exported shape, enum or rule here needs a new schema version, not an edit.
+ *
+ * What this contract is: the sanitized, read-only result of comparing Frontier's own territory
+ * settlement (the reference, `shared/territory.ts` `settle`) with an external engine on a synthetic
+ * fixture. What it is not: proof that any engine runs. A run is an experimental PASS only when a
+ * real engine at a pinned source produced it (see `evaluateLabRun`); fixture and mock data never are.
+ *
+ * Interface (local-only, read-only, no compute endpoint):
+ *   GET LAB_API.status        -> LabStatus       (404 when the lab is off)
+ *   GET LAB_API.runs          -> LabRunCatalog
+ *   GET LAB_API.run(runId)    -> LabRun          (404 for an id not in the catalog)
+ *
+ * Numbers: every quantity is a canonical decimal string with an explicit scale, so nothing is
+ * rounded through float64 on the way. Instants are integer milliseconds as canonical strings.
+ */
+
+export const CONTINUUM_LAB_SCHEMA = "continuum-lab/1" as const;
+
+// ── Vocabulary ────────────────────────────────────────────────────────────────
+
+export const LAB_RESOURCES = ["iron", "fuel", "crystal", "food", "research"] as const;
+export type LabResource = (typeof LAB_RESOURCES)[number];
+
+export const LAB_BUILDINGS = ["headquarters", "mine", "farm", "power_plant", "warehouse", "research_facility"] as const;
+export type LabBuilding = (typeof LAB_BUILDINGS)[number];
+
+export const LAB_HORIZONS = ["1h", "24h", "7d", "30d"] as const;
+export type LabHorizon = (typeof LAB_HORIZONS)[number];
+export const LAB_HORIZON_MS: Record<LabHorizon, number> = {
+  "1h": 3_600_000,
+  "24h": 86_400_000,
+  "7d": 604_800_000,
+  "30d": 2_592_000_000,
+};
+
+/** What a run claims about itself. */
+export const LAB_RUN_STATUSES = ["PASS", "MISMATCH", "UNSUPPORTED", "UNAVAILABLE", "FAILED", "TIMEOUT"] as const;
+export type LabRunStatus = (typeof LAB_RUN_STATUSES)[number];
+
+/** What a reader may conclude from a run, after `evaluateLabRun`. Only EXPERIMENTAL_PASS is green. */
+export const LAB_VERDICTS = [
+  "EXPERIMENTAL_PASS",
+  "MISMATCH",
+  "UNSUPPORTED",
+  "UNAVAILABLE",
+  "FAILED",
+  "TIMEOUT",
+  "TEST_FIXTURE",
+  "CONTRACT_VIOLATION",
+  "INVALID",
+] as const;
+export type LabVerdict = (typeof LAB_VERDICTS)[number];
+
+/** Where a side's numbers came from. Only "real-engine" can support an experimental PASS. */
+export const LAB_PROVENANCES = ["real-engine", "mock", "fixture"] as const;
+export type LabProvenance = (typeof LAB_PROVENANCES)[number];
+
+/** "deliberate-test" runs exist to show negative states; they are labelled TEST FIXTURE and are never green. */
+export const LAB_FIXTURE_KINDS = ["experiment", "deliberate-test"] as const;
+export type LabFixtureKind = (typeof LAB_FIXTURE_KINDS)[number];
+
+export const LAB_REPRESENTATIONS = ["float64", "integer-micro-units", "decimal-string"] as const;
+export type LabRepresentation = (typeof LAB_REPRESENTATIONS)[number];
+
+/** A difference is numeric (exact residual), semantic (meaning differs, no residual), or unsupported. */
+export const LAB_DIFF_KINDS = ["numeric", "semantic", "unsupported"] as const;
+export type LabDiffKind = (typeof LAB_DIFF_KINDS)[number];
+
+/** Every field a run compares, in display order. A diff path must be one of these. */
+export const LAB_COMPARED_PATHS = [
+  ...LAB_RESOURCES.map((r) => `stock.${r}`),
+  ...LAB_BUILDINGS.map((b) => `buildings.${b}`),
+  "construction",
+  "accruedAtMs",
+  "rewardProgress",
+] as readonly string[];
+
+// ── Shapes ────────────────────────────────────────────────────────────────────
+
+/** A canonical decimal: `value` has exactly `scale` fraction digits ("12.500000" with scale 6; "3" with scale 0). */
+export interface LabDecimal {
+  value: string;
+  scale: number;
+}
+
+/** Integer milliseconds since the Unix epoch, as a canonical string ("1798761600000"). */
+export type LabMs = string;
+
+export interface LabConstruction {
+  type: LabBuilding;
+  level: number;
+  startedAtMs: LabMs;
+  completesAtMs: LabMs;
+}
+
+export interface LabState {
+  atMs: LabMs;
+  stock: Record<LabResource, LabDecimal>;
+  /** Every building, 0 when absent, otherwise level 1-3. */
+  buildings: Record<LabBuilding, number>;
+  construction: LabConstruction | null;
+  accruedAtMs: LabMs;
+  rewardProgress: LabDecimal;
+}
+
+export interface LabTiming {
+  computeMs: LabDecimal;
+  adapterMs: LabDecimal | null;
+  totalMs: LabDecimal;
+}
+
+export interface LabSide {
+  engine: "frontier-settle" | "continuum";
+  provenance: LabProvenance;
+  available: boolean;
+  /** Required (non-empty) when `available` is false. */
+  unavailableReason: string | null;
+  /** 40-hex commit of the Frontier app that produced or hosted this side. */
+  appSha: string | null;
+  /** 40-hex commit of the external engine (continuum side only). */
+  engineSha: string | null;
+  engineMode: string | null;
+  originalRepresentation: LabRepresentation | null;
+  /** null when unavailable. */
+  state: LabState | null;
+  timing: LabTiming | null;
+}
+
+export interface LabDiff {
+  path: string;
+  kind: LabDiffKind;
+  reference: LabDecimal | string | null;
+  continuum: LabDecimal | string | null;
+  /** numeric only: continuum - reference, exact, at the larger scale, never rounded. null otherwise. */
+  rawResidual: string | null;
+  /** semantic and unsupported only: why the meaning differs. null for numeric. */
+  semanticReason: string | null;
+}
+
+export interface LabFixtureRef {
+  id: string;
+  label: string;
+  /** "sha256:" + 64 hex of the fixture input. */
+  hash: string;
+  kind: LabFixtureKind;
+  synthetic: true;
+}
+
+export interface LabParity {
+  compared: number;
+  exact: number;
+  differing: number;
+  unsupported: number;
+}
+
+export interface LabRun {
+  schema: typeof CONTINUUM_LAB_SCHEMA;
+  runId: string;
+  status: LabRunStatus;
+  /** Required for FAILED and TIMEOUT. */
+  reason: string | null;
+  fixture: LabFixtureRef;
+  horizon: LabHorizon;
+  t0Ms: LabMs;
+  targetMs: LabMs;
+  reference: LabSide;
+  continuum: LabSide;
+  parity: LabParity;
+  diffs: LabDiff[];
+  /** Fields or events neither side is claimed to support for this run. */
+  unsupported: string[];
+  /** Opaque id or hash for the evidence bundle; never a path. */
+  evidenceRef: string;
+}
+
+export interface LabRunSummary {
+  runId: string;
+  fixture: LabFixtureRef;
+  horizon: LabHorizon;
+  status: LabRunStatus;
+  continuumProvenance: LabProvenance;
+}
+
+export interface LabRunCatalog {
+  schema: typeof CONTINUUM_LAB_SCHEMA;
+  runs: LabRunSummary[];
+}
+
+export interface LabStatus {
+  schema: typeof CONTINUUM_LAB_SCHEMA;
+  enabled: true;
+  scope: "local-only";
+  /** Always false in continuum-lab/1: the lab only serves recorded runs. */
+  computeEndpoint: false;
+  engine: {
+    available: boolean;
+    provenance: LabProvenance;
+    engineSha: string | null;
+    reason: string | null;
+  };
+  runCount: number;
+}
+
+// ── Interface and gate ────────────────────────────────────────────────────────
+
+export const LAB_API = {
+  status: "/api/dev/continuum/status",
+  runs: "/api/dev/continuum/runs",
+  run: (runId: string) => `/api/dev/continuum/runs/${encodeURIComponent(runId)}`,
+} as const;
+
+export const LAB_RUN_ID_PATTERN = /^lab-[a-z0-9][a-z0-9-]{1,78}$/;
+
+/** Server flag, default off. The lab needs no database and no chain. */
+export const LAB_GATE_FLAG = "CONTINUUM_LOCAL_LAB";
+
+/**
+ * The lab answers only when all hold: the flag is exactly "true", APP_ENV is "local", NODE_ENV is
+ * not "production", and the request came from a loopback address. Otherwise every lab path is 404.
+ */
+export function continuumLabEnabled(
+  env: { APP_ENV?: string; NODE_ENV?: string; [LAB_GATE_FLAG]?: string },
+  requestIsLoopback: boolean,
+): boolean {
+  return env[LAB_GATE_FLAG] === "true" && env.APP_ENV === "local" && env.NODE_ENV !== "production" && requestIsLoopback;
+}
+
+// ── Decimals ──────────────────────────────────────────────────────────────────
+
+const DECIMAL = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/;
+const MS = /^(0|[1-9][0-9]*)$/;
+const SHA40 = /^[0-9a-f]{40}$/;
+const FIXTURE_HASH = /^sha256:[0-9a-f]{64}$/;
+const EVIDENCE_REF = /^[A-Za-z0-9._-]{1,128}$/;
+
+export function isLabDecimal(x: unknown): x is LabDecimal {
+  if (!x || typeof x !== "object") return false;
+  const { value, scale } = x as LabDecimal;
+  if (typeof value !== "string" || !Number.isInteger(scale) || scale < 0 || scale > 18) return false;
+  if (!DECIMAL.test(value)) return false;
+  const frac = value.includes(".") ? value.split(".")[1].length : 0;
+  if (frac !== scale) return false;
+  // "-0", "-0.000" are not canonical.
+  if (value.startsWith("-") && /^-0(\.0+)?$/.test(value)) return false;
+  return true;
+}
+
+export function isLabMs(x: unknown): x is LabMs {
+  return typeof x === "string" && MS.test(x) && x.length <= 16;
+}
+
+function toUnits(d: LabDecimal, scale: number): bigint {
+  const neg = d.value.startsWith("-");
+  const [int, frac = ""] = (neg ? d.value.slice(1) : d.value).split(".");
+  const units = BigInt(int + frac.padEnd(scale, "0"));
+  return neg ? -units : units;
+}
+
+/** Exact `a - b` at the larger scale, as a canonical decimal. */
+export function labDecimalSub(a: LabDecimal, b: LabDecimal): LabDecimal {
+  const scale = Math.max(a.scale, b.scale);
+  const diff = toUnits(a, scale) - toUnits(b, scale);
+  const zero = BigInt(0);
+  const neg = diff < zero;
+  const digits = (neg ? -diff : diff).toString().padStart(scale + 1, "0");
+  const int = digits.slice(0, digits.length - scale);
+  const frac = digits.slice(digits.length - scale);
+  const body = scale > 0 ? `${int}.${frac}` : int;
+  return { value: neg ? `-${body}` : body, scale };
+}
+
+// ── Evaluation ────────────────────────────────────────────────────────────────
+
+export interface LabEvaluation {
+  verdict: LabVerdict;
+  /** The run, when its shape is valid (also for CONTRACT_VIOLATION, so the reader can show it). */
+  run: LabRun | null;
+  testFixture: boolean;
+  /** Shape problems (INVALID) or broken rules (CONTRACT_VIOLATION). Empty otherwise. */
+  problems: string[];
+}
+
+const oneOf = <T extends readonly string[]>(list: T, x: unknown): x is T[number] =>
+  typeof x === "string" && (list as readonly string[]).includes(x);
+const nonEmpty = (x: unknown): x is string => typeof x === "string" && x.trim().length > 0;
+const count = (x: unknown) => Number.isInteger(x) && (x as number) >= 0;
+
+function stateProblems(s: unknown, where: string): string[] {
+  const p: string[] = [];
+  if (!s || typeof s !== "object") return [`${where}: not an object`];
+  const st = s as LabState;
+  if (!isLabMs(st.atMs)) p.push(`${where}.atMs`);
+  if (!isLabMs(st.accruedAtMs)) p.push(`${where}.accruedAtMs`);
+  if (!isLabDecimal(st.rewardProgress)) p.push(`${where}.rewardProgress`);
+  for (const r of LAB_RESOURCES) if (!isLabDecimal(st.stock?.[r])) p.push(`${where}.stock.${r}`);
+  for (const b of LAB_BUILDINGS) {
+    const lv = st.buildings?.[b];
+    if (!Number.isInteger(lv) || lv < 0 || lv > 3) p.push(`${where}.buildings.${b}`);
+  }
+  if (st.construction !== null) {
+    const c = st.construction;
+    if (!c || !oneOf(LAB_BUILDINGS, c.type) || !Number.isInteger(c.level) || c.level < 1 || c.level > 3
+      || !isLabMs(c.startedAtMs) || !isLabMs(c.completesAtMs)) p.push(`${where}.construction`);
+  }
+  return p;
+}
+
+function sideProblems(s: unknown, engine: LabSide["engine"]): string[] {
+  const where = engine === "frontier-settle" ? "reference" : "continuum";
+  if (!s || typeof s !== "object") return [`${where}: not an object`];
+  const side = s as LabSide;
+  const p: string[] = [];
+  if (side.engine !== engine) p.push(`${where}.engine`);
+  if (!oneOf(LAB_PROVENANCES, side.provenance)) p.push(`${where}.provenance`);
+  if (typeof side.available !== "boolean") p.push(`${where}.available`);
+  for (const k of ["appSha", "engineSha"] as const) {
+    if (side[k] !== null && !(typeof side[k] === "string" && SHA40.test(side[k] as string))) p.push(`${where}.${k}`);
+  }
+  if (side.originalRepresentation !== null && !oneOf(LAB_REPRESENTATIONS, side.originalRepresentation)) p.push(`${where}.originalRepresentation`);
+  if (side.state !== null) p.push(...stateProblems(side.state, `${where}.state`));
+  if (side.timing !== null) {
+    const t = side.timing;
+    if (!t || !isLabDecimal(t.computeMs) || !isLabDecimal(t.totalMs) || (t.adapterMs !== null && !isLabDecimal(t.adapterMs))) {
+      p.push(`${where}.timing`);
+    }
+  }
+  return p;
+}
+
+function shapeProblems(raw: unknown): string[] {
+  if (!raw || typeof raw !== "object") return ["run: not an object"];
+  const r = raw as LabRun;
+  const p: string[] = [];
+  if (r.schema !== CONTINUUM_LAB_SCHEMA) return [`schema: expected ${CONTINUUM_LAB_SCHEMA}`];
+  if (typeof r.runId !== "string" || !LAB_RUN_ID_PATTERN.test(r.runId)) p.push("runId");
+  if (!oneOf(LAB_RUN_STATUSES, r.status)) p.push("status");
+  if (r.reason !== null && typeof r.reason !== "string") p.push("reason");
+  const f = r.fixture;
+  if (!f || !nonEmpty(f.id) || !nonEmpty(f.label) || typeof f.hash !== "string" || !FIXTURE_HASH.test(f.hash)
+    || !oneOf(LAB_FIXTURE_KINDS, f.kind) || f.synthetic !== true) p.push("fixture");
+  if (!oneOf(LAB_HORIZONS, r.horizon)) p.push("horizon");
+  if (!isLabMs(r.t0Ms)) p.push("t0Ms");
+  if (!isLabMs(r.targetMs)) p.push("targetMs");
+  p.push(...sideProblems(r.reference, "frontier-settle"), ...sideProblems(r.continuum, "continuum"));
+  const pa = r.parity;
+  if (!pa || !count(pa.compared) || !count(pa.exact) || !count(pa.differing) || !count(pa.unsupported)) p.push("parity");
+  if (!Array.isArray(r.diffs)) p.push("diffs");
+  else r.diffs.forEach((d, i) => {
+    if (!d || typeof d !== "object" || !LAB_COMPARED_PATHS.includes(d.path) || !oneOf(LAB_DIFF_KINDS, d.kind)) p.push(`diffs[${i}]`);
+  });
+  if (!Array.isArray(r.unsupported) || !r.unsupported.every((u) => typeof u === "string")) p.push("unsupported");
+  if (typeof r.evidenceRef !== "string" || !EVIDENCE_REF.test(r.evidenceRef) || r.evidenceRef.includes("..")) p.push("evidenceRef");
+  return p;
+}
+
+function ruleProblems(r: LabRun): string[] {
+  const p: string[] = [];
+  if (BigInt(r.targetMs) - BigInt(r.t0Ms) !== BigInt(LAB_HORIZON_MS[r.horizon])) p.push("targetMs - t0Ms must equal the horizon");
+
+  for (const side of [r.reference, r.continuum]) {
+    const name = side.engine === "frontier-settle" ? "reference" : "continuum";
+    if (side.available && side.state === null) p.push(`${name}: available without a state`);
+    if (!side.available && (side.state !== null || !nonEmpty(side.unavailableReason))) p.push(`${name}: unavailable needs a reason and no state`);
+  }
+
+  let differing = 0;
+  let unsupported = 0;
+  r.diffs.forEach((d, i) => {
+    if (d.kind === "numeric") {
+      differing++;
+      if (!isLabDecimal(d.reference) || !isLabDecimal(d.continuum)) p.push(`diffs[${i}]: numeric needs two decimals`);
+      else if (d.rawResidual !== labDecimalSub(d.continuum, d.reference).value) p.push(`diffs[${i}]: rawResidual is not continuum - reference`);
+      else if (/^0(\.0+)?$/.test(d.rawResidual)) p.push(`diffs[${i}]: a zero residual is not a difference`);
+      if (d.semanticReason !== null) p.push(`diffs[${i}]: numeric has no semanticReason`);
+    } else {
+      if (d.kind === "semantic") differing++;
+      else unsupported++;
+      if (d.rawResidual !== null) p.push(`diffs[${i}]: ${d.kind} has no rawResidual`);
+      if (!nonEmpty(d.semanticReason)) p.push(`diffs[${i}]: ${d.kind} needs a semanticReason`);
+    }
+  });
+  const pa = r.parity;
+  if (pa.differing !== differing) p.push("parity.differing does not match diffs");
+  if (pa.unsupported !== unsupported) p.push("parity.unsupported does not match diffs");
+  if (pa.exact + pa.differing + pa.unsupported !== pa.compared) p.push("parity does not add up");
+  if (pa.compared > LAB_COMPARED_PATHS.length) p.push("parity.compared exceeds the compared fields");
+
+  switch (r.status) {
+    case "PASS":
+      if (r.fixture.kind !== "experiment") p.push("PASS: a deliberate test fixture cannot pass");
+      if (r.reference.provenance !== "real-engine") p.push("PASS: reference was not run by the real engine");
+      if (r.continuum.provenance !== "real-engine") p.push("PASS: continuum was not run by the real engine");
+      if (!r.reference.available || !r.continuum.available) p.push("PASS: both sides must be available");
+      if (!r.reference.appSha || !r.continuum.appSha) p.push("PASS: appSha missing");
+      else if (r.reference.appSha !== r.continuum.appSha) p.push("PASS: sides ran on different app commits");
+      if (!r.continuum.engineSha) p.push("PASS: continuum engineSha missing");
+      if (r.diffs.length > 0 || r.unsupported.length > 0) p.push("PASS: differences or unsupported fields present");
+      if (pa.compared !== LAB_COMPARED_PATHS.length || pa.exact !== pa.compared) p.push("PASS: every field must be compared and exact");
+      break;
+    case "MISMATCH":
+      if (differing === 0) p.push("MISMATCH: no numeric or semantic difference");
+      break;
+    case "UNSUPPORTED":
+      if (unsupported === 0 && r.unsupported.length === 0) p.push("UNSUPPORTED: nothing listed as unsupported");
+      break;
+    case "UNAVAILABLE":
+      if (r.continuum.available) p.push("UNAVAILABLE: continuum side is available");
+      break;
+    case "FAILED":
+    case "TIMEOUT":
+      if (!nonEmpty(r.reason)) p.push(`${r.status}: reason required`);
+      break;
+  }
+  return p;
+}
+
+/**
+ * The single verdict rule. Shape errors give INVALID; a run that breaks a rule gives
+ * CONTRACT_VIOLATION (never green); a deliberate test fixture gives TEST_FIXTURE; a PASS that meets
+ * every rule gives EXPERIMENTAL_PASS; anything else gives its own status.
+ */
+export function evaluateLabRun(raw: unknown): LabEvaluation {
+  const shape = shapeProblems(raw);
+  if (shape.length > 0) return { verdict: "INVALID", run: null, testFixture: false, problems: shape };
+  const run = raw as LabRun;
+  const testFixture = run.fixture.kind === "deliberate-test";
+  const rules = ruleProblems(run);
+  if (rules.length > 0) return { verdict: "CONTRACT_VIOLATION", run, testFixture, problems: rules };
+  if (testFixture) return { verdict: "TEST_FIXTURE", run, testFixture, problems: [] };
+  return { verdict: run.status === "PASS" ? "EXPERIMENTAL_PASS" : run.status, run, testFixture, problems: [] };
+}

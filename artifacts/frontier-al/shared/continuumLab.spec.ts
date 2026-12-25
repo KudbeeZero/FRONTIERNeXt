@@ -1,0 +1,229 @@
+/**
+ * Frozen contract `continuum-lab/1`: the verdict rule, exact decimals, the gate and the TEST FIXTURE
+ * runs. The "real-engine" run below is built inside this test only, to prove what green requires; it
+ * is not served and no engine produced it.
+ */
+import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { BUILDING_TYPES, TERRITORY_RESOURCES } from "./territory";
+import {
+  CONTINUUM_LAB_SCHEMA,
+  LAB_API,
+  LAB_BUILDINGS,
+  LAB_COMPARED_PATHS,
+  LAB_RESOURCES,
+  LAB_RUN_ID_PATTERN,
+  continuumLabEnabled,
+  evaluateLabRun,
+  isLabDecimal,
+  labDecimalSub,
+  type LabRun,
+} from "./continuumLab";
+import { LAB_TEST_FIXTURE_LABEL, LAB_TEST_FIXTURE_RUNS, LAB_TEST_FIXTURE_VERDICTS, fixtureInputJson } from "./continuumLabFixtures";
+
+const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+const SHA_A = "a".repeat(40);
+const SHA_E = "e".repeat(40);
+
+/** A PASS as a real engine would report it. Built here only; not a fixture and not served. */
+function hypotheticalRealPass(): LabRun {
+  const base = clone(LAB_TEST_FIXTURE_RUNS.find((r) => r.runId === "lab-tf-pass-without-engine-24h")!);
+  base.runId = "lab-hypothetical-real-pass-24h";
+  base.fixture = { ...base.fixture, kind: "experiment", label: "hypothetical experiment" };
+  base.reference = { ...base.reference, provenance: "real-engine", appSha: SHA_A };
+  base.continuum = { ...base.continuum, provenance: "real-engine", appSha: SHA_A, engineSha: SHA_E, engineMode: "continuous" };
+  return base;
+}
+
+describe("vocabulary matches the reference engine", () => {
+  it("resources and buildings are exactly those of shared/territory.ts", () => {
+    expect([...LAB_RESOURCES]).toEqual([...TERRITORY_RESOURCES]);
+    expect([...LAB_BUILDINGS]).toEqual([...BUILDING_TYPES]);
+    expect(LAB_COMPARED_PATHS).toHaveLength(14);
+  });
+});
+
+describe("decimals are exact strings with an explicit scale", () => {
+  it("accepts only canonical decimals whose fraction length equals the scale", () => {
+    expect(isLabDecimal({ value: "12.500000", scale: 6 })).toBe(true);
+    expect(isLabDecimal({ value: "3", scale: 0 })).toBe(true);
+    expect(isLabDecimal({ value: "-0.000010", scale: 6 })).toBe(true);
+    for (const bad of [
+      { value: "12.5", scale: 6 },
+      { value: "012.5", scale: 1 },
+      { value: "-0.000", scale: 3 },
+      { value: "1e3", scale: 0 },
+      { value: 12.5, scale: 1 },
+      { value: "1.0", scale: 19 },
+    ]) expect(isLabDecimal(bad)).toBe(false);
+  });
+
+  it("subtracts exactly, with no float64 on the way", () => {
+    expect(labDecimalSub({ value: "0.3", scale: 1 }, { value: "0.1", scale: 1 }).value).toBe("0.2");
+    expect(labDecimalSub({ value: "119.999990", scale: 6 }, { value: "120.000000", scale: 6 }).value).toBe("-0.000010");
+    expect(labDecimalSub({ value: "1", scale: 0 }, { value: "0.25", scale: 2 })).toEqual({ value: "0.75", scale: 2 });
+    expect(labDecimalSub({ value: "9007199254740993", scale: 0 }, { value: "1", scale: 0 }).value).toBe("9007199254740992");
+    expect(labDecimalSub({ value: "1", scale: 0 }, { value: "2", scale: 0 }).value).toBe("-1");
+  });
+});
+
+describe("TEST FIXTURE runs: deterministic, labelled, never experimental PASS", () => {
+  it("has the seven frozen ids, unique and well-formed", () => {
+    const ids = LAB_TEST_FIXTURE_RUNS.map((r) => r.runId);
+    expect(ids).toEqual(Object.keys(LAB_TEST_FIXTURE_VERDICTS));
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(LAB_RUN_ID_PATTERN);
+  });
+
+  it.each(LAB_TEST_FIXTURE_RUNS.map((r) => [r.runId, r] as const))("%s evaluates to its expected verdict", (runId, run) => {
+    const e = evaluateLabRun(clone(run)); // over the wire: JSON only
+    expect(e.verdict).toBe(LAB_TEST_FIXTURE_VERDICTS[runId]);
+    expect(e.verdict).not.toBe("EXPERIMENTAL_PASS");
+    expect(e.testFixture).toBe(true);
+    expect(run.fixture.label.startsWith(LAB_TEST_FIXTURE_LABEL)).toBe(true);
+    expect(run.reference.provenance).toBe("fixture");
+    expect(run.continuum.provenance).toBe("fixture");
+    if (e.verdict === "TEST_FIXTURE") expect(e.problems).toEqual([]);
+  });
+
+  it("each fixture hash is the sha256 of its declared input", () => {
+    for (const run of LAB_TEST_FIXTURE_RUNS) {
+      const h = createHash("sha256").update(fixtureInputJson(run.fixture.id)).digest("hex");
+      expect(run.fixture.hash).toBe(`sha256:${h}`);
+    }
+  });
+
+  it("covers every negative state the panel must show", () => {
+    expect(new Set(LAB_TEST_FIXTURE_RUNS.map((r) => r.status))).toEqual(
+      new Set(["MISMATCH", "UNSUPPORTED", "UNAVAILABLE", "FAILED", "TIMEOUT", "PASS"]),
+    );
+    const kinds = new Set(LAB_TEST_FIXTURE_RUNS.flatMap((r) => r.diffs.map((x) => x.kind)));
+    expect(kinds).toEqual(new Set(["numeric", "semantic", "unsupported"]));
+  });
+
+  it("the PASS claim without a real engine is refused, with the reasons", () => {
+    const e = evaluateLabRun(LAB_TEST_FIXTURE_RUNS.find((r) => r.runId === "lab-tf-pass-without-engine-24h"));
+    expect(e.verdict).toBe("CONTRACT_VIOLATION");
+    expect(e.problems.join("\n")).toMatch(/deliberate test fixture cannot pass/);
+    expect(e.problems.join("\n")).toMatch(/not run by the real engine/);
+    expect(e.problems.join("\n")).toMatch(/engineSha missing/);
+  });
+
+  it("serialised fixtures carry no file path", () => {
+    const text = JSON.stringify(LAB_TEST_FIXTURE_RUNS);
+    expect(text).not.toMatch(/[A-Za-z]:[\\/]|\\\\|\/Users\/|\/home\//);
+  });
+});
+
+describe("the green rule: only a real engine at a pinned source", () => {
+  it("a complete real-engine PASS (built in this test) is EXPERIMENTAL_PASS", () => {
+    expect(evaluateLabRun(hypotheticalRealPass())).toMatchObject({ verdict: "EXPERIMENTAL_PASS", testFixture: false, problems: [] });
+  });
+
+  it.each([
+    ["continuum provenance mock", (r: LabRun) => { r.continuum.provenance = "mock"; }],
+    ["continuum provenance fixture", (r: LabRun) => { r.continuum.provenance = "fixture"; }],
+    ["reference not run by the real engine", (r: LabRun) => { r.reference.provenance = "fixture"; }],
+    ["engineSha missing", (r: LabRun) => { r.continuum.engineSha = null; }],
+    ["appSha missing", (r: LabRun) => { r.reference.appSha = null; }],
+    ["sides on different app commits", (r: LabRun) => { r.continuum.appSha = "b".repeat(40); }],
+    ["continuum unavailable", (r: LabRun) => { r.continuum.available = false; r.continuum.state = null; r.continuum.unavailableReason = "x"; }],
+    ["one numeric difference", (r: LabRun) => {
+      r.diffs = [{ path: "stock.iron", kind: "numeric", reference: { value: "1", scale: 0 }, continuum: { value: "2", scale: 0 }, rawResidual: "1", semanticReason: null }];
+      r.parity.exact -= 1; r.parity.differing = 1;
+    }],
+    ["an unsupported field listed", (r: LabRun) => { r.unsupported = ["rewardProgress"]; }],
+    ["not every field compared", (r: LabRun) => { r.parity.compared -= 1; r.parity.exact -= 1; }],
+    ["a deliberate test fixture", (r: LabRun) => { r.fixture.kind = "deliberate-test"; }],
+  ])("%s: CONTRACT_VIOLATION, never green", (_label, mutate) => {
+    const r = hypotheticalRealPass();
+    mutate(r);
+    const e = evaluateLabRun(r);
+    expect(e.verdict).toBe("CONTRACT_VIOLATION");
+    expect(e.problems.length).toBeGreaterThan(0);
+  });
+});
+
+describe("consistency rules for the other statuses", () => {
+  const mismatch = () => clone(LAB_TEST_FIXTURE_RUNS[0]);
+
+  it("a numeric diff whose rawResidual is not continuum - reference is a violation", () => {
+    const r = mismatch();
+    r.diffs[0].rawResidual = "-0.00001"; // right number, wrong scale: not the exact canonical residual
+    expect(evaluateLabRun(r).verdict).toBe("CONTRACT_VIOLATION");
+  });
+
+  it("parity that disagrees with the diffs is a violation", () => {
+    const r = mismatch();
+    r.parity.differing = 0;
+    r.parity.exact += 1;
+    expect(evaluateLabRun(r).verdict).toBe("CONTRACT_VIOLATION");
+  });
+
+  it("a MISMATCH with no difference is a violation", () => {
+    const r = mismatch();
+    r.diffs = [];
+    r.parity = { compared: 14, exact: 14, differing: 0, unsupported: 0 };
+    expect(evaluateLabRun(r).verdict).toBe("CONTRACT_VIOLATION");
+  });
+
+  it("FAILED and TIMEOUT need a reason; UNAVAILABLE needs the continuum side off", () => {
+    const failed = clone(LAB_TEST_FIXTURE_RUNS.find((r) => r.status === "FAILED")!);
+    failed.reason = null;
+    expect(evaluateLabRun(failed).verdict).toBe("CONTRACT_VIOLATION");
+    const un = clone(LAB_TEST_FIXTURE_RUNS.find((r) => r.status === "UNAVAILABLE")!);
+    un.continuum.unavailableReason = null;
+    expect(evaluateLabRun(un).verdict).toBe("CONTRACT_VIOLATION");
+  });
+
+  it("the horizon must match targetMs - t0Ms", () => {
+    const r = mismatch();
+    r.horizon = "7d";
+    expect(evaluateLabRun(r).verdict).toBe("CONTRACT_VIOLATION");
+  });
+});
+
+describe("INVALID: the shape is not continuum-lab/1", () => {
+  it.each([
+    ["wrong schema", (r: any) => { r.schema = "continuum-lab/2"; }],
+    ["unknown status", (r: any) => { r.status = "OK"; }],
+    ["a quantity as a float", (r: any) => { r.reference.state.stock.iron = 120; }],
+    ["a decimal whose scale lies", (r: any) => { r.reference.state.stock.iron = { value: "120.0", scale: 6 }; }],
+    ["a diff path outside the compared fields", (r: any) => { r.diffs[0].path = "player.wallet"; }],
+    ["an evidence path instead of an id", (r: any) => { r.evidenceRef = "C:\\private\\run.json"; }],
+    ["an evidence ref that climbs", (r: any) => { r.evidenceRef = "..secret"; }],
+    ["a run id outside the pattern", (r: any) => { r.runId = "../etc"; }],
+    ["a fixture hash that is not sha256", (r: any) => { r.fixture.hash = "md5:abc"; }],
+  ])("%s", (_label, mutate) => {
+    const r = clone(LAB_TEST_FIXTURE_RUNS[0]) as any;
+    mutate(r);
+    const e = evaluateLabRun(r);
+    expect(e.verdict).toBe("INVALID");
+    expect(e.run).toBeNull();
+  });
+
+  it("null, a string and an empty object are INVALID", () => {
+    for (const raw of [null, "PASS", {}]) expect(evaluateLabRun(raw).verdict).toBe("INVALID");
+  });
+});
+
+describe("gate and interface", () => {
+  const on = { CONTINUUM_LOCAL_LAB: "true", APP_ENV: "local", NODE_ENV: "development" };
+
+  it("is on only with the flag, a local env, not production, and a loopback request", () => {
+    expect(continuumLabEnabled(on, true)).toBe(true);
+    expect(continuumLabEnabled(on, false)).toBe(false);
+    expect(continuumLabEnabled({ ...on, CONTINUUM_LOCAL_LAB: "1" }, true)).toBe(false);
+    expect(continuumLabEnabled({ ...on, CONTINUUM_LOCAL_LAB: undefined }, true)).toBe(false);
+    expect(continuumLabEnabled({ ...on, APP_ENV: "testnet" }, true)).toBe(false);
+    expect(continuumLabEnabled({ ...on, NODE_ENV: "production" }, true)).toBe(false);
+  });
+
+  it("exposes three read-only paths and encodes the run id", () => {
+    expect(LAB_API.status).toBe("/api/dev/continuum/status");
+    expect(LAB_API.runs).toBe("/api/dev/continuum/runs");
+    expect(LAB_API.run("lab-tf-timeout-24h")).toBe("/api/dev/continuum/runs/lab-tf-timeout-24h");
+    expect(LAB_API.run("a/b")).toBe("/api/dev/continuum/runs/a%2Fb");
+    expect(CONTINUUM_LAB_SCHEMA).toBe("continuum-lab/1");
+  });
+});
