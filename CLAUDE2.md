@@ -16,3 +16,5 @@ Sonnet 5.5 is well matched to iterative coding, feature implementation, UI craft
 
 ## Project Continuum
 Own the local [Continuum Territory Lab panel](./docs/CONTINUUM_LOCAL_PILOT.md), once Claude 1 assigns paths and result contract. Show side-by-side existing game and actual engine results over fixed simulated time, discrepancies, unavailable/unsupported states, compute/total timings and source version. Only local dev, no normal HUD changes, actual game clock changes or financial/resource writes. Desktop/mobile evidence; keep private research boundaries. Viewport optimization is deferred.
+
+Use the same sanitized MCP evidence and run IDs for the local wake/cost/drift display; no duplicate engine or write authority. Show dense correctness and actual timing, including unsupported/error states. See [MCP plan](./docs/CONTINUUM_MCP_PLAN.md) and [density benchmark](./docs/CONTINUUM_DENSITY_BENCHMARK.md).
