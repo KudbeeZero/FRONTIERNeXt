@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { authorizeAttack, MILITARY_POLICY } from "@shared/aiGovernance";
 import { attackActionSchema, type AttackAction } from "@shared/schema";
 import {
-  AI_LAUNCH_LOCK_KEY, ATOMIC_LAUNCH_RULES, atomicLaunchEnabled, judgeAtomicLaunch, lastAttackAtFromCooldown, type AiLaunchOptions,
+  AI_LAUNCH_ADVISORY_KEY, ATOMIC_LAUNCH_RULES, atomicLaunchEnabled, judgeAtomicLaunch, lastAttackAtFromCooldown, type AiLaunchOptions,
 } from "./atomicLaunch";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url)); // artifacts/frontier-al
@@ -145,13 +145,17 @@ describe("the call-site inventory: nothing launches an AI battle any other way",
     expect(users).toEqual([]);
   });
 
+  it("the in-memory storage never runs the engine: its AI loop is its own and ignores the launch options", () => {
+    expect(src("server/storage/mem.ts")).not.toMatch(/ai-engine/);
+  });
+
   it("the launch lock is the only advisory lock in the server, and only deployAttack takes it", () => {
     const users = sources("server").filter((f) => /pg_advisory/.test(src(f)));
     expect(users).toEqual(["server/storage/db.ts"]);
     const db = src("server/storage/db.ts");
     expect((db.match(/pg_advisory/g) ?? []).length).toBe(1);
-    expect(db).toMatch(/pg_advisory_xact_lock\(\$\{AI_LAUNCH_LOCK_KEY\}/);
-    expect(AI_LAUNCH_LOCK_KEY).toBe(7_410_001_001);
+    expect(db).toMatch(/pg_advisory_xact_lock\(\$\{AI_LAUNCH_ADVISORY_KEY\}/);
+    expect(AI_LAUNCH_ADVISORY_KEY).toBe(7_410_001_001);
   });
 
   it("the dev enemy tool launches with server-only options and the engine launches only through launchAttack", () => {

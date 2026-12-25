@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } 
 import { randomUUID } from "node:crypto";
 import { Pool, Client } from "pg";
 import { MILITARY_POLICY } from "@shared/aiGovernance";
-import { AI_LAUNCH_LOCK_KEY } from "../engine/ai/atomicLaunch";
+import { AI_LAUNCH_ADVISORY_KEY } from "../engine/ai/atomicLaunch";
 
 const BASE = process.env.DATABASE_URL;
 const MIN = 60_000;
@@ -229,6 +229,19 @@ describe.skipIf(!BASE)("AI-01 atomic AI launch (Postgres)", () => {
       expect(await cooldownOf(ai)).toBe(0); // a refusal does not consume the cooldown
     });
 
+    it("a battle left pending past its resolve time does not hold a slot (the engine's own view of in flight)", async () => {
+      process.env.AI_LAUNCH_ATOMIC = "true";
+      const ai = await aiPlayer("vanguard");
+      const [t] = await targets(1);
+      const [filler] = await targets(1, "filler-target");
+      await pool.query(
+        "INSERT INTO battles (id, attacker_id, defender_id, target_parcel_id, attacker_power, defender_power, troops_committed, resources_burned, start_ts, resolve_ts, status) VALUES ($1,$2,'x',$3,1,1,1,'{\"iron\":30,\"fuel\":20}',$4,$5,'pending')",
+        [randomUUID(), ai, filler, Date.now() - 20 * MIN, Date.now() - 10 * MIN], // overdue by 10 min: a lagging resolver
+      );
+      const b = await storage.deployAttack(action(ai, t), launchOpts());
+      expect(b.attackerId).toBe(ai);
+    });
+
     it("global cap: concurrent launches from different factions never push the total past maxInFlightGlobal", async () => {
       process.env.AI_LAUNCH_ATOMIC = "true";
       const slots = 4;
@@ -267,7 +280,7 @@ describe.skipIf(!BASE)("AI-01 atomic AI launch (Postgres)", () => {
       const holder = await pool.connect();
       try {
         await holder.query("BEGIN");
-        await holder.query("SELECT pg_advisory_xact_lock($1)", [AI_LAUNCH_LOCK_KEY]);
+        await holder.query("SELECT pg_advisory_xact_lock($1)", [AI_LAUNCH_ADVISORY_KEY]);
         let aiDone = false;
         const aiLaunch = storage.deployAttack(action(ai, t1), launchOpts()).then(() => { aiDone = true; });
         const humanBattle = await storage.deployAttack(action(human, t2)); // not blocked by the AI lock
@@ -282,6 +295,62 @@ describe.skipIf(!BASE)("AI-01 atomic AI launch (Postgres)", () => {
         holder.release();
       }
     }, 30_000);
+  });
+
+  // ── lock order ─────────────────────────────────────────────────────────────
+
+  describe("lock order", () => {
+    it("an AI launch holds the launch lock while it is still waiting for the attacker's row (lock first, then rows)", async () => {
+      process.env.AI_LAUNCH_ATOMIC = "true";
+      const ai = await aiPlayer("vanguard");
+      const [t] = await targets(1);
+      const holder = await pool.connect();
+      try {
+        await holder.query("BEGIN");
+        await holder.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [ai]);
+        const launch = storage.deployAttack(action(ai, t), launchOpts()).then(() => "launched", (e: Error) => e.message);
+        await wait(300); // the launch is blocked on the row lock; if it takes its locks in the right order it already holds the advisory lock
+        const held = await pool.query(
+          "SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND granted AND ((classid::bigint << 32) | objid::bigint) = $1::bigint",
+          [AI_LAUNCH_ADVISORY_KEY],
+        );
+        expect(held.rows[0].n).toBe(1);
+        await holder.query("COMMIT");
+        expect(await launch).toBe("launched");
+      } finally {
+        await holder.query("ROLLBACK").catch(() => {});
+        holder.release();
+      }
+    });
+
+    it("cross-faction launches (each faction attacks another's plots, in a ring) never deadlock and every refusal is clean", async () => {
+      process.env.AI_LAUNCH_ATOMIC = "true";
+      await slowBattleInserts(30);
+      try {
+        const n = 6;
+        const ids: string[] = [];
+        const plots: string[][] = [];
+        for (let i = 0; i < n; i++) {
+          ids.push(await aiPlayer(`ring${i}`));
+          plots.push([await parcel(ids[i], "ai", 40 + i, 40), await parcel(ids[i], "ai", 40 + i, 41), await parcel(ids[i], "ai", 40 + i, 42)]);
+        }
+        const calls: Promise<unknown>[] = [];
+        for (let i = 0; i < n; i++) for (const t of plots[(i + 1) % n]) calls.push(storage.deployAttack(action(ids[i], t), launchOpts()));
+        const results = await Promise.allSettled(calls);
+        const errors = results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => String(r.reason?.message ?? r.reason));
+        const code = (r: PromiseRejectedResult) => (r.reason as { code?: string; cause?: { code?: string } })?.code ?? (r.reason as { cause?: { code?: string } })?.cause?.code;
+        const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        expect(rejected.filter((r) => code(r) === "40P01")).toHaveLength(0);
+        expect(errors.filter((m) => /deadlock/i.test(m))).toHaveLength(0);
+        // Every non-launch is a clean refusal, not a thrown surprise.
+        expect(errors.filter((m) => !/^AI launch refused: |already under attack/.test(m))).toEqual([]);
+        // One launch per faction (the per-faction cap), and the world total is within its cap.
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(n);
+        expect(await count("SELECT count(*) FROM battles WHERE status = 'pending'")).toBe(n);
+      } finally {
+        await stopSlowing();
+      }
+    }, 60_000);
   });
 
   // ── 3. one battle per operation id ──────────────────────────────────────────

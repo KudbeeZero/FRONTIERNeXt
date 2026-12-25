@@ -10,7 +10,7 @@
  *   - the in-transaction verdict (`judgeAtomicLaunch`) is `authorizeAttack` from shared/aiGovernance itself, narrowed to
  *     the three rules that depend on state another launch can change: the attacker's cooldown, its in-flight cap and the
  *     global in-flight cap. The numbers are MILITARY_POLICY's; none is re-typed here;
- *   - one transaction-scoped advisory lock, `AI_LAUNCH_LOCK_KEY`, orders every AI launch. It is taken BEFORE any row lock
+ *   - one transaction-scoped advisory lock, `AI_LAUNCH_ADVISORY_KEY`, orders every AI launch. It is taken BEFORE any row lock
  *     and human attacks never take it, so a human attack never waits on it and the lock order cannot deadlock.
  *
  * Why one key and not one per faction: the per-faction cap is already serialised by the attacker's row lock, but the
@@ -25,8 +25,15 @@ export function atomicLaunchEnabled(env: Record<string, string | undefined> = pr
   return env.AI_LAUNCH_ATOMIC === "true";
 }
 
-/** The one advisory-lock key that orders AI launches (a fixed bigint; see the file header). */
-export const AI_LAUNCH_LOCK_KEY = 7_410_001_001;
+/**
+ * The one advisory-lock key that orders AI launches. It guards the count-then-insert of in-flight battles: two AI launches
+ * must not both read "a slot is free" before either commits. It is GLOBAL (one key, not one per faction) because the global
+ * in-flight cap spans every faction; the attacker's row lock already serialises a single faction, but only a shared key
+ * makes the world count exact. Taken with pg_advisory_xact_lock (released at commit or rollback, never the session form) as
+ * the FIRST statement of an AI launch's transaction, before any row lock; human attacks never take it.
+ * grep pg_advisory: no other key in the package.
+ */
+export const AI_LAUNCH_ADVISORY_KEY = 7_410_001_001;
 
 /** Server-only launch options: the second parameter of `deployAttack`. Never part of `AttackAction`. */
 export interface AiLaunchOptions {

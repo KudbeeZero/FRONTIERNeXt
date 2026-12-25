@@ -160,7 +160,7 @@ import {
 } from "@shared/schema";
 import { seedDatabase } from "./seeder";
 import { runAITurn as runAITurnFn } from "./ai-engine";
-import { AI_LAUNCH_LOCK_KEY, atomicLaunchEnabled, judgeAtomicLaunch, type AiLaunchOptions } from "../engine/ai/atomicLaunch";
+import { AI_LAUNCH_ADVISORY_KEY, atomicLaunchEnabled, judgeAtomicLaunch, type AiLaunchOptions } from "../engine/ai/atomicLaunch";
 import { buildBattleNote } from "../services/chain/battleNotes";
 import { buildNarrative, detectMilestone } from "../engine/narrative/commentator";
 import type { IStorage } from "./interface";
@@ -1591,6 +1591,13 @@ export class DbStorage implements IStorage {
   async deployAttack(action: AttackAction, aiLaunch?: AiLaunchOptions): Promise<Battle> {
     await this.initialize();
     const atomic = atomicLaunchEnabled();
+    // Whether the attacker is an AI is read BEFORE the transaction (the column never changes), so that the launch lock can
+    // be the very first statement inside it.
+    let attackerIsAi = false;
+    if (atomic) {
+      const [who] = await this.db.select({ isAi: playersTable.isAi }).from(playersTable).where(eq(playersTable.id, action.attackerId));
+      attackerIsAi = !!who?.isAi;
+    }
     return this.db.transaction(async (tx) => {
       // ── AI-01 (AI_LAUNCH_ATOMIC): an AI launch is serialised, then judged from locked state ──────────────────────
       // Off, none of this runs and the AI keeps the exemptions below (main's behaviour). On: an AI attacker must carry
@@ -1599,11 +1606,10 @@ export class DbStorage implements IStorage {
       // Human attacks never take it.
       let launch: AiLaunchOptions | undefined;
       if (atomic) {
-        const [who] = await tx.select({ isAi: playersTable.isAi }).from(playersTable).where(eq(playersTable.id, action.attackerId));
-        if (who?.isAi) {
+        if (attackerIsAi) {
           if (!aiLaunch) throw new Error("AI launches must carry launch options (AI_LAUNCH_ATOMIC)");
           launch = aiLaunch;
-          await tx.execute(sql`SELECT pg_advisory_xact_lock(${AI_LAUNCH_LOCK_KEY})`);
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(${AI_LAUNCH_ADVISORY_KEY})`);
         } else if (aiLaunch) {
           throw new Error("Launch options are server-only and apply to AI attackers only");
         }
@@ -1633,7 +1639,9 @@ export class DbStorage implements IStorage {
       // counts taken inside the launch lock. The constitution's own verdict (authorizeAttack, narrowed to those rules).
       const launchNow = launch ? (launch.now ?? Date.now()) : 0;
       if (launch) {
-        const pending = and(eq(battlesTable.status, "pending"));
+        // "In flight" is what the engine counts (getActiveBattles): pending and not yet due. A row left pending past its
+        // resolve time (a lagging or crashed resolver) must not pin a faction at its cap while the engine sees it free.
+        const pending = and(eq(battlesTable.status, "pending"), gt(battlesTable.resolveTs, launchNow));
         const [[mine], [world]] = await Promise.all([
           tx.select({ n: sql<number>`count(*)::int` }).from(battlesTable).where(and(pending, eq(battlesTable.attackerId, attackerRow.id))),
           tx.select({ n: sql<number>`count(*)::int` }).from(battlesTable)
