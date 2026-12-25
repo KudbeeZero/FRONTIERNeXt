@@ -13,6 +13,7 @@ import {
   introProgress,
   introSeen,
   markIntroSeen,
+  factionCardBeneath,
   INTRO_DURATION_MS,
 } from "@/lib/introCinematic";
 import { setFirstEntryOverlay } from "@/lib/firstEntry";
@@ -65,11 +66,23 @@ export function IntroCinematic() {
   const planetY = 120 - eased * 120;
   const titleOn = phase === "title";
 
-  // A click anywhere on the intro ends it. The intro is opaque and covers the faction picker for its
-  // whole run, so without this a player's click on a card was swallowed and nothing happened (audit C1).
+  // A click anywhere on the intro ends it, and a click over a faction card also picks that card, so one click both
+  // dismisses the intro and selects the faction (audit C1; owner 2026-12-25). The intro is opaque and covers the
+  // faction picker for its whole run; before this, a player's click on a card was swallowed.
+  const onLayerClick = (e: { clientX?: number; clientY?: number; currentTarget?: unknown }) => {
+    const card = factionCardBeneath(
+      typeof document === "undefined" ? undefined : document,
+      e.currentTarget as { style: { pointerEvents: string } } | undefined,
+      Number(e.clientX),
+      Number(e.clientY),
+    );
+    finish();
+    card?.click();
+  };
+
   return (
     <div
-      onClick={finish}
+      onClick={onLayerClick}
       style={{
         position: "fixed", inset: 0, zIndex: 300, overflow: "hidden", cursor: "pointer",
         background: "radial-gradient(circle at 50% 120%, #0a1230 0%, #050818 55%, #01030a 100%)",
@@ -125,7 +138,7 @@ export function IntroCinematic() {
           <div style={{ height: "100%", width: `${Math.round(p * 100)}%`, background: "linear-gradient(90deg,#4fc3f7,#a78bfa)" }} />
         </div>
         <button
-          onClick={finish}
+          onClick={(e) => { e.stopPropagation(); finish(); }}
           style={{
             background: "transparent", border: "1px solid rgba(120,150,210,0.4)", borderRadius: 7,
             padding: "6px 16px", color: "rgba(180,205,255,0.8)", fontSize: 11, letterSpacing: "0.14em",

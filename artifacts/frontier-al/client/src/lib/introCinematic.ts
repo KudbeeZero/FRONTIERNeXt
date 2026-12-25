@@ -36,3 +36,26 @@ export function markIntroSeen(): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(INTRO_KEY, "1");
 }
+
+/**
+ * The faction card under a click on the intro overlay, or null. The overlay is opaque to pointer events, so it is
+ * made transparent only for this one hit test and restored at once. Only a faction card counts: the click can never
+ * reach any other control beneath the intro (the join button, for instance).
+ */
+export function factionCardBeneath(
+  doc: { elementFromPoint(x: number, y: number): unknown } | undefined,
+  overlay: { style: { pointerEvents: string } } | null | undefined,
+  x: number,
+  y: number,
+): { click(): void } | null {
+  if (!doc || !overlay || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const previous = overlay.style.pointerEvents;
+  overlay.style.pointerEvents = "none";
+  try {
+    const hit = doc.elementFromPoint(x, y) as { closest?: (selector: string) => unknown } | null;
+    const card = hit?.closest?.("button.faction-card") as { click?: () => void } | null | undefined;
+    return card && typeof card.click === "function" ? (card as { click(): void }) : null;
+  } finally {
+    overlay.style.pointerEvents = previous;
+  }
+}
