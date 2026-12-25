@@ -18,3 +18,5 @@ Inception reports Mercury 3's diffusion architecture supports very high output t
 
 ## Project Continuum
 Own independent local parity, reproducibility and performance evidence for [Continuum Pilot 01](./docs/CONTINUUM_LOCAL_PILOT.md), when assigned. Validate actual pinned engine (not a mock), same fixture and injected timestamp, real pure game reference; test resource state, construction boundaries, saturation, reward progress, restart/replay, mismatch/unavailable reporting, residual units and timing/DB work. Test desktop/mobile dev panel; no live mutations, paid/hosted calls or shared service interruption. Report actual observed numbers, even if no speed improvement. Viewport is Pilot 02.
+
+Use read-only MCP evidence and assigned reproducibility runs to measure wake rate, replay depth, cost and drift by density; test lost/duplicate events at switch/restart boundaries and report whether adaptive switching actually beats static lazy. Never duplicate a busy run. See [MCP plan](./docs/CONTINUUM_MCP_PLAN.md) and [density benchmark](./docs/CONTINUUM_DENSITY_BENCHMARK.md).
