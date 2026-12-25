@@ -26,8 +26,8 @@ const NOT_GAME_EVENTS: Record<string, string> = {
 
 /** A write call, up to (not including) the "{" of the event object. Covers addEvent, insert(...).values([{), x.push({ for any
  *  array named *events / *Events, and a GameEvent-typed literal. */
-const WRITE_START = /(?:\baddEvent\(\s*|insert\(\s*(?:\w+\.)?(?:gameEvents|gameEventsTable)\s*\)\s*\.values\(\s*\[?\s*|\b\w*[eE]vents\.push\(\s*|:\s*GameEvent\s*=\s*)(?=\{)/g;
-const FINDS_A_WRITE = /\baddEvent\(|insert\(\s*(?:\w+\.)?(?:gameEvents|gameEventsTable)\s*\)|\b\w*[eE]vents\.push\(/;
+const WRITE_START = /(?:\baddEvent\(\s*|insert\(\s*(?:\w+\.)?(?:gameEvents|gameEventsTable)\s*\)\s*\.values\(\s*(?:\[\s*)?|[eE]vents\.push\(\s*|:\s*GameEvent\s*=\s*)(?=\{)/g;
+const FINDS_A_WRITE = /\baddEvent\(|insert\(\s*(?:\w+\.)?(?:gameEvents|gameEventsTable)\s*\)|[eE]vents\.push\(/;
 
 /** The object literal that starts at src[open] === "{", skipping strings, templates and comments. */
 export function objectLiteral(src: string, open: number): string {
@@ -54,7 +54,7 @@ export function parseWrites(src: string): EventWrite[] {
   return [...src.matchAll(WRITE_START)].map((m) => {
     const open = m.index + m[0].length;
     const body = objectLiteral(src, open);
-    const player = body.match(/\bplayerId(?::\s*([^,\n}]+))?\s*[,}\n]/);
+    const player = body.match(/\bplayerId(?!\w)(?::\s*([^\s,}][^,\n}]*))?/);
     return {
       index: m.index,
       line: src.slice(0, m.index).split("\n").length,
@@ -135,7 +135,7 @@ describe("human presence events: the allow-list is complete", () => {
   });
 
   it("the two sets together are exactly the GameEvent types of shared/schema.ts", () => {
-    const union = read("shared/schema.ts").match(/interface GameEvent \{[\s\S]*?\btype:\s*((?:"[a-z_]+"\s*\|?\s*)+);/);
+    const union = read("shared/schema.ts").match(/interface GameEvent \{[\s\S]*?\btype:\s*("[a-z_]+"(?:\s*\|\s*"[a-z_]+")*)\s*;/);
     expect(union, "GameEvent.type union not found").not.toBeNull();
     const schemaTypes = [...union![1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort();
     expect([...included, ...excluded].sort()).toEqual(schemaTypes);
