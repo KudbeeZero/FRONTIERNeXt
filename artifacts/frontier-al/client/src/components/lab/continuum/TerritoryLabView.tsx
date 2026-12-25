@@ -9,7 +9,10 @@ interface Props {
   onSelect: (selection: Selection) => void;
 }
 
-function Frame({ children }: { children: React.ReactNode }) {
+export function Frame({ children, view = "runs" }: { children: React.ReactNode; view?: "runs" | "performance" }) {
+  const tab = (name: "runs" | "performance", href: string, label: string) => (
+    <a href={href} aria-current={view === name ? "page" : undefined} className={`rounded border px-3 py-1.5 ${view === name ? "border-sky-400 bg-sky-500/20" : "border-border"}`}>{label}</a>
+  );
   return (
     <main className="min-h-screen bg-background text-foreground" data-testid="lab-page">
       <div className="sticky top-0 z-10 border-b border-amber-500/60 bg-amber-500/15 px-3 py-2 text-center">
@@ -19,6 +22,10 @@ function Frame({ children }: { children: React.ReactNode }) {
         <header>
           <h1 className="font-display text-lg uppercase tracking-wide sm:text-2xl">Continuum Lab · Territory</h1>
           <p className="text-sm text-muted-foreground">Local developer page. It shows recorded comparisons only and starts no computation.</p>
+          <nav aria-label="Lab views" className="mt-2 flex gap-2 text-sm">
+            {tab("runs", "/lab/continuum", "Correctness runs")}
+            {tab("performance", "/lab/continuum?view=performance", "Performance")}
+          </nav>
         </header>
         {children}
         <p data-testid="lab-footnote" className="pt-2 text-xs text-muted-foreground">{LAB_FOOTNOTE}</p>
