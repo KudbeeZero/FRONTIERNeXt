@@ -15,6 +15,7 @@ import {
   markIntroSeen,
   INTRO_DURATION_MS,
 } from "@/lib/introCinematic";
+import { setFirstEntryOverlay } from "@/lib/firstEntry";
 
 export function IntroCinematic() {
   const [visible, setVisible] = useState(() => !introSeen());
@@ -44,6 +45,12 @@ export function IntroCinematic() {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  // While the intro plays, the Commander ceremony waits (lib/firstEntry).
+  useEffect(() => {
+    setFirstEntryOverlay("intro", visible);
+    return () => setFirstEntryOverlay("intro", false);
   }, [visible]);
 
   if (!visible) return null;

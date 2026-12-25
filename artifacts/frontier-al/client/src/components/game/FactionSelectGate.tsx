@@ -14,6 +14,7 @@
  */
 import { useNetworkName } from "@/hooks/useNetworkName";
 import { useEffect, useState } from "react";
+import { setFirstEntryOverlay } from "@/lib/firstEntry";
 import { Mail, Wallet, ChevronsRight, ChevronsLeft } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { PLAYER_FACTIONS, chosenFaction, chooseFaction, nextFactionSync, asPlayerFactionId, shouldShowFactionGate } from "@/lib/factions";
@@ -85,6 +86,12 @@ export function FactionSelectGate() {
       window.removeEventListener("pointerdown", start);
       stopAmbientHum();
     };
+  }, [visible]);
+
+  // While the picker is up, the Commander ceremony (a modal dialog that would block these cards) waits.
+  useEffect(() => {
+    setFirstEntryOverlay("faction", visible);
+    return () => setFirstEntryOverlay("faction", false);
   }, [visible]);
 
   if (!visible) return null;

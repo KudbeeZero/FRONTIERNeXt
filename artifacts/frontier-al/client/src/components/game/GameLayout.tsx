@@ -23,6 +23,7 @@ import { GamerTagModal } from "./GamerTagModal";
 import { PersonalCommanderCeremony } from "./commander/PersonalCommanderCeremony";
 import { createAccountCacheGuard } from "@/lib/accountCache";
 import { NAME_COMMANDER_EVENT, deferCeremony, isCeremonyDeferred, usePersonalCommander } from "@/lib/personalCommander";
+import { FIRST_ENTRY_EVENT, ceremonyMayAutoOpen, firstEntryOverlayOpen } from "@/lib/firstEntry";
 import { CommandCenterPanel } from "./CommandCenterPanel";
 import { WarRoomPanel } from "./WarRoomPanel";
 import { ArmoryPanel } from "./armory/ArmoryPanel";
@@ -292,14 +293,27 @@ export function GameLayout() {
     window.addEventListener(NAME_COMMANDER_EVENT, open);
     return () => window.removeEventListener(NAME_COMMANDER_EVENT, open);
   }, []);
-  // Offer the ceremony once, shortly after arriving, to a player who has not named a Commander and has not said "Later".
+  // Offer the ceremony once, shortly after arriving, to a player who has not named a Commander and has not said "Later",
+  // and only after the intro and the faction picker are gone: as a modal dialog it would block the picker (audit C1).
+  const [firstEntryTick, setFirstEntryTick] = useState(0);
   useEffect(() => {
-    if (!player || showGamerTag || ceremonyOpen) return;
-    if (personalCommanderQuery.data?.status !== "none" || isCeremonyDeferred(player.id)) return;
-    const timer = setTimeout(() => setCeremonyOpen(true), 2500);
+    const changed = () => setFirstEntryTick((t) => t + 1);
+    window.addEventListener(FIRST_ENTRY_EVENT, changed);
+    return () => window.removeEventListener(FIRST_ENTRY_EVENT, changed);
+  }, []);
+  useEffect(() => {
+    if (!ceremonyMayAutoOpen({
+      hasPlayer: !!player,
+      showGamerTag,
+      ceremonyOpen,
+      commanderStatus: personalCommanderQuery.data?.status,
+      deferred: !!player && isCeremonyDeferred(player.id),
+      firstEntryOverlayOpen: firstEntryOverlayOpen(),
+    })) return;
+    const timer = setTimeout(() => { if (!firstEntryOverlayOpen()) setCeremonyOpen(true); }, 2500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [player?.id, showGamerTag, personalCommanderQuery.data?.status]);
+  }, [player?.id, showGamerTag, personalCommanderQuery.data?.status, firstEntryTick]);
   const [now, setNow] = useState(() => Date.now());
   const [livePulses, setLivePulses] = useState<LivePulse[]>([]);
   const [flyRequestId, setFlyRequestId] = useState(0);
