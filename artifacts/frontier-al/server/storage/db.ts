@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { checkPlotUpgrade, applyPlotUpgrade } from "@shared/upgradeRules";
+import { lockSite } from "../territory/rateChange";
 import { saveBattleReplay, type BattleReplayRecord, getParcelAnimations } from "../services/redis";
 import type {
   LandParcel,
@@ -388,34 +389,33 @@ export class DbStorage implements IStorage {
 
   async resolveOrbitalEvent(eventId: string): Promise<void> {
     await this.initialize();
-    const now = Date.now();
-    const [row] = await this.db.select().from(orbitalEventsTable)
-      .where(eq(orbitalEventsTable.id, eventId));
-    if (!row || row.resolved) return;
+    // One transaction, holding the event: its effects and the "resolved" mark are saved together, once.
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(orbitalEventsTable)
+        .where(eq(orbitalEventsTable.id, eventId)).for("update");
+      if (!row || row.resolved) return;
 
-    // Apply gameplay effects
-    const effects = (row.effects ?? []) as OrbitalEffect[];
-    if (row.targetParcelId && effects.length > 0) {
-      for (const effect of effects) {
-        const [parcelRow] = await this.db.select().from(parcelsTable)
-          .where(eq(parcelsTable.id, row.targetParcelId));
+      const effects = (row.effects ?? []) as OrbitalEffect[];
+      if (row.targetParcelId && effects.length > 0) {
+        const site = await lockSite(tx, row.targetParcelId);
+        const [parcelRow] = await tx.select().from(parcelsTable).where(eq(parcelsTable.id, row.targetParcelId));
         if (parcelRow) {
-          // Apply yield multiplier delta (clamped to [0.1, 3.0])
-          const current = parcelRow.yieldMultiplier ?? 1.0;
-          const newYield = Math.max(0.1, Math.min(3.0, current + effect.magnitude));
-          await this.db.update(parcelsTable)
-            .set({ yieldMultiplier: newYield })
-            .where(eq(parcelsTable.id, row.targetParcelId));
-          console.log(
-            `[ORBITAL-DEBUG] resolveOrbitalEvent | effect: ${effect.type} | parcel: ${row.targetParcelId} | yield: ${current} → ${newYield}`
-          );
+          await site.settle(Date.now());
+          // Apply each yield delta in turn (clamped to [0.1, 3.0])
+          let newYield = parcelRow.yieldMultiplier ?? 1.0;
+          for (const effect of effects) {
+            const current = newYield;
+            newYield = Math.max(0.1, Math.min(3.0, current + effect.magnitude));
+            console.log(
+              `[ORBITAL-DEBUG] resolveOrbitalEvent | effect: ${effect.type} | parcel: ${row.targetParcelId} | yield: ${current} → ${newYield}`
+            );
+          }
+          await tx.update(parcelsTable).set({ yieldMultiplier: newYield }).where(eq(parcelsTable.id, row.targetParcelId));
         }
       }
-    }
 
-    await this.db.update(orbitalEventsTable)
-      .set({ resolved: true })
-      .where(eq(orbitalEventsTable.id, eventId));
+      await tx.update(orbitalEventsTable).set({ resolved: true }).where(eq(orbitalEventsTable.id, eventId));
+    });
   }
 
   async triggerOrbitalCheck(): Promise<OrbitalEvent | null> {
@@ -1390,6 +1390,7 @@ export class DbStorage implements IStorage {
     await this.initialize();
     return this.db.transaction(async (tx) => {
       await this.lockPlayers(tx, action.playerId);
+      const site = await lockSite(tx, action.parcelId);
       const [[parcelRow], [playerRow]] = await Promise.all([
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.parcelId)),
         tx.select().from(playersTable).where(eq(playersTable.id, action.playerId)),
@@ -1409,6 +1410,7 @@ export class DbStorage implements IStorage {
       const updates = applyPlotUpgrade(parcel, check.type) as Partial<typeof parcelRow>;
 
       const now = Date.now();
+      await site.settle(now); // yield and richness set the base's production
       await Promise.all([
         tx.update(parcelsTable).set(updates).where(eq(parcelsTable.id, parcel.id)),
         tx.update(playersTable)
@@ -1433,6 +1435,7 @@ export class DbStorage implements IStorage {
     await this.initialize();
     return this.db.transaction(async (tx) => {
       await this.lockPlayers(tx, action.playerId);
+      const site = await lockSite(tx, action.parcelId);
       const [[parcelRow], [playerRow]] = await Promise.all([
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.parcelId)),
         tx.select().from(playersTable).where(eq(playersTable.id, action.playerId)),
@@ -1496,6 +1499,7 @@ export class DbStorage implements IStorage {
       const newFpd = calculateAscendPerDay(newImprovements);
 
       const now = Date.now();
+      await site.settle(now); // a data centre raises the yield
       await Promise.all([
         tx.update(parcelsTable)
           .set({ improvements: newImprovements, defenseLevel: newDefense, storageCapacity: newCapacity, yieldMultiplier: newYieldMult, ascendPerDay: newFpd })
@@ -1902,6 +1906,7 @@ export class DbStorage implements IStorage {
     await this.initialize();
     return this.db.transaction(async (tx) => {
       await this.lockPlayers(tx, action.playerId);
+      const site = action.attackType === "sabotage" ? await lockSite(tx, action.targetParcelId) : null;
       const [[playerRow], [targetRow]] = await Promise.all([
         tx.select().from(playersTable).where(eq(playersTable.id, action.playerId)),
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.targetParcelId)),
@@ -1980,6 +1985,7 @@ export class DbStorage implements IStorage {
         : [...player.specialAttacks, { type: action.attackType, lastUsedTs: Date.now() }];
 
       const now = Date.now();
+      await site?.settle(now); // sabotage halves production from now on, not what was already produced
       await Promise.all([
         ...(Object.keys(targetUpdates).length > 0
           ? [tx.update(parcelsTable).set(targetUpdates).where(eq(parcelsTable.id, target.id))]
@@ -3110,6 +3116,8 @@ export class DbStorage implements IStorage {
 
     return this.db.transaction(async (tx) => {
       await this.lockPlayers(tx, playerId);
+      const [target] = await tx.select({ id: parcelsTable.id }).from(parcelsTable).where(eq(parcelsTable.plotId, plotId)).limit(1);
+      const site = target ? await lockSite(tx, target.id) : null;
       const [[parcelRow], [playerRow]] = await Promise.all([
         tx.select().from(parcelsTable).where(eq(parcelsTable.plotId, plotId)).limit(1),
         tx.select().from(playersTable).where(eq(playersTable.id, playerId)).limit(1),
@@ -3158,6 +3166,7 @@ export class DbStorage implements IStorage {
       }
 
       const now = Date.now();
+      await site?.settle(now); // biome and yield set the base's production
       const prevTerraformLevel = (parcelRow as any).terraformLevel ?? 0;
       const prevMetadataVersion = (parcelRow as any).metadataVersion ?? 1;
       const prevVisualRevision = (parcelRow as any).visualStateRevision ?? 0;

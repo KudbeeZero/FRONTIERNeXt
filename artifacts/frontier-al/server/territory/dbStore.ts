@@ -48,7 +48,7 @@ const plotColumns = {
 
 const toPlot = (r: Omit<PlotRow, "biome"> & { biome: string }): PlotRow => ({ ...r, biome: r.biome as BiomeType });
 
-function toBase(r: typeof territoryBases.$inferSelect): BaseRow {
+export function toBase(r: typeof territoryBases.$inferSelect): BaseRow {
   return {
     ownerId: r.ownerId,
     state: {
@@ -126,10 +126,11 @@ export class DbTerritoryStore implements TerritoryStore {
   async mutate<T>(playerId: string, parcelId: string, fn: (ctx: MutateContext) => Mutation<T>): Promise<T> {
     return this.db.transaction(async (tx) => {
       const { player, meta } = await this.lockPlayer(tx, playerId);
+      // The base first: a yield, richness or biome change holds its lock (rateChange.ts), so the plot read after it is current.
+      const [baseRow] = await tx.select().from(territoryBases).where(eq(territoryBases.parcelId, parcelId)).for("update");
       const [plotRow] = await tx.select(plotColumns).from(parcelsTable).where(eq(parcelsTable.id, parcelId));
       if (!plotRow) throw new TerritoryError("Plot not found", 404);
       if (plotRow.ownerId !== playerId) throw new TerritoryError("You don't own this territory", 403);
-      const [baseRow] = await tx.select().from(territoryBases).where(eq(territoryBases.parcelId, parcelId)).for("update");
 
       const [{ unopened }] = await tx
         .select({ unopened: sql<number>`count(*)::int` })
