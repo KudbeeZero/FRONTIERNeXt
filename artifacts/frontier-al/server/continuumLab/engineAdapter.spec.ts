@@ -1,0 +1,171 @@
+/**
+ * Continuum Lab engine adapter. The reference side is Frontier's real settle(). Every "engine" in this file is a
+ * STUB process written to a temp folder (no external engine code is involved): stubs prove the adapter's
+ * reconciliation, refusal and failure handling, not anything about the real engine. The real engine is exercised
+ * only by script/continuum-lab-record.ts.
+ */
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { settle, terrainOf } from "@shared/territory";
+import { evaluateLabRun } from "@shared/continuumLab";
+import { LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
+import { engineInput, exactMicro, floatToDecimal, microToDecimal, runExperiment, ENGINE_ENTRY } from "./engineAdapter";
+import { LAB_EXPERIMENTS } from "./experiments";
+import { readRecordedRuns, recordedRunSource } from "./recordedRuns";
+
+const APP = "a".repeat(40);
+const ENG = "e".repeat(40);
+const dirs: string[] = [];
+afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
+
+/** A stub engine: a script at ENGINE_ENTRY that ignores its input and answers `body` (or misbehaves). */
+function stubEngine(script: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "lab-stub-"));
+  dirs.push(dir);
+  mkdirSync(join(dir, "directive-008-territory"), { recursive: true });
+  writeFileSync(join(dir, ENGINE_ENTRY), `process.stdin.resume(); process.stdin.on("end", () => { ${script} });`);
+  return dir;
+}
+const answer = (o: object) => stubEngine(`process.stdout.write(${JSON.stringify(JSON.stringify(o))});`);
+
+const ONE_HOUR = LAB_EXPERIMENTS.find((e) => e.id === "ex-constant-rate-1h")!;
+/** What a correct engine reports for ONE_HOUR, hand-computed: 40 + 376.32, 25 + 432, 5 + 47.04, 30 + 150, 0. */
+const correct = (over: object = {}, state: object = {}) => ({
+  schema: "continuum-territory-output/1", engineMode: "stub", engineSha: ENG, engineTreeClean: true, runtimeUnmodified: true,
+  computeMs: "0.5", processed: true, unsupported: ["rewardProgress"],
+  state: {
+    stockMicro: { iron: "416320000", fuel: "457000000", crystal: "52040000", food: "180000000", research: "0" },
+    buildings: { headquarters: 3, mine: 1, farm: 1, power_plant: 1, warehouse: 3, research_facility: 0 },
+    construction: null, accruedAtMs: String(ONE_HOUR.t0Ms + 3_600_000), ...state,
+  },
+  ...over,
+});
+
+describe("exact conversions", () => {
+  it("float64 to its shortest decimal, micro-units to scale 6, and exact micro products only", () => {
+    expect(floatToDecimal(416.32)).toEqual({ value: "416.32", scale: 2 });
+    expect(floatToDecimal(-0)).toEqual({ value: "0", scale: 0 });
+    expect(() => floatToDecimal(1e-7)).toThrow();
+    expect(microToDecimal("416320000")).toEqual({ value: "416.320000", scale: 6 });
+    expect(microToDecimal("5")).toEqual({ value: "0.000005", scale: 6 });
+    expect(exactMicro(6.272, 1440n)).toBe("9031680000");
+    expect(exactMicro(0.44800000000000006, 1440n)).toBeNull();
+  });
+});
+
+describe("inputs: explicit, documented units, never rounded", () => {
+  it("maps the base into integer micro-units per day and hour-grid instants", () => {
+    const p = engineInput(ONE_HOUR);
+    expect("input" in p && p.input).toMatchObject({
+      schema: "continuum-territory-input/1",
+      targetMs: String(ONE_HOUR.t0Ms + 3_600_000),
+      ratesMicroPerDay: { iron: "9031680000", fuel: "10368000000", crystal: "1128960000", food: "3600000000", research: "0" },
+      capMicro: "1900000000",
+      stockMicro: { iron: "40000000", fuel: "25000000", crystal: "5000000", food: "30000000", research: "0" },
+    });
+  });
+
+  it("a float rate that is not exact in micro-units makes the run UNSUPPORTED, before any engine runs", async () => {
+    const ex = { ...ONE_HOUR, id: "ex-inexact", terrain: terrainOf("tundra", 7, 1) };
+    const run = await runExperiment(ex, { engineDir: answer(correct()), appSha: APP });
+    expect(run.status).toBe("UNSUPPORTED");
+    expect(run.continuum.unavailableReason).toMatch(/not exact/);
+    expect(evaluateLabRun(run).verdict).toBe("UNSUPPORTED");
+  });
+});
+
+describe("the reference side is Frontier's real settle()", () => {
+  it("reports exactly what settle() returns", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: undefined, appSha: APP });
+    const s = settle(ONE_HOUR.start, ONE_HOUR.terrain, ONE_HOUR.t0Ms + 3_600_000);
+    for (const r of ["iron", "fuel", "crystal", "food", "research"] as const) {
+      expect(run.reference.state!.stock[r]).toEqual(floatToDecimal(s.stock[r]));
+    }
+    expect(run.reference.provenance).toBe("real-engine");
+    expect(run.reference.engine).toBe("frontier-settle");
+  });
+});
+
+describe("engine outcomes, each a valid continuum-lab/1 run (STUB engines)", () => {
+  it("no engine configured: UNAVAILABLE", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: undefined, appSha: APP });
+    expect(run.status).toBe("UNAVAILABLE");
+    expect(evaluateLabRun(run).verdict).toBe("UNAVAILABLE");
+  });
+
+  it("engine too slow: TIMEOUT", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: stubEngine("setTimeout(() => {}, 10000);"), appSha: APP, timeoutMs: 300 });
+    expect(run.status).toBe("TIMEOUT");
+    expect(evaluateLabRun(run).verdict).toBe("TIMEOUT");
+  });
+
+  it("engine crashes, or answers garbage: FAILED", async () => {
+    for (const dir of [stubEngine("process.exit(1);"), stubEngine(`process.stdout.write("not json");`)]) {
+      const run = await runExperiment(ONE_HOUR, { engineDir: dir, appSha: APP });
+      expect(run.status).toBe("FAILED");
+      expect(evaluateLabRun(run).verdict).toBe("FAILED");
+    }
+  });
+
+  it("all 13 modelled fields exact, reward progress unsupported: UNSUPPORTED, never a PASS", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: answer(correct()), appSha: APP });
+    expect(run.status).toBe("UNSUPPORTED");
+    expect(run.parity).toEqual({ compared: 14, exact: 13, differing: 0, unsupported: 1 });
+    expect(run.diffs).toEqual([expect.objectContaining({ path: "rewardProgress", kind: "unsupported", continuum: null })]);
+    expect(run.continuum.engineSha).toBe(ENG);
+    expect(evaluateLabRun(run).verdict).toBe("UNSUPPORTED");
+  });
+
+  it("one micro-unit of iron off: MISMATCH with the exact raw residual", async () => {
+    const off = correct({}, { stockMicro: { ...correct().state.stockMicro, iron: "416320001" } });
+    const run = await runExperiment(ONE_HOUR, { engineDir: answer(off), appSha: APP });
+    expect(run.status).toBe("MISMATCH");
+    expect(run.diffs[0]).toMatchObject({ path: "stock.iron", kind: "numeric", rawResidual: "0.000001" });
+    expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
+  });
+
+  it("an engine that omits reward progress without listing it is still UNSUPPORTED (never assumed)", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: answer(correct({ unsupported: [] })), appSha: APP });
+    expect(run.unsupported).toContain("rewardProgress");
+    expect(run.status).toBe("UNSUPPORTED");
+  });
+
+  it("a dirty engine tree or a modified runtime records no engineSha, so it can never pass", async () => {
+    for (const o of [correct({ engineTreeClean: false }), correct({ runtimeUnmodified: false })]) {
+      const run = await runExperiment(ONE_HOUR, { engineDir: answer(o), appSha: APP });
+      expect(run.continuum.engineSha).toBeNull();
+    }
+  });
+
+  it("an engine that refuses the semantics (construction inside the window): UNSUPPORTED with its reason", async () => {
+    const ex = LAB_EXPERIMENTS.find((e) => e.id === "ex-construction-boundary-24h")!;
+    const refuse = answer({ schema: "continuum-territory-output/1", engineSha: ENG, engineTreeClean: true, runtimeUnmodified: true, processed: false, unsupported: ["construction-boundary"], reason: "a construction completes inside the window" });
+    const run = await runExperiment(ex, { engineDir: refuse, appSha: APP });
+    expect(run.status).toBe("UNSUPPORTED");
+    expect(run.unsupported).toEqual(["construction-boundary"]);
+    expect(evaluateLabRun(run).verdict).toBe("UNSUPPORTED");
+  });
+
+  it("a malformed reported decimal is FAILED, not crashed", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: answer(correct({ unsupported: [] }, { rewardProgress: "1e-3" })), appSha: APP });
+    expect(run.status).toBe("FAILED");
+    expect(evaluateLabRun(run).verdict).toBe("FAILED");
+  });
+});
+
+describe("recorded runs are served next to the TEST FIXTURE runs, never mixed", () => {
+  it("serves valid experiment files first, ignores invalid and fixture-kind files, and reports the engine", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "lab-runs-"));
+    dirs.push(dir);
+    const run = await runExperiment(ONE_HOUR, { engineDir: answer(correct()), appSha: APP });
+    writeFileSync(join(dir, `${run.runId}.json`), JSON.stringify(run));
+    writeFileSync(join(dir, "lab-broken.json"), "{ nope");
+    writeFileSync(join(dir, `${LAB_TEST_FIXTURE_RUNS[0].runId}.json`), JSON.stringify(LAB_TEST_FIXTURE_RUNS[0]));
+    expect(readRecordedRuns(dir).map((r) => r.runId)).toEqual(["lab-ex-constant-rate-1h"]);
+    const source = recordedRunSource(dir);
+    expect(source.runs().map((r) => r.runId)).toEqual(["lab-ex-constant-rate-1h", ...LAB_TEST_FIXTURE_RUNS.map((r) => r.runId)]);
+    expect(source.engine()).toMatchObject({ available: true, provenance: "real-engine", engineSha: ENG });
+  });
+});

@@ -22,6 +22,7 @@ import {
 } from "@shared/continuumLab";
 import { LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
 import { isLocalRequest } from "../config/environment";
+import { labRunSourceFromEnv } from "./recordedRuns";
 
 type Env = Record<string, string | undefined>;
 
@@ -95,8 +96,10 @@ export function createContinuumLabRouter(opts: { env?: () => Env; source: LabRun
   return router;
 }
 
-export function registerContinuumLabRoutes(app: Express, source: LabRunSource = fixtureRunSource()): void {
-  app.use("/api/dev/continuum", createContinuumLabRouter({ source }));
+/** Default source: recorded runs from CONTINUUM_LAB_RUNS_DIR plus the TEST FIXTURE runs, or the fixtures alone. */
+export function registerContinuumLabRoutes(app: Express, source?: LabRunSource): void {
+  const resolved = source ?? labRunSourceFromEnv(process.env);
+  app.use("/api/dev/continuum", createContinuumLabRouter({ source: resolved }));
 }
 
 /** The standalone preview's port: 5110 unless set, never the shared game port. */
