@@ -30,6 +30,8 @@ import BattlePlannerPage from "@/pages/battle-planner";
 const AdminDashboard = lazy(() => import("@/pages/admin"));
 // Internal Mission Control dashboard — informational only, no wallet/chain.
 const MissionControl = lazy(() => import("@/pages/MissionControl"));
+// Continuum Lab (local developer page, off unless the server enables it). No wallet, no HUD.
+const ContinuumLab = lazy(() => import("@/components/lab/continuum/TerritoryLabPage"));
 
 function App() {
   const [location] = useLocation();
@@ -55,6 +57,11 @@ function App() {
               <Route path="/mission-control">
                 <Suspense fallback={null}>
                   <MissionControl />
+                </Suspense>
+              </Route>
+              <Route path="/lab/continuum">
+                <Suspense fallback={null}>
+                  <ContinuumLab />
                 </Suspense>
               </Route>
               <Route path="/admin">
