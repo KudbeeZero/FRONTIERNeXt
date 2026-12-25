@@ -160,6 +160,7 @@ import {
 } from "@shared/schema";
 import { seedDatabase } from "./seeder";
 import { runAITurn as runAITurnFn } from "./ai-engine";
+import { AI_LAUNCH_ADVISORY_KEY, atomicLaunchEnabled, judgeAtomicLaunch, type AiLaunchOptions } from "../engine/ai/atomicLaunch";
 import { buildBattleNote } from "../services/chain/battleNotes";
 import { buildNarrative, detectMilestone } from "../engine/narrative/commentator";
 import type { IStorage } from "./interface";
@@ -1587,19 +1588,73 @@ export class DbStorage implements IStorage {
     });
   }
 
-  async deployAttack(action: AttackAction): Promise<Battle> {
+  async deployAttack(action: AttackAction, aiLaunch?: AiLaunchOptions): Promise<Battle> {
     await this.initialize();
+    const atomic = atomicLaunchEnabled();
+    // Whether the attacker is an AI is read BEFORE the transaction (the column never changes), so that the launch lock can
+    // be the very first statement inside it.
+    let attackerIsAi = false;
+    if (atomic) {
+      const [who] = await this.db.select({ isAi: playersTable.isAi }).from(playersTable).where(eq(playersTable.id, action.attackerId));
+      attackerIsAi = !!who?.isAi;
+    }
     return this.db.transaction(async (tx) => {
+      // ── AI-01 (AI_LAUNCH_ATOMIC): an AI launch is serialised, then judged from locked state ──────────────────────
+      // Off, none of this runs and the AI keeps the exemptions below (main's behaviour). On: an AI attacker must carry
+      // server-only launch options, a human must not, and an AI launch takes the one launch lock BEFORE any row lock
+      // (lock order is always: launch lock, then rows), so two launches can never both count the same free slot.
+      // Human attacks never take it.
+      let launch: AiLaunchOptions | undefined;
+      if (atomic) {
+        if (attackerIsAi) {
+          if (!aiLaunch) throw new Error("AI launches must carry launch options (AI_LAUNCH_ATOMIC)");
+          launch = aiLaunch;
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(${AI_LAUNCH_ADVISORY_KEY})`);
+        } else if (aiLaunch) {
+          throw new Error("Launch options are server-only and apply to AI attackers only");
+        }
+      }
       const [[attackerRow], [targetRow]] = await Promise.all([
         tx.select().from(playersTable).where(eq(playersTable.id, action.attackerId)).for("update"),
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.targetParcelId)),
       ]);
       if (!attackerRow || !targetRow) throw new Error("Invalid attacker or target");
 
+      // The operation id is the battle id (a primary key), so a retried launch is a replay, not a second battle.
+      // Checked under the launch lock and the attacker's row lock, before anything else is read or written.
+      if (launch) {
+        const [seen] = await tx.select().from(battlesTable).where(eq(battlesTable.id, launch.operationId));
+        if (seen) {
+          if (seen.attackerId !== attackerRow.id) throw new Error("Operation id already names another attacker's battle");
+          // A replay must be the SAME launch: a reused id aimed at a different parcel is a caller bug, never a silent success.
+          if (seen.targetParcelId !== action.targetParcelId) throw new Error("Operation id already names a launch against another target");
+          return rowToBattle(seen);
+        }
+      }
+
       const attacker = rowToPlayer(attackerRow, []);
       const target   = rowToParcel(targetRow);
       if (target.ownerId === attacker.id) throw new Error("Cannot attack your own territory");
       if (target.activeBattleId) throw new Error("Territory is already under attack");
+
+      // AI-01: the state-dependent rules (cooldown, faction cap, global cap) are judged here, from the LOCKED row and
+      // counts taken inside the launch lock. The constitution's own verdict (authorizeAttack, narrowed to those rules).
+      const launchNow = launch ? (launch.now ?? Date.now()) : 0;
+      if (launch) {
+        // "In flight" is what the engine counts (getActiveBattles): pending and not yet due. A row left pending past its
+        // resolve time (a lagging or crashed resolver) must not pin a faction at its cap while the engine sees it free.
+        const pending = and(eq(battlesTable.status, "pending"), gt(battlesTable.resolveTs, launchNow));
+        const [[mine], [world]] = await Promise.all([
+          tx.select({ n: sql<number>`count(*)::int` }).from(battlesTable).where(and(pending, eq(battlesTable.attackerId, attackerRow.id))),
+          tx.select({ n: sql<number>`count(*)::int` }).from(battlesTable)
+            .innerJoin(playersTable, eq(playersTable.id, battlesTable.attackerId)).where(and(pending, eq(playersTable.isAi, true))),
+        ]);
+        const verdict = judgeAtomicLaunch({
+          now: launchNow, faction: attackerRow.name, cooldownUntil: attackerRow.attackCooldownUntil,
+          factionInFlight: mine.n, aiInFlight: world.n,
+        });
+        if (!verdict.ok) throw new Error(`AI launch refused: ${verdict.allFailures.join(", ")}`);
+      }
 
       // ── Attack cooldown (post-loss) ───────────────────────────────────────
       // Mirror the mem/AI paths: a player who recently lost a defense is on an
@@ -1674,7 +1729,7 @@ export class DbStorage implements IStorage {
         await tx.update(personalCommandersTable).set({ lockedUntil: now + COMMANDER_LOCK_MS }).where(eq(personalCommandersTable.id, personalRow.id));
       }
 
-      const battleId = randomUUID();
+      const battleId = launch ? launch.operationId : randomUUID();
 
       // ── Battle launch adapter (Phase A) ────────────────────────────────────
       // The adapter wraps the legacy deployAttack() input construction in the
@@ -1754,6 +1809,8 @@ export class DbStorage implements IStorage {
 
       const playerUpdates: Record<string, any> = { iron: attackerRow.iron - iron, fuel: attackerRow.fuel - fuel, crystal: attackerRow.crystal - crystal };
       if (commanderId) playerUpdates.commanders = commanders;
+      // AI-01: the new cooldown commits with the debit and the battle, never after them (the engine writes none of its own).
+      if (launch) playerUpdates.attackCooldownUntil = launchNow + launch.cooldownMs;
 
       // Atomically claim the parcel for this battle. The activeBattleId
       // pre-check above read an unlocked snapshot — two concurrent deploys can
@@ -2410,7 +2467,7 @@ export class DbStorage implements IStorage {
       mineResources:  (a) => this.mineResources(a),
       collectAll:     (id) => this.collectAll(id),
       purchaseLand:   (a) => this.purchaseLand(a),
-      deployAttack:   (a) => this.deployAttack(a),
+      deployAttack:   (a, launch) => (launch ? this.deployAttack(a, launch) : this.deployAttack(a)),
       upgradeBase:    (a) => this.upgradeBase(a),
       addEvent:       (e) => this.addEvent(e),
       getActiveBattles: () => this.getActiveBattles(),
