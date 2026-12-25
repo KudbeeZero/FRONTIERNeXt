@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #345
-- **PR Title:** feat(ai): shadow-mode wiring of the AI governance rules (AI_GOVERNANCE_SHADOW, off by default)
-- **Merge SHA:** cafaa112c6c5bb4763fc24448ee98f52d0fbebe5
-- **Date/Time (UTC):** 2026-12-25T04:23:18Z
-- **Files Changed:** artifacts/frontier-al/ENV_VARS.md,artifacts/frontier-al/server/storage/ai-engine.spec.ts,artifacts/frontier-al/server/storage/ai-engine.ts,artifacts/frontier-al/server/storage/ai-governance-shadow.db.spec.ts,artifacts/frontier-al/server/storage/ai-governance-shadow.spec.ts,artifacts/frontier-al/server/storage/ai-governance-shadow.ts,artifacts/frontier-al/session-notes/2026-12-24-ai-governance-shadow.md,artifacts/frontier-al/shared/aiGovernance.spec.ts,artifacts/frontier-al/shared/aiGovernance.ts
+- **PR Number:** #346
+- **PR Title:** feat(factions): append-only faction membership history (migration 0024)
+- **Merge SHA:** 8de60fb69275611e015b25724c1c0a389aef1112
+- **Date/Time (UTC):** 2026-12-25T04:46:03Z
+- **Files Changed:** artifacts/frontier-al/migrations/0024_faction_membership_history.sql,artifacts/frontier-al/server/db-schema.ts,artifacts/frontier-al/server/routes.ts,artifacts/frontier-al/server/storage/factionMembership.db.spec.ts,artifacts/frontier-al/server/storage/factionMembership.ts,artifacts/frontier-al/shared/factionMembership.spec.ts,artifacts/frontier-al/shared/factionMembership.ts
