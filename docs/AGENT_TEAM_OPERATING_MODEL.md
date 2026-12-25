@@ -1,6 +1,6 @@
 # FRONTIER — three-agent operating model
 
-Owner direction, 2026-12-25: Claude 1 leads. Claude 2 and Kilo work concurrently on distinct packages of the same coherent PR. No new worktrees or disruption to active sessions. The role cards are entry points, not new authorities. The first [Project Continuum local pilot](./CONTINUUM_LOCAL_PILOT.md) follows this model; prior private research stays private.
+Owner direction, 2026-12-25: Claude 1 leads. Claude 2 and Kilo work concurrently on distinct packages of the same coherent PR. No new worktrees or disruption to active sessions. The role cards are entry points, not new authorities. The first [Project Continuum local pilot](./CONTINUUM_LOCAL_PILOT.md) compares the actual preserved mathematical engine with the existing pure game reference in the local Territory Lab; prior private research stays private. [Viewport optimization](./CONTINUUM_VIEWPORT_PILOT.md) is a later, separate unit.
 
 | Agent / assigned model | Best use | Owns |
 |---|---|---|
