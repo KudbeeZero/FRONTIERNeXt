@@ -53,3 +53,20 @@ export const syntheticRealEnginePass = (): LabRun => ({
   unsupported: [],
   evidenceRef: "synthetic-in-test",
 });
+
+/**
+ * SYNTHETIC, built in a test, shaped like a recorded experiment whose engine does not model reward progress:
+ * the engine state carries a placeholder `0` there, and the run reports the field as unsupported.
+ */
+export const syntheticUnsupportedExperiment = (): LabRun => {
+  const run = syntheticRealEnginePass();
+  run.runId = "lab-synthetic-unsupported-24h";
+  run.status = "UNSUPPORTED";
+  run.fixture = { ...run.fixture, id: "synthetic-unsupported", label: "EXPERIMENT — synthetic payload built in a unit test" };
+  run.reference.state!.rewardProgress = dec("6");
+  run.continuum.state!.rewardProgress = dec("0");
+  run.parity = { compared: 14, exact: 13, differing: 0, unsupported: 1 };
+  run.unsupported = ["rewardProgress"];
+  run.diffs = [{ path: "rewardProgress", kind: "unsupported", reference: dec("6"), continuum: null, rawResidual: null, semanticReason: "The engine does not model reward progress yet." }];
+  return run;
+};

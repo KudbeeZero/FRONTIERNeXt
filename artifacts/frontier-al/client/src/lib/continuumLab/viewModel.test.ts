@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LAB_TEST_FIXTURE_LABEL } from "@shared/continuumLabFixtures";
 import { buildRunView } from "./viewModel";
-import { dec, fixtureRun, syntheticRealEnginePass } from "./testSupport";
+import { dec, fixtureRun, syntheticRealEnginePass, syntheticUnsupportedExperiment } from "./testSupport";
 
 const row = (v: ReturnType<typeof buildRunView>, path: string) => v.rows.find((r) => r.path === path)!;
 
@@ -163,5 +163,74 @@ describe("nothing in the view carries a path", () => {
     for (const id of ["lab-tf-mismatch-iron-24h", "lab-tf-semantic-construction-24h", "lab-tf-unsupported-reward-24h", "lab-tf-unavailable-engine-24h", "lab-tf-failed-adapter-24h", "lab-tf-timeout-24h", "lab-tf-pass-without-engine-24h"]) {
       expect(JSON.stringify(buildRunView(fixtureRun(id)))).not.toMatch(/[A-Za-z]:[\\/]|\/Users\/|\\\\/);
     }
+  });
+});
+
+describe("unsupported fields (a recorded run whose engine does not model reward progress)", () => {
+  const view = () => buildRunView(syntheticUnsupportedExperiment());
+  it("shows UNSUPPORTED in the Continuum column, never the engine's placeholder value", () => {
+    const r = row(view(), "rewardProgress");
+    expect(r.continuum).toBe("UNSUPPORTED");
+    expect(r.marker).toBe("unsupported");
+    expect(r.reference).toBe("6");
+  });
+  it("shows UNSUPPORTED in the differences list too, not a dash or a number", () => {
+    const d = view().diffs.find((x) => x.path === "rewardProgress")!;
+    expect(d.continuum).toBe("UNSUPPORTED");
+    expect(d.reference).toBe("6");
+  });
+  it("the verdict is UNSUPPORTED (amber), and the other 13 rows keep their exact values", () => {
+    const v = view();
+    expect(v.verdict).toBe("UNSUPPORTED");
+    expect(v.tone).toBe("amber");
+    expect(v.rows.filter((r) => r.marker === "none")).toHaveLength(13);
+    expect(v.unreportedDifferences).toEqual([]);
+  });
+  it("the headline does not say the reference lacks support", () => {
+    expect(view().headline).not.toMatch(/neither side/i);
+    expect(view().headline).toMatch(/UNSUPPORTED/);
+  });
+  it("a path listed as unsupported without a diff entry also shows UNSUPPORTED on the Continuum side", () => {
+    const run = syntheticUnsupportedExperiment();
+    run.diffs = [];
+    const v = buildRunView(run);
+    expect(row(v, "rewardProgress").continuum).toBe("UNSUPPORTED");
+    expect(row(v, "rewardProgress").marker).toBe("unsupported");
+  });
+});
+
+describe("experiment or test fixture: always stated", () => {
+  it("a recorded experiment with both engines real says so and is not labelled a test fixture", () => {
+    const v = buildRunView(syntheticUnsupportedExperiment());
+    expect(v.origin).toBe("experiment");
+    expect(v.originLabel).toMatch(/^EXPERIMENT/);
+    expect(v.originLabel).toMatch(/recorded/i);
+    expect(v.testFixture).toBe(false);
+  });
+  it("an experiment whose Continuum side did not run says the engine did not run", () => {
+    const run = syntheticUnsupportedExperiment();
+    run.continuum = { ...run.continuum, available: false, unavailableReason: "a construction completes inside the window", engineSha: null, engineMode: null, originalRepresentation: null, state: null, timing: null };
+    run.diffs = [];
+    run.parity = { compared: 0, exact: 0, differing: 0, unsupported: 0 };
+    run.unsupported = ["construction-boundary"];
+    const v = buildRunView(run);
+    expect(v.origin).toBe("experiment");
+    expect(v.originLabel).toMatch(/did not run/i);
+  });
+  it("every shared fixture is a test fixture and never an experiment", () => {
+    for (const id of ["lab-tf-mismatch-iron-24h", "lab-tf-unsupported-reward-24h", "lab-tf-pass-without-engine-24h"]) {
+      const v = buildRunView(fixtureRun(id));
+      expect(v.origin).toBe("test-fixture");
+      expect(v.originLabel).toBe(LAB_TEST_FIXTURE_LABEL);
+      expect(v.originLabel).not.toMatch(/^EXPERIMENT /);
+    }
+  });
+  it("an invalid payload has no origin", () => {
+    expect(buildRunView({ nope: 1 }).origin).toBe("none");
+  });
+  it("timing notes: an experiment's total includes process start-up; a fixture's timings are not measurements", () => {
+    expect(buildRunView(syntheticUnsupportedExperiment()).timingNote).toMatch(/start-up/i);
+    expect(buildRunView(fixtureRun("lab-tf-mismatch-iron-24h")).timingNote).toMatch(/not measurements/i);
+    expect(buildRunView(syntheticUnsupportedExperiment()).timingNote).toMatch(/single territory/i);
   });
 });

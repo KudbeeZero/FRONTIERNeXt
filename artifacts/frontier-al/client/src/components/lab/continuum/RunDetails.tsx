@@ -37,7 +37,11 @@ export function RunDetails({ view }: { view: RunView }) {
     <div className="space-y-3" data-testid="lab-run">
       <div data-testid="lab-verdict" data-tone={view.tone} data-verdict={view.verdict} className={`rounded-md border p-3 sm:p-4 ${TONE_CLASS[view.tone]}`}>
         <p className="font-display text-sm uppercase tracking-wide break-words">{view.headline}</p>
-        {view.testFixtureLabel && <p data-testid="lab-test-fixture" className="mt-1 text-xs font-semibold tracking-wide break-words">{view.testFixtureLabel}</p>}
+        {view.originLabel && (
+          <p data-testid="lab-origin" data-origin={view.origin} className="mt-1 text-xs font-semibold tracking-wide break-words">
+            {view.testFixtureLabel ? <span data-testid="lab-test-fixture">{view.testFixtureLabel}</span> : view.originLabel}
+          </p>
+        )}
         {view.reason && <p className="mt-2 text-sm break-words">{view.reason}</p>}
         {view.unavailable.reference && <p className="mt-1 text-sm break-words">Frontier reference unavailable: {view.unavailable.reference}</p>}
         {view.unavailable.continuum && <p className="mt-1 text-sm break-words">Continuum unavailable: {view.unavailable.continuum}</p>}
@@ -51,13 +55,13 @@ export function RunDetails({ view }: { view: RunView }) {
 
       {view.rows.length > 0 && (
         <Section title="Frontier reference beside Continuum" testId="lab-compare">
-          <div className="grid grid-cols-[minmax(5.5rem,0.9fr)_minmax(0,1.2fr)_minmax(0,1.2fr)] gap-x-2 text-sm">
+          <div className="grid grid-cols-[minmax(7.75rem,0.9fr)_minmax(0,1.1fr)_minmax(0,1.1fr)] gap-x-2 text-sm">
             <div className="py-1 text-xs uppercase tracking-wide text-muted-foreground">Field</div>
             <div className="py-1 text-xs uppercase tracking-wide text-muted-foreground">Frontier reference</div>
             <div className="py-1 text-xs uppercase tracking-wide text-muted-foreground">Continuum</div>
             {view.rows.map((r) => (
               <div key={r.path} data-row={r.path} data-marker={r.marker} className={`col-span-3 grid grid-cols-subgrid border-t border-border/40 py-1.5 ${MARKER_CLASS[r.marker]}`}>
-                <div className="break-words text-muted-foreground">{r.label}</div>
+                <div data-testid="lab-row-label" className="break-normal text-muted-foreground [hyphens:none]">{r.label}</div>
                 <div className="break-words font-mono text-xs sm:text-sm">{r.reference}</div>
                 <div className="break-words font-mono text-xs sm:text-sm">
                   {r.continuum}

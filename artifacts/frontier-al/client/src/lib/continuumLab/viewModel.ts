@@ -19,7 +19,7 @@ import {
   type LabVerdict,
 } from "@shared/continuumLab";
 import { LAB_TEST_FIXTURE_LABEL } from "@shared/continuumLabFixtures";
-import { LAB_TIMING_NOTE } from "./strings";
+import { LAB_TIMING_NOTE, LAB_TIMING_NOTE_EXPERIMENT, LAB_TIMING_NOTE_FIXTURE, LAB_UNSUPPORTED_TEXT } from "./strings";
 import { shownText } from "./guards";
 
 export type Tone = "green" | "red" | "amber" | "test";
@@ -54,6 +54,9 @@ export interface RunView {
   status: string | null;
   testFixture: boolean;
   testFixtureLabel: string | null;
+  /** Whether this is a recorded experiment, a labelled test fixture, or (invalid payload) neither. */
+  origin: "experiment" | "test-fixture" | "none";
+  originLabel: string | null;
   problems: string[];
   reason: string | null;
   unavailable: { reference: string | null; continuum: string | null };
@@ -94,6 +97,8 @@ const TONES: Record<LabVerdict, Tone> = {
   TEST_FIXTURE: "test",
 };
 
+const unsupportedCell = (): Cell => ({ text: LAB_UNSUPPORTED_TEXT, key: LAB_UNSUPPORTED_TEXT });
+
 /** Display only; instants longer than 15 digits are shown as the raw string. */
 function instant(ms: string): string {
   if (ms.length > 15) return ms;
@@ -133,7 +138,7 @@ function pin(side: LabSide, key: "appSha" | "engineSha" | "engineMode" | "origin
 
 function emptyView(verdict: LabVerdict, problems: string[]): RunView {
   return {
-    verdict, tone: TONES[verdict], headline: HEADLINES[verdict](null), status: null, testFixture: false, testFixtureLabel: null,
+    verdict, tone: TONES[verdict], headline: HEADLINES[verdict](null), status: null, testFixture: false, testFixtureLabel: null, origin: "none", originLabel: null,
     problems, reason: null, unavailable: { reference: null, continuum: null }, parity: null, rows: [], diffs: [],
     unreportedDifferences: [], unsupported: [], versions: [], meta: [], fixture: null, timing: [], timingNote: LAB_TIMING_NOTE,
   };
@@ -142,7 +147,7 @@ function emptyView(verdict: LabVerdict, problems: string[]): RunView {
 const HEADLINES: Record<LabVerdict, (run: LabRun | null) => string> = {
   EXPERIMENTAL_PASS: () => "EXACT MATCH — every compared field is identical",
   MISMATCH: (r) => `MISMATCH — ${r ? r.parity.differing : 0} field${r?.parity.differing === 1 ? "" : "s"} differ`,
-  UNSUPPORTED: () => "UNSUPPORTED — fields neither side is claimed to support",
+  UNSUPPORTED: () => "UNSUPPORTED — part of this run is outside what the engine supports",
   UNAVAILABLE: () => "UNAVAILABLE — the engine did not run",
   FAILED: () => "FAILED — the run did not complete",
   TIMEOUT: () => "TIMEOUT — the run exceeded its time budget",
@@ -161,11 +166,20 @@ export function buildRunView(raw: unknown): RunView {
 
   const unreported: string[] = [];
   const rows: RowView[] = LAB_COMPARED_PATHS.map((path) => {
-    const ref = cell(run.reference.state, path);
-    const cont = cell(run.continuum.state, path);
     const diff = diffByPath.get(path);
-    let marker: Marker = diff ? diff.kind : "none";
-    if (!diff && run.reference.state && run.continuum.state && sidesDiffer(run.reference.state, run.continuum.state, path)) {
+    // An unsupported field never shows the engine's state value (it may be a placeholder): the side with no
+    // value in the diff prints UNSUPPORTED. A path listed as unsupported without a diff is the engine's side.
+    const unsupportedHere = diff?.kind === "unsupported" || (!diff && run.unsupported.includes(path));
+    let ref = cell(run.reference.state, path);
+    let cont = cell(run.continuum.state, path);
+    if (unsupportedHere) {
+      if (diff) {
+        if (diff.reference === null || diff.reference === undefined) ref = unsupportedCell();
+        if (diff.continuum === null || diff.continuum === undefined) cont = unsupportedCell();
+      } else cont = unsupportedCell();
+    }
+    let marker: Marker = diff ? diff.kind : unsupportedHere ? "unsupported" : "none";
+    if (!diff && !unsupportedHere && run.reference.state && run.continuum.state && sidesDiffer(run.reference.state, run.continuum.state, path)) {
       marker = "unreported";
       unreported.push(path);
     }
@@ -185,15 +199,18 @@ export function buildRunView(raw: unknown): RunView {
 
   const diffs: DiffView[] = run.diffs.map((d) => ({
     path: d.path, label: labelOf(d.path), kind: d.kind,
-    reference: shownText(d.reference), continuum: shownText(d.continuum),
+    reference: d.kind === "unsupported" && (d.reference === null || d.reference === undefined) ? LAB_UNSUPPORTED_TEXT : shownText(d.reference),
+    continuum: d.kind === "unsupported" && (d.continuum === null || d.continuum === undefined) ? LAB_UNSUPPORTED_TEXT : shownText(d.continuum),
     residual: d.kind === "numeric" ? d.rawResidual : null,
     reason: d.kind === "numeric" ? null : d.semanticReason,
   }));
 
   const { reference: r, continuum: c, parity: p } = run;
+  const origin: RunView["origin"] = ev.testFixture ? "test-fixture" : "experiment";
+  const originLabel = ev.testFixture ? LAB_TEST_FIXTURE_LABEL : experimentLabel(r, c);
   return {
     verdict, tone: TONES[verdict], headline: HEADLINES[verdict](run), status: run.status,
-    testFixture: ev.testFixture, testFixtureLabel: ev.testFixture ? LAB_TEST_FIXTURE_LABEL : null,
+    testFixture: ev.testFixture, testFixtureLabel: ev.testFixture ? LAB_TEST_FIXTURE_LABEL : null, origin, originLabel,
     problems, reason: run.reason,
     unavailable: { reference: r.available ? null : r.unavailableReason, continuum: c.available ? null : c.unavailableReason },
     parity: `${p.compared} compared · ${p.exact} exact · ${p.differing} differing · ${p.unsupported} unsupported`,
@@ -221,6 +238,13 @@ export function buildRunView(raw: unknown): RunView {
       { side: "Frontier reference", compute: ms(r.timing?.computeMs), adapter: ms(r.timing?.adapterMs), total: ms(r.timing?.totalMs) },
       { side: "Continuum", compute: ms(c.timing?.computeMs), adapter: ms(c.timing?.adapterMs), total: ms(c.timing?.totalMs) },
     ],
-    timingNote: LAB_TIMING_NOTE,
+    timingNote: ev.testFixture ? `${LAB_TIMING_NOTE} ${LAB_TIMING_NOTE_FIXTURE}` : `${LAB_TIMING_NOTE} ${LAB_TIMING_NOTE_EXPERIMENT}`,
   };
+}
+
+function experimentLabel(r: LabSide, c: LabSide): string {
+  if (!r.available) return "EXPERIMENT — recorded run; the Frontier reference did not run";
+  if (!c.available) return "EXPERIMENT — recorded run; the Continuum engine did not run";
+  if (r.provenance === "real-engine" && c.provenance === "real-engine") return "EXPERIMENT — recorded run of the actual engines (not a test fixture)";
+  return `EXPERIMENT — recorded run; provenance: reference ${r.provenance}, continuum ${c.provenance}`;
 }
