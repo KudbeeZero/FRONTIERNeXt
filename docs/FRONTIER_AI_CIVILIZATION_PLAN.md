@@ -60,6 +60,24 @@ ownership, freeze expansion above the limit" applies to two factions on day one.
 | `UPSTASH_AI_CIVILIZATIONS.md` | accurate on the cooldown gap; predates the AI-civilization plan | pointer added |
 | `FRONTIER_MASTER_ROADMAP.md` Phase 25 | July 2026 queue; gameplay work since then is not in it | Phase 27 added; Phase 25 not reordered |
 
+### 2.4 Phase B results, first pass (2026-12-25)
+
+Labels: PROVEN = follows from code read; MEASURED = observed in the local playtest database; INFERRED = consistent with the data, refutable. Full report lives in the private research workspace; the facts below are about this repository's own code and a local database.
+
+| Finding | Label | Effect on the plan |
+|---|---|---|
+| Two VANGUARD attacks (3.163 s apart) were **not** launched by the AI loop: 387 of 389 AI attacks have the loop's paired `ai_action` event; these two do not. The scheduler cadence is 120.013 s median, with no attack written after the next tick began, so duplicate scheduling and overlapping workers are not supported by the data | PROVEN / MEASURED | AI-01 must not assume a scheduler race |
+| The only other code path that attacks as an AI is the dev tool `POST /api/dev/tools/enemy` (`server/dev/routes.ts:141`): it credits the AI +30 iron and +20 fuel, skips cooldown and Officer checks, and writes no record. It is the probable source of the two attacks; not proven (no request log) | PROVEN (path), INFERRED (cause) | AI-01 removes the AI-attacker path from the dev tool or gates it behind an explicit test flag |
+| `AI_HUMAN_PROTECTION` defaults off. NEXUS-7 attacked OwnerTest 89 times (median gap 14 min); VANGUARD attacked a one-parcel account 43 times (its last parcel) | PROVEN (default), MEASURED | AI-02 is more urgent than the queue order suggests |
+| An AI faction attacked its own human members (NEXUS-7 → NEXUS-7-affiliated OwnerTest, 89 times); the only block is "not your own account" | MEASURED | same-faction rule needs a human-affiliation check |
+| Attack cooldown is written in a separate statement after `deployAttack`; expansion is charge, purchase and event as three statements; `guardInterval` has no re-entrancy lock | PROVEN | atomic commit and a tick lock are in AI-01 scope |
+| No per-faction cap on attacks in flight (only 12 global); SPECTRE held 4 at once | PROVEN / MEASURED | a per-faction cap is a pilot parameter |
+| AI expansion costs a flat 10 iron + 5 fuel, destroyed (no treasury, no ledger); AI purchase events say "for 0.1 ALGO" though no ALGO moves; AI mines with 0 buildings | PROVEN / MEASURED | AI-04 progressive cost, AI-06 ledger; mining rule must follow the base-only decision |
+| AI buy about 370–590 parcels a day in total (five days of events); 19 of 21 human accounts are idle starter or test accounts, so the effective human population is about 1–2 | MEASURED | simulation must be calibrated to this, not to 21 humans |
+| Each tick re-reads all 21,000 parcels (about 4 MB and 118–230 ms locally for 8 columns); reading only AI-owned parcels took 48 ms | MEASURED (local, partial columns) | AI-01 includes a cheaper tick; no purchase or paid service is needed |
+
+Still open: the date and cause of the attack onset (0 attacks a day on 12-21, 303 on 12-24); why no defender has won a battle (0 of 385); several engine files not yet read.
+
 ## 3. Lanes and ownership
 
 | Lane | Default owner | Where | May write to |
@@ -111,8 +129,8 @@ constants.
 
 | Unit | Scope | Main files (verify before editing) | DB | Gate / lane | Depends on |
 |---|---|---|---|---|---|
-| AI-01 | One authorization function used by every AI attack; closes the AI bypass in `deployAttack`; durable cooldown, unique operation ID, atomic commit, explainable denial | `server/storage/db.ts` (~1604–1660), `mem.ts` (~863), `ai-engine.ts` (`launchAttack`), new pure `shared/aiPolicy.ts` | likely an `ai_operations` table (additive) | write; local gates; owner approves numbers | B, C |
-| AI-02 | Human protection and faction immunity: new-player, defeat-recovery, repeat-target, last-parcel, same-faction | `server/engine/ai/humanProtection.ts`, `reconquest.ts` | none expected | write | AI-01 |
+| AI-01 | One authorization function used by every AI attack; closes the AI bypass in `deployAttack` and the AI-attacker path in the dev tool; durable cooldown, unique operation ID, atomic commit, per-faction in-flight cap, tick lock, cheaper tick, explainable denial | `server/storage/db.ts` (~1604–1660), `mem.ts` (~863), `ai-engine.ts` (`launchAttack`), `server/dev/routes.ts` (`enemy`), new pure `shared/aiPolicy.ts` | likely an `ai_operations` table (additive) | write; local gates; owner approves numbers | B, C |
+| AI-02 | Human protection and faction immunity (more urgent: protection is off by default): new-player, defeat-recovery, repeat-target, last-parcel, same-faction | `server/engine/ai/humanProtection.ts`, `reconquest.ts` | none expected | write | AI-01 |
 | AI-03 | Paid AI Officers and deployment authority; compare iron/fuel/crystal vs earned ASCEND | `shared/personalCommander.ts` (`commandAuthority`, line 65), `db.ts` | additive columns/table | **financial-adjacent: owner approval each time**; no real ASCEND debit without it | AI-01, F |
 | AI-04 | Progressive acquisition cost, spacing, adjacency, reserve | `ai-civilization.ts` (`mayExpand`), `ai-expansion.ts` | none | write | D |
 | AI-05 | Global and per-faction ownership limits; freeze above limit; preserve existing land | `ai-civilization.ts` | none | write | AI-04 |
