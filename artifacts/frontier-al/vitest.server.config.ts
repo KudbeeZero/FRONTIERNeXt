@@ -20,6 +20,10 @@ export default defineConfig({
     // Refuse hosted databases and production Redis before any spec runs.
     // See server/testing/testEnvGuard.ts (incident 2026-12-21).
     setupFiles: ["./server/testing/vitestSetup.ts"],
+    // Database specs create and drop their own database in beforeAll/afterAll; on a loaded machine
+    // DROP DATABASE ... WITH (FORCE) exceeded the 10 s default (2026-12-25). Guarded by
+    // script/guards/dbHookTimeout.spec.ts. Test bodies keep the 5 s default.
+    hookTimeout: 30_000,
     // Coverage gate — the DETERMINISTIC GAME-MATH CORE only.
     //
     // This gate intentionally covers only the pure, deterministic game-math the unit
