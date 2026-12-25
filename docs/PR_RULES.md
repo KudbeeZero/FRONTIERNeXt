@@ -8,20 +8,25 @@ this file wins for pull requests, branches, CI and coordination.
 
 ## 1. Pull request limits
 
-- **At most two open pull requests at a time.** Prefer one active implementation PR.
-  A second PR is for independent work, a necessary fix, or a small dependency stack.
-- **Do not open a third PR without owner approval.**
-- **Do not open a PR for every minor task.** Group the implementation, its regression
-  tests and its documentation in one focused PR.
-- **One logical concern per PR.** Never mix unrelated changes into an existing PR.
-- A milestone may span several focused PRs when that is the honest shape of the work.
-- Do not manufacture PRs to look productive.
+- **Up to five open pull requests, only as a stack (owner, 2026-12-25).** Outside a stack the
+  limit stays **two**; a third unstacked PR needs owner approval.
+- **What counts as a stack (GitHub rules):** each PR's base branch is the branch of the PR below
+  it (the bottom PR targets `main`), so every PR shows only its own increment. Merge strictly
+  bottom-up. After the bottom PR squash-merges, retarget the next PR to `main` (GitHub does this
+  when the merged branch is deleted) and rebase it on the new `main`; never force-push a branch
+  someone else has reviewed without saying so in the PR. Each PR names its position
+  (`stack 2/4`), its base and what it depends on.
+- Independent PRs that do not depend on each other are not a stack and count against the
+  two-PR limit. Financial PRs (#302 and any funds/ASA/auth change) never join a stack.
+- **Maximise each PR.** Group the implementation, its tests, its docs and its evidence for one
+  concern in one PR; do not open a PR for every minor task and do not manufacture PRs.
+- **One logical concern per PR.** A stack is how a large concern is split honestly.
 
 ## 2. Size
 
-- **Target: 400 changed lines or fewer** (added plus deleted).
-- **Hard cap: 800 changed lines**, excluding generated files and lockfiles. Above
-  the cap, split the work before review. A pure mechanical move or rename may exceed
+- **Target: 800 changed lines or fewer** (added plus deleted), so each PR carries a full unit.
+- **Hard cap: 1,500 changed lines**, excluding generated files and lockfiles. Above
+  the cap, split the work into the next PR of the stack. A pure mechanical move or rename may exceed
   the cap when the PR says so.
 - **Pure documentation is exempt** from size limits.
 - Measure with `git diff --numstat origin/main...HEAD`. Never trim tests, docs or
@@ -29,7 +34,8 @@ this file wins for pull requests, branches, CI and coordination.
 
 ## 3. Commits
 
-- **One to five meaningful commits per PR.** Each commit builds and its tests pass.
+- **As many meaningful commits as the work needs.** Each commit builds and its tests pass,
+  and each tells one step of the story (test first, then the change, then docs and evidence).
 - **Squash merge.** `main` receives one commit per PR, subject `type(scope): summary (#n)`.
 - Do not rewrite history that has been pushed or reviewed. Rewriting an unpublished
   local branch is allowed.
@@ -78,6 +84,20 @@ this file wins for pull requests, branches, CI and coordination.
 - **Verify before claiming.** Report command output, not memory. Say "untested" when
   something is untested.
 
+### Local security and architecture check (every PR, no CI needed)
+
+Before a PR is marked ready, run and paste into the PR:
+1. `corepack pnpm verify:quick` while working and `corepack pnpm verify:full` on the final head
+   (the stamp is the evidence; GitHub CI is not required for routine PRs).
+2. **Security pass** (`/security-pass` checklist, local): secrets, input trust, server-side
+   authorisation on every changed route, database isolation, injection, rate limits.
+3. **Architecture pass** (local): logic lives in the existing central module for its concern
+   (no second copy, e.g. `mem.ts` vs `db.ts`), pure functions for rules, new behaviour behind a
+   flag that defaults off, every database write that must be atomic is one statement or one
+   transaction, the hot path's cost is measured (query count, rows, ms) not assumed.
+Financial, blockchain, ASA, auth and infrastructure PRs still need the manual CI run and the
+independent reviews in §6.
+
 ## 6. Merging
 
 - **Routine PRs:** merge only when `verify:full` reports `PASS` for the exact head commit
@@ -111,12 +131,12 @@ Request approval for:
 - new spending outside existing authorization;
 - destructive database operations or irreversible data changes;
 - changes to agreed economic policy;
-- a third open PR;
+- a third open PR outside a stack, or a sixth open PR;
 - merging a PR unless separately authorized.
 
 Proceed without approval for: code, local testing, browser verification, bug fixes,
 documentation, performance work, UI work, necessary development branches, and focused
-draft PRs within the two-PR limit.
+draft PRs within the limits of §1 (two independent, or up to five stacked).
 
 ## 9. Definition of done
 
