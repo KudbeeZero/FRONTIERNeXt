@@ -68,7 +68,7 @@ import { SelectedPlotPanel } from "./SelectedPlotPanel";
 import { TerritoryHud } from "./territory/TerritoryHud";
 import { buyPlotAtomically } from "@/lib/atomicPurchase";
 import { purchaseButtonLabel } from "@/lib/purchaseMode";
-import { purchaseBlockReason, priceToPay } from "@/lib/purchaseGuard";
+import { runLandPurchase, serverParcelReader } from "@/lib/landPurchaseFlow";
 import { errorText, refreshTerritory } from "@/hooks/useTerritory";
 import { sendPaymentTransaction, batchOptInToASAs } from "@/lib/algorand";
 import algosdk from "algosdk";
@@ -613,93 +613,74 @@ export function GameLayout() {
     // Ensure backend session exists — a connected wallet alone is insufficient.
     if (!(await ensureBackendAuthenticated())) return;
 
-    // Nothing is signed for a plot that cannot be sold: the older flow pays first and the server
-    // can only refuse afterwards (N5).
-    const blocked = purchaseBlockReason(selectedParcel);
-    if (blocked) {
-      toast({ title: "Not for Sale", description: blocked, variant: "destructive" });
-      return;
-    }
-    let algoAmount = selectedParcel.purchasePriceAlgo as number;
-
-    // Payment, opt-in and NFT delivery in one group: nothing to claim afterwards.
-    if (atomicPurchase) {
-      if (!wallet.address || isBuyingAtomically) return;
-      setIsBuyingAtomically(true);
-      try {
-        const bought = await buyPlotAtomically(player.id, selectedParcelId, wallet.address);
-        toast({ title: "Territory Acquired", description: `Plot #${bought.plotId} is yours, and NFT ${bought.assetId} is in your wallet.` });
-        refreshTerritory();
-      } catch (error) {
-        refreshTerritory();
-        toast({ title: "Purchase Failed", description: errorText(error), variant: "destructive" });
-      } finally {
-        setIsBuyingAtomically(false);
-        void wallet.refreshBalance();
-      }
-      return;
-    }
-
-    // FREE_PURCHASES (TestNet testing toggle): skip the wallet ALGO payment
-    // entirely and let the server claim the plot for free. Otherwise sign + pay.
-    let algoPaymentTxId: string | undefined;
-    if (!freePurchases) {
-      // The cached price may be stale. Read the server's plot just before signing and pay its price.
-      const fresh = await priceToPay(
-        async () => (await apiRequest("GET", `/api/game/parcel/${selectedParcelId}`)).json(),
-        algoAmount,
-      );
-      if (!fresh.ok) {
-        refreshTerritory();
-        toast({ title: "Purchase Stopped", description: fresh.reason, variant: "destructive" });
-        return;
-      }
-      algoAmount = fresh.priceAlgo;
-      const result = await signPurchaseAction(selectedParcel.plotId, algoAmount);
-      if (result === "cancelled") return;
-      if (typeof result !== "string") {
-        toast({ title: "Payment Required", description: "ALGO payment must be confirmed to purchase territory.", variant: "destructive" });
-        return;
-      }
-      algoPaymentTxId = result;
-    }
-
     const purchasedPlotId = selectedParcel.plotId;
-    purchaseMutation.mutate(
-      { playerId: player.id, parcelId: selectedParcelId, algoPaymentTxId },
-      {
-        onSuccess: () => {
-          toast({ title: "Territory Acquired", description: "New land is now yours — delivering your Plot NFT..." });
-          setSelectedParcelId(null);
-          void pollAndAutoClaimPlotNft(purchasedPlotId);
-        },
-        onError: (error) => {
-          // 401 means the backend session is missing or expired — re-auth once
-          // and retry the purchase exactly once. Never auto-retry on other errors.
-          const msg = error?.message ?? String(error);
-          if (/^401:/.test(msg) && !isAuthenticating) {
-            wallet.authenticate()
-              .then(() => {
-                purchaseMutation.mutate(
-                  { playerId: player!.id, parcelId: selectedParcelId!, algoPaymentTxId },
-                  {
-                    onSuccess: () => {
-                      toast({ title: "Territory Acquired", description: "New land is now yours — delivering your Plot NFT..." });
-                      setSelectedParcelId(null);
-                      void pollAndAutoClaimPlotNft(purchasedPlotId);
+    const playerId = player.id;
+    const parcelId = selectedParcelId;
+    const onPurchased = () => {
+      toast({ title: "Territory Acquired", description: "New land is now yours — delivering your Plot NFT..." });
+      setSelectedParcelId(null);
+      void pollAndAutoClaimPlotNft(purchasedPlotId);
+    };
+    const submitPurchase = (algoPaymentTxId: string | undefined) => {
+      purchaseMutation.mutate(
+        { playerId, parcelId, algoPaymentTxId },
+        {
+          onSuccess: onPurchased,
+          onError: (error) => {
+            // 401 means the backend session is missing or expired — re-auth once
+            // and retry the purchase exactly once. Never auto-retry on other errors.
+            const msg = error?.message ?? String(error);
+            if (/^401:/.test(msg) && !isAuthenticating) {
+              wallet.authenticate()
+                .then(() => {
+                  purchaseMutation.mutate(
+                    { playerId, parcelId, algoPaymentTxId },
+                    {
+                      onSuccess: onPurchased,
+                      onError: (retryErr) => toast({ title: "Purchase Failed", description: (retryErr as Error)?.message ?? "Purchase failed.", variant: "destructive" }),
                     },
-                    onError: (retryErr) => toast({ title: "Purchase Failed", description: (retryErr as Error)?.message ?? "Purchase failed.", variant: "destructive" }),
-                  },
-                );
-              })
-              .catch(() => {
-                toast({ title: "Session Expired", description: "Reconnect your wallet to continue.", variant: "destructive" });
-              });
-            return;
-          }
-          toast({ title: "Purchase Failed", description: msg, variant: "destructive" });
+                  );
+                })
+                .catch(() => {
+                  toast({ title: "Session Expired", description: "Reconnect your wallet to continue.", variant: "destructive" });
+                });
+              return;
+            }
+            toast({ title: "Purchase Failed", description: msg, variant: "destructive" });
+          },
         },
-      }
+      );
+    };
+
+    // Nothing is signed for a plot that cannot be sold: the older flow pays first and the server can
+    // only refuse afterwards (N5). The order (cached check, atomic hand-off, fresh server read, sign
+    // the server's price, submit) lives in runLandPurchase and is tested with a recording wallet in
+    // lib/landPurchaseFlow.test.ts.
+    await runLandPurchase(
+      { parcel: selectedParcel, atomic: atomicPurchase, freePurchases },
+      {
+        readServerParcel: serverParcelReader(selectedParcelId),
+        signPayment: signPurchaseAction,
+        submitPurchase: submitPurchase,
+        // Payment, opt-in and NFT delivery in one group: nothing to claim afterwards.
+        buyAtomically: async () => {
+          if (!wallet.address || isBuyingAtomically) return;
+          setIsBuyingAtomically(true);
+          try {
+            const bought = await buyPlotAtomically(playerId, parcelId, wallet.address);
+            toast({ title: "Territory Acquired", description: `Plot #${bought.plotId} is yours, and NFT ${bought.assetId} is in your wallet.` });
+            refreshTerritory();
+          } catch (error) {
+            refreshTerritory();
+            toast({ title: "Purchase Failed", description: errorText(error), variant: "destructive" });
+          } finally {
+            setIsBuyingAtomically(false);
+            void wallet.refreshBalance();
+          }
+        },
+        stop: (title, description) => toast({ title, description, variant: "destructive" }),
+        refreshTerritory: () => refreshTerritory(),
+      },
     );
   };
 
