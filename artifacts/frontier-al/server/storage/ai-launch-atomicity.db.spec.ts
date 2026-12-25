@@ -156,6 +156,23 @@ describe.skipIf(!BASE)("AI-01 atomic AI launch (Postgres)", () => {
       expect(await cooldownOf(ai)).toBe(after);
     });
 
+    it("restart: a new storage instance still sees the committed cooldown and replays the committed operation (no reset, no duplicate)", async () => {
+      process.env.AI_LAUNCH_ATOMIC = "true";
+      const ai = await aiPlayer("vanguard");
+      const [t1, t2] = await targets(2);
+      const opts = launchOpts();
+      const first = await storage.deployAttack(action(ai, t1), opts);
+      await pool.query("UPDATE battles SET status = 'resolved' WHERE attacker_id = $1", [ai]); // only the cooldown can refuse now
+      const { DbStorage } = await import("./db");
+      const afterRestart = new DbStorage(); // no in-memory state carried over
+      await afterRestart.initialize();
+      await expect(afterRestart.deployAttack(action(ai, t2), launchOpts())).rejects.toThrow(/cooldown/i);
+      const replay = await afterRestart.deployAttack(action(ai, t1), opts);
+      expect(replay.id).toBe(first.id);
+      expect(await battlesBy(ai)).toBe(1);
+      expect(await ironOf(ai)).toBe(100_000 - 30);
+    });
+
     it("D: a stale read cannot slip through: a cooldown committed while the launch waits for the row lock refuses it", async () => {
       process.env.AI_LAUNCH_ATOMIC = "true";
       const ai = await aiPlayer("vanguard");
