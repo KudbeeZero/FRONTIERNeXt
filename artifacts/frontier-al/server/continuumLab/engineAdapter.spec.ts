@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_BUILDING_LEVEL, settle, terrainOf } from "@shared/territory";
+import { MAX_BUILDING_LEVEL, buildBlocker, settle, terrainOf, type BuildingType } from "@shared/territory";
 import { evaluateLabRun, float64ExactDecimal, labDecimalSub } from "@shared/continuumLab";
 import { LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
 import { engineInput, exactMicro, floatToDecimal, microToDecimal, runExperiment, ENGINE_ENTRY } from "./engineAdapter";
@@ -242,6 +242,14 @@ describe("every experiment starts from a base the game can actually reach", () =
     if (c) expect(c.level).toBe((ex.start.buildings[c.type] ?? 0) + 1);
     if (c) expect(c.level).toBeLessThanOrEqual(MAX_BUILDING_LEVEL);
   });
+  // The game's own rule (buildBlocker): a Headquarters first, and no building above the Headquarters' level.
+  it.each(LAB_EXPERIMENTS.map((e) => [e.id, e] as const))("%s: every level was buildable under the Headquarters rule", (_id, ex) => {
+    const b = ex.start.buildings as Record<string, number | undefined>;
+    const hq = b.headquarters ?? 0;
+    for (const [type, lv] of Object.entries(b)) if (type !== "headquarters" && (lv ?? 0) > 0) expect({ type, lv, hq }).toEqual({ type, lv: Math.min(lv!, hq), hq });
+    const c = ex.start.construction;
+    if (c) expect(buildBlocker({ ...ex.start, construction: null }, c.type as BuildingType)).toBeNull();
+  });
 });
 
 describe("construction completing inside the window (phase 3): post-construction rates and cap as data", () => {
@@ -256,21 +264,26 @@ describe("construction completing inside the window (phase 3): post-construction
   });
   const byId = (id: string) => LAB_EXPERIMENTS.find((e) => e.id === id)!;
   const perDay = (perMinute: number) => String(perMinute * 1440 * 1_000_000);
-  it("power boundary (plains, exact in binary): efficiency 1/4 before, 7/8 after; the cap stays 1500", () => {
-    const p = engineInput(byId("ex-power-boundary-24h"));
-    expect("input" in p && p.input.ratesMicroPerDay).toEqual({ iron: perDay(6), fuel: "0", crystal: perDay(0.75), food: perDay(3.75), research: "0" });
+  it("power boundary (plains, exact in binary): efficiency 1/2 before, 1 after; the cap stays 500", () => {
+    const p = engineInput(byId("ex-power-boundary-hq2-24h"));
+    expect("input" in p && p.input.ratesMicroPerDay).toEqual({ iron: perDay(2), fuel: "0", crystal: perDay(0.25), food: "0", research: perDay(2) });
     expect("input" in p && p.input.afterConstruction).toEqual({
-      ratesMicroPerDay: { iron: perDay(21), fuel: perDay(4), crystal: perDay(2.625), food: perDay(13.125), research: "0" },
+      ratesMicroPerDay: { iron: perDay(4), fuel: perDay(4), crystal: perDay(0.5), food: "0", research: perDay(4) },
+      capMicro: "500000000",
+    });
+  });
+  it("warehouse boundary (plains): rates unchanged, the cap rises from 1100 to 1500", () => {
+    const p = engineInput(byId("ex-warehouse-boundary-hq3-24h"));
+    expect("input" in p && p.input.capMicro).toBe("1100000000");
+    expect("input" in p && p.input.afterConstruction).toEqual({
+      ratesMicroPerDay: { iron: perDay(8), fuel: perDay(4), crystal: perDay(1), food: "0", research: "0" },
       capMicro: "1500000000",
     });
   });
-  it("warehouse boundary (plains): rates unchanged, the cap rises from 700 to 1100", () => {
-    const p = engineInput(byId("ex-warehouse-boundary-24h"));
-    expect("input" in p && p.input.capMicro).toBe("700000000");
-    expect("input" in p && p.input.afterConstruction).toEqual({
-      ratesMicroPerDay: { iron: perDay(8), fuel: perDay(4), crystal: perDay(1), food: "0", research: "0" },
-      capMicro: "1100000000",
-    });
+  it("long horizons: 7 d and 30 d targets, rates exact in micro-units, a boundary on day 7", () => {
+    expect(engineInput(byId("ex-long-7d"))).toMatchObject({ input: { ratesMicroPerDay: { crystal: perDay(0.125) }, capMicro: "1900000000" } });
+    expect(engineInput(byId("ex-long-30d"))).toMatchObject({ input: { ratesMicroPerDay: { crystal: "36000000" } } });
+    expect(engineInput(byId("ex-long-boundary-7d"))).toMatchObject({ input: { afterConstruction: { ratesMicroPerDay: { crystal: perDay(0.25) } } } });
   });
   it("warehouse boundary on the realistic tundra base: the cap rises from 1500 to 1900", () => {
     const p = engineInput(byId("ex-warehouse-boundary-tundra-24h"));

@@ -17,6 +17,9 @@ import type { LabExperiment } from "./engineAdapter";
 const T0 = 1_798_761_600_000; // 2027-01-01T00:00:00Z, on the hour grid
 const terrain = terrainOf("tundra", 98, 1);
 const plains = terrainOf("plains", 100, 1);
+const plainsQuarter = terrainOf("plains", 25, 1);
+const mountainQuarter = terrainOf("mountain", 25, 1);
+const mountainLow = terrainOf("mountain", 5, 1);
 const H = 3_600_000;
 const empty = { iron: 0, fuel: 0, crystal: 0, food: 0, research: 0 };
 const start = (over: Partial<BaseState> = {}): BaseState => ({
@@ -67,35 +70,73 @@ export const LAB_EXPERIMENTS: readonly LabExperiment[] = [
     terrain,
     start: start({ construction: { type: "mine", level: 2, startedAt: T0, completesAt: T0 + 3_600_000 } }),
   },
-  // PLAINS, every level within MAX_BUILDING_LEVEL. HQ 1 supplies 10 power; Mine 3 + Farm 2 + Warehouse 3 demand 40, so
-  // efficiency is exactly 1/4 (iron 6, crystal 0.75, food 3.75 per minute, no fuel). A Power Plant completes at +22h:
-  // supply 35, efficiency exactly 7/8 (iron 21, crystal 2.625, food 13.125, fuel 4). Cap 1500 throughout.
-  // Iron and food fill before the boundary. Crystal 0.75 x 1320 + 2.625 x 120 = 1305 and fuel 4 x 120 = 480 never fill.
+  // Every base below obeys the game's build rule (buildBlocker): a Headquarters first, no building above its level.
+  // Retired 2026-12-25: ex-power-boundary-24h and ex-warehouse-boundary-24h started from bases the game cannot reach
+  // (buildings above the Headquarters level). Their recorded runs are kept as evidence, not served as current.
+  //
+  // PLAINS, richness 25. HQ 2 supplies 20 power; Mine 2 + Research Facility 2 demand 40: efficiency exactly 1/2
+  // (iron 2, crystal 0.25, research 2 per minute). A Power Plant (level 1 <= HQ 2) completes at +20h: supply 45,
+  // efficiency 1 (iron 4, crystal 0.5, fuel 4, research 4). Cap 500. Crystal 0.25 x 1200 + 0.5 x 240 = 420 never fills.
   {
-    id: "ex-power-boundary-24h",
-    title: "a Power Plant completes 22 hours in: power efficiency rises from 1/4 to 7/8 (plains, exact in binary)",
+    id: "ex-power-boundary-hq2-24h",
+    title: "a Power Plant completes 20 hours in: power efficiency rises from 1/2 to 1 (plains, exact in binary)",
     horizon: "24h",
     t0Ms: T0,
-    terrain: plains,
+    terrain: plainsQuarter,
     start: start({
-      buildings: { headquarters: 1, mine: 3, farm: 2, warehouse: 3 },
+      buildings: { headquarters: 2, mine: 2, research_facility: 2 },
       stock: { ...empty },
-      construction: { type: "power_plant", level: 1, startedAt: T0, completesAt: T0 + 22 * H },
+      construction: { type: "power_plant", level: 1, startedAt: T0, completesAt: T0 + 20 * H },
     }),
   },
-  // PLAINS. Cap 700 binds before the boundary (iron at 87.5 min, crystal at 700 min); a Warehouse completes at +20h and
-  // the cap rises to 1100. Crystal then grows again for 240 minutes: 700 + 240 = 940. Rates do not change.
+  // PLAINS, richness 100. HQ 3, Mine 1, Power Plant 1, Warehouse 1: cap 1100, efficiency 1 (iron 8, crystal 1, fuel 4).
+  // The cap binds before the boundary (crystal at 1100 min); Warehouse 2 completes at +20h and the cap becomes 1500.
+  // Crystal then grows for 240 minutes: 1340.
   {
-    id: "ex-warehouse-boundary-24h",
+    id: "ex-warehouse-boundary-hq3-24h",
     title: "the storage cap binds, then a Warehouse completes 20 hours in and raises it (plains, exact in binary)",
     horizon: "24h",
     t0Ms: T0,
     terrain: plains,
     start: start({
-      buildings: { headquarters: 1, mine: 1, power_plant: 1, warehouse: 1 },
+      buildings: { headquarters: 3, mine: 1, power_plant: 1, warehouse: 1 },
       stock: { ...empty },
       construction: { type: "warehouse", level: 2, startedAt: T0, completesAt: T0 + 20 * H },
     }),
+  },
+  // LONG HORIZONS. Mountain (crystal multiplier 0.5), HQ 3, Mine 1, Power Plant 1, Warehouse 3: cap 1900, efficiency 1.
+  // Crystal is kept below the cap for the whole window, so the final value tests the long integration itself.
+  // 7 d, richness 25: crystal 0.125 per minute x 10080 = 1260.
+  {
+    id: "ex-long-7d",
+    title: "seven days of production with crystal never reaching the cap (mountain, exact in binary)",
+    horizon: "7d",
+    t0Ms: T0,
+    terrain: mountainQuarter,
+    start: start({ buildings: { headquarters: 3, mine: 1, power_plant: 1, warehouse: 3 }, stock: { ...empty } }),
+  },
+  // 7 d with a boundary: Mine 2 completes at +144h, crystal 0.125 -> 0.25 per minute: 1080 + 360 = 1440.
+  {
+    id: "ex-long-boundary-7d",
+    title: "seven days, a Mine upgrade completes on day 7 (mountain, exact in binary)",
+    horizon: "7d",
+    t0Ms: T0,
+    terrain: mountainQuarter,
+    start: start({
+      buildings: { headquarters: 3, mine: 1, power_plant: 1, warehouse: 3 },
+      stock: { ...empty },
+      construction: { type: "mine", level: 2, startedAt: T0, completesAt: T0 + 144 * H },
+    }),
+  },
+  // 30 d, richness 5: crystal 0.025 per minute x 43200 = 1080. (0.025 is not a binary fraction: Frontier's double for it
+  // is the nearest one, so a representation difference is possible; the oracle says which.)
+  {
+    id: "ex-long-30d",
+    title: "thirty days of production with crystal never reaching the cap (mountain, low richness)",
+    horizon: "30d",
+    t0Ms: T0,
+    terrain: mountainLow,
+    start: start({ buildings: { headquarters: 3, mine: 1, power_plant: 1, warehouse: 3 }, stock: { ...empty } }),
   },
   // The realistic tundra base one Warehouse level lower: iron and fuel fill to 1500 (with a fractional remainder) before
   // the Warehouse completes at +5h; the cap is then 1900.
