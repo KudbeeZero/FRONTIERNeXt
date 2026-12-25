@@ -107,3 +107,85 @@ describe("the real route registration uses it", () => {
     );
   });
 });
+
+/**
+ * Review finding F1 (independent review of 4a513d8): before N5, every paid attempt reached the handler and was written
+ * to purchase_intents / chain_events with its txid. The 409 now returns first, so a buyer who paid in the read-to-sign
+ * race would leave no server trace. A refused request that carries a payment txid is now recorded (full txid, reason)
+ * and logged, and the txid is never claimed.
+ */
+describe("F1: a refused request that carries a payment leaves a durable record", () => {
+  async function postRecorded(parcel: ParcelLike | Error, body: unknown, record = vi.fn()) {
+    const getParcel = vi.fn(async () => { if (parcel instanceof Error) throw parcel; return parcel; });
+    const app = express();
+    app.use(express.json());
+    app.post("/api/actions/purchase", (guard as any).refuseUnsellableParcel(getParcel, record), (_req, res) => void res.json({ ok: true }));
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const { port } = server.address() as AddressInfo;
+    const response = await fetch(`http://127.0.0.1:${port}/api/actions/purchase`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    server.close();
+    return { status: response.status, record };
+  }
+  const TX = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRST"; // 52 chars, like an Algorand txid
+  const paid = { playerId: "p1", parcelId: "plot-220", algoPaymentTxId: TX };
+
+  it.each([
+    [{ ownerId: null, purchasePriceAlgo: null }, "not-for-sale", 409],
+    [{ ownerId: "someone", purchasePriceAlgo: 0.1 }, "owned", 409],
+    [{ ownerId: null, purchasePriceAlgo: 0.1, activeBattleId: "b1" }, "under-attack", 409],
+    [new Error("db down"), "parcel-unreadable", 503],
+  ] as const)("refusal %#: records the full txid, player, parcel and reason (%s)", async (parcel, reason, status) => {
+    const r = await postRecorded(parcel as ParcelLike | Error, paid);
+    expect(r.status).toBe(status);
+    expect(r.record).toHaveBeenCalledTimes(1);
+    expect(r.record).toHaveBeenCalledWith({ txId: TX, playerId: "p1", parcelId: "plot-220", reason, status });
+  });
+
+  it("the buyer is told the full txid was not applied, and never that no payment was taken", async () => {
+    for (const parcel of [{ ownerId: null, purchasePriceAlgo: null }, new Error("db down")] as const) {
+      const getParcel = vi.fn(async () => { if (parcel instanceof Error) throw parcel; return parcel; });
+      const app = express();
+      app.use(express.json());
+      app.post("/api/actions/purchase", (guard as any).refuseUnsellableParcel(getParcel, vi.fn()), (_req, res) => void res.json({ ok: true }));
+      const server = app.listen(0, "127.0.0.1");
+      await new Promise((resolve) => server.once("listening", resolve));
+      const { port } = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}/api/actions/purchase`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(paid) });
+      const json = await res.json();
+      server.close();
+      expect(json.error).toContain(TX);
+      expect(json.error).not.toMatch(/no payment was taken/i);
+    }
+  });
+
+  it("no record when the request carries no payment txid (free purchases)", async () => {
+    const r = await postRecorded({ ownerId: null, purchasePriceAlgo: null }, { playerId: "p1", parcelId: "plot-220" });
+    expect(r.status).toBe(409);
+    expect(r.record).not.toHaveBeenCalled();
+  });
+
+  it("no record when the purchase is allowed through (the handler records it as before)", async () => {
+    const r = await postRecorded({ ownerId: null, purchasePriceAlgo: 0.1 }, paid);
+    expect(r.status).toBe(200);
+    expect(r.record).not.toHaveBeenCalled();
+  });
+
+  it("a recorder that throws never changes the refusal", async () => {
+    const r = await postRecorded({ ownerId: null, purchasePriceAlgo: null }, paid, vi.fn(() => { throw new Error("audit down"); }));
+    expect(r.status).toBe(409);
+  });
+
+  it("the default recorder writes a failed purchase transition with the full txid and logs it, and claims nothing", () => {
+    const transition = vi.fn();
+    const warn = vi.fn();
+    (guard as any).recordRefusedPayment({ txId: TX, playerId: "p1", parcelId: "plot-220", reason: "not-for-sale", status: 409 }, { transition, warn, newId: () => "intent-1" });
+    expect(transition).toHaveBeenCalledWith(expect.objectContaining({
+      intentId: "intent-1", playerId: "p1", kind: "plot", refId: "plot-220", txId: TX, state: "failed",
+      event: "purchase_refused_unsellable", lastError: expect.stringContaining("not-for-sale"),
+    }));
+    expect(warn.mock.calls[0][0]).toContain(TX);
+    const source = readFileSync(fileURLToPath(new URL("./guard.ts", import.meta.url)), "utf8");
+    expect(source).not.toMatch(/paymentReplayGuard|\.claim\(/);
+  });
+});
