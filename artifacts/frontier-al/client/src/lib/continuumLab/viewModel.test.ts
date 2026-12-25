@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+import { LAB_TEST_FIXTURE_LABEL } from "@shared/continuumLabFixtures";
+import { buildRunView } from "./viewModel";
+import { dec, fixtureRun, syntheticRealEnginePass } from "./testSupport";
+
+const row = (v: ReturnType<typeof buildRunView>, path: string) => v.rows.find((r) => r.path === path)!;
+
+describe("the green state: only the full contract rule", () => {
+  it("a synthetic real-engine PASS built in this test is green, with every field exact", () => {
+    const v = buildRunView(syntheticRealEnginePass());
+    expect(v.verdict).toBe("EXPERIMENTAL_PASS");
+    expect(v.tone).toBe("green");
+    expect(v.testFixture).toBe(false);
+    expect(v.rows).toHaveLength(14);
+    expect(v.rows.every((r) => r.marker === "none")).toBe(true);
+    expect(v.parity).toBe("14 compared · 14 exact · 0 differing · 0 unsupported");
+  });
+  it("is never green for a mock or fixture engine claiming PASS", () => {
+    const run = syntheticRealEnginePass();
+    run.continuum.provenance = "mock";
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("CONTRACT_VIOLATION");
+    expect(v.tone).toBe("red");
+    expect(v.problems.join(" ")).toMatch(/real engine/i);
+  });
+  it("the shared fixture that claims PASS is a contract violation, still labelled a test fixture", () => {
+    const v = buildRunView(fixtureRun("lab-tf-pass-without-engine-24h"));
+    expect(v.verdict).toBe("CONTRACT_VIOLATION");
+    expect(v.tone).toBe("red");
+    expect(v.testFixture).toBe(true);
+    expect(v.testFixtureLabel).toBe(LAB_TEST_FIXTURE_LABEL);
+  });
+  it("is red, not green, when the values differ where the run reports no difference", () => {
+    const run = syntheticRealEnginePass();
+    run.continuum.state!.stock.iron = dec("120.000001");
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("CONTRACT_VIOLATION");
+    expect(v.tone).toBe("red");
+    expect(v.unreportedDifferences).toEqual(["stock.iron"]);
+    expect(row(v, "stock.iron").marker).toBe("unreported");
+  });
+  it("treats 1.0 and 1.00 as the same quantity (exact, not string equality)", () => {
+    const run = syntheticRealEnginePass();
+    run.reference.state!.stock.fuel = dec("61.0");
+    run.continuum.state!.stock.fuel = dec("61.000");
+    expect(buildRunView(run).verdict).toBe("EXPERIMENTAL_PASS");
+  });
+});
+
+describe("every deliberate test fixture is a labelled test, never green", () => {
+  it.each([
+    "lab-tf-mismatch-iron-24h", "lab-tf-semantic-construction-24h", "lab-tf-unsupported-reward-24h",
+    "lab-tf-unavailable-engine-24h", "lab-tf-failed-adapter-24h", "lab-tf-timeout-24h",
+  ])("%s", (id) => {
+    const v = buildRunView(fixtureRun(id));
+    expect(v.verdict).toBe("TEST_FIXTURE");
+    expect(v.testFixture).toBe(true);
+    expect(v.testFixtureLabel).toBe(LAB_TEST_FIXTURE_LABEL);
+    expect(v.tone).not.toBe("green");
+  });
+});
+
+describe("differences are shown in full, exactly as reported", () => {
+  it("numeric: both values as strings, the raw residual, the row marked", () => {
+    const v = buildRunView(fixtureRun("lab-tf-mismatch-iron-24h"));
+    expect(row(v, "stock.iron")).toMatchObject({ reference: "120.000000", continuum: "119.999990", marker: "numeric", residual: "-0.000010" });
+    expect(v.diffs).toEqual([expect.objectContaining({ path: "stock.iron", kind: "numeric", residual: "-0.000010", reason: null })]);
+    expect(v.rows.filter((r) => r.marker !== "none")).toHaveLength(1);
+  });
+  it("semantic: the reason is shown and there is no residual", () => {
+    const v = buildRunView(fixtureRun("lab-tf-semantic-construction-24h"));
+    const d = v.diffs.find((x) => x.path === "construction")!;
+    expect(d.kind).toBe("semantic");
+    expect(d.residual).toBeNull();
+    expect(d.reason).toMatch(/completion/);
+    expect(row(v, "construction").marker).toBe("semantic");
+    expect(row(v, "buildings.mine")).toMatchObject({ reference: "2", continuum: "1", marker: "numeric", residual: "-1" });
+  });
+  it("unsupported: the field is listed and amber, never a pass", () => {
+    const v = buildRunView(fixtureRun("lab-tf-unsupported-reward-24h"));
+    expect(v.unsupported).toEqual(["rewardProgress"]);
+    expect(row(v, "rewardProgress").marker).toBe("unsupported");
+    expect(v.tone).toBe("test");
+  });
+  it("a decimal is never rewritten through a number", () => {
+    const run = fixtureRun("lab-tf-mismatch-iron-24h");
+    run.reference.state!.stock.crystal = dec("0.1");
+    run.continuum.state!.stock.crystal = dec("0.1");
+    run.reference.state!.stock.food = dec("0.30000000000000004");
+    run.continuum.state!.stock.food = dec("0.30000000000000004");
+    const v = buildRunView(run);
+    expect(row(v, "stock.crystal").reference).toBe("0.1");
+    expect(row(v, "stock.food").reference).toBe("0.30000000000000004");
+  });
+  it("an object smuggled into a diff value is not rendered", () => {
+    const run = fixtureRun("lab-tf-semantic-construction-24h");
+    (run.diffs[1] as unknown as { reference: unknown }).reference = { sourcePath: "C:/private/engine.ts" };
+    const v = buildRunView(run);
+    expect(JSON.stringify(v)).not.toContain("private");
+    expect(v.diffs.find((d) => d.path === "construction")!.reference).toBe("[invalid value]");
+  });
+});
+
+describe("unavailable, failed and timed-out runs", () => {
+  it("UNAVAILABLE keeps the reference column and says why the continuum side is empty", () => {
+    const v = buildRunView(fixtureRun("lab-tf-unavailable-engine-24h"));
+    expect(row(v, "stock.iron").reference).toBe("120.000000");
+    expect(row(v, "stock.iron").continuum).toBe("unavailable");
+    expect(v.unavailable.continuum).toMatch(/No external engine/);
+    expect(v.unavailable.reference).toBeNull();
+  });
+  it.each([["lab-tf-failed-adapter-24h", /rejected/], ["lab-tf-timeout-24h", /5000 ms/]])("%s shows its reason", (id, re) => {
+    const v = buildRunView(fixtureRun(id));
+    expect(v.reason).toMatch(re);
+    expect(row(v, "stock.iron").continuum).toBe("unavailable");
+  });
+});
+
+describe("invalid input", () => {
+  it("an unknown status or schema is INVALID and shows no rows", () => {
+    const a = fixtureRun("lab-tf-timeout-24h"); (a as unknown as { status: string }).status = "GREEN";
+    const b = fixtureRun("lab-tf-timeout-24h"); (b as unknown as { schema: string }).schema = "continuum-lab/2";
+    for (const raw of [a, b, null, "x", {}]) {
+      const v = buildRunView(raw);
+      expect(v.verdict).toBe("INVALID");
+      expect(v.tone).toBe("red");
+      expect(v.rows).toEqual([]);
+    }
+  });
+});
+
+describe("versions and timing", () => {
+  it("shows both sides' pins and reports a missing one as not reported", () => {
+    const v = buildRunView(fixtureRun("lab-tf-mismatch-iron-24h"));
+    const app = v.versions.find((x) => x.label === "App commit")!;
+    expect(app).toMatchObject({ reference: "not reported", continuum: "not reported" });
+    expect(v.versions.find((x) => x.label === "Engine commit")!.continuum).toBe("not reported");
+    expect(v.versions.find((x) => x.label === "Provenance")).toMatchObject({ reference: "fixture", continuum: "fixture" });
+    expect(v.fixture).toMatchObject({ id: "tf-mismatch-iron", kind: "deliberate-test" });
+    expect(v.meta.map((m) => m.label)).toEqual(expect.arrayContaining(["Schema", "Run", "Horizon", "Start (UTC)", "Target (UTC)", "Evidence"]));
+  });
+  it("shows the real pins of a synthetic PASS", () => {
+    const v = buildRunView(syntheticRealEnginePass());
+    expect(v.versions.find((x) => x.label === "Engine commit")!.continuum).toBe("b".repeat(40));
+    expect(v.versions.find((x) => x.label === "App commit")!.reference).toBe("a".repeat(40));
+  });
+  it("shows compute, adapter and total separately, as given, and never a ratio", () => {
+    const v = buildRunView(fixtureRun("lab-tf-mismatch-iron-24h"));
+    const c = v.timing.find((t) => t.side === "Continuum")!;
+    expect(c).toEqual({ side: "Continuum", compute: "0.950 ms", adapter: "0.310 ms", total: "1.260 ms" });
+    expect(v.timing.find((t) => t.side === "Frontier reference")!.adapter).toBe("not measured");
+    expect(JSON.stringify(v)).not.toMatch(/faster|slower|speed-?up|×|\bx faster/i);
+    expect(v.timingNote).toMatch(/single territory/i);
+  });
+  it("an unavailable side has no timing", () => {
+    const v = buildRunView(fixtureRun("lab-tf-unavailable-engine-24h"));
+    expect(v.timing.find((t) => t.side === "Continuum")).toMatchObject({ compute: "not measured", adapter: "not measured", total: "not measured" });
+  });
+});
+
+describe("nothing in the view carries a path", () => {
+  it("serialised views of all shared fixtures contain no file path", () => {
+    for (const id of ["lab-tf-mismatch-iron-24h", "lab-tf-semantic-construction-24h", "lab-tf-unsupported-reward-24h", "lab-tf-unavailable-engine-24h", "lab-tf-failed-adapter-24h", "lab-tf-timeout-24h", "lab-tf-pass-without-engine-24h"]) {
+      expect(JSON.stringify(buildRunView(fixtureRun(id)))).not.toMatch(/[A-Za-z]:[\\/]|\/Users\/|\\\\/);
+    }
+  });
+});
