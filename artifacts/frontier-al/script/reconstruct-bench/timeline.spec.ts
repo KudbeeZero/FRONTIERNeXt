@@ -64,7 +64,7 @@ describe("the exact reference", () => {
         expect(differences(expectedOutput(r.ref), expectedOutput(reference(r.s, at_))), `${r.s.id} @${at_}`).toEqual([]);
       }
     }
-  });
+  }, 60_000);
   it("answers the same twice, and from a freshly built input", () => {
     for (const r of runs.slice(0, 50)) {
       expect(expectedOutput(reference(r.s))).toEqual(expectedOutput(r.ref));

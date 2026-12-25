@@ -169,7 +169,8 @@ export function refusalOf(input: TimelineInput): string | null {
     lastAt = at; lastSeq = e.seq;
     if (e.kind !== "production" && e.kind !== "collect") return "unknown-event";
     if (pending && Math.max(t0, Number(pending.completesAtMs)) <= at) {
-      const ends = e.kind === "production" && e.construction?.completesAtMs !== pending.completesAtMs && at === Math.max(t0, Number(pending.completesAtMs));
+      const ends = e.kind === "production" && e.construction?.completesAtMs !== pending.completesAtMs
+        && e.buildings?.[pending.type] === pending.level && at === Math.max(t0, Number(pending.completesAtMs));
       if (!ends) return "construction-boundary";
     }
     if (e.kind === "production") pending = e.construction ?? null;
@@ -190,7 +191,7 @@ export const TIMELINE_REFUSALS: { id: string; expect: string; input: TimelineInp
   };
   const base = TIMELINE_CASES.find((c) => {
     const e = c.input.events;
-    return !c.input.construction && e.length >= 4 && e[0].atMs !== e[e.length - 1].atMs && ending(c.input) >= 0 && e.some((x, n) => n > 0 && x.atMs === e[n - 1].atMs);
+    return !c.input.construction && e.length >= 4 && e[0].atMs !== e[e.length - 1].atMs && ending(c.input) >= 0 && e[ending(c.input) - 1]?.kind !== "collect" && e.some((x, n) => n > 0 && x.atMs === e[n - 1].atMs);
   })!;
   const bad = (expect: string, edit: (i: any) => void, id = expect) => {
     const input = structuredClone(base.input);
@@ -208,6 +209,8 @@ export const TIMELINE_REFUSALS: { id: string; expect: string; input: TimelineInp
     bad("event-outside-window", (i) => { i.events.unshift({ id: "early", atMs: String(Number(i.t0Ms) - 1), seq: 0, kind: "collect" }); }, "before-t0"),
     bad("unknown-event", (i) => { i.events[i.events.length - 1].kind = "teleport"; }),
     bad("construction-boundary", (i) => { i.events.splice(ending(i), 1); }),
+    // The ending event must carry the new level.
+    bad("construction-boundary", (i) => { const k = ending(i); i.events[k].buildings = i.events[k - 1]?.buildings ?? i.buildings; }, "old-level"),
     bad("target-before-t0", (i) => { i.targetMs = String(Number(i.t0Ms) - 1); i.events = []; }),
     bad("magnitude", (i) => { i.stock.iron = { num: "1" + "0".repeat(400), den: "1" }; }),
   ];
