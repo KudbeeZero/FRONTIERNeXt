@@ -256,8 +256,11 @@ These belong to the game and are enforced by gates; see
 - **Don't reintroduce mock/demo data** into plot/HUD surfaces — they are live,
   server-driven.
 - Don't change globe/combat/canvas behavior outside a scoped, audited unit.
-- Verify `VITE_TEST_GLOBE` reads `false` before any deploy; migrations `0000`–`0008`
-  must be applied.
+- Verify `VITE_TEST_GLOBE` reads `false` before any deploy; all migrations in
+  `artifacts/frontier-al/migrations/` must be applied (currently through `0023`).
+- **AI land acquisition is slow and bounded (owner, 2026-12-25):** each AI faction buys at most 6 plots a day, at least 2 h apart; all AI together hold at most 25% of buyable land, each faction at most a quarter of that; cost rises with holdings; the AI never buys into the last 50% of free land (human reserve). Existing land is never confiscated. Spec: `docs/FRONTIER_AI_CIVILIZATION_PLAN.md` Phase D.
+- **No AI subplot integration (owner, 2026-12-25):** the AI never buys, builds on, strikes or owns subplots. Subplots stay human-only until a separate owner-approved design.
+- **AI rules ship behind a flag that defaults off**; evidence uses membership/ownership at the time of the event, never today's value.
 
 ## Conventions for new work
 

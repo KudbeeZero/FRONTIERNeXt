@@ -63,6 +63,9 @@ Owner directive received; plan in [FRONTIER_AI_CIVILIZATION_PLAN.md](./FRONTIER_
 - Don't change globe/combat/canvas behavior outside a scoped, audited unit.
 - **Standing mainnet-gate item:** `VITE_DEV_MODE` + `DEV_LOGIN_ENABLED` ship `'true'` in prod `fly.toml`. This is deliberate for TestNet; M3-4 is the exit path.
 - **Do NOT unify `mem.ts`/`db.ts`** game methods (combat/economy divergence risk).
-- Pre-deploy: migrations `0000`–`0018` applied (`0017`, `0018` by hand, in order); `VITE_TEST_GLOBE` reads `false`; keep `SESSION_SECRET` stable.
-- **Standing owner directive:** proceed without asking when approval is a foregone conclusion; at most two open PRs and HARD RULES remain absolute.
-- At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval. Never commit to `main` directly; never over-claim — say "untested" when untested.
+- Pre-deploy: migrations through `0023` applied (`0017`, `0018` by hand, in order); `VITE_TEST_GLOBE` reads `false`; keep `SESSION_SECRET` stable.
+- **Standing owner directive:** proceed from the written plan without asking per step; HARD RULES remain absolute.
+- **AI land acquisition is slow and bounded (owner, 2026-12-25):** each AI faction buys at most 6 plots a day, at least 2 h apart; all AI together hold at most 25% of buyable land, each faction at most a quarter of that; cost rises with holdings; the AI never buys into the last 50% of free land (human reserve). Existing land is never confiscated. Spec: `docs/FRONTIER_AI_CIVILIZATION_PLAN.md` Phase D.
+- **No AI subplot integration (owner, 2026-12-25):** the AI never buys, builds on, strikes or owns subplots. Subplots stay human-only until a separate owner-approved design.
+- **AI rules ship behind a flag that defaults off**; evidence uses membership/ownership at the time of the event, never today's value.
+- At most two independent open PRs into `main`, or up to five as a GitHub stack (drafts count; docs/PR_RULES.md §1); beyond that needs explicit owner approval. Never commit to `main` directly; never over-claim — say "untested" when untested.
