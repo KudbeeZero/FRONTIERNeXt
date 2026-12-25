@@ -94,6 +94,7 @@ import type { PurchaseMode } from "@/lib/purchaseMode";
 import type { LivePulse } from "@/lib/globe/globeTypes";
 
 interface SceneProps {
+  drills: boolean;
   parcels: LandParcel[];
   players: Player[];
   currentPlayerId: string | null;
@@ -122,6 +123,7 @@ interface SceneProps {
 // ── Scene ─────────────────────────────────────────────────────────────────────
 
 function Scene({
+  drills,
   parcels, players, currentPlayerId, selectedPlotId, onPlotSelect,
   controlsRef, targetLat, targetLng, battles, livePulses, orbitalEvents,
   replayEvents, replayTime, replayVisibleTypes, streamMode, flyRequestId, returnRequestId, onReturnAvailable,
@@ -206,7 +208,7 @@ function Scene({
       <MiningPulseLayer pulses={livePulses} />
       <OrbitalZoneLayer events={orbitalEvents} />
       <SatelliteOrbitLayer players={players} />
-      <LiveWeaponLayer />
+      <LiveWeaponLayer drills={drills} />
       <GlobeBattleSequence battles={battles} parcels={parcels} players={players} currentPlayerId={currentPlayerId} />
       <GlobeShieldDome />
       <GlobeCinematicCamera controlsRef={controlsRef} />
@@ -280,6 +282,11 @@ interface PlanetGlobeProps {
   plannerTargetParcel?: LandParcel | null;
 }
 
+function readDrillPreference() {
+  try { return window.localStorage.getItem("frontier:missile-drills") !== "off"; }
+  catch { return true; }
+}
+
 export default function PlanetGlobe({
   parcels,
   players,
@@ -312,6 +319,12 @@ export default function PlanetGlobe({
   const controlsRef = useRef<OrbitControlsImpl>(null!);
   const { canvasKey, onCanvas } = useContextRecovery();
   const prefs = useVisualPrefs();
+  const [drills, setDrills] = useState(() =>
+    typeof window !== "undefined" && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+    && readDrillPreference()
+  );
+  const canShowDrills = !streamMode && !prefs.observerMode
+    && !selectedParcelId && !plannerTargetParcel;
   const [observerOffset, setObserverOffset] = useState(0);
   // Planet view hides every panel and button so only the world is left.
   const [planetView, setPlanetView] = useState(false);
@@ -352,6 +365,7 @@ export default function PlanetGlobe({
         style={{ background: "#000000", touchAction: "none" }}
       >
         <Scene
+          drills={canShowDrills && drills}
           parcels={parcels}
           players={players}
           currentPlayerId={currentPlayerId}
@@ -432,6 +446,27 @@ export default function PlanetGlobe({
             }}
           >{label}</button>
         ))}
+        {canShowDrills && (
+          <button
+            type="button"
+            aria-label="AI missile drill"
+            aria-pressed={drills}
+            title="Loop simulated AI strikes • visual only, no damage or cost"
+            data-testid="missile-drills"
+            onClick={() => {
+              setDrills(!drills);
+              try { window.localStorage.setItem("frontier:missile-drills", drills ? "off" : "on"); }
+              catch { /* Session-only switch when browser storage is disabled. */ }
+            }}
+            style={{
+              width: 44, height: 46, borderRadius: 6, cursor: "pointer",
+              border: "1px solid currentColor", background: "rgba(4,8,20,0.86)",
+              color: drills ? "#ffc176" : "#96a7b9", font: "bold 10px/14px monospace",
+            }}
+          >
+            AI SIM<br />{drills ? "Ⅱ ON" : "▷ OFF"}
+          </button>
+        )}
         {returnAvailable && (
           <button
             onClick={() => setReturnRequestId((n) => n + 1)}

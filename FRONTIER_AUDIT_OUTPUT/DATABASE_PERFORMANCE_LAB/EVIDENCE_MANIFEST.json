@@ -1,0 +1,79 @@
+{
+  "generatedAt": "2026-12-24T03:31:00.826Z",
+  "rulesetVersion": "v3-database-lab-phase3-2026-12-23",
+  "nodeVersion": "v24.24.0",
+  "platform": "win32",
+  "arch": "x64",
+  "hardware": {
+    "cpus": 8,
+    "cpuModel": "Intel(R) Core(TM) i7-6700HQ CPU @ 2.60GHz",
+    "totalMemoryMB": 16264,
+    "freeMemoryMB": 4153
+  },
+  "seeds": {
+    "settlement": 12345,
+    "empirical": 42,
+    "indexedLookup": 42,
+    "fairBenchmark": 42,
+    "deltaSync": 42
+  },
+  "datasets": {
+    "parcels": 21000,
+    "subplots": 189000,
+    "buildings": 189000,
+    "datasetSha256": "2b78f20ef5fe8388efba117f9ef36d1b5a03f7236b6ac74ffe37dee7ccfcd523"
+  },
+  "sourceHashes": [
+    {
+      "file": "settlement-harness.js",
+      "sha256": "c5d22f3b5ebf87662b33e856ab9cd89444dd4f38821c3c888b033f849b4bb525"
+    },
+    {
+      "file": "settlement-boundaries.js",
+      "sha256": "075ca88fbd3875d2f9c46d768bebe0d1a150b978e66744690d50f70a8e1d0829"
+    },
+    {
+      "file": "empirical-benchmark.js",
+      "sha256": "a3d2b3558cb7704bb975b94e265f915d9614a7ecf8a0db4500041df98352afa4"
+    },
+    {
+      "file": "indexed-lookup-bench.js",
+      "sha256": "5cda1d00c02a425ba717f125c945354e883ae2b45da8bd05dbfb733cbdffbea0"
+    },
+    {
+      "file": "fair-benchmark.js",
+      "sha256": "70d45701e5eedccbd5633d21e82e3913f8c64d784316b0d8764b4082c93b82f4"
+    },
+    {
+      "file": "delta-sync.js",
+      "sha256": "81649aa6db2479934b1c165ac85fffd16c24101b8dec2f703a45a24596ce143c"
+    },
+    {
+      "file": "benchmark-harness.js",
+      "sha256": "1b407e426b0c6fcd0201ca25f5fa52e43414a2529a2b8a0c463260416ff84aba"
+    },
+    {
+      "file": "dashboard.html",
+      "sha256": "fed127e5787d477b7438481574c4d68a2fcfc5c439a78d6d38d2d55f078ffa19"
+    },
+    {
+      "file": "EVIDENCE_MANIFEST.md",
+      "sha256": "c1b906f166b19a63e39b39636a6c10279e374834c6bf0fd5d3fe199700ce913b"
+    }
+  ],
+  "measuredResults": {
+    "settlementComparisons": 100007,
+    "settlementFailures": 0,
+    "settlementExitCode": 0,
+    "empiricalBenchmark": "empirical-benchmark-results.csv",
+    "indexedLookup": "indexed-lookup-results.csv",
+    "fairBenchmark": "fair-benchmark-results.csv",
+    "deltaSync": "delta-sync-results.csv"
+  },
+  "limitations": [
+    "empirical-benchmark measures in-memory JS query logic, not PostgreSQL",
+    "No Neon/hosted measurements performed",
+    "Modelled CSVs (PERFORMANCE_BENCHMARKS, QUERY_OPTIMIZATION_MATRIX) are theoretical estimates",
+    "No 90% or extraordinary reliability claims supported"
+  ]
+}

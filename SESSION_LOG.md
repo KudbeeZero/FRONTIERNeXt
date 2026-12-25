@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #328
-- **PR Title:** feat(base): empire production overview with Collect all
-- **Merge SHA:** 1de7f98ccd9ba4e074dd27d3356ea03a3be96787
-- **Date/Time (UTC):** 2026-12-23T22:56:41Z
-- **Files Changed:** artifacts/frontier-al/client/src/components/game/territory/ProductionOverview.test.tsx,artifacts/frontier-al/client/src/components/game/territory/ProductionOverview.tsx,artifacts/frontier-al/client/src/components/game/territory/TerritoryPanel.tsx,artifacts/frontier-al/client/src/lib/collectSummary.test.ts,artifacts/frontier-al/client/src/lib/collectSummary.ts,artifacts/frontier-al/shared/production.spec.ts,artifacts/frontier-al/shared/production.ts
+- **PR Number:** #359
+- **PR Title:** fix(ui): open the Commander ceremony only after the intro and the faction picker
+- **Merge SHA:** d80940fc90963380a40bbcf92cb651c3248021b0
+- **Date/Time (UTC):** 2026-12-25T09:26:54Z
+- **Files Changed:** artifacts/frontier-al/client/src/components/game/FactionSelectGate.tsx,artifacts/frontier-al/client/src/components/game/GameLayout.tsx,artifacts/frontier-al/client/src/components/game/IntroCinematic.tsx,artifacts/frontier-al/client/src/lib/firstEntry.test.ts,artifacts/frontier-al/client/src/lib/firstEntry.ts,session-notes/2026-12-25-first-entry-order.md

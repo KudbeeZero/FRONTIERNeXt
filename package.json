@@ -11,7 +11,11 @@
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "local": "corepack pnpm --filter @workspace/frontier-al run local",
     "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"!@workspace/mockup-sandbox\" --filter \"./scripts\" --if-present run typecheck"
+    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"!@workspace/mockup-sandbox\" --filter \"./scripts\" --if-present run typecheck",
+    "verify:quick": "node scripts/verify.mjs quick",
+    "verify:full": "node scripts/verify.mjs full",
+    "verify:release": "node scripts/verify.mjs release",
+    "verify:status": "node scripts/verify.mjs status"
   },
   "private": true,
   "devDependencies": {

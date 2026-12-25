@@ -30,25 +30,33 @@ artifact, not trust.
    [docs/HANDOFF_LOG.md](./docs/HANDOFF_LOG.md).
 2. **Run `/ship`.** It reads the baton, branches off clean `origin/main`,
    implements exactly one unit (failing-first test for any behavior change),
-   self-verifies (`check`/`test:server`/`test`), **self-audits its own diff**
-   before opening the PR, opens **exactly one** PR into `main` with an Audit
-   checklist, confirms CI green on the final head (never merges on local green alone), squash-merges,
+   self-verifies (`pnpm verify:quick` while working, `pnpm verify:full` on the final head),
+   **self-audits its own diff** before opening the PR, opens **exactly one** PR into `main` with
+   an Audit checklist, confirms the gate for that PR (see Invariants), squash-merges,
    syncs `main`, and rewrites the concise baton (Current → NEXT). No interim
    manual audit step, no waiting on a second chat.
-3. **End-of-run state is non-negotiable:** `main` green on its real head commit,
-   the loop closed (or, when CI cannot be read, the PR left open with "CI unverified" in its
-   description), and **everything pushed**: **what the owner sees on github.com
+3. **End-of-run state is non-negotiable:** `main` verified on its real head commit,
+   the loop closed (or, when the gate cannot be completed, the PR left open with "unverified" in
+   its description), and **everything pushed**: **what the owner sees on github.com
    must be exactly what you have locally.** The container is ephemeral; unpushed
    work is lost work. Verify with `git status` + `git log origin/<branch>..HEAD`
    (must be empty) before ending any session.
 
 ## Invariants
 
-- **Pull requests follow [docs/PR_RULES.md](./docs/PR_RULES.md)** (canonical): at most two open PRs,
-  one concern per PR, draft-first, owner approval for merges and for any third PR. The older
-  sentence "one open PR at a time" is superseded. CI is non-blocking (owner, 2026-12-21): keep working on
-  independent, isolated work while it runs; required checks must pass on the final head, reviews must be complete
-  and browser verification done before a merge. One monitor per CI run; never a duplicate.
+- **Pull requests follow [docs/PR_RULES.md](./docs/PR_RULES.md)** (canonical): at most two independent open PRs,
+  or up to five as a GitHub stack (owner, 2026-12-25), one concern per PR, draft-first, local security
+  and architecture checks, owner approval for merges and for any PR beyond those limits. The older
+  sentence "one open PR at a time" is superseded.
+- **Local-first verification (owner, 2026-12-23).** GitHub CI is manual-only. Work continuously; do not
+  wait on CI. Routine nonfinancial PRs merge on a `pnpm verify:full` **PASS** stamp for the exact head
+  commit with a clean tree, complete reviews and browser verification for UI changes. Financial,
+  blockchain, ASA, auth, infrastructure and migration PRs also need a green **manual** CI run
+  (`gh workflow run ci.yml --ref <branch>`) plus their gates. SKIPPED or stale is never PASS; never merge
+  a failed or unverified change. `verify:full` and `verify:release` take a machine-wide lock
+  (`~/.frontier/verify.lock`, #351/#353) and wait while another clone's run holds it: overlapping runs made
+  passing tests time out. Never delete another run's lock or write it by hand. One monitor per run or operation; never a duplicate. Security scanning
+  (CodeQL) and independent security reviews stay in place.
 - **Nothing lands on `main` unreviewed.**
 - **Never over-claim** — a result is not "validated" unless a test backs it. Say
   "untested" when it is.
@@ -58,7 +66,7 @@ artifact, not trust.
 **Standing authorization (owner, 2026-12-21).** Within a session the director may continue across
 completed units without asking again, for:
 - opening, updating and marking draft PRs ready, within [docs/PR_RULES.md](./docs/PR_RULES.md);
-- squash-merging a **routine nonfinancial** PR once required CI is green on its head, applicable
+- squash-merging a **routine nonfinancial** PR once `pnpm verify:full` passes on its exact head, applicable
   reviews have no unresolved findings, and the scope was approved by the owner.
 
 **Still requires explicit owner approval, each time:** financial, blockchain-settlement, ASA or
@@ -66,7 +74,7 @@ transfer, authentication, production infrastructure, destructive migrations, Mai
 deployment, paid spending, or a third open PR. Standing authorization never waives `/mainnet-gate`,
 `algo-auditor` or independent financial review.
 
-**Limits that always apply:** at most two open PRs; one writer per checkout; never discard or
+**Limits that always apply:** at most two independent open PRs, or up to five stacked (docs/PR_RULES.md §1); one writer per checkout; never discard or
 overwrite another contributor's uncommitted work or stashes (preserve them, verify the hash, then
 coordinate); one scoped unit per session.
 
@@ -85,7 +93,7 @@ End substantive replies with:
 
 ```
 Summary: <what changed — and does it actually work, test-backed or not?>
-Next:    <merged PR link + pushed + CI green on the final head?, or what's the next unit / branch?>
+Next:    <merged PR link + pushed + verify:full PASS on the final head?, or what's the next unit / branch?>
 PLAY:    <what the owner can play now, and the shortest route — or pending>
 SEE:     <visual evidence with file paths — or pending>
 RELIABILITY: <what measurably changed, with test counts — or pending>
@@ -151,7 +159,7 @@ FRONTIERNeXt/
 │   │   ├── client/            React + three.js (globe, HUD, combat); Vite
 │   │   ├── server/            Express + WebSocket; engine/, services/, storage/, weapons/, veritas/
 │   │   ├── shared/            cross-cut types & config (schema.ts, economy-config.ts, orbitalEngine.ts…)
-│   │   ├── migrations/        Drizzle SQL migrations 0000–0008
+│   │   ├── migrations/        SQL migrations 0000–0024 (0019 reserved for #302)
 │   │   ├── docs/              ADRs, runbooks, audits, DATA_RECONCILIATION
 │   │   └── *.md               player + builder docs (GAME_MANUAL, ECONOMICS, ARCHITECTURE, DEPLOYMENT…)
 │   ├── api-server/            @workspace/api-server — shared API infrastructure
@@ -204,7 +212,7 @@ FRONTIERNeXt/
 | Command | What it does |
 |---|---|
 | `check` | `tsc` typecheck |
-| `test:server` | server unit tests (battle engine, tuning, rng, economy) — **244/244 last green** |
+| `test:server` | server unit tests (battle engine, tuning, rng, economy); current counts: `pnpm verify:status` |
 | `coverage:server` | **CI coverage gate** — fails if the deterministic game-math core drops below **80%** lines (curated `include`; ~93% today). `coverage:server:full` prints the whole-package figure (~22%) informationally — *not* a global-80% claim |
 | `test` | client unit tests (terraform, parcels) |
 | `dev` / `dev:server` / `dev:client` | run server (`:5000`) / client (`:3000`) |
@@ -216,10 +224,12 @@ FRONTIERNeXt/
 `dev`, `build`, `check`, plus `voice:*` / `music:*` (ElevenLabs generators; need
 `ELEVENLABS_API_KEY`).
 
-**CI** (`.github/workflows/ci.yml`, on every PR + push to `main`): pnpm install →
-frontier-al `check` → `test:server` → `coverage:server` → `test`. **This is the gate
-the audit checks** — the head commit of a PR must have a green run (not a stale or
-`[skip ci]` run). The `coverage:server` step is a quantitative gate on the
+**Verification** is local-first (owner, 2026-12-23): `pnpm verify:quick|full|release|status`
+(`scripts/verify.mjs`) writes a stamp per tested commit. **CI** (`.github/workflows/ci.yml`) is
+manual (`gh workflow run ci.yml --ref <branch>`): pnpm install → frontier-al `check` →
+`test:server` → `test:server:db` → `coverage:server` → `test`. `verify:full` runs the same steps
+plus a build, a migration check and a dependency audit; the merge gate is its PASS stamp on the
+exact head commit (manual CI as well for financial/auth/infra PRs). The `coverage:server` step is a quantitative gate on the
 deterministic game-math core (≥80% lines); it does **not** assert whole-package
 coverage. See `artifacts/frontier-al/docs/COVERAGE_GATE.md`.
 
@@ -248,8 +258,11 @@ These belong to the game and are enforced by gates; see
 - **Don't reintroduce mock/demo data** into plot/HUD surfaces — they are live,
   server-driven.
 - Don't change globe/combat/canvas behavior outside a scoped, audited unit.
-- Verify `VITE_TEST_GLOBE` reads `false` before any deploy; migrations `0000`–`0008`
-  must be applied.
+- Verify `VITE_TEST_GLOBE` reads `false` before any deploy; all migrations in
+  `artifacts/frontier-al/migrations/` must be applied (currently through `0024`; `0019` is reserved for #302).
+- **AI land acquisition is slow and bounded (owner, 2026-12-25):** each AI faction buys at most 6 plots a day, at least 2 h apart; all AI together hold at most 25% of buyable land, each faction at most a quarter of that; cost rises with holdings; the AI never buys into the last 50% of free land (human reserve). Existing land is never confiscated. Spec: `docs/FRONTIER_AI_CIVILIZATION_PLAN.md` Phase D.
+- **No AI subplot integration (owner, 2026-12-25):** the AI never buys, builds on, strikes or owns subplots. Subplots stay human-only until a separate owner-approved design.
+- **AI rules ship behind a flag that defaults off**; evidence uses membership/ownership at the time of the event, never today's value.
 
 ## Conventions for new work
 

@@ -6,16 +6,14 @@ export interface PurchaseMode {
   network: string;
 }
 
-const CHAIN: Record<string, string> = { localnet: "LocalNet", testnet: "TestNet", mainnet: "MainNet" };
+import { networkName } from "@shared/networkName";
 
-export function networkName(network: string | undefined): string {
-  return CHAIN[network ?? "testnet"] ?? network!;
-}
+export { networkName };
 
 export function purchaseButtonLabel(price: number | null, mode: PurchaseMode): string {
   if (mode.free) return "Claim free (test mode)";
   const amount = price === null ? "—" : `${price}`;
-  return `Buy for ${amount} ${CHAIN[mode.network] ?? mode.network} ALGO`;
+  return `Buy for ${amount} ${networkName(mode.network)} ALGO`;
 }
 
 export function purchaseNote(mode: PurchaseMode): string {

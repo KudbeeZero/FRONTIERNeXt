@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { useWallet } from "./useWallet";
+import { isChainAddress } from "@/lib/chainAddress";
 import {
   createGameActionTransaction,
   createPurchaseWithAlgoTransaction,
@@ -17,6 +18,7 @@ import {
   type BatchStatusCallback,
 } from "@/lib/algorand";
 import { useToast } from "@/hooks/use-toast";
+import { algorandNetworkLabel } from "@shared/networkName";
 import { queryClient } from "@/lib/queryClient";
 import { withWalletOperation, isWalletOperationInProgress } from "@/lib/walletOperationLock";
 
@@ -36,6 +38,9 @@ type ActionType =
 
 export function useBlockchainActions() {
   const { isConnected, isReady, address } = useWallet();
+  // Background action logging is armed only for a real Algorand address; the
+  // wallet-free dev session has a placeholder identity and must never queue txns.
+  const canLogToChain = isReady && isChainAddress(address);
   const { toast } = useToast();
   const [isPending, setIsPending] = useState(false);
   const [lastTxId, setLastTxId] = useState<string | null>(null);
@@ -124,7 +129,7 @@ export function useBlockchainActions() {
   }, [address, ascendAsaId]);
 
   useEffect(() => {
-    if (!address || !isReady) return;
+    if (!address || !canLogToChain) return;
     registerTxnQueueAddress(address);
 
     const statusHandler: BatchStatusCallback = (event, detail) => {
@@ -164,11 +169,11 @@ export function useBlockchainActions() {
       }
     };
     registerBatchStatusCallback(statusHandler);
-  }, [address, isReady, toast]);
+  }, [address, canLogToChain, toast]);
 
   const queueMineAction = useCallback(
     (plotId: number, minerals?: { iron: number; fuel: number; crystal: number }) => {
-      if (isReady && address) {
+      if (canLogToChain && address) {
         console.log(`[ACTION-DEBUG] queueMineAction | path: enqueueGameAction→batch | plotId: ${plotId} | ts: ${Date.now()}`);
         const mineralData = minerals
           ? { fe: minerals.iron, fu: minerals.fuel, cr: minerals.crystal }
@@ -176,47 +181,47 @@ export function useBlockchainActions() {
         enqueueGameAction("mine", plotId, undefined, mineralData);
       }
     },
-    [isReady, address]
+    [canLogToChain, address]
   );
 
   const queueUpgradeAction = useCallback(
     (plotId: number, upgradeType: string) => {
-      if (isReady && address) {
+      if (canLogToChain && address) {
         console.log(`[ACTION-DEBUG] queueUpgradeAction | path: enqueueGameAction→batch | plotId: ${plotId} | type: ${upgradeType} | ts: ${Date.now()}`);
         enqueueGameAction("upgrade", plotId, { upgradeType });
       }
     },
-    [isReady, address]
+    [canLogToChain, address]
   );
 
   const queueAttackAction = useCallback(
     (plotId: number, troops: number, iron: number, fuel: number, crystal: number = 0) => {
-      if (isReady && address) {
+      if (canLogToChain && address) {
         console.log(`[ACTION-DEBUG] queueAttackAction | path: enqueueGameAction→batch | plotId: ${plotId} | troops: ${troops} | crystal: ${crystal} | ts: ${Date.now()}`);
         enqueueGameAction("attack", plotId, { troops, iron, fuel, crystal });
       }
     },
-    [isReady, address]
+    [canLogToChain, address]
   );
 
   const queueBuildAction = useCallback(
     (plotId: number, improvementType: string) => {
-      if (isReady && address) {
+      if (canLogToChain && address) {
         console.log(`[ACTION-DEBUG] queueBuildAction | path: enqueueGameAction→batch | plotId: ${plotId} | type: ${improvementType} | ts: ${Date.now()}`);
         enqueueGameAction("build", plotId, { improvementType });
       }
     },
-    [isReady, address]
+    [canLogToChain, address]
   );
 
   const queueMintAvatarAction = useCallback(
     (tier: string) => {
-      if (isReady && address) {
+      if (canLogToChain && address) {
         console.log(`[ACTION-DEBUG] queueMintAvatarAction | path: enqueueGameAction→batch | tier: ${tier} | ts: ${Date.now()}`);
         enqueueGameAction("mint_avatar", 0, { tier });
       }
     },
-    [isReady, address]
+    [canLogToChain, address]
   );
 
   // Direct wallet-sign for Commander mint — opens wallet immediately (like land purchase),
@@ -254,42 +259,42 @@ export function useBlockchainActions() {
 
   const queueSpecialAttackAction = useCallback(
     (targetPlotId: number, attackType: string) => {
-      if (isReady && address) {
+      if (canLogToChain && address) {
         console.log(`[ACTION-DEBUG] queueSpecialAttackAction | path: enqueueGameAction→batch | plotId: ${targetPlotId} | type: ${attackType} | ts: ${Date.now()}`);
         enqueueGameAction("special_attack", targetPlotId, { attackType });
       }
     },
-    [isReady, address]
+    [canLogToChain, address]
   );
 
   const queueSwitchCommanderAction = useCallback(
     (commanderIndex: number) => {
-      if (isReady && address) {
+      if (canLogToChain && address) {
         console.log(`[ACTION-DEBUG] queueSwitchCommanderAction | path: enqueueGameAction→batch | idx: ${commanderIndex} | ts: ${Date.now()}`);
         enqueueGameAction("switch_commander", 0, { commanderIndex });
       }
     },
-    [isReady, address]
+    [canLogToChain, address]
   );
 
   const queueDeployDroneAction = useCallback(
     (targetPlotId?: number) => {
-      if (isReady && address) {
+      if (canLogToChain && address) {
         console.log(`[ACTION-DEBUG] queueDeployDroneAction | path: enqueueGameAction→batch | plotId: ${targetPlotId ?? 0} | ts: ${Date.now()}`);
         enqueueGameAction("deploy_drone", targetPlotId ?? 0);
       }
     },
-    [isReady, address]
+    [canLogToChain, address]
   );
 
   const queueDeploySatelliteAction = useCallback(
     () => {
-      if (isReady && address) {
+      if (canLogToChain && address) {
         console.log(`[ACTION-DEBUG] queueDeploySatelliteAction | path: enqueueGameAction→batch | ts: ${Date.now()}`);
         enqueueGameAction("deploy_satellite", 0);
       }
     },
-    [isReady, address]
+    [canLogToChain, address]
   );
 
   const signGameAction = useCallback(
@@ -320,7 +325,7 @@ export function useBlockchainActions() {
           setLastTxId(txId);
           toast({
             title: "Transaction Confirmed",
-            description: `Action recorded on Algorand TestNet. TX: ${txId.slice(0, 8)}...`,
+            description: `Action recorded on ${algorandNetworkLabel(network)}. TX: ${txId.slice(0, 8)}...`,
           });
           return txId;
         } catch (error: unknown) {
@@ -345,7 +350,7 @@ export function useBlockchainActions() {
         }
       });
     },
-    [isReady, address, toast, guardSigningOperation]
+    [isReady, address, toast, guardSigningOperation, network]
   );
 
   const signMineAction = useCallback(

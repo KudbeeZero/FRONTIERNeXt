@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { runAITurn, AI_MAX_ACTIVE_BATTLES, AI_EXPEDITION_COOLDOWN_MS, resetAiMemory, aiOutcomeSummary, humanShieldSummary } from "./ai-engine.js";
 import { players as playersTable, parcels as parcelsTable, gameEvents as gameEventsTable } from "../db-schema";
 import * as civ from "./ai-civilization";
+import { aiGovernanceShadowSummary } from "./ai-governance-shadow";
 
 // ── Builders ──────────────────────────────────────────────────────────────────
 
@@ -623,18 +624,21 @@ describe("human protections (AI_HUMAN_PROTECTION)", () => {
       parcelRow({ id: "h_c", ownerId: "h1", ownerType: "player", lat: 34.02, lng: 30, richness: 10, defenseLevel: 1 }),
     ]);
     // Each faction reaches the human (4° away) but not the other faction (8° away).
-    // A db that can answer the human-protection queries: one human, no history, no battles.
-    const human = { id: "h1", attacksWon: 0, attacksLost: 0 };
+    // A db that can answer the human-protection queries: one established human, active a minute ago, no battles.
+    const human = { id: "h1", faction: null };
     const db = {
       ...s.db,
       select: (projection?: any) => ({
         from: (table: any) => {
           const rows =
-            table === playersTable ? (projection && "attacksWon" in projection ? [human] : [vanguard, nexus]) :
+            table === playersTable ? (projection && "faction" in projection ? [human] : [vanguard, nexus]) :
             table === parcelsTable ? s.db.select().from(parcelsTable) : [];
           const promise: any = Promise.resolve(rows);
           promise.where = () => promise;
-          promise.groupBy = () => Promise.resolve([]);
+          promise.groupBy = () => Promise.resolve(
+            projection && "first" in projection ? [{ playerId: "h1", first: Date.now() - 10 * 24 * 3_600_000 }]
+              : projection && "last" in projection ? [{ playerId: "h1", last: Date.now() - 60_000 }] : [],
+          );
           return promise;
         },
       }),
@@ -686,5 +690,107 @@ describe("review fixes (#319)", () => {
       ledger.recordBuild(c.parcelId, c.type);
     }
     expect(civ.chooseBuild("economic", [rich, poor], res, ledger, 0)!.parcelId).toBe("poor");
+  });
+});
+
+// ── AI governance shadow mode (AI-01): count and log what the candidate rules would say; never change an action ──
+
+describe("AI governance shadow mode (AI_GOVERNANCE_SHADOW)", () => {
+  const T0 = 1_800_000_000_000;
+  const PREFIX = "[ai-governance-shadow]";
+  const flagKeys = ["AI_GOVERNANCE_SHADOW"];
+
+  afterEach(() => { for (const k of flagKeys) delete process.env[k]; vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  /**
+   * One world: NEXUS-7 can hit a human's only plot, SPECTRE is too poor to attack or build and so expands.
+   * 400 far-away free plots make the world big enough for the human-first caps to mean something.
+   * Every call builds a fresh, identical scene so two runs can be compared action by action.
+   */
+  function scene() {
+    const nexus = playerRow({ id: "nexus", name: "NEXUS-7", aiBehavior: "expansionist", iron: 100, fuel: 100 });
+    const spectre = playerRow({ id: "spectre", name: "SPECTRE", aiBehavior: "economic", iron: 70, fuel: 44 });
+    return makeScenario([nexus, spectre], [
+      parcelRow({ id: "n_own", plotId: 1, ownerId: "nexus", ownerType: "ai", lat: 10, lng: 10 }),
+      parcelRow({ id: "n_far", plotId: 2, ownerId: "nexus", ownerType: "ai", lat: 70, lng: -100 }),
+      parcelRow({ id: "weak", plotId: 3, ownerId: "h1", ownerType: "player", lat: 10.05, lng: 10, defenseLevel: 1 }),
+      parcelRow({ id: "s_own", plotId: 4, ownerId: "spectre", ownerType: "ai", lat: 40, lng: 40 }),
+      parcelRow({ id: "free1", plotId: 5, lat: 40.03, lng: 40 }),
+      parcelRow({ id: "free2", plotId: 6, lat: 40.04, lng: 40 }),
+      ...Array.from({ length: 400 }, (_, i) => parcelRow({ id: `far${i}`, plotId: 100 + i, lat: -80 + (i % 20) * 0.01, lng: -170 + Math.floor(i / 20) * 0.5 })),
+    ]);
+  }
+
+  async function play(flag: "off" | "on", ticks = 1, opts: { failShadowReads?: boolean } = {}) {
+    resetAiMemory();
+    if (flag === "on") process.env.AI_GOVERNANCE_SHADOW = "1"; else delete process.env.AI_GOVERNANCE_SHADOW;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const s = scene();
+    let selects = 0;
+    const select = s.db.select;
+    // A fault injected into the shadow's own human-record read (its query selects the "f" field); the engine's reads are untouched.
+    s.db.select = (...a: any[]) => { selects++; if (opts.failShadowReads && a[0] && "f" in a[0]) throw new Error("injected read fault"); return select(...a); };
+    for (let i = 0; i < ticks; i++) { vi.setSystemTime(T0 + i * 1000); await runAITurn(s.db, s.ops); }
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith(PREFIX));
+    const out = {
+      attacks: s.attacks, purchases: s.purchases, upgrades: s.upgrades, updates: s.updates,
+      events: s.events.map((e) => ({ type: e.type, playerId: e.playerId, parcelId: e.parcelId, description: e.description, timestamp: e.timestamp })),
+      randomCalls: random.mock.calls.length, selects, lines, summary: aiGovernanceShadowSummary(),
+    };
+    random.mockRestore(); log.mockRestore(); vi.useRealTimers();
+    return out;
+  }
+
+  it("flag off: the shadow does nothing at all (no counters, no lines)", async () => {
+    const off = await play("off");
+    expect(off.attacks).toHaveLength(1);
+    expect(off.purchases).toHaveLength(1);
+    expect(off.lines).toEqual([]);
+    expect(off.summary.attack.evaluated + off.summary.expand.evaluated).toBe(0);
+  });
+
+  it("flag on: exactly the same actions, events, spending and random draws as flag off", async () => {
+    const off = await play("off", 2);
+    const on = await play("on", 2);
+    expect(on.attacks).toEqual(off.attacks);
+    expect(on.purchases).toEqual(off.purchases);
+    expect(on.upgrades).toEqual(off.upgrades);
+    expect(on.updates).toEqual(off.updates);
+    expect(on.events).toEqual(off.events);
+    expect(on.randomCalls).toBe(off.randomCalls);
+    expect(on.attacks.length + on.purchases.length).toBeGreaterThan(0);
+  });
+
+  it("flag on: logs the would-be denials, counts them per rule, and names no player", async () => {
+    const on = await play("on", 2);
+    expect(on.summary.attack.evaluated).toBeGreaterThanOrEqual(1);
+    expect(on.summary.attack.byAnyRule).toMatchObject({ LAST_PLOT: expect.any(Number), OFFLINE_TARGET: expect.any(Number) });
+    expect(on.summary.expand.byFirstReason).toMatchObject({ SPACING: 1 }); // the second tick buys inside the 2-hour gap
+    const all = on.lines.map((l) => JSON.parse(l.slice(PREFIX.length)));
+    expect(all.filter((p) => p.event === "summary")).toHaveLength(1); // one summary line per ten minutes
+    const parsed = all.filter((p) => p.event === "would_deny");
+    expect(parsed.length).toBe(on.summary.attack.wouldDeny + on.summary.expand.wouldDeny); // one line per would-be denial
+    expect(parsed.every((p) => p.event === "would_deny" && p.rule && p.faction && p.target && Array.isArray(p.reasons))).toBe(true);
+    expect(parsed.find((p) => p.action === "attack")).toMatchObject({ faction: "NEXUS-7", target: "weak" });
+    expect(on.lines.join("\n")).not.toMatch(/h1/);
+  });
+
+  it("flag on: an unreadable human record changes nothing about the attack", async () => {
+    const off = await play("off");
+    const on = await play("on", 1, { failShadowReads: true });
+    expect(on.attacks).toEqual(off.attacks);
+    expect(on.purchases).toEqual(off.purchases);
+    expect(on.events).toEqual(off.events);
+    expect(on.summary.humanFactsUnavailable).toBeGreaterThanOrEqual(1);
+    expect(on.summary.errors).toBe(0); // an unreadable record is reported as unavailable, not as a shadow fault
+  });
+
+  it("flag on: each tick starts from the tick's own clock, so a later tick is judged against the earlier purchase", async () => {
+    const on = await play("on", 3);
+    expect(on.summary.expand.evaluated).toBe(3);
+    expect(on.summary.expand.wouldAllow).toBe(1);
+    expect(on.summary.expand.byFirstReason).toEqual({ SPACING: 2 });
   });
 });

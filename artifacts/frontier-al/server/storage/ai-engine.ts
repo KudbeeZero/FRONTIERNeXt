@@ -20,14 +20,10 @@ import {
   gameEvents as gameEventsTable,
   battles as battlesTable,
 } from "../db-schema";
-import {
-  aiMayAttackHuman,
-  buildHumanRecords,
-  humanProtectionPolicy,
-  type HumanProtectionPolicy,
-  type HumanRecord,
-  type HumanShield,
-} from "../engine/ai/humanProtection";
+import { humanProtectionEnabled, judgeHumanTarget } from "../engine/ai/humanProtection";
+import { MILITARY_POLICY, authorizeAttack, type AttackVerdict } from "@shared/aiGovernance";
+import { atomicLaunchEnabled, lastAttackAtFromCooldown, type AiLaunchOptions } from "../engine/ai/atomicLaunch";
+import { sanitizeFaction } from "@shared/factionIdentity";
 import { sphereDistance } from "../sphereUtils";
 import {
   evaluateReconquest,
@@ -40,6 +36,9 @@ import { withFactionVoice } from "../engine/narrative/factionVoice.js";
 import { PlotGrid } from "./ai-spatial";
 import { AiOutcomeLog, attempt, chooseExpansionTarget, expansionTargets, type AiPlot, type Behavior } from "./ai-expansion";
 import * as civ from "./ai-civilization";
+import {
+  beginShadowTurn, resetShadow, buildAttackInput, foldBattleFacts, ShadowState, type ShadowTurn, type HumanFacts,
+} from "./ai-governance-shadow";
 
 /** Failures are no longer swallowed: one throttled line per (faction, action, reason), counts kept for diagnostics. */
 const aiLog = new AiOutcomeLog();
@@ -51,7 +50,7 @@ let lastSummaryAt = 0;
 const rhythm = new Map<string, civ.Rhythm>();
 export const aiOutcomeSummary = () => aiLog.summary();
 /** Test hook: forget recovery history, refused builds and logged outcomes. */
-export function resetAiMemory(): void { recoveryMemory = null; lastSummaryAt = 0; rhythm.clear(); buildLedger = new civ.BuildLedger(); aiLog.counts.clear(); humanFirstSeen.clear(); humanShieldCounts.clear(); }
+export function resetAiMemory(): void { recoveryMemory = null; lastSummaryAt = 0; rhythm.clear(); buildLedger = new civ.BuildLedger(); aiLog.counts.clear(); humanFirstSeen.clear(); humanShieldCounts.clear(); resetShadow(); }
 
 type DB = typeof db;
 type Player = ReturnType<typeof rowToPlayer>;
@@ -131,7 +130,8 @@ export type AiOps = {
   mineResources:  (action: MineAction)    => Promise<any>;
   collectAll:     (playerId: string)       => Promise<any>;
   purchaseLand:   (action: PurchaseAction) => Promise<any>;
-  deployAttack:   (action: AttackAction)   => Promise<any>;
+  /** `aiLaunch` (AI_LAUNCH_ATOMIC) is server-only: the engine passes it, no client body can. */
+  deployAttack:   (action: AttackAction, aiLaunch?: AiLaunchOptions) => Promise<any>;
   upgradeBase:    (action: UpgradeAction)  => Promise<any>;
   addEvent:       (event: Omit<GameEvent, "id"> & { id?: string }) => Promise<void>;
   /** Optional: supply currently-active battles so the loop can enforce caps/dedup. */
@@ -142,6 +142,8 @@ interface AiTurnContext {
   now: number;
   /** Running count of AI-launched battles across this tick (enforces the cap). */
   aiActiveBattleCount: number;
+  /** Unresolved attacks per AI faction (id), updated as this tick launches; read by the constitution's in-flight cap. */
+  aiInFlightById: Map<string, number>;
   /** Target parcel ids already covered by an active battle this tick. */
   battleTargetIds: Set<string>;
   newEvents: GameEvent[];
@@ -149,68 +151,143 @@ interface AiTurnContext {
   grid: PlotGrid;
   /** Last-plot and recovery-shield protection between AI factions. */
   protect: civ.ProtectionState;
-  /** Human-player protections (AI_HUMAN_PROTECTION); null when the policy is off. */
-  humans: { policy: HumanProtectionPolicy; records: Map<string, HumanRecord> | null } | null;
+  /**
+   * Human-player protections (AI_HUMAN_PROTECTION); null when off. `facts` is what the constitution reads about each
+   * human, loaded once per tick; null when it could not be read (then no AI attacks a human this tick).
+   */
+  humans: { aiNameById: Map<string, string>; facts: Map<string, HumanFacts> | null } | null;
+  /** AI governance shadow mode (AI_GOVERNANCE_SHADOW); null when off. It only counts and logs; it never changes an action. */
+  shadow: ShadowTurn | null;
 }
 
 /** First recorded activity per human; it never changes, so keep it for the process. */
 const humanFirstSeen = new Map<string, number>();
-/** How often each human shield turned an AI attack away (diagnostics and simulations). */
-const humanShieldCounts = new Map<HumanShield | "RETALIATION" | "UNAVAILABLE", number>();
+/** How often each human-protection rule turned an AI attack away, every failing rule counted (diagnostics, simulations). */
+const humanShieldCounts = new Map<string, number>();
 export const humanShieldSummary = (): Record<string, number> => Object.fromEntries(humanShieldCounts);
+const countShield = (key: string): void => { humanShieldCounts.set(key, (humanShieldCounts.get(key) ?? 0) + 1); };
 
+/**
+ * A battle can affect a human rule if it is pending, STARTED within this lookback, or RESOLVED within it (longest rule
+ * window: 60 min). Reading resolve time as well covers a battle that ran long: started 3 h ago, resolved 20 min ago.
+ */
+const HUMAN_BATTLE_LOOKBACK_MS = 2 * 60 * 60_000;
+/**
+ * Events a human causes by acting. Only these show that the human is online. The server also writes events ABOUT a human
+ * (weapon_hit and a held defence's battle_resolved carry the owner's or defender's id), so counting every row would let
+ * another player's strike make an absent human look online and switch OFFLINE_TARGET off.
+ *
+ * Every game-event type the server writes is in exactly one of HUMAN_PRESENCE_EVENTS and HUMAN_PRESENCE_EXCLUDED;
+ * ai-presence-events.spec.ts scans every writer file and fails on a type in neither, in both, or listed but never written.
+ * An allow-list: a type that is not added here does not count, which protects the human.
+ *
+ * Known limit: the list is per TYPE, not per writer. ai_action has a human writer (db.ts switchCommander, the player's own
+ * id) and AI writers (an AI faction's id, or "system"). That is safe only because the id is what is looked up: an AI row
+ * can never carry the id of a human who did not act. The same spec checks every ai_action writer's playerId.
+ */
+export const HUMAN_PRESENCE_EVENTS = [
+  "mine", "claim_ascend", "upgrade", "build", "purchase", "mint_avatar",
+  "deploy_drone", "deploy_satellite", "attack", "special_attack", "terraform", "ai_action",
+] as const;
+/** Written by the server but NOT the human's own action, each with the reason. */
+export const HUMAN_PRESENCE_EXCLUDED = {
+  weapon_hit: "written with the plot OWNER's id when another player strikes it",
+  battle_resolved: "a held defence carries the defender's id and a win the attacker's; the type cannot tell them apart",
+  orbital_event: "written under the system player's id",
+} as const;
+/** The human rules read no attacker history (that is AI-01/AI-03); this stays empty and is never written. */
+const NO_ATTACKER_HISTORY = new ShadowState();
+
+/**
+ * What the constitution reads about every human, in four queries per tick (first-seen is read once per human per process).
+ * The same facts the shadow reads per attack: faction membership now, first and latest activity, battles against them.
+ */
 async function loadHumanProtection(
-  db: DB, now: number, aiIds: Set<string>, plotCount: Map<string, number>,
+  db: DB, now: number, aiPlayers: ReadonlyArray<{ id: string; name: string }>,
 ): Promise<AiTurnContext["humans"]> {
-  const policy = humanProtectionPolicy();
-  if (!policy.enabled) return null;
+  if (!humanProtectionEnabled()) return null;
+  const aiNameById = new Map(aiPlayers.map((p) => [p.id, p.name] as const));
   try {
-  const humans = await db
-    .select({ id: playersTable.id, attacksWon: playersTable.attacksWon, attacksLost: playersTable.attacksLost })
-    .from(playersTable)
-    .where(eq(playersTable.isAi, false));
-  const missing = humans.map((h) => h.id).filter((id) => !humanFirstSeen.has(id));
-  if (missing.length) {
-    const rows = await db
-      .select({ playerId: gameEventsTable.playerId, first: sql<number>`min(${gameEventsTable.ts})` })
-      .from(gameEventsTable)
-      .where(inArray(gameEventsTable.playerId, missing))
-      .groupBy(gameEventsTable.playerId);
-    for (const r of rows) humanFirstSeen.set(r.playerId, Number(r.first));
-  }
-  const windowStart = now - Math.max(policy.cooldownMs, policy.lossRecoveryMs, policy.retaliationMs);
-  const battles = await db
-    .select({
-      attackerId: battlesTable.attackerId, defenderId: battlesTable.defenderId,
-      startTs: battlesTable.startTs, resolveTs: battlesTable.resolveTs,
-      status: battlesTable.status, outcome: battlesTable.outcome,
-    })
-    .from(battlesTable)
-    .where(or(eq(battlesTable.status, "pending"), gte(battlesTable.startTs, windowStart)));
-  return {
-    policy,
-    records: buildHumanRecords({ humans, plotCount, firstSeenAt: humanFirstSeen, aiIds, battles }),
-  };
+    const humans = await db
+      .select({ id: playersTable.id, faction: playersTable.playerFactionId })
+      .from(playersTable)
+      .where(eq(playersTable.isAi, false));
+    const missing = humans.map((h) => h.id).filter((id) => !humanFirstSeen.has(id));
+    const [first, activity, battles] = await Promise.all([
+      missing.length
+        ? db.select({ playerId: gameEventsTable.playerId, first: sql<number>`min(${gameEventsTable.ts})` })
+          .from(gameEventsTable).where(inArray(gameEventsTable.playerId, missing)).groupBy(gameEventsTable.playerId)
+        : Promise.resolve([]),
+      db.select({ playerId: gameEventsTable.playerId, last: sql<number>`max(${gameEventsTable.ts})` })
+        .from(gameEventsTable)
+        .where(and(gte(gameEventsTable.ts, now - MILITARY_POLICY.offlineAfterMs), inArray(gameEventsTable.type, [...HUMAN_PRESENCE_EVENTS])))
+        .groupBy(gameEventsTable.playerId),
+      db.select({
+        attackerId: battlesTable.attackerId, defenderId: battlesTable.defenderId,
+        startTs: battlesTable.startTs, resolveTs: battlesTable.resolveTs,
+        status: battlesTable.status, outcome: battlesTable.outcome,
+      })
+        .from(battlesTable)
+        .where(or(
+          eq(battlesTable.status, "pending"),
+          gte(battlesTable.startTs, now - HUMAN_BATTLE_LOOKBACK_MS),
+          gte(battlesTable.resolveTs, now - HUMAN_BATTLE_LOOKBACK_MS),
+        )),
+    ]);
+    for (const r of first) humanFirstSeen.set(r.playerId, Number(r.first));
+    const lastSeen = new Map(activity.map((r) => [r.playerId, Number(r.last)] as const));
+    const byDefender = new Map<string, typeof battles>();
+    for (const b of battles) {
+      if (!b.defenderId) continue;
+      const list = byDefender.get(b.defenderId);
+      if (list) list.push(b); else byDefender.set(b.defenderId, [b]);
+    }
+    const facts = new Map<string, HumanFacts>();
+    for (const h of humans) {
+      const against = byDefender.get(h.id) ?? [];
+      const folded = foldBattleFacts(against, aiNameById, now);
+      // Kept stricter than the raw constitution: an AI battle against this human that is still pending counts as an attack
+      // now, so HUMAN_COOLDOWN holds every faction off it, the same one included (a stalled battle can outlive 30 min).
+      const pendingAi = against.some((b) => b.status === "pending" && aiNameById.has(b.attackerId));
+      facts.set(h.id, {
+        affiliation: sanitizeFaction(h.faction ?? null),
+        createdAt: humanFirstSeen.get(h.id) ?? null,
+        lastSeenAt: lastSeen.get(h.id) ?? null,
+        ...folded,
+        lastAttackedAt: pendingAi ? now : folded.lastAttackedAt,
+      });
+    }
+    return { aiNameById, facts };
   } catch (e) {
     // Fail closed: without the facts, no AI attacks a human this tick.
     aiLog.record({ ok: false, action: "attack", faction: "world", reason: `human protection unavailable: ${errText(e)}` }, now);
-    return { policy, records: null };
+    return { aiNameById, facts: null };
   }
 }
 
-/** Human-player shield check for one AI attacker; AI-owned plots pass through. */
-function humanShieldAllows(ctx: AiTurnContext, attackerId: string, target: { ownerId: string | null; ownerType: string | null }): boolean {
+/** Human-player protection for one AI attack: the constitution's human rules decide; AI-owned plots pass through. */
+function humanShieldAllows(
+  ctx: AiTurnContext, attackerId: string, target: { id: string; ownerId: string | null; ownerType: string | null },
+): boolean {
   if (!ctx.humans || !target.ownerId || target.ownerType === "ai") return true;
-  if (!ctx.humans.records) {
-    humanShieldCounts.set("UNAVAILABLE", (humanShieldCounts.get("UNAVAILABLE") ?? 0) + 1);
+  if (!ctx.humans.facts) {
+    countShield("UNAVAILABLE");
     return false;
   }
-  const rec = ctx.humans.records.get(target.ownerId);
-  if (!rec) return true;
-  const v = aiMayAttackHuman(rec, attackerId, ctx.now, ctx.humans.policy);
-  const key = v.ok ? (v.retaliation ? "RETALIATION" : null) : v.reason;
-  if (key) humanShieldCounts.set(key, (humanShieldCounts.get(key) ?? 0) + 1);
-  return v.ok;
+  const human = ctx.humans.facts.get(target.ownerId);
+  if (!human) return true; // not a player row (unchanged from before)
+  const verdict = judgeHumanTarget(buildAttackInput({
+    now: ctx.now, aiNameById: ctx.humans.aiNameById, inFlight: 0, state: NO_ATTACKER_HISTORY, human,
+    facts: {
+      ai: { id: attackerId, name: ctx.humans.aiNameById.get(attackerId) ?? attackerId, iron: 0, fuel: 0 },
+      target: { parcelId: target.id, ownerId: target.ownerId, ownerType: target.ownerType },
+      ownedCount: ctx.protect.plotCount.get(target.ownerId) ?? 0,
+      recoveredAt: null,
+      aiInFlightTotal: 0,
+    },
+  }));
+  if (!verdict.ok) for (const rule of verdict.allFailures) countShield(rule);
+  return verdict.ok;
 }
 
 /**
@@ -247,6 +324,8 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
   const activeBattles = ops.getActiveBattles ? await ops.getActiveBattles() : [];
   const aiActiveBattleCount = activeBattles.filter((b) => aiIds.has(b.attackerId)).length;
   const battleTargetIds = new Set(activeBattles.map((b) => b.targetParcelId));
+  const aiInFlightById = new Map<string, number>();
+  for (const b of activeBattles) if (aiIds.has(b.attackerId)) aiInFlightById.set(b.attackerId, (aiInFlightById.get(b.attackerId) ?? 0) + 1);
 
   // World history is the source of truth for recovery cooldowns; read it once per process, then keep it in memory.
   if (!recoveryMemory) recoveryMemory = await loadRecoveries(db, now);
@@ -259,10 +338,11 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
     if (owner) plotCount.set(owner, (plotCount.get(owner) ?? 0) - 1);
   }
   const ctx: AiTurnContext = {
-    now, aiActiveBattleCount, battleTargetIds, newEvents,
+    now, aiActiveBattleCount, aiInFlightById, battleTargetIds, newEvents,
     grid: new PlotGrid(allParcels),
     protect: { now, plotCount, recoveredAt },
-    humans: await loadHumanProtection(db, now, aiIds, plotCount),
+    humans: await loadHumanProtection(db, now, allAiPlayers),
+    shadow: beginShadowTurn(db, { now, aiPlayers: allAiPlayers, activeBattles, parcels: allParcels }),
   };
 
   for (const aiRow of allAiPlayers) {
@@ -421,12 +501,38 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
     if (Object.keys(summary).length) console.log("[ai] outcome counts", JSON.stringify(summary));
   }
 
+  ctx.shadow?.logSummaryIfDue(now);
+
   // Bump turn counter
   await db.update(gameMeta)
     .set({ currentTurn: sql`${gameMeta.currentTurn} + 1`, lastUpdateTs: now })
     .where(eq(gameMeta.id, 1));
 
   return newEvents;
+}
+
+/**
+ * AI-01 (AI_LAUNCH_ATOMIC): the constitution's verdict on one AI attack, for EVERY attack path (launchAttack is the only
+ * caller of the deploy). The input is built by the same builder the shadow and the human-protection selector use. Human
+ * rules apply when AI_HUMAN_PROTECTION supplied this human's facts; the attacker's cooldown is read back as "last attack"
+ * (cooldownUntil - 60 s), so the rule refuses exactly while now < attackCooldownUntil.
+ */
+function authorizeAiAttack(ctx: AiTurnContext, ai: Player, target: AiParcelRow): AttackVerdict {
+  const human = target.ownerType === "ai" || !target.ownerId ? null : ctx.humans?.facts?.get(target.ownerId) ?? null;
+  const input = buildAttackInput({
+    now: ctx.now, aiNameById: ctx.humans?.aiNameById ?? new Map(), inFlight: ctx.aiInFlightById.get(ai.id) ?? 0, state: NO_ATTACKER_HISTORY, human,
+    facts: {
+      ai: { id: ai.id, name: ai.name, iron: ai.iron, fuel: ai.fuel },
+      target: { parcelId: target.id, ownerId: target.ownerId!, ownerType: target.ownerType },
+      ownedCount: ctx.protect.plotCount.get(target.ownerId!) ?? 0,
+      recoveredAt: ctx.protect.recoveredAt.get(target.ownerId!) ?? null,
+      aiInFlightTotal: ctx.aiActiveBattleCount,
+    },
+  });
+  input.attacker.lastAttackAt = lastAttackAtFromCooldown(ai.attackCooldownUntil);
+  // buildAttackInput always switches human protection on; here it is on only where the engine loaded this human's facts.
+  input.flags = { ...input.flags, humanProtection: !!human };
+  return authorizeAttack(input);
 }
 
 /** Launch an attack if all safeguards pass; returns true if a battle was created. */
@@ -446,14 +552,38 @@ async function launchAttack(
   if (!humanShieldAllows(ctx, ai.id, target)) return false;                // every attack path, reconquest included
   if (ctx.aiActiveBattleCount >= AI_MAX_ACTIVE_BATTLES) return false;       // global cap
   if (process.env.AI_ENABLED !== 'true') return false;
+  const atomic = atomicLaunchEnabled();
+  if (atomic) {
+    const verdict = authorizeAiAttack(ctx, ai, target);
+    if (!verdict.ok) {
+      aiLog.record({ ok: false, action: "attack", faction: ai.name, reason: `refused by authorizeAttack: ${verdict.reason}`, plotId: target.plotId }, ctx.now);
+      return false;
+    }
+  }
+
+  // Shadow mode: what would the candidate governance rules say about this attack? Counted and logged; the attack proceeds regardless.
+  if (ctx.shadow) {
+    await ctx.shadow.checkAttack({
+      ai: { id: ai.id, name: ai.name, iron: ai.iron, fuel: ai.fuel },
+      target: { parcelId: target.id, ownerId: target.ownerId, ownerType: target.ownerType },
+      ownedCount: ctx.protect.plotCount.get(target.ownerId) ?? 0,
+      recoveredAt: ctx.protect.recoveredAt.get(target.ownerId) ?? null,
+      aiInFlightTotal: ctx.aiActiveBattleCount,
+    });
+  }
 
   try {
-    await ops.deployAttack({
+    const action: AttackAction = {
       attackerId:      ai.id,
       targetParcelId:  target.id,
       troopsCommitted: troops,
       resourcesBurned: { iron: ATTACK_BASE_COST.iron, fuel: ATTACK_BASE_COST.fuel },
-    });
+    };
+    // Flag on: one operation id per launch and the cooldown travel with the call, and the transaction writes the cooldown.
+    // Flag off: the call is exactly main's (one argument; the cooldown is written below, after the deploy).
+    const aiLaunch: AiLaunchOptions | undefined = atomic ? { operationId: randomUUID(), cooldownMs, now: ctx.now } : undefined;
+    await (aiLaunch ? ops.deployAttack(action, aiLaunch) : ops.deployAttack(action));
+    ctx.shadow?.noteAttackLaunched({ attackerName: ai.name, attackerId: ai.id, targetOwnerId: target.ownerId, targetOwnerType: target.ownerType });
 
     const evt: GameEvent = {
       id:          randomUUID(),
@@ -466,19 +596,26 @@ async function launchAttack(
     await ops.addEvent(evt);
     ctx.newEvents.push(evt);
 
-    // Apply a reasonable cooldown so a faction does not attack every tick.
-    await db.update(playersTable)
-      .set({ attackCooldownUntil: ctx.now + cooldownMs } as any)
-      .where(eq(playersTable.id, ai.id));
+    // Apply a reasonable cooldown so a faction does not attack every tick. With AI_LAUNCH_ATOMIC the transaction already
+    // wrote it with the battle; a second write here would sit outside that transaction.
+    if (!atomic) {
+      await db.update(playersTable)
+        .set({ attackCooldownUntil: ctx.now + cooldownMs } as any)
+        .where(eq(playersTable.id, ai.id));
+    }
 
     ctx.aiActiveBattleCount += 1;
+    ctx.aiInFlightById.set(ai.id, (ctx.aiInFlightById.get(ai.id) ?? 0) + 1);
     ctx.battleTargetIds.add(target.id);
     // A second faction must not take the same owner's other plot this turn.
     const pc = ctx.protect.plotCount as Map<string, number>;
     pc.set(target.ownerId, (pc.get(target.ownerId) ?? 0) - 1);
     // ...and the human now has a pending AI attack: no other faction piles on this tick.
-    const rec = ctx.humans?.records?.get(target.ownerId);
-    if (rec) { rec.pendingAiAttack = true; rec.lastAiAttackAt = ctx.now; }
+    const human = target.ownerType === "ai" ? undefined : ctx.humans?.facts?.get(target.ownerId);
+    if (human) {
+      human.lastAttackedAt = ctx.now;
+      if (!human.recentAttackerFactions.includes(ai.name)) human.recentAttackerFactions = [...human.recentAttackerFactions, ai.name];
+    }
     aiLog.record({ ok: true, action: "attack", faction: ai.name, plotId: target.plotId }, ctx.now);
     return true;
   } catch (e) {
@@ -707,6 +844,7 @@ async function stepExpand(
   const enemy = behavior === "raider" ? nearestOther(ai, ownedParcels, allParcels) : null;
   const target = chooseExpansionTarget(behavior, targets, ownedParcels, enemy, Math.random());
   if (!target) return false;
+  ctx.shadow?.checkExpand({ ai: { name: ai.name, iron: ai.iron, fuel: ai.fuel }, ownedCount: ownedParcels.length, targetParcelId: target.id });
   if (!(await charge(db, ai.id, civ.POLICY.expansionCost))) {
     aiLog.record({ ok: false, action: "expand", faction: ai.name, reason: "cannot afford the expansion cost" }, ctx.now);
     return false;
@@ -718,6 +856,7 @@ async function stepExpand(
     aiLog.record({ ok: false, action: "expand", faction: ai.name, reason: errText(e), plotId: target.plotId }, ctx.now);
     return false;
   }
+  ctx.shadow?.noteExpanded(ai.name);
   const evt: GameEvent = {
     id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: target.id,
     description: withFactionVoice(ai.name, "expand", target.plotId ?? ctx.now, `${ai.name} expanded its territory`), timestamp: ctx.now,

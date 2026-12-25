@@ -9,9 +9,10 @@ import { z } from "zod";
 import { db, withDbRetry, getPoolStats } from "./db";
 import { parcels as parcelsTable, plotNfts as plotNftsTable, players as playersTable, mintIdempotency as mintIdempotencyTable, battles as battlesTable, gameEvents as gameEventsTable, gameMeta, tradeOrders as tradeOrdersTable, subParcels as subParcelsTable, orbitalEvents as orbitalEventsTable, commanderNfts as commanderNftsTable, commanderMintIdempotency as commanderMintIdempotencyTable, plotMintRetryQueue as plotMintRetryQueueTable } from "./db-schema";
 import { eq, and, sql, desc, lt } from "drizzle-orm";
+import { changeFaction } from "./storage/factionMembership";
 import { recommendTerraform, type TerraformGoal } from "./engine/narrative/advisor";
 import { plotTerminalBrief, type PlotOwnership } from "./engine/narrative/plotTerminal";
-import { broadcastRaw, markDirty, useStateFeed, wsClientCount } from "./wsServer";
+import { broadcastRaw, sendToPlayers, markDirty, useStateFeed, wsClientCount } from "./wsServer";
 import { StateFeed } from "./stateFeed";
 import { markStaleOnWrite, registerStateRoutes } from "./stateRoutes";
 import { clampIntervalMs } from "./util/intervals";
@@ -53,6 +54,7 @@ import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAl
 import { reconcileStaleCommanderMint } from "./services/chain/commanderAsaLookup";
 import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plotMintStatus";
 import { registerTerritoryRoutes } from "./territory/routes";
+import { registerCommanderGenesisRoutes } from "./commander/genesisRoutes";
 import { registerDevRoutes } from "./dev/routes";
 import { atomicPurchaseEnabled } from "./purchase/service";
 import { refuseWhenAtomic } from "./purchase/guard";
@@ -88,7 +90,7 @@ import {
   FREE_PURCHASES,
 } from "../shared/economy-config";
 import { getAlgoUsdPrice, usdToMicroAlgo } from "./services/priceOracle";
-import { requireAdminKey, isAdminRequest, enumerationLimiter, authLimiter, adviceLimiter, waitlistLimiter, strictLimiter, clampLimit, evaluateNftDeliveryClaim, createPaymentReplayGuard, isRealWallet, isRealVerifiedWallet, type PaymentRedemption } from "./security";
+import { actionsLimiter, requireAdminKey, isAdminRequest, enumerationLimiter, authLimiter, adviceLimiter, waitlistLimiter, strictLimiter, clampLimit, evaluateNftDeliveryClaim, createPaymentReplayGuard, isRealWallet, isRealVerifiedWallet, type PaymentRedemption } from "./security";
 import { redeemedPayments as redeemedPaymentsTable, actionNonces as actionNoncesTable } from "./db-schema";
 import { economicsSnapshots as economicsSnapshotsTable } from "./db-schema";
 import { evaluateOwnership } from "./routeOwnership";
@@ -301,6 +303,7 @@ import {
   clearSessionCookie,
 } from "./auth";
 import compression from "compression";
+import { algorandNetworkLabel } from "@shared/networkName";
 import { assessWelcomeBonusEligibility } from "./services/chain/eligibility";
 
 // ── API Route Timing Diagnostics ──────────────────────────────────────────────
@@ -835,7 +838,7 @@ export async function registerRoutes(
         inGameCirculating,
         protocolTreasuryUnsettled,
         protocolTreasuryTotal,
-        network: "Algorand TestNet",
+        network: algorandNetworkLabel(process.env.ALGORAND_NETWORK),
         unitName: "ASCEND",
         assetName: "ASCEND",
         decimals: ASA_DECIMALS,
@@ -1860,38 +1863,14 @@ export async function registerRoutes(
       const def = FACTION_DEFINITIONS.find((f) => f.name === factionName);
       if (!def) return res.status(404).json({ error: "Faction not found" });
 
-      // Ensure this is a human player
-      const [playerRow] = await db
-        .select({ id: playersTable.id, isAi: playersTable.isAi, playerFactionId: playersTable.playerFactionId, factionJoinedAt: playersTable.factionJoinedAt })
-        .from(playersTable)
-        .where(eq(playersTable.id, playerId));
-
-      if (!playerRow) return res.status(404).json({ error: "Player not found" });
-      if (playerRow.isAi) return res.status(400).json({ error: "AI players cannot join factions" });
-
-      // Enforce 24h cooldown on faction switching (first-time joins are always allowed)
-      const COOLDOWN_MS = 24 * 60 * 60 * 1000;
-      if (playerRow.playerFactionId && playerRow.playerFactionId !== factionName) {
-        const joinedAt = playerRow.factionJoinedAt ? Number(playerRow.factionJoinedAt) : 0;
-        const elapsed = Date.now() - joinedAt;
-        if (elapsed < COOLDOWN_MS) {
-          return res.status(400).json({
-            error: "Faction switch cooldown active",
-            cooldownEndsAt: joinedAt + COOLDOWN_MS,
-          });
-        }
+      // One transaction: lock the player, check the 24 h switch cooldown, update, append membership history (0024).
+      const result = await changeFaction(playerId, factionName);
+      if (!result.ok) {
+        return res.status(result.status).json({ error: result.error, ...(result.cooldownEndsAt !== undefined ? { cooldownEndsAt: result.cooldownEndsAt } : {}) });
       }
 
-      await db
-        .update(playersTable)
-        .set({
-          playerFactionId: factionName,
-          factionJoinedAt: Date.now(),
-        })
-        .where(eq(playersTable.id, playerId));
-
       markDirty();
-      res.json({ success: true, factionName, previousFaction: playerRow.playerFactionId ?? null });
+      res.json({ success: true, factionName, previousFaction: result.previousFaction });
     } catch (err) {
       res.status(500).json({ error: "Failed to join faction" });
     }
@@ -1903,20 +1882,11 @@ export async function registerRoutes(
       const { playerId } = req.body as { playerId?: string };
       if (!playerId) return res.status(400).json({ error: "playerId required" });
 
-      const [playerRow] = await db
-        .select({ id: playersTable.id, playerFactionId: playersTable.playerFactionId })
-        .from(playersTable)
-        .where(eq(playersTable.id, playerId));
-
-      if (!playerRow) return res.status(404).json({ error: "Player not found" });
-
-      await db
-        .update(playersTable)
-        .set({ playerFactionId: null, factionJoinedAt: null })
-        .where(eq(playersTable.id, playerId));
+      const result = await changeFaction(playerId, null);
+      if (!result.ok) return res.status(result.status).json({ error: result.error });
 
       markDirty();
-      res.json({ success: true, previousFaction: playerRow.playerFactionId ?? null });
+      res.json({ success: true, previousFaction: result.previousFaction });
     } catch (err) {
       res.status(500).json({ error: "Failed to leave faction" });
     }
@@ -2026,8 +1996,10 @@ export async function registerRoutes(
       if (!attacker || !target) return res.status(404).json({ error: "Attacker or target not found" });
       const pendingAttacks = (await storage.getActiveBattles())
         .filter((b) => b.attackerId === verifiedId && b.status === "pending").length;
+      const hasPersonalCommander = !!(await storage.getPersonalCommander(verifiedId));
       const forecast = forecastAttack(attacker, target, {
         pendingAttacks,
+        hasPersonalCommander,
         troopsCommitted: action.troopsCommitted,
         iron: action.resourcesBurned.iron,
         fuel: action.resourcesBurned.fuel,
@@ -4002,7 +3974,8 @@ export async function registerRoutes(
       if (!attacker || !sp) return res.status(404).json({ error: "Attacker or sub-parcel not found" });
       const biome = await storage.getParcelBiomeByPlotId(sp.parentPlotId);
       const commanderId = typeof req.body?.commanderId === "string" ? req.body.commanderId : null;
-      res.json(forecastSubParcelAttack(attacker, sp, biome ?? "plains", parseSubParcelPlan(req.body), commanderId, Date.now()));
+      const hasPersonalCommander = !!(await storage.getPersonalCommander(verifiedId));
+      res.json(forecastSubParcelAttack(attacker, sp, biome ?? "plains", parseSubParcelPlan(req.body), commanderId, Date.now(), { hasPersonalCommander }));
     } catch (err) {
       sendActionError(res, err, "Forecast failed");
     }
@@ -4028,6 +4001,11 @@ export async function registerRoutes(
       });
       if (result.error) return res.status(400).json({ error: result.error });
       markDirty();
+      // Private notice to exactly the two parties. The durable record (already written with the outcome) is what an
+      // offline defender reads on return; the record id is the dedupe key on the client, so a replay adds nothing.
+      if (result.warRecord) {
+        sendToPlayers([result.warRecord.attackerId, result.warRecord.defenderId], { type: "subplot_war_notice", record: result.warRecord });
+      }
       if (result.outcome === "attacker_wins") {
         const sp = await storage.getSubParcel(subParcelId);
         broadcastRaw({ type: "sub_parcel_battle_resolved", subParcelId, outcome: result.outcome, newOwnerId: attackerId });
@@ -4217,6 +4195,34 @@ export async function registerRoutes(
       res.json(computePlayerBattleStats(battles, playerId));
     } catch (err) {
       console.error("[players/battle-stats]", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  /** GET /api/players/:id/war-notices — the caller's own subplot battle records (attacker or defender).
+   *  Authorized per player: a session can only read its own. ?unseen=1 returns only unacknowledged ones. */
+  app.get("/api/players/:id/war-notices", async (req, res) => {
+    const playerId = await assertPlayerOwnership(req, res, req.params.id);
+    if (!playerId) return;
+    try {
+      const { listSubplotRecordsFor } = await import("./war/subplotRecords");
+      res.json({ records: await listSubplotRecordsFor(playerId, { unseenOnly: req.query.unseen === "1" }) });
+    } catch (err) {
+      console.error("[players/war-notices]", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  /** POST /api/players/:id/war-notices/ack — mark the caller's side of the given records as seen. */
+  app.post("/api/players/:id/war-notices/ack", async (req, res) => {
+    const playerId = await assertPlayerOwnership(req, res, req.params.id);
+    if (!playerId) return;
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x: unknown): x is string => typeof x === "string").slice(0, 100) : [];
+    try {
+      const { acknowledgeSubplotRecords } = await import("./war/subplotRecords");
+      res.json({ acknowledged: await acknowledgeSubplotRecords(playerId, ids) });
+    } catch (err) {
+      console.error("[players/war-notices/ack]", err);
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -4557,6 +4563,11 @@ export async function registerRoutes(
     });
   });
 
+  registerCommanderGenesisRoutes(app, {
+    storage,
+    playerIdForRequest: (req) => getAuth(req)?.playerId ?? null,
+    writeLimiter: actionsLimiter,
+  });
   registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldState: () => stateFeed.refresh() });
   registerDevRoutes(app, { markDirty });
 

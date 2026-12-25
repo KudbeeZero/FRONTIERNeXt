@@ -160,6 +160,8 @@ export async function signGroupedTransactionsWithActiveWallet(
 }
 
 export async function getAccountBalance(address: string): Promise<number> {
+  // The wallet-free test player uses a placeholder, not an Algorand address: it has no chain balance.
+  if (!algosdk.isValidAddress(address)) return 0;
   try {
     const accountInfo = await algodClient.accountInformation(address).do();
     const amount = accountInfo.amount;

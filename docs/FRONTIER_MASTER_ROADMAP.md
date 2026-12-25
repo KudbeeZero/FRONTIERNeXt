@@ -369,6 +369,28 @@ funds-gated). **UI** claim status in HUD/LandSheet. **Tests** fail-before/pass-a
 claim flow demonstrated end-to-end on TestNet. **🚫** ASA params of the live ASCEND token;
 mainnet config; `wip/atomic-purchase`.
 
+## Phase 27 — AI Civilization Engine (added 2026-12-24, plan only)
+**Purpose** AI factions that earn what they spend, buy their military assets, obey cooldowns and
+protections, may choose to do nothing, and leave an auditable decision record. **Exists** a
+rule-based AI loop (`server/storage/ai-engine.ts`, `ai-civilization.ts`; opt-in `AI_ENABLED`,
+120 s default cadence), a 25% land-share cap, AI missile drills as cosmetics (#337). **Missing**
+AI attacks skip the cooldown, commander and concurrency checks in `deployAttack`
+(`db.ts:1608–1625`; `commandAuthority` returns true for any AI); no AI ledger; AI holds 0 ASCEND
+and 0 Officers; AI choices use `Math.random()` so runs cannot be replayed; two factions already
+exceed the proposed 1,050-parcel pilot cap (live census, 2026-12-25). **Approach** research
+workstream A–I in a private sibling workspace (census → forensic audit → military and territorial
+constitutions → treasury → personalities → memory → seeded simulation → experience), then ten
+independently reviewable, flag-gated units AI-01…AI-10 — **full plan:**
+[`FRONTIER_AI_CIVILIZATION_PLAN.md`](./FRONTIER_AI_CIVILIZATION_PLAN.md). **Branch** one per
+unit (`feat/ai-durable-cooldown` first). **Gate** research agents never merge application code;
+every unit needs failing-first tests, `verify:full` PASS on its head, a default-OFF flag and a
+rollback; AI-03 (paid Officers) is financial-adjacent and needs owner approval. **PR cap** #302
+and #338 are open: a third PR needs owner approval, so AI-01 waits for a free slot. **Accept**
+the 22 invariants in the plan each have a test; the simulation spans several seeds with recorded
+hashes; the owner has signed the pilot numbers before any is enabled even on LocalNet. **🚫**
+real wallets or tokens for AI, hosted database writes, paid services, changing existing
+ownership, an LLM authorizing any action, publishing private research, touching #302.
+
 ---
 
 ### Cross-phase invariants (never violated by any phase)

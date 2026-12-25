@@ -83,6 +83,14 @@ describe("forecastSubParcelAttack", () => {
     expect(forecastSubParcelAttack(player(), sub({ ownerId: "p1" }), "plains", plan, "c1", 0).blockers).toContain("own_sub_parcel");
   });
 
+  it("lets a free player with a named Commander strike with no Officer, but Officer owners must still choose one", () => {
+    const free = player({ commanders: [] });
+    expect(forecastSubParcelAttack(free, sub(), "plains", plan, null, 0, { hasPersonalCommander: false }).blockers).toContain("no_commander");
+    expect(forecastSubParcelAttack(free, sub(), "plains", plan, null, 0, { hasPersonalCommander: true }).blockers).not.toContain("no_commander");
+    // Owning an Officer does not excuse naming which one leads the strike.
+    expect(forecastSubParcelAttack(player(), sub(), "plains", plan, null, 0, { hasPersonalCommander: true }).blockers).toContain("no_commander");
+  });
+
   it("reveals no opponent stockpiles", () => {
     const f = forecastSubParcelAttack(player(), sub(), "plains", plan, "c1", 0);
     const keys = JSON.stringify(f);

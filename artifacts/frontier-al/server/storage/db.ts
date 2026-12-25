@@ -107,6 +107,9 @@ import {
   predictionMarkets as predictionMarketsTable,
   marketPositions as marketPositionsTable,
   lootBoxInventory as lootBoxTable,
+  commanderGenesisProfiles as commanderGenesisProfilesTable,
+  personalCommanders as personalCommandersTable,
+  type CommanderGenesisProfileRow,
   type TradeOrder,
   type InsertTradeOrder,
 } from "../db-schema";
@@ -138,6 +141,16 @@ import {
 } from "./game-rules";
 import type { SubParcel, SubParcelListing, Season, PredictionMarket, MarketPosition, MarketOutcome, CreateMarketAction, ResolutionSource, SubParcelArchetype, EnergyAlignment, LootBoxTier, LootBoxRecord, OpenLootBoxResult, LootBoxReward } from "@shared/schema";
 import { MARKET_FEE_RATE, LOOT_BOX_INVENTORY_CAP } from "@shared/schema";
+import {
+  GENERATOR_VERSION,
+  canonicalArchetype,
+  dnaSha256,
+  validateDna,
+  type BeginCommanderGenesisResult,
+  type CommanderDnaProfileV1,
+} from "@shared/commanderGenesis";
+import { createPrivateCommanderGenesisMaterial } from "../services/commanderGenesis";
+import { NO_COMMANDER_MESSAGE, commandAuthority, personalCommanderLockedMessage, type PersonalCommander } from "@shared/personalCommander";
 import { resolveLootBoxOpen, rollLootBoxAward, MINERAL_TO_VAULT_FIELD } from "../engine/lootbox/open.js";
 import { deriveOutcome, isResolvable, hashResolution, type ResolutionFact } from "../engine/markets/resolve.js";
 import {
@@ -147,12 +160,22 @@ import {
 } from "@shared/schema";
 import { seedDatabase } from "./seeder";
 import { runAITurn as runAITurnFn } from "./ai-engine";
+import { AI_LAUNCH_ADVISORY_KEY, atomicLaunchEnabled, judgeAtomicLaunch, type AiLaunchOptions } from "../engine/ai/atomicLaunch";
 import { buildBattleNote } from "../services/chain/battleNotes";
 import { buildNarrative, detectMilestone } from "../engine/narrative/commentator";
 import type { IStorage } from "./interface";
 import { addStats, createDefaultProfile, recomputeDerived, type PlayerWeaponProfile, type WeaponStats } from "@shared/weapons";
 
 type DB = typeof db;
+
+function commanderGenesisProfileFromRow(row: CommanderGenesisProfileRow): CommanderDnaProfileV1 {
+  if (row.generatorVersion !== GENERATOR_VERSION) throw new Error("Unsupported Commander Genesis version");
+  const archetype = canonicalArchetype(row.archetype);
+  const dna = validateDna(row.dna);
+  const expectedHash = dnaSha256(dna);
+  if (row.dnaHash !== expectedHash) throw new Error("Commander Genesis profile integrity check failed");
+  return { generatorVersion: GENERATOR_VERSION, archetype, dna, dnaHash: expectedHash, createdAt: row.createdAt };
+}
 
 export class DbStorage implements IStorage {
   private readonly db: DB;
@@ -674,6 +697,104 @@ export class DbStorage implements IStorage {
       this.db.select().from(lootBoxTable).where(eq(lootBoxTable.playerId, id)).orderBy(lootBoxTable.awardedAt),
     ]);
     return row ? rowToPlayer(row, ownedRows.map((r) => r.id), lootRows.map(rowToLootBox)) : undefined;
+  }
+
+  private async personalCommanderRow(db: DB, playerId: string) {
+    const [row] = await db.select().from(personalCommandersTable).where(eq(personalCommandersTable.playerId, playerId));
+    return row ?? null;
+  }
+
+  async getPersonalCommander(playerId: string): Promise<PersonalCommander | null> {
+    await this.initialize();
+    const row = await this.personalCommanderRow(this.db, playerId);
+    if (!row) return null;
+    const [genesis] = await this.db.select({ archetype: commanderGenesisProfilesTable.archetype })
+      .from(commanderGenesisProfilesTable).where(eq(commanderGenesisProfilesTable.commanderId, row.id));
+    return {
+      id: row.id, name: row.name, createdAt: row.createdAt, renamedAt: row.renamedAt,
+      archetype: genesis ? canonicalArchetype(genesis.archetype) : null,
+      lockedUntil: row.lockedUntil ?? null,
+    };
+  }
+
+  async createPersonalCommander(playerId: string, name: string): Promise<{ commander: PersonalCommander; created: boolean }> {
+    await this.initialize();
+    const [player] = await this.db.select({ id: playersTable.id }).from(playersTable).where(eq(playersTable.id, playerId));
+    if (!player) throw new Error("Player not found");
+    // UNIQUE(player_id) makes the second of two simultaneous requests a no-op, not a second Commander.
+    const [inserted] = await this.db.insert(personalCommandersTable)
+      .values({ id: randomUUID(), playerId, name, createdAt: Date.now(), renamedAt: null })
+      .onConflictDoNothing().returning({ id: personalCommandersTable.id });
+    return { commander: (await this.getPersonalCommander(playerId))!, created: !!inserted };
+  }
+
+  async renamePersonalCommander(playerId: string, name: string): Promise<PersonalCommander> {
+    await this.initialize();
+    const [row] = await this.db.update(personalCommandersTable)
+      .set({ name, renamedAt: Date.now() }).where(eq(personalCommandersTable.playerId, playerId)).returning();
+    if (!row) throw new Error("Personal Commander not found");
+    return (await this.getPersonalCommander(playerId))!;
+  }
+
+  /** Whose DNA is this? The caller's own personal Commander, or an Officer they currently own. Anything else: not found. */
+  private async genesisSubject(db: DB, playerId: string, commanderId: string): Promise<"personal" | "officer"> {
+    const personal = await this.personalCommanderRow(db, playerId);
+    if (personal && personal.id === commanderId) return "personal";
+    const [player] = await db.select({ commanders: playersTable.commanders }).from(playersTable).where(eq(playersTable.id, playerId));
+    const commanders = Array.isArray(player?.commanders) ? player.commanders as CommanderAvatar[] : [];
+    if (player && commanders.some((commander) => commander.id === commanderId)) return "officer";
+    throw new Error("Commander not found");
+  }
+
+  async getCommanderGenesis(playerId: string, commanderId: string): Promise<CommanderDnaProfileV1 | null> {
+    await this.initialize();
+    const subject = await this.genesisSubject(this.db, playerId, commanderId);
+    const [record] = await this.db.select().from(commanderGenesisProfilesTable)
+      .where(eq(commanderGenesisProfilesTable.commanderId, commanderId));
+    if (!record) return null;
+    if (record.subjectKind !== subject) throw new Error("Commander not found");
+    return commanderGenesisProfileFromRow(record);
+  }
+
+  async beginCommanderGenesis(playerId: string, commanderId: string, archetype: string): Promise<BeginCommanderGenesisResult> {
+    await this.initialize();
+    return this.db.transaction(async (tx) => {
+      // Serialize same-player starts across server instances. The Commander id
+      // primary key remains the final uniqueness guard if corrupt rows disagree.
+      await this.lockPlayers(tx, playerId);
+      const subject = await this.genesisSubject(tx as unknown as DB, playerId, commanderId);
+
+      const [existing] = await tx.select().from(commanderGenesisProfilesTable)
+        .where(eq(commanderGenesisProfilesTable.commanderId, commanderId));
+      if (existing) {
+        if (existing.subjectKind !== subject) throw new Error("Commander not found");
+        return { profile: commanderGenesisProfileFromRow(existing), created: false };
+      }
+
+      const material = createPrivateCommanderGenesisMaterial(archetype);
+      try {
+        const [inserted] = await tx.insert(commanderGenesisProfilesTable).values({
+          commanderId,
+          playerId,
+          subjectKind: subject,
+          archetype: material.profile.archetype,
+          generatorVersion: material.profile.generatorVersion,
+          dna: [...material.profile.dna],
+          dnaHash: material.profile.dnaHash,
+          privateSeed: material.seed.toString("base64"),
+          createdAt: Date.now(),
+        }).onConflictDoNothing().returning();
+
+        if (inserted) return { profile: commanderGenesisProfileFromRow(inserted), created: true };
+
+        const [winner] = await tx.select().from(commanderGenesisProfilesTable)
+          .where(eq(commanderGenesisProfilesTable.commanderId, commanderId));
+        if (!winner || winner.subjectKind !== subject) throw new Error("Commander Genesis create conflicted");
+        return { profile: commanderGenesisProfileFromRow(winner), created: false };
+      } finally {
+        material.seed.fill(0);
+      }
+    });
   }
 
   async getBattle(id: string): Promise<Battle | undefined> {
@@ -1467,19 +1588,73 @@ export class DbStorage implements IStorage {
     });
   }
 
-  async deployAttack(action: AttackAction): Promise<Battle> {
+  async deployAttack(action: AttackAction, aiLaunch?: AiLaunchOptions): Promise<Battle> {
     await this.initialize();
+    const atomic = atomicLaunchEnabled();
+    // Whether the attacker is an AI is read BEFORE the transaction (the column never changes), so that the launch lock can
+    // be the very first statement inside it.
+    let attackerIsAi = false;
+    if (atomic) {
+      const [who] = await this.db.select({ isAi: playersTable.isAi }).from(playersTable).where(eq(playersTable.id, action.attackerId));
+      attackerIsAi = !!who?.isAi;
+    }
     return this.db.transaction(async (tx) => {
+      // ── AI-01 (AI_LAUNCH_ATOMIC): an AI launch is serialised, then judged from locked state ──────────────────────
+      // Off, none of this runs and the AI keeps the exemptions below (main's behaviour). On: an AI attacker must carry
+      // server-only launch options, a human must not, and an AI launch takes the one launch lock BEFORE any row lock
+      // (lock order is always: launch lock, then rows), so two launches can never both count the same free slot.
+      // Human attacks never take it.
+      let launch: AiLaunchOptions | undefined;
+      if (atomic) {
+        if (attackerIsAi) {
+          if (!aiLaunch) throw new Error("AI launches must carry launch options (AI_LAUNCH_ATOMIC)");
+          launch = aiLaunch;
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(${AI_LAUNCH_ADVISORY_KEY})`);
+        } else if (aiLaunch) {
+          throw new Error("Launch options are server-only and apply to AI attackers only");
+        }
+      }
       const [[attackerRow], [targetRow]] = await Promise.all([
         tx.select().from(playersTable).where(eq(playersTable.id, action.attackerId)).for("update"),
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.targetParcelId)),
       ]);
       if (!attackerRow || !targetRow) throw new Error("Invalid attacker or target");
 
+      // The operation id is the battle id (a primary key), so a retried launch is a replay, not a second battle.
+      // Checked under the launch lock and the attacker's row lock, before anything else is read or written.
+      if (launch) {
+        const [seen] = await tx.select().from(battlesTable).where(eq(battlesTable.id, launch.operationId));
+        if (seen) {
+          if (seen.attackerId !== attackerRow.id) throw new Error("Operation id already names another attacker's battle");
+          // A replay must be the SAME launch: a reused id aimed at a different parcel is a caller bug, never a silent success.
+          if (seen.targetParcelId !== action.targetParcelId) throw new Error("Operation id already names a launch against another target");
+          return rowToBattle(seen);
+        }
+      }
+
       const attacker = rowToPlayer(attackerRow, []);
       const target   = rowToParcel(targetRow);
       if (target.ownerId === attacker.id) throw new Error("Cannot attack your own territory");
       if (target.activeBattleId) throw new Error("Territory is already under attack");
+
+      // AI-01: the state-dependent rules (cooldown, faction cap, global cap) are judged here, from the LOCKED row and
+      // counts taken inside the launch lock. The constitution's own verdict (authorizeAttack, narrowed to those rules).
+      const launchNow = launch ? (launch.now ?? Date.now()) : 0;
+      if (launch) {
+        // "In flight" is what the engine counts (getActiveBattles): pending and not yet due. A row left pending past its
+        // resolve time (a lagging or crashed resolver) must not pin a faction at its cap while the engine sees it free.
+        const pending = and(eq(battlesTable.status, "pending"), gt(battlesTable.resolveTs, launchNow));
+        const [[mine], [world]] = await Promise.all([
+          tx.select({ n: sql<number>`count(*)::int` }).from(battlesTable).where(and(pending, eq(battlesTable.attackerId, attackerRow.id))),
+          tx.select({ n: sql<number>`count(*)::int` }).from(battlesTable)
+            .innerJoin(playersTable, eq(playersTable.id, battlesTable.attackerId)).where(and(pending, eq(playersTable.isAi, true))),
+        ]);
+        const verdict = judgeAtomicLaunch({
+          now: launchNow, faction: attackerRow.name, cooldownUntil: attackerRow.attackCooldownUntil,
+          factionInFlight: mine.n, aiInFlight: world.n,
+        });
+        if (!verdict.ok) throw new Error(`AI launch refused: ${verdict.allFailures.join(", ")}`);
+      }
 
       // ── Attack cooldown (post-loss) ───────────────────────────────────────
       // Mirror the mem/AI paths: a player who recently lost a defense is on an
@@ -1492,9 +1667,14 @@ export class DbStorage implements IStorage {
 
       // ── Commander gate ────────────────────────────────────────────────────
       const attackerCommanders = (attackerRow.commanders ?? []) as CommanderAvatar[];
-      if (!attackerRow.isAi && attackerCommanders.length === 0) {
-        throw new Error("A Commander is required to launch an attack. Mint one from the Commander panel.");
-      }
+      // A purchased Officer OR a named personal Commander authorises the attack. Nothing else about the gate changed.
+      const personalRow = attackerRow.isAi ? null : await this.personalCommanderRow(tx as unknown as DB, attackerRow.id);
+      const attackAuthority = commandAuthority({
+        isAI: !!attackerRow.isAi,
+        officerCount: attackerCommanders.length,
+        hasPersonalCommander: !!personalRow,
+      });
+      if (!attackAuthority.canAttack) throw new Error(NO_COMMANDER_MESSAGE);
 
       // ── Concurrent attack cap ─────────────────────────────────────────────
       if (!attackerRow.isAi) {
@@ -1514,6 +1694,9 @@ export class DbStorage implements IStorage {
             )
           );
 
+        if (count >= maxConcurrent && attackAuthority.basedOnPersonalCommander) {
+          throw new Error(`Attack limit reached. Your Commander leads ${maxConcurrent} attack at a time. Wait for the battle to resolve.`);
+        }
         if (count >= maxConcurrent) {
           throw new Error(
             `Attack limit reached. Your ${highestTier} Commander allows ${maxConcurrent} simultaneous attack${maxConcurrent > 1 ? "s" : ""}. Wait for a battle to resolve.`
@@ -1540,9 +1723,13 @@ export class DbStorage implements IStorage {
         commanderBonus = cmd.attackBonus;
         commanderId = cmd.id;
         commanders[cmdIdx] = { ...cmd, lockedUntil: now + COMMANDER_LOCK_MS };
+      } else if (attackAuthority.basedOnPersonalCommander && personalRow) {
+        // The personal Commander follows the Officer deployment rule: one deployment, then COMMANDER_LOCK_MS.
+        if (personalRow.lockedUntil && now < personalRow.lockedUntil) throw new Error(personalCommanderLockedMessage(personalRow.lockedUntil, now));
+        await tx.update(personalCommandersTable).set({ lockedUntil: now + COMMANDER_LOCK_MS }).where(eq(personalCommandersTable.id, personalRow.id));
       }
 
-      const battleId = randomUUID();
+      const battleId = launch ? launch.operationId : randomUUID();
 
       // ── Battle launch adapter (Phase A) ────────────────────────────────────
       // The adapter wraps the legacy deployAttack() input construction in the
@@ -1622,6 +1809,8 @@ export class DbStorage implements IStorage {
 
       const playerUpdates: Record<string, any> = { iron: attackerRow.iron - iron, fuel: attackerRow.fuel - fuel, crystal: attackerRow.crystal - crystal };
       if (commanderId) playerUpdates.commanders = commanders;
+      // AI-01: the new cooldown commits with the debit and the battle, never after them (the engine writes none of its own).
+      if (launch) playerUpdates.attackCooldownUntil = launchNow + launch.cooldownMs;
 
       // Atomically claim the parcel for this battle. The activeBattleId
       // pre-check above read an unlocked snapshot — two concurrent deploys can
@@ -1722,7 +1911,7 @@ export class DbStorage implements IStorage {
       const player  = rowToPlayer(playerRow, []);
       const target  = targetRow ? rowToParcel(targetRow) : null;
 
-      if (!player.commander) throw new Error("You need a Commander to use special attacks. Mint one first.");
+      if (!player.commander) throw new Error("Special attacks need an Officer. Your free Commander leads standard attacks.");
       if (!target) throw new Error("Target plot not found");
       if (target.ownerId === player.id) throw new Error("Cannot attack your own territory");
 
@@ -2278,7 +2467,7 @@ export class DbStorage implements IStorage {
       mineResources:  (a) => this.mineResources(a),
       collectAll:     (id) => this.collectAll(id),
       purchaseLand:   (a) => this.purchaseLand(a),
-      deployAttack:   (a) => this.deployAttack(a),
+      deployAttack:   (a, launch) => (launch ? this.deployAttack(a, launch) : this.deployAttack(a)),
       upgradeBase:    (a) => this.upgradeBase(a),
       addEvent:       (e) => this.addEvent(e),
       getActiveBattles: () => this.getActiveBattles(),
@@ -2776,7 +2965,7 @@ export class DbStorage implements IStorage {
       fuel: number;
       crystal: number;
     }
-  ): Promise<{ outcome: "attacker_wins" | "defender_wins"; battleId: string; attackerPower: number; defenderPower: number; log: { phase: string; message: string }[]; error?: string }> {
+  ): Promise<{ outcome: "attacker_wins" | "defender_wins"; battleId: string; attackerPower: number; defenderPower: number; log: { phase: string; message: string }[]; warRecord?: import("@shared/subplotWar").SubplotWarRecord; error?: string }> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
       await this.lockPlayers(tx, attackerId);
@@ -2799,14 +2988,27 @@ export class DbStorage implements IStorage {
       // territory attack; the client never offered one without, but the API did.
       const cmds: CommanderAvatar[] = Array.isArray(attackerRow.commanders) ? (attackerRow.commanders as CommanderAvatar[]) : [];
       const commanderIdx = params.commanderId ? cmds.findIndex(c => c.id === params.commanderId) : -1;
-      if (commanderIdx < 0) {
-        return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "A Commander is required to launch a strike" };
+      // With no Officer at all, a named personal Commander may strike (no Officer bonus, nothing to lock).
+      // A player who owns Officers must still name one, exactly as before.
+      const strikePersonalRow = await this.personalCommanderRow(tx as unknown as DB, attackerId);
+      const strikeAuthority = commandAuthority({
+        isAI: false,
+        officerCount: cmds.length,
+        hasPersonalCommander: !!strikePersonalRow,
+      });
+      const strikeWithPersonalCommander = strikeAuthority.basedOnPersonalCommander && !params.commanderId;
+      if (commanderIdx < 0 && !strikeWithPersonalCommander) {
+        return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: cmds.length === 0 ? NO_COMMANDER_MESSAGE : "Choose an Officer to lead the strike" };
       }
-      const cmd = cmds[commanderIdx];
-      if (cmd.lockedUntil && Date.now() < cmd.lockedUntil) {
+      const cmd = commanderIdx >= 0 ? cmds[commanderIdx] : null;
+      if (cmd && cmd.lockedUntil && Date.now() < cmd.lockedUntil) {
         return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: "Commander is locked (on cooldown)" };
       }
-      const commanderBonus = cmd.attackBonus;
+      // A strike led by the personal Commander takes the same deployment lock an Officer would.
+      if (strikeWithPersonalCommander && strikePersonalRow?.lockedUntil && Date.now() < strikePersonalRow.lockedUntil) {
+        return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: personalCommanderLockedMessage(strikePersonalRow.lockedUntil, Date.now()) };
+      }
+      const commanderBonus = cmd ? cmd.attackBonus : 0;
 
       // Fetch parent plot biome
       const [parcelRow] = await tx.select({ biome: parcelsTable.biome }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1);
@@ -2848,6 +3050,9 @@ export class DbStorage implements IStorage {
         crystal:    attackerRow.crystal - params.crystal,
         commanders: newCommanders,
       }).where(eq(playersTable.id, attackerId));
+      if (strikeWithPersonalCommander && strikePersonalRow) {
+        await tx.update(personalCommandersTable).set({ lockedUntil: now + COMMANDER_LOCK_MS }).where(eq(personalCommandersTable.id, strikePersonalRow.id));
+      }
 
       if (attackerWins) {
         // Transfer ownership
@@ -2859,12 +3064,35 @@ export class DbStorage implements IStorage {
         }).where(eq(subParcelsTable.id, subParcelId));
       }
 
+      // Durable record for both sides, written in the same transaction as the outcome.
+      const [parentRow] = await tx.select({ id: parcelsTable.id }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1);
+      const [defenderRow] = await tx.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, spRow.ownerId)).limit(1);
+      const { insertSubplotRecord } = await import("../war/subplotRecords.js");
+      const warRecord = await insertSubplotRecord(tx as unknown as DB, {
+        id: battleId, subParcelId, parentPlotId: spRow.parentPlotId, parentParcelId: parentRow?.id ?? "",
+        subIndex: spRow.subIndex, attackerId, defenderId: spRow.ownerId,
+        attackerName: attackerRow.name, defenderName: defenderRow?.name ?? "Unknown commander",
+        outcome: result.outcome, ownershipChanged: attackerWins, ts: now,
+      }, { attackerPower: result.attackerPower, defenderPower: result.defenderPower });
+
+      await this.addEvent({
+        type: "battle_resolved",
+        playerId: attackerId,
+        parcelId: parentRow?.id,
+        battleId,
+        description: attackerWins
+          ? `${warRecord.attackerName} captured subplot ${spRow.subIndex + 1} of plot #${spRow.parentPlotId} from ${warRecord.defenderName}.`
+          : `${warRecord.defenderName} held subplot ${spRow.subIndex + 1} of plot #${spRow.parentPlotId} against ${warRecord.attackerName}.`,
+        timestamp: now,
+      }, tx);
+
       return {
         outcome: result.outcome,
         battleId,
         attackerPower: result.attackerPower,
         defenderPower: result.defenderPower,
         log: result.log,
+        warRecord,
       };
     });
   }

@@ -22,6 +22,7 @@
  */
 
 import { WebSocketServer, WebSocket } from "ws";
+import { attachSocketPath } from "./wsUpgrade";
 import type { Server, IncomingMessage } from "http";
 import type { StateFeed } from "./stateFeed";
 import { getPoolStats } from "./db";
@@ -98,7 +99,8 @@ export function useStateFeed(feed: StateFeed): void {
 }
 
 export function initWsServer(httpServer: Server): WebSocketServer {
-  _wss = new WebSocketServer({ server: httpServer, path: "/ws", maxPayload: WS_MAX_PAYLOAD_BYTES });
+  // noServer + explicit routing: answer only /ws and leave /vite-hmr (dev hot reload) alone.
+  _wss = attachSocketPath(httpServer, new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES }), "/ws");
 
   _wss.on("connection", (ws, req: IncomingMessage) => {
     const ip = clientIpFromReq(req);
@@ -342,4 +344,23 @@ export function wsClientCount(): number {
  */
 export function broadcastWorldEvent(event: unknown): void {
   _broadcastRaw({ type: "world_event", payload: event });
+}
+
+/**
+ * sendToPlayers — deliver a message only to sockets authenticated as one of the given players.
+ * Unlike broadcastRaw this never reaches other players, so it is the channel for private notices.
+ * A player who is offline simply gets nothing here; the durable record is how they catch up.
+ */
+export function sendToPlayers(playerIds: readonly string[], obj: unknown): number {
+  if (!_wss) return 0;
+  const want = new Set(playerIds);
+  const msg = JSON.stringify(obj);
+  let sent = 0;
+  for (const client of _wss.clients as Set<WsClient>) {
+    if (client.readyState === WebSocket.OPEN && client.playerId && want.has(client.playerId)) {
+      client.send(msg);
+      sent += 1;
+    }
+  }
+  return sent;
 }

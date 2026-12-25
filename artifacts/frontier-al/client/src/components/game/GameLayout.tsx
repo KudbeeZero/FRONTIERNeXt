@@ -20,6 +20,10 @@ import { TradeStationPanel } from "./TradeStation";
 import { CommanderPanel } from "./CommanderPanel";
 import { EconomicsPanel } from "./EconomicsPanel";
 import { GamerTagModal } from "./GamerTagModal";
+import { PersonalCommanderCeremony } from "./commander/PersonalCommanderCeremony";
+import { createAccountCacheGuard } from "@/lib/accountCache";
+import { NAME_COMMANDER_EVENT, deferCeremony, isCeremonyDeferred, usePersonalCommander } from "@/lib/personalCommander";
+import { FIRST_ENTRY_EVENT, ceremonyMayAutoOpen, firstEntryOverlayOpen } from "@/lib/firstEntry";
 import { CommandCenterPanel } from "./CommandCenterPanel";
 import { WarRoomPanel } from "./WarRoomPanel";
 import { ArmoryPanel } from "./armory/ArmoryPanel";
@@ -46,6 +50,7 @@ import { useGameSocket, useLiveWorldEvents } from "@/hooks/useGameSocket";
 import { useQuery, useQueries } from "@tanstack/react-query";
 import { useGameState, useCurrentPlayer, useUpgrade, useAttack, useBuild, usePurchase, useCollectAll, useClaimAscend, useMintAvatar, useSwitchCommander, useSpecialAttack, useDeployDrone, useDeploySatellite, useOpenLootBox } from "@/hooks/useGameState";
 import { useToast } from "@/hooks/use-toast";
+import { useWarNotices } from "@/hooks/useWarNotices";
 import { queryClient, apiRequest, resolveApiUrl } from "@/lib/queryClient";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -123,6 +128,12 @@ export function GameLayout() {
   const { data: gameState, isLoading, error } = useGameState();
   const player = useCurrentPlayer(wallet.address);
   const { toast } = useToast();
+  // A live private notice to the attacker or defender of a subplot battle; the durable list is read again on reconnect.
+  useWarNotices(player?.id, (v) => toast({
+    title: v.role === "attacker" ? (v.won ? "Subplot captured" : "Subplot strike repelled") : (v.won ? "Subplot defended" : "Subplot lost"),
+    description: v.headline,
+    variant: v.role === "defender" && !v.won ? "destructive" : undefined,
+  }));
   const isMobile = useIsMobile();
   const { events: orbitalEvents, impactEvents } = useOrbitalEngine();
 
@@ -267,6 +278,42 @@ export function GameLayout() {
   // full page reload, allowing the prompt to return on a future authenticated
   // visit until a valid gamertag is actually saved.
   const [gamerTagDismissed, setGamerTagDismissed] = useState(false);
+
+  // ── Private caches follow the signed-in player: a different player never sees the last one's Commander data ──
+  const accountCacheGuard = useMemo(() => createAccountCacheGuard(queryClient), []);
+  useEffect(() => accountCacheGuard(player?.id), [accountCacheGuard, player?.id]);
+
+  // ── Personal Commander: the free, account-bound Commander every player names once ──
+  const personalCommanderQuery = usePersonalCommander(player?.id, !!player && !player.isAI);
+  const [ceremonyOpen, setCeremonyOpen] = useState(false);
+  const ceremonyMode: "new" | "returning" =
+    player && ((player.ownedParcels?.length ?? 0) > 0 || (player.attacksWon ?? 0) + (player.attacksLost ?? 0) > 0) ? "returning" : "new";
+  useEffect(() => {
+    const open = () => setCeremonyOpen(true);
+    window.addEventListener(NAME_COMMANDER_EVENT, open);
+    return () => window.removeEventListener(NAME_COMMANDER_EVENT, open);
+  }, []);
+  // Offer the ceremony once, shortly after arriving, to a player who has not named a Commander and has not said "Later",
+  // and only after the intro and the faction picker are gone: as a modal dialog it would block the picker (audit C1).
+  const [firstEntryTick, setFirstEntryTick] = useState(0);
+  useEffect(() => {
+    const changed = () => setFirstEntryTick((t) => t + 1);
+    window.addEventListener(FIRST_ENTRY_EVENT, changed);
+    return () => window.removeEventListener(FIRST_ENTRY_EVENT, changed);
+  }, []);
+  useEffect(() => {
+    if (!ceremonyMayAutoOpen({
+      hasPlayer: !!player,
+      showGamerTag,
+      ceremonyOpen,
+      commanderStatus: personalCommanderQuery.data?.status,
+      deferred: !!player && isCeremonyDeferred(player.id),
+      firstEntryOverlayOpen: firstEntryOverlayOpen(),
+    })) return;
+    const timer = setTimeout(() => { if (!firstEntryOverlayOpen()) setCeremonyOpen(true); }, 2500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player?.id, showGamerTag, personalCommanderQuery.data?.status, firstEntryTick]);
   const [now, setNow] = useState(() => Date.now());
   const [livePulses, setLivePulses] = useState<LivePulse[]>([]);
   const [flyRequestId, setFlyRequestId] = useState(0);
@@ -842,13 +889,13 @@ export function GameLayout() {
       const res = await apiRequest("POST", `/api/nft/retry-commander/${commanderId}`, { playerId: player.id });
       const data = await res.json();
       if (data.success) {
-        toast({ title: "Mint Restarted", description: "Your Commander NFT is being minted. The badge will update when it's ready to claim." });
+        toast({ title: "Mint Restarted", description: "Your Officer NFT is being minted. The badge will update when it's ready to claim." });
         queryClient.invalidateQueries({ queryKey: ["/api/nft/commander", commanderId] });
       } else if (data.reason === "already_minted") {
         toast({ title: "Already Minted", description: `ASA ${data.assetId} — check your badge to claim.` });
         queryClient.invalidateQueries({ queryKey: ["/api/nft/commander"] });
       } else if (data.reason === "already_minting") {
-        toast({ title: "Mint In Progress", description: "Your Commander NFT is already minting — the badge will update when it's ready." });
+        toast({ title: "Mint In Progress", description: "Your Officer NFT is already minting — the badge will update when it's ready." });
         queryClient.invalidateQueries({ queryKey: ["/api/nft/commander", commanderId] });
       } else {
         toast({ title: "Retry Failed", description: data.error || "Could not restart mint.", variant: "destructive" });
@@ -860,7 +907,7 @@ export function GameLayout() {
         ? "Session expired — reconnect your wallet and try again."
         : raw.includes("chain_unverified")
           ? "Couldn't check the chain for an earlier mint, so nothing was started. Try again shortly."
-          : "Commander NFT retry failed. The badge will keep polling for updates.";
+          : "Officer NFT retry failed. The badge will keep polling for updates.";
       toast({ title: "Retry Failed", description: clean, variant: "destructive" });
     } finally {
       retryingCommanderRef.current.delete(commanderId);
@@ -918,7 +965,7 @@ export function GameLayout() {
     // Step 1: Open wallet for confirmation BEFORE touching the server.
     // This matches the land purchase flow (wallet → confirm → success popup).
     if (!wallet.address) {
-      toast({ title: "Wallet Required", description: "Connect your wallet to mint a Commander.", variant: "destructive" });
+      toast({ title: "Wallet Required", description: "Connect your wallet to mint an Officer.", variant: "destructive" });
       return;
     }
     // FREE_PURCHASES (TestNet testing toggle): skip the wallet ALGO payment for
@@ -938,12 +985,12 @@ export function GameLayout() {
           const nft = data.nft;
           if (nft?.assetId) {
             toast({
-              title: "Commander Minted + NFT Created!",
+              title: "Officer Minted + NFT Created!",
               description: `${data.avatar?.name || tier} Commander is ready. ${ascendCost} ASCEND spent. NFT ASA ${nft.assetId} held in custody — open Commander Panel to claim.`,
             });
           } else {
             toast({
-              title: "Commander Minted!",
+              title: "Officer Minted!",
               description: `${data.avatar?.name || tier} — NFT claim coming to bottom-left panel.`,
             });
           }
@@ -961,7 +1008,7 @@ export function GameLayout() {
             ? "Authentication required — reconnect your wallet and try again."
             : raw.includes("Insufficient ASCEND")
               ? raw
-              : "Commander mint could not start. The badge will keep polling, or use Retry Mint.";
+              : "Officer mint could not start. The badge will keep polling, or use Retry Mint.";
           toast({ title: "Mint Failed", description: clean, variant: "destructive" });
         },
       }
@@ -981,7 +1028,7 @@ export function GameLayout() {
         const data = await res.json();
 
         if (data.success) {
-          toast({ title: "Commander NFT Delivered!", description: `Your Commander NFT is now in your wallet. TX: ${data.txId?.slice(0, 8)}...` });
+          toast({ title: "Officer NFT Delivered!", description: `Your Officer NFT is now in your wallet. TX: ${data.txId?.slice(0, 8)}...` });
           queryClient.invalidateQueries({ queryKey: ["/api/nft/commander"] });
           return true;
         }
@@ -1008,7 +1055,7 @@ export function GameLayout() {
             });
             const retryData = await retryRes.json();
             if (retryData.success) {
-              toast({ title: "Commander NFT Delivered!", description: `Your Commander NFT is now in your wallet. TX: ${retryData.txId?.slice(0, 8)}...` });
+              toast({ title: "Officer NFT Delivered!", description: `Your Officer NFT is now in your wallet. TX: ${retryData.txId?.slice(0, 8)}...` });
               queryClient.invalidateQueries({ queryKey: ["/api/nft/commander"] });
               return true;
             }
@@ -1304,6 +1351,8 @@ export function GameLayout() {
           battles={gameState.battles}
           events={gameState.events}
           players={gameState.players}
+          equippedCommander={player?.commander ?? null}
+          playerId={player?.id}
           onWatchBattle={setWatchingBattleId}
           onViewOnGlobe={handleViewOnGlobe}
           onPlotSelect={setSelectedParcelId}
@@ -1481,6 +1530,8 @@ export function GameLayout() {
               battles={gameState.battles}
               events={gameState.events}
               players={gameState.players}
+              equippedCommander={player?.commander ?? null}
+              playerId={player?.id}
               onWatchBattle={setWatchingBattleId}
               onViewOnGlobe={handleViewOnGlobe}
               onPlotSelect={setSelectedParcelId}
@@ -1798,6 +1849,7 @@ export function GameLayout() {
               players={gameState.players}
               onWatchBattle={setWatchingBattleId}
               onViewOnGlobe={handleViewOnGlobe}
+              playerId={player?.id}
             />
           )}
           {activeTab === "armory" && (
@@ -1995,6 +2047,19 @@ export function GameLayout() {
           }
         />
       </ErrorBoundary>
+
+      {player && (
+        <PersonalCommanderCeremony
+          playerId={player.id}
+          open={ceremonyOpen}
+          mode={ceremonyMode}
+          onClose={(named) => {
+            setCeremonyOpen(false);
+            if (!named) deferCeremony(player.id);
+          }}
+          onChooseDoctrine={() => setActiveTab("commander")}
+        />
+      )}
 
       {/* Comm Terminal — purchasable whisper widget; self-hides for non-owners */}
       <CommTerminal playerId={player?.id} />

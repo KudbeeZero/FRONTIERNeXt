@@ -20,6 +20,9 @@ import {
   index,
   unique,
   uniqueIndex,
+  check,
+  smallint,
+  bigserial,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { ResolutionSource } from "@shared/schema";
@@ -253,6 +256,43 @@ export const players = pgTable(
 // ─── parcels ──────────────────────────────────────────────────────────────────
 // One row per land plot (21,000 total).  x/y/z store the unit-sphere
 // cartesian coordinates derived from lat/lng at seed time.
+
+// Private Commander Genesis records are keyed by the existing CommanderAvatar
+// identity, not embedded in players.commanders (which is serialized to clients).
+export const personalCommanders = pgTable("personal_commanders", {
+  id:        varchar("id", { length: 36 }).primaryKey(),
+  playerId:  varchar("player_id", { length: 36 }).notNull().unique().references(() => players.id, { onDelete: "cascade" }),
+  name:      varchar("name", { length: 24 }).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  renamedAt: bigint("renamed_at", { mode: "number" }),
+  /** Same deployment lock as an Officer's lockedUntil: the personal Commander leads one deployment at a time. */
+  lockedUntil: bigint("locked_until", { mode: "number" }),
+}, (t) => ({
+  // Same constraint (and Postgres' own name for it) as migrations/0020, so databases built from this schema match.
+  nameCheck: check("personal_commanders_name_check", sql`char_length(${t.name}) BETWEEN 2 AND 24`),
+}));
+
+export const commanderGenesisProfiles = pgTable("commander_genesis_profiles", {
+  commanderId:      varchar("commander_id", { length: 36 }).primaryKey(),
+  playerId:         varchar("player_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+  subjectKind:      varchar("subject_kind", { length: 8 }).notNull().default("officer"),
+  archetype:        varchar("archetype", { length: 16 }).notNull(),
+  generatorVersion: integer("generator_version").notNull(),
+  dna:              jsonb("dna").$type<number[]>().notNull(),
+  dnaHash:          varchar("dna_hash", { length: 64 }).notNull(),
+  privateSeed:      text("private_seed").notNull(),
+  createdAt:        bigint("created_at", { mode: "number" }).notNull(),
+}, (t) => ({
+  playerIdx: index("commander_genesis_profiles_player_idx").on(t.playerId),
+  // Mirrors the CHECK constraints in migrations/0020 for databases built from this schema.
+  subjectKindCheck: check("commander_genesis_profiles_subject_kind_check", sql`${t.subjectKind} IN ('personal', 'officer')`),
+  archetypeCheck: check("commander_genesis_profiles_archetype_check", sql`${t.archetype} IN ('sentinel', 'phantom', 'reaper', 'architect', 'diplomat')`),
+  dnaCheck: check("commander_genesis_profiles_dna_check", sql`jsonb_typeof(${t.dna}) = 'array' AND jsonb_array_length(${t.dna}) = 10`),
+  dnaHashCheck: check("commander_genesis_profiles_dna_hash_check", sql`${t.dnaHash} ~ '^[0-9a-f]{64}$'`),
+  privateSeedCheck: check("commander_genesis_profiles_private_seed_check", sql`char_length(${t.privateSeed}) = 44 AND ${t.privateSeed} ~ '^[A-Za-z0-9+/]{43}=$'`),
+}));
+
+export type CommanderGenesisProfileRow = typeof commanderGenesisProfiles.$inferSelect;
 
 export const parcels = pgTable(
   "parcels",
@@ -868,6 +908,30 @@ export const territoryPlayers = pgTable("territory_players", {
   prefs:            jsonb("prefs").$type<object>(),
 });
 
+/** What a player's personal Commander remembers (shared/commanderMemory.ts). One row per deterministic memory key. */
+export const commanderMemories = pgTable(
+  "commander_memories",
+  {
+    id:         varchar("id", { length: 36 }).primaryKey(),
+    playerId:   varchar("player_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+    kind:       varchar("kind", { length: 24 }).notNull(),
+    memoryKey:  varchar("memory_key", { length: 160 }).notNull(),
+    occurredAt: bigint("occurred_at", { mode: "number" }).notNull(),
+    title:      varchar("title", { length: 200 }).notNull(),
+    body:       text("body").notNull(),
+    refs:       jsonb("refs").$type<object>().notNull().default({}),
+    importance: smallint("importance").notNull().default(1),
+    recordedAt: bigint("recorded_at", { mode: "number" }).notNull(),
+  },
+  (t) => ({
+    playerKey: unique("commander_memories_player_id_memory_key_key").on(t.playerId, t.memoryKey),
+    playerIdx: index("commander_memories_player_idx").on(t.playerId, t.occurredAt),
+    // Mirrors migrations/0022 so databases built from this schema carry the same constraints.
+    kindCheck: check("commander_memories_kind_check", sql`${t.kind} IN ('naming','preference','first_settlement','territory','construction','battle','officer','objective')`),
+    importanceCheck: check("commander_memories_importance_check", sql`${t.importance} BETWEEN 1 AND 3`),
+  }),
+);
+
 /** Tactical terminal history: what the player asked and what the commander reported. */
 export const commanderMessages = pgTable(
   "commander_messages",
@@ -903,3 +967,54 @@ export const environmentStamp = pgTable("environment_stamp", {
   id:     integer("id").primaryKey(),
   appEnv: varchar("app_env", { length: 12 }).notNull(),
 });
+
+// ─── subplot_battle_records ───────────────────────────────────────────────────
+// Mirrors migrations/0023. One durable row per resolved subplot strike; both parties may read it.
+
+export const subplotBattleRecords = pgTable(
+  "subplot_battle_records",
+  {
+    id:               varchar("id", { length: 36 }).primaryKey(),
+    subParcelId:      varchar("sub_parcel_id", { length: 36 }).notNull(),
+    parentPlotId:     integer("parent_plot_id").notNull(),
+    parentParcelId:   varchar("parent_parcel_id", { length: 36 }).notNull(),
+    subIndex:         integer("sub_index").notNull(),
+    attackerId:       varchar("attacker_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+    defenderId:       varchar("defender_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+    attackerName:     varchar("attacker_name", { length: 80 }).notNull(),
+    defenderName:     varchar("defender_name", { length: 80 }).notNull(),
+    outcome:          varchar("outcome", { length: 20 }).notNull(),
+    attackerPower:    real("attacker_power").notNull(),
+    defenderPower:    real("defender_power").notNull(),
+    ownershipChanged: boolean("ownership_changed").notNull(),
+    ts:               bigint("ts", { mode: "number" }).notNull(),
+    attackerSeenAt:   bigint("attacker_seen_at", { mode: "number" }),
+    defenderSeenAt:   bigint("defender_seen_at", { mode: "number" }),
+  },
+  (t) => ({
+    attackerIdx: index("subplot_battle_records_attacker_idx").on(t.attackerId, t.ts),
+    defenderIdx: index("subplot_battle_records_defender_idx").on(t.defenderId, t.ts),
+    outcomeCheck: check("subplot_battle_records_outcome_check", sql`${t.outcome} IN ('attacker_wins','defender_wins')`),
+  }),
+);
+
+/**
+ * Faction membership history (migrations/0024): append-only, one row per change plus a baseline row per member at
+ * migration time. Answers "which faction was this player in at time t" (shared/factionMembership.ts).
+ */
+export const factionMembershipHistory = pgTable(
+  "faction_membership_history",
+  {
+    id:              bigserial("id", { mode: "number" }).primaryKey(),
+    playerId:        varchar("player_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+    faction:         varchar("faction", { length: 20 }),
+    previousFaction: varchar("previous_faction", { length: 20 }),
+    kind:            varchar("kind", { length: 10 }).notNull(),
+    ts:              bigint("ts", { mode: "number" }).notNull(),
+  },
+  (t) => ({
+    playerIdx: index("faction_membership_history_player_idx").on(t.playerId, t.ts, t.id),
+    // Mirrors migrations/0024 so databases built from this schema carry the same constraint.
+    kindCheck: check("faction_membership_history_kind_check", sql`${t.kind} IN ('baseline','join','switch','leave')`),
+  }),
+);

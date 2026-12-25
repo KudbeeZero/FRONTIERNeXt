@@ -304,6 +304,11 @@ export interface LaunchResolutionInput {
   target: LandParcel | null | undefined;
   sourceParcelId: string | null;
   selectedCommander: CommanderEvaluation | null;
+  /**
+   * The free personal Commander leading the attack. Used only when no Officer is selected, which is the case for
+   * a player who owns none. Null when the player has not named a Commander yet.
+   */
+  personalLead?: { state: "available" | "maxed" | "locked" } | null;
   player: Player;
   cost: ResourceCost;
   attacking: boolean;
@@ -315,18 +320,24 @@ export interface LaunchResolutionInput {
  * Order matters: in-flight submission wins, then hard blocks, then readiness.
  */
 export function resolveLaunchState(input: LaunchResolutionInput): LaunchState {
-  const { target, sourceParcelId, selectedCommander, player, cost, attacking, now } = input;
+  const { target, sourceParcelId, selectedCommander, personalLead, player, cost, attacking, now } = input;
 
   if (attacking) return "ATTACK_SUBMITTING";
 
-  if (!target || !sourceParcelId || !selectedCommander) return "REVIEW_ATTACK";
+  if (!target || !sourceParcelId || (!selectedCommander && !personalLead)) return "REVIEW_ATTACK";
 
   if (player.attackCooldownUntil && player.attackCooldownUntil > now) return "PLAYER_COOLDOWN";
 
   if (target.activeBattleId != null) return "TARGET_ALREADY_ENGAGED";
 
-  if (selectedCommander.state === "locked") return "COMMANDER_LOCKED";
-  if (selectedCommander.state === "maxed") return "MAXIMUM_ACTIVE";
+  if (selectedCommander) {
+    if (selectedCommander.state === "locked") return "COMMANDER_LOCKED";
+    if (selectedCommander.state === "maxed") return "MAXIMUM_ACTIVE";
+  } else if (personalLead?.state === "maxed") {
+    return "MAXIMUM_ACTIVE";
+  } else if (personalLead?.state === "locked") {
+    return "COMMANDER_LOCKED";
+  }
 
   if (!isAffordable(player, cost)) return "INSUFFICIENT_RESOURCES";
 
