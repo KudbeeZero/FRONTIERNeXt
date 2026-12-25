@@ -21,6 +21,7 @@ import {
   unique,
   check,
   smallint,
+  bigserial,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { ResolutionSource } from "@shared/schema";
@@ -934,5 +935,26 @@ export const subplotBattleRecords = pgTable(
     attackerIdx: index("subplot_battle_records_attacker_idx").on(t.attackerId, t.ts),
     defenderIdx: index("subplot_battle_records_defender_idx").on(t.defenderId, t.ts),
     outcomeCheck: check("subplot_battle_records_outcome_check", sql`${t.outcome} IN ('attacker_wins','defender_wins')`),
+  }),
+);
+
+/**
+ * Faction membership history (migrations/0024): append-only, one row per change plus a baseline row per member at
+ * migration time. Answers "which faction was this player in at time t" (shared/factionMembership.ts).
+ */
+export const factionMembershipHistory = pgTable(
+  "faction_membership_history",
+  {
+    id:              bigserial("id", { mode: "number" }).primaryKey(),
+    playerId:        varchar("player_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+    faction:         varchar("faction", { length: 20 }),
+    previousFaction: varchar("previous_faction", { length: 20 }),
+    kind:            varchar("kind", { length: 10 }).notNull(),
+    ts:              bigint("ts", { mode: "number" }).notNull(),
+  },
+  (t) => ({
+    playerIdx: index("faction_membership_history_player_idx").on(t.playerId, t.ts, t.id),
+    // Mirrors migrations/0024 so databases built from this schema carry the same constraint.
+    kindCheck: check("faction_membership_history_kind_check", sql`${t.kind} IN ('baseline','join','switch','leave')`),
   }),
 );
