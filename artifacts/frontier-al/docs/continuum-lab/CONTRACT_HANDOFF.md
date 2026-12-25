@@ -1,6 +1,7 @@
 # Continuum Lab: frozen contract and parallel handoff
 
-Status: **contract frozen 2026-12-25 (`continuum-lab/1`).** The seven TEST FIXTURE runs are synthetic and
+Status: **contract `continuum-lab/2` (2026-12-25), superseding `continuum-lab/1`.** /2 changes only how numbers are
+compared (see "Numeric representation" below) and rejects a difference path reported twice. The seven TEST FIXTURE runs are synthetic and
 labelled. Recorded **experiment** runs (below) come from the actual external engine and are served next to
 them, never mixed: every run states its fixture kind and provenance.
 
@@ -10,11 +11,12 @@ them, never mixed: every run states its fixture kind and provenance.
 |---|---|
 | Schema, enums, verdict rule, decimal maths, gate predicate, API paths | `shared/continuumLab.ts` |
 | Seven deterministic TEST FIXTURE runs and their expected verdicts | `shared/continuumLabFixtures.ts` |
-| Contract tests (44) | `shared/continuumLab.spec.ts` (`test:server` config) |
+| Contract tests (50) | `shared/continuumLab.spec.ts` (`test:server` config) |
 
 Rules a reader can rely on:
 - Quantities are canonical decimal strings with an explicit `scale`; instants are integer-millisecond strings. Never parse them through `Number` for display.
 - A numeric diff carries `rawResidual` = continuum − reference, exact, at the larger scale. A semantic diff carries `semanticReason` and no residual. An unsupported field is a diff of kind `unsupported` and is listed in `unsupported`.
+- Each compared path appears in `diffs` at most once (/2; Kilo FI 1). A repeat is `CONTRACT_VIOLATION`.
 - `evaluateLabRun(raw)` is the only verdict rule. Readers do not recompute it: they display its result.
 - **Green (`EXPERIMENTAL_PASS`) requires:**
   - status PASS and fixture kind `experiment`;
@@ -24,6 +26,25 @@ Rules a reader can rely on:
 
   Anything else that claims PASS is `CONTRACT_VIOLATION`. A missing or fixture-only engine can never be green.
 - A `deliberate-test` run evaluates to `TEST_FIXTURE` and must show `LAB_TEST_FIXTURE_LABEL` in every state.
+
+## Numeric representation (continuum-lab/2)
+
+Frontier's `settle()` computes in float64. The engine computes exactly (integer micro-units, exact rationals). /1
+wrote a float64 as its shortest round-trip decimal (416.32), which is itself a rounding: it hid the difference between
+the double Frontier holds and the number it prints. /2 resolves this explicitly and never rounds a residual away:
+
+1. A reference quantity Frontier holds as a float64 is written as the **exact value of that double** (`float64ExactDecimal`):
+   416.32 is `416.31999999999999317878973670303821563720703125`. The contract refuses any float64 reference that is not
+   the exact value of a double, so a rounded reference is a `CONTRACT_VIOLATION`.
+2. A continuum quantity is the engine's exact value. A value with no terminating decimal is reported as a fraction.
+3. `rawResidual` = continuum − reference, exact and unrounded (decimal scale up to 1074, the smallest subnormal).
+4. `sameFloat64` on a numeric diff is a **diagnostic**: true when the continuum value rounds (IEEE round-to-nearest-even)
+   to the very double Frontier holds. The contract recomputes it. **It never changes a verdict**: the difference is
+   float64 representation of the same number, still a MISMATCH.
+5. PASS needs the two states to be identical, quantity by quantity, exactly.
+
+Inputs go the other way: a float64 input (rates, starting stocks) is read as its shortest round-trip decimal and must be
+exact in micro-units, or the run is UNSUPPORTED before any engine runs.
 
 ## Interface (local-only, read-only, no compute endpoint)
 
@@ -68,6 +89,10 @@ The normal HUD and `TerritoryHud` are not touched.
 
 ## Preview ports and procedure (the shared game server on :5000 is never restarted)
 
+**/2 previews (current):** lab API `127.0.0.1:5111` serving the /2 runs (app `b8b0c5d`); frozen bundle of `fdfa65c` on
+`127.0.0.1:3014`. Browse `http://127.0.0.1:3014/lab/continuum`. The /1 previews below (5110, 3013) stay up unchanged as
+the frozen /1 evidence until Claude 2 moves 3012 to the /2 code; a /1 reader shows /2 runs as INVALID, by design.
+
 1. **Claude 1 runs the lab API preview on `127.0.0.1:5110`.** It mounts only the lab router, with the gate on, no database and no chain.
 2. **Claude 2 runs Vite on `127.0.0.1:3012`; the lead's integrated build (UI + adapter on `feat/continuum-lab`) runs on `127.0.0.1:3013`** with `CONTINUUM_LAB_API=http://127.0.0.1:5110`. Vite then proxies `/api/dev/continuum` there and everything else as usual. Port 3010 belongs to another agent and 3011 to Claude 1; do not use either.
 3. **Kilo browses `http://127.0.0.1:3013/lab/continuum`** (the integrated build) at 1440×900 and 390×844, and starts or stops nothing.
@@ -80,10 +105,37 @@ the external engine as a separate process (`CONTINUUM_ENGINE_DIR`, source kept o
 writes one JSON per run to `CONTINUUM_LAB_RUNS_DIR`, which must be outside the repo. The lab serves those
 files when `CONTINUUM_LAB_RUNS_DIR` is set. There is still no compute endpoint.
 
-Results recorded 2026-12-25 (app `d1858d5`, engine `9489718`, unmodified runtime). The earlier phases are kept beside them
+### continuum-lab/2 results (current)
+
+Recorded 2026-12-25, app `b8b0c5d`, engine `9489718` (unmodified runtime), folder `continuum-lab-runs-v2/app-b8b0c5d-engine-9489718`.
+**3 EXPERIMENTAL_PASS, 6 MISMATCH, 0 UNSUPPORTED.** Every residual below is exact.
+
+| runId | what | /2 result |
+|---|---|---|
+| `lab-ex-constant-rate-1h` | constant rate, 1 h | MISMATCH 12/14. iron and crystal: representation only (`sameFloat64` true). Iron: Frontier 416.31999999999999317878973670303821563720703125, engine 416.32, residual 0.00000000000000682121026329696178436279296875 |
+| `lab-ex-cap-saturation-24h` | cap saturation, 24 h | MISMATCH 13/14. crystal: representation only. Frontier 1133.9600000000000363797880709171295166015625, residual −0.0000000000000363797880709171295166015625 |
+| `lab-ex-construction-at-target-1h` | Mine upgrade completes at the target | MISMATCH 12/14. iron and crystal: representation only (same values as constant-rate). Level applied, no production after it: exact |
+| `lab-ex-reward-partial-1h` | the mine fills after 25 min | MISMATCH 13/14. rewardProgress **beyond** representation (`sameFloat64` false): Frontier 2.49999999999998845368054389837197959423065185546875, engine 2.5, residual 0.00000000000001154631945610162802040576934814453125 |
+| `lab-ex-reward-fraction-1h` | the mine fills after 375/9.8 min | MISMATCH (semantic) 13/14. Exact 375/98; its nearest double is 3.826530612244898, Frontier holds a different double, 3.82653061224489743352705772849731147289276123046875 |
+| `lab-ex-construction-boundary-24h` | Mine upgrade at +5 h, 24 h | **EXPERIMENTAL_PASS** 14/14. Weak test: every stock ends at the cap of 1900 |
+| `lab-ex-power-boundary-24h` | plains, exact in binary. Power Plant at +22 h: efficiency 1/4 → 7/8 | **EXPERIMENTAL_PASS** 14/14. Crystal 1305 and fuel 480, unsaturated. Old rates throughout would give crystal 1080; new rates throughout would saturate at 1500 |
+| `lab-ex-warehouse-boundary-24h` | plains, exact in binary. Cap 700 binds, Warehouse at +20 h raises it to 1100 | **EXPERIMENTAL_PASS** 14/14. Crystal 940 = 700 + 240. No cap rise would give 700; the new cap throughout would give 1100 |
+| `lab-ex-warehouse-boundary-tundra-24h` | realistic base, Warehouse 2 → 3 at +5 h (cap 1500 → 1900) | MISMATCH 13/14. Iron and fuel fill to 1500, then to 1900: exact. Crystal: representation only (1133.96 as above) |
+
+Reading: on the plains bases, where every rate is exact in binary, the construction boundary (power efficiency change,
+cap rise after the cap has bound) matches exactly. Every MISMATCH on the tundra base is float64 representation of the
+same number, except the two reward-progress runs, which differ beyond representation (float64 accumulation in
+Frontier's `settle()`). The first recording of `09b2438` (two experiments above `MAX_BUILDING_LEVEL`, refused as
+INVALID) is kept in `continuum-lab-runs-v2/app-09b2438-engine-9489718`; `b8b0c5d` adds a test that every experiment
+starts from a reachable base.
+
+### continuum-lab/1 results (superseded, kept)
+
+Recorded 2026-12-25 (app `d1858d5`, engine `9489718`, unmodified runtime), served on 5110. Under /1 the references were
+shortest decimals, so representation differences read as exact. The earlier phases are kept beside them
 in the evidence folder: phase 1 (app `e530298`, engine `532c84a`) and phase 2 (app `f4c66e3`, engine `3e56147`).
 
-| runId | what | result |
+| runId | what | /1 result |
 |---|---|---|
 | `lab-ex-constant-rate-1h` | constant-rate production, 1 h | **EXPERIMENTAL_PASS**: 14/14 fields exact |
 | `lab-ex-cap-saturation-24h` | cap saturation, 24 h | **EXPERIMENTAL_PASS**: 14/14 exact |
@@ -114,8 +166,10 @@ How the panel shows them:
 
 ## Not claimed
 
-- Exact parity is shown only for these six synthetic bases. It covers whole-hour windows of 1 h and 24 h, one construction per window, and the cap and reward rules.
-  - Longer horizons (7 d, 30 d) are not recorded.
+- Exact parity is shown only for three synthetic bases (/2). It covers whole-hour windows of 24 h and one construction per window.
+  - Longer horizons (7 d, 30 d) are not recorded: every stock in these bases is at its cap long before 7 d, so such a run would only repeat the cap value. They wait for a base that stays unsaturated.
   - Sub-hour instants are refused.
-- The two reward MISMATCH runs are not engine faults. They are float64 rounding in Frontier's `settle()`, measured exactly. Whether that rounding matters for payouts is not assessed here.
+- The engine does not derive rates or caps. Frontier's `ratesPerMinute` and `capacityOf` (including power efficiency) give the before and after values, and the adapter passes them as data. Parity tests time integration, the cap, the boundary split, construction application and reward progress; it does not independently test the rate formulas.
+- Reward progress reaches its cap of 6 in every 24 h run, so the boundary runs do not test partial reward across a boundary.
+- The MISMATCH runs are not engine faults. They are float64 representation or accumulation in Frontier's `settle()`, measured exactly. Whether that matters for payouts is not assessed here.
 - No timing in a fixture is a measurement. Experiment timings are single local runs (one base). They say nothing about scale, and the total includes process start-up.
