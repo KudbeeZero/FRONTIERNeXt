@@ -44,7 +44,11 @@ const SCENARIOS: Record<ShadowScenario, { buildings: Buildings; richness: number
 };
 const OFFICER = [{ id: "shadow-officer", tier: "phantom" as const, name: "Synthetic", attackBonus: 1, defenseBonus: 1, specialAbility: "none", mintedAt: 0, totalKills: 0 }];
 const max = (a: Rat, b: Rat) => (a.n * b.d >= b.n * a.d ? a : b);
-const duration = (ms: number) => (ms % 86_400_000 === 0 ? `${ms / 86_400_000} d` : ms % 3_600_000 === 0 ? `${ms / 3_600_000} h` : ms % 60_000 === 0 ? `${ms / 60_000} min` : `${ms / 1000} s`);
+const duration = (ms: number) => {
+  const parts = [[86_400_000, "d"], [3_600_000, "h"], [60_000, "min"], [1000, "s"], [1, "ms"]] as const;
+  let left = ms;
+  return parts.flatMap(([size, unit]) => { const n = Math.floor(left / size); left -= n * size; return n ? [`${n} ${unit}`] : []; }).join(" ");
+};
 const pretty = (x: string) => x.replace(/_/g, " ");
 
 function labelOf(a: ShadowStep["action"]): string {
