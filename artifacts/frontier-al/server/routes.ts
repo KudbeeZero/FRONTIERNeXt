@@ -56,6 +56,7 @@ import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plot
 import { registerTerritoryRoutes } from "./territory/routes";
 import { registerCommanderGenesisRoutes } from "./commander/genesisRoutes";
 import { registerDevRoutes } from "./dev/routes";
+import { registerContinuumLabRoutes } from "./continuumLab/routes";
 import { atomicPurchaseEnabled } from "./purchase/service";
 import { refuseWhenAtomic } from "./purchase/guard";
 import { recordPurchaseTransition, newIntentId, queryRecentChainEvents, queryPurchaseIntents, summarizePurchaseFunnel, summarizeChainHealth } from "./services/chain/chainEventStore";
@@ -4564,6 +4565,8 @@ export async function registerRoutes(
   });
   registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldState: () => stateFeed.refresh() });
   registerDevRoutes(app, { markDirty });
+  // Read-only Continuum Lab: 404 unless CONTINUUM_LOCAL_LAB=true on a local, non-production server.
+  registerContinuumLabRoutes(app);
 
   return httpServer;
 }

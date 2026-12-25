@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import path from "path";
 import { fileURLToPath } from "url";
+import { labProxyBypass } from "./server/continuumLab/labProxy";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,6 +52,12 @@ export default defineConfig({
         }
       : {}),
     proxy: {
+      // Continuum Lab preview (docs/continuum-lab): set CONTINUUM_LAB_API=http://127.0.0.1:5110.
+      "/api/dev/continuum": {
+        target: process.env.CONTINUUM_LAB_API ?? "http://0.0.0.0:5000",
+        changeOrigin: true,
+        bypass: labProxyBypass,
+      },
       "/api": {
         target: "http://0.0.0.0:5000",
         changeOrigin: true,
