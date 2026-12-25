@@ -34,6 +34,9 @@ vi.mock("./client", async () => {
     // Indexer view of the admin's created assets (duplicate-ASA guard).
     indexerAssets: [] as any[],
     indexerFail: false,
+    // algod view of the admin's created assets: current confirmed state, no indexer lag.
+    algodCreatedAssets: [] as any[],
+    algodAccountFail: false,
   };
   const indexerQuery: any = {
     creator() { return this; },
@@ -71,6 +74,12 @@ vi.mock("./client", async () => {
     }),
     status: () => ({ do: async () => ({ lastRound: 1n }) }),
     statusAfterBlock: (_round: bigint) => ({ do: async () => ({ lastRound: 2n }) }),
+    accountInformation: (_addr: string) => ({
+      do: async () => {
+        if (state.algodAccountFail) throw new Error("mock: algod account lookup failed");
+        return { createdAssets: state.algodCreatedAssets };
+      },
+    }),
     accountAssetInformation: (_addr: string, _id: number) => ({
       do: async () => ({ assetHolding: { amount: state.adminHolds ? 1n : 0n } }),
     }),
@@ -114,6 +123,8 @@ const chainState = (clientMock as any).__testState as {
   failNextSend: boolean;
   indexerAssets: any[];
   indexerFail: boolean;
+  algodCreatedAssets: any[];
+  algodAccountFail: boolean;
   onSend: null | (() => void);
   indexerHang: boolean;
   confirmHang: boolean;
@@ -132,6 +143,8 @@ beforeEach(() => {
   chainState.failNextSend = false;
   chainState.indexerAssets = [];
   chainState.indexerFail = false;
+  chainState.algodCreatedAssets = [];
+  chainState.algodAccountFail = false;
   chainState.onSend = null;
   chainState.indexerHang = false;
   chainState.confirmHang = false;
@@ -476,5 +489,45 @@ describe("reconcilePlotAsset consults the durable operation", () => {
 
     expect(result.kind).toBe("exists");
     expect((result as { holder?: string }).holder).toBeUndefined();
+  });
+});
+
+// ── Independent review at f11424c, concern 1: a lagging indexer must not turn into "clear".
+// Off LocalNet the listing came from the indexer alone, so a confirmed create the indexer had not
+// indexed yet read as "no ASA", and a refund could follow. algod is now consulted as well.
+describe("plot ASA lookup does not trust a lagging indexer (review f11424c, concern 1)", () => {
+  const onChain = {
+    index: 9090,
+    params: { name: "Frontier Plot #160", unitName: "PLOT", url: "https://game.example.com/nft/metadata/160#arc3" },
+  };
+
+  it("is exists when algod shows the plot ASA and the indexer has not caught up", async () => {
+    chainState.indexerAssets = [];
+    chainState.algodCreatedAssets = [onChain];
+
+    await expect(reconcilePlotAsset(160)).resolves.toMatchObject({ kind: "exists", assetId: 9090 });
+  });
+
+  it("a mint that algod already shows does not create a second ASA, however empty the indexer", async () => {
+    chainState.indexerAssets = [];
+    chainState.algodCreatedAssets = [onChain];
+
+    await mintLandNft({ plotId: 160, receiverAddress: RECEIVER, metadataBaseUrl: "https://game.example.com" });
+
+    expect(chainState.sent).toHaveLength(0);
+  });
+
+  it("is unverified when algod cannot be read, even if the indexer answers with nothing", async () => {
+    chainState.indexerAssets = [];
+    chainState.algodAccountFail = true;
+
+    await expect(reconcilePlotAsset(161)).resolves.toMatchObject({ kind: "unverified" });
+  });
+
+  it("is clear only when algod and the indexer both answer and neither holds the plot ASA", async () => {
+    chainState.indexerAssets = [];
+    chainState.algodCreatedAssets = [];
+
+    await expect(reconcilePlotAsset(162)).resolves.toMatchObject({ kind: "clear" });
   });
 });

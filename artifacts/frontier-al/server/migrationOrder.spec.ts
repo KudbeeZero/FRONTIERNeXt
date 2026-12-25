@@ -7,19 +7,16 @@ import { orderedMigrationNames } from "../script/local/migrationOrder";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const migrationDir = path.resolve(here, "../migrations");
 
-describe("migration order with the open plot-mint PR", () => {
-  it("reserves 0019 for plot mint operations and runs Genesis as 0020", () => {
-    // 0019 is on this branch, so the tree may already contain it. Add it only when absent,
-    // otherwise the list holds two 0019 files and the single-file expectation fails.
+describe("migration order with the plot-mint migration", () => {
+  it("0019 is the plot mint migration, present once, and runs before Genesis (0020)", () => {
+    // Asserts on the real directory. An earlier version appended 0019 when the file was absent,
+    // so it still passed with the migration deleted (independent review f11424c, concern 3).
     const plotMintFile = "0019_plot_mint_operations_and_alerts.sql";
-    const currentFiles = readdirSync(migrationDir);
-    const withOpenPr = orderedMigrationNames(
-      currentFiles.includes(plotMintFile) ? currentFiles : [...currentFiles, plotMintFile],
-    );
+    const genesisFile = "0020_commander_genesis_profiles.sql";
+    const ordered = orderedMigrationNames(readdirSync(migrationDir));
 
-    expect(withOpenPr.filter(name => name.startsWith("0019_"))).toEqual([
-      "0019_plot_mint_operations_and_alerts.sql",
-    ]);
-    expect(withOpenPr).toContain("0020_commander_genesis_profiles.sql");
+    expect(ordered.filter(name => name.startsWith("0019_"))).toEqual([plotMintFile]);
+    expect(ordered.indexOf(plotMintFile)).toBeGreaterThanOrEqual(0);
+    expect(ordered.indexOf(genesisFile)).toBeGreaterThan(ordered.indexOf(plotMintFile));
   });
 });

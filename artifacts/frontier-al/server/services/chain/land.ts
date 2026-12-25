@@ -33,18 +33,28 @@ import type { CreatedAssetLike } from "./commanderAsaLookup";
 import type { MintLandParams, TransferLandParams, MintResult, AssetId } from "./types";
 
 /**
- * The PLOT ASAs the admin has created with this plot's name, for the
- * duplicate-ASA check. LocalNet has no indexer, so ask the node there. Elsewhere
- * page the indexer, narrowed to the PLOT unit and the exact plot name.
- * Throws if the chain cannot be reached: mintLandNft then refuses to create.
+ * The PLOT ASAs the admin has created, for the duplicate-ASA check and the refund decision.
+ *
+ * algod is always asked: it reports confirmed state with no lag. Off LocalNet the indexer
+ * listing (narrowed to the PLOT unit and the exact plot name) is added as well, and the two are
+ * combined, so either source finding the ASA makes it "exists". The answer is "clear" only when
+ * both sources answered and neither holds the plot's ASA. Throws if either source cannot be
+ * reached: callers then treat the plot as unverified and neither create nor refund.
+ *
+ * Independent review at f11424c, concern 1: the indexer alone was asked off LocalNet, so an
+ * indexer that had not yet indexed a confirmed create returned nothing, which read as "clear";
+ * a refund (or a second ASA) could follow.
+ *
+ * Cost and limit: algod returns every asset the admin created in one response, and refuses
+ * accounts above its resource limit (MaxAPIResourcesPerAccount). A refusal is an error here,
+ * so the plot is unverified: the failure is closed, never "clear".
  */
 async function listAdminPlotAssets(plotId: number): Promise<CreatedAssetLike[]> {
   const admin = getAdminAccount().addr.toString();
-  if (getNetwork() === "localnet") {
-    const info: any = await getAlgodClient().accountInformation(admin).do();
-    return info["created-assets"] ?? info.createdAssets ?? [];
-  }
-  const found: CreatedAssetLike[] = [];
+  const info: any = await getAlgodClient().accountInformation(admin).do();
+  const fromAlgod: CreatedAssetLike[] = info["created-assets"] ?? info.createdAssets ?? [];
+  if (getNetwork() === "localnet") return fromAlgod;
+  const found: CreatedAssetLike[] = [...fromAlgod];
   let next: string | undefined;
   do {
     let query = getIndexerClient()
