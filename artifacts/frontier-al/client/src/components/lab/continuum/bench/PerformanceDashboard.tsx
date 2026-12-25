@@ -57,7 +57,7 @@ export function PerformanceDashboard({ input }: { input: unknown }) {
 
       <section data-testid="bench-verdict" data-tone={view.verdict.tone} className={`rounded-md border p-3 sm:p-4 ${TONE[view.verdict.tone]}`}>
         <p className="font-display text-sm uppercase tracking-wide break-words">{view.verdict.headline}</p>
-        <p className="mt-1 text-xs text-muted-foreground">Hypothesis, at 50 clients and 2,000 bases: one shared read cuts server CPU per request by at least 50% and database reads per request by at least 90%.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Hypothesis, at 50 clients and 2,000 bases: one shared read cuts server CPU per request by at least 50% and full map reads from the database by at least 90%. Each shared answer also makes one small version check, which is not counted here.</p>
         <ul className="mt-2 space-y-1 text-sm text-foreground">{view.verdict.checks.map((c) => <li key={c.text}>{c.text}</li>)}</ul>
       </section>
 

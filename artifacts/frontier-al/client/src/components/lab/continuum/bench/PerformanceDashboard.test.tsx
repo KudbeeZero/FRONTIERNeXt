@@ -25,7 +25,7 @@ describe("the performance dashboard", () => {
     expect(html).toContain("HYPOTHESIS MISSED");
   });
   it("names both series in text and offers every metric", () => {
-    for (const t of ["Baseline (as on main)", "Shared read", "Latency per request", "Throughput", "Server CPU per request", "Database reads per request", "Server memory", "Response size"]) expect(html).toContain(t);
+    for (const t of ["Baseline (as on main)", "Shared read", "Latency per request", "Throughput", "Server CPU per request", "Full map reads per request", "Server memory", "Response size"]) expect(html).toContain(t);
   });
   it("says what the numbers cannot show", () => expect(html).toContain("Players will not feel this today"));
   it("a file that cannot be trusted renders a refusal and no numbers", () => {

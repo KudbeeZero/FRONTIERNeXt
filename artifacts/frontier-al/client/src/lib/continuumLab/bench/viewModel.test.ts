@@ -44,7 +44,7 @@ describe("did the hypothesis hold", () => {
     expect([v.verdict.headline, v.verdict.tone]).toEqual(["HYPOTHESIS HELD", "held"]);
     expect(v.verdict.checks.map((c) => c.text)).toEqual([
       "Server CPU per request: 60% lower (target at least 50% lower) — met",
-      "Database reads per request: 95% lower (target at least 90% lower) — met",
+      "Full map reads per request: 95% lower (target at least 90% lower) — met",
     ]);
   });
   it("the boundary values count as met", () => expect(view(target(0.5, 0.9)).verdict.tone).toBe("held"));

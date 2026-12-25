@@ -8,7 +8,7 @@ export type BenchMetric = "latencyMs" | "throughputRps" | "cpuMsPerRequest" | "d
 
 export const BENCH_METRICS: Record<BenchMetric, { label: string; unit: string }> = {
   cpuMsPerRequest: { label: "Server CPU per request", unit: "ms" },
-  dbReadsPerRequest: { label: "Database reads per request", unit: "reads" },
+  dbReadsPerRequest: { label: "Full map reads per request", unit: "reads" },
   latencyMs: { label: "Latency per request", unit: "ms" },
   throughputRps: { label: "Throughput", unit: "requests/s" },
   rssMb: { label: "Server memory", unit: "MB" },
