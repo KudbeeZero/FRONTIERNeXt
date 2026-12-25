@@ -5,6 +5,7 @@
  * never parses a decimal through a number and never computes a speed ratio.
  */
 import {
+  CONTINUUM_LAB_SCHEMA,
   LAB_BUILDINGS,
   LAB_COMPARED_PATHS,
   LAB_RESOURCES,
@@ -32,6 +33,8 @@ export interface RowView {
   continuum: string;
   marker: Marker;
   residual: string | null;
+  /** continuum-lab/2 diagnostic: set when the difference is float64 representation of the same number. Never a pass. */
+  representation: string | null;
 }
 export interface DiffView {
   path: string;
@@ -41,6 +44,7 @@ export interface DiffView {
   continuum: string;
   residual: string | null;
   reason: string | null;
+  representation: string | null;
 }
 export interface TimingView { side: string; compute: string; adapter: string; total: string }
 export interface VersionView { label: string; reference: string; continuum: string }
@@ -72,6 +76,9 @@ export interface RunView {
 const NOT_REPORTED = "not reported";
 const NOT_MEASURED = "not measured";
 const UNAVAILABLE = "unavailable";
+/** Shown for a numeric difference whose continuum value rounds to the very double the reference holds. */
+const SAME_FLOAT64_TEXT = "rounds to the same float64: representation only, still not a match";
+const representationOf = (d: LabDiff | undefined) => (d?.kind === "numeric" && d.sameFloat64 === true ? SAME_FLOAT64_TEXT : null);
 /** Shown instead of any value a side carries for a field the run lists as unsupported: the contract
  * needs a decimal there, so the carried value is a placeholder and is never displayed as data. */
 const UNSUPPORTED_TEXT = "UNSUPPORTED";
@@ -151,7 +158,7 @@ const HEADLINES: Record<LabVerdict, (run: LabRun | null) => string> = {
   TIMEOUT: () => "TIMEOUT — the run exceeded its time budget",
   TEST_FIXTURE: (r) => `TEST FIXTURE — ${r?.status ?? ""} (not a real result)`,
   CONTRACT_VIOLATION: () => "CONTRACT VIOLATION — this run breaks the result rules",
-  INVALID: () => "INVALID — not a continuum-lab/1 result",
+  INVALID: () => `INVALID — not a ${CONTINUUM_LAB_SCHEMA} result`,
 };
 
 export function buildRunView(raw: unknown): RunView {
@@ -184,6 +191,7 @@ export function buildRunView(raw: unknown): RunView {
         : diff?.kind === "semantic" && isDecimalPath(path) ? shownText(diff.continuum)
         : cont?.text ?? UNAVAILABLE,
       marker, residual: diff?.kind === "numeric" ? diff.rawResidual : null,
+      representation: representationOf(diff),
     };
   });
 
@@ -199,6 +207,7 @@ export function buildRunView(raw: unknown): RunView {
     reference: shownText(d.reference), continuum: shownText(d.continuum),
     residual: d.kind === "numeric" ? d.rawResidual : null,
     reason: d.kind === "numeric" ? null : d.semanticReason,
+    representation: representationOf(d),
   }));
 
   const { reference: r, continuum: c, parity: p } = run;

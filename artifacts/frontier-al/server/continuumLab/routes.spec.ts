@@ -1,5 +1,5 @@
 /**
- * Continuum Lab read-only API (`continuum-lab/1`). EXECUTED: the real router on a bare express app,
+ * Continuum Lab read-only API (`continuum-lab/2`). EXECUTED: the real router on a bare express app,
  * driven over HTTP with real loopback sockets, under the real gate. STATIC: the registration line in
  * server/routes.ts and the proxy entry in vite.config.ts (source reads, not executed).
  */

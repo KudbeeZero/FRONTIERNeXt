@@ -12,7 +12,7 @@ const status = (over: Record<string, unknown> = {}) => ({
 describe("isLabStatus", () => {
   it("accepts the frozen shape", () => expect(isLabStatus(status())).toBe(true));
   it.each([
-    ["a wrong schema", status({ schema: "continuum-lab/2" })],
+    ["a wrong schema", status({ schema: "continuum-lab/1" })],
     ["enabled false", status({ enabled: false })],
     ["a compute endpoint", status({ computeEndpoint: true })],
     ["another scope", status({ scope: "remote" })],

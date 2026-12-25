@@ -74,7 +74,7 @@ describe("loadRunState", () => {
     const cat = (await loadLabPage(loader, null)) as { gate: "on"; catalog: never };
     expect(await loadRunState(loader, cat.catalog, { fixtureId: "tf-timeout", horizon: "24h" })).toEqual({ kind: "unknown" });
   });
-  it("a run that is not a continuum-lab/1 result: ready but INVALID, never green", async () => {
+  it("a run that is not a continuum-lab/2 result: ready but INVALID, never green", async () => {
     const { loader } = lab({ [LAB_API.run("lab-tf-timeout-24h")]: () => json({ schema: "continuum-lab/9" }) });
     const cat = (await loadLabPage(loader, null)) as { gate: "on"; catalog: never };
     expect(await loadRunState(loader, cat.catalog, { fixtureId: "tf-timeout", horizon: "24h" })).toMatchObject({ kind: "ready", view: { verdict: "INVALID" } });

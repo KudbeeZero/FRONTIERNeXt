@@ -1,5 +1,5 @@
 /**
- * Continuum Lab result contract, version `continuum-lab/1` (FROZEN 2026-12-25).
+ * Continuum Lab result contract, version `continuum-lab/2` (2026-12-25; supersedes `continuum-lab/1`).
  *
  * One definition for the server (which records and serves runs) and the client (which only renders
  * them). Changing any exported shape, enum or rule here needs a new schema version, not an edit.
@@ -16,9 +16,23 @@
  *
  * Numbers: every quantity is a canonical decimal string with an explicit scale, so nothing is
  * rounded through float64 on the way. Instants are integer milliseconds as canonical strings.
+ *
+ * Numeric representation (new in continuum-lab/2, owner 2026-12-25: "do not round away the residual"):
+ *   1. A reference quantity that Frontier holds as a float64 is the EXACT value of that double, written in
+ *      decimal by `float64ExactDecimal` (every finite double has a terminating expansion of at most 1074
+ *      fraction digits). Never its shortest or any other rendering: 416.32 in float64 is
+ *      416.31999999999999317878973670303821563720703125. The contract rejects any other reference value.
+ *   2. A continuum quantity is the engine's exact value (integer micro-units, or an exact rational). One with
+ *      no terminating decimal is a semantic difference that names the fraction.
+ *   3. rawResidual = continuum - reference, exact, never rounded. A field is exact only when it is zero.
+ *      No tolerance, no ULP rule and no representation argument makes a non-zero residual exact.
+ *   4. `sameFloat64` on a numeric difference is a DIAGNOSTIC: true when the continuum's exact value rounds
+ *      (IEEE-754 round-to-nearest-even) to the very double the reference holds, i.e. the difference is the
+ *      float64 representation of the same number. It is recomputed by the contract and never changes a verdict.
+ *   5. A PASS needs the two states to be identical, quantity by quantity, exactly.
  */
 
-export const CONTINUUM_LAB_SCHEMA = "continuum-lab/1" as const;
+export const CONTINUUM_LAB_SCHEMA = "continuum-lab/2" as const;
 
 // ── Vocabulary ────────────────────────────────────────────────────────────────
 
@@ -139,6 +153,11 @@ export interface LabDiff {
   rawResidual: string | null;
   /** semantic and unsupported only: why the meaning differs. null for numeric. */
   semanticReason: string | null;
+  /**
+   * numeric only, when the reference representation is float64: does the continuum's exact value round to the
+   * very double the reference holds? A diagnostic; never a pass. null otherwise.
+   */
+  sameFloat64: boolean | null;
 }
 
 export interface LabFixtureRef {
@@ -194,7 +213,7 @@ export interface LabStatus {
   schema: typeof CONTINUUM_LAB_SCHEMA;
   enabled: true;
   scope: "local-only";
-  /** Always false in continuum-lab/1: the lab only serves recorded runs. */
+  /** Always false in continuum-lab/2: the lab only serves recorded runs. */
   computeEndpoint: false;
   engine: {
     available: boolean;
@@ -237,10 +256,14 @@ const SHA40 = /^[0-9a-f]{40}$/;
 const FIXTURE_HASH = /^sha256:[0-9a-f]{64}$/;
 const EVIDENCE_REF = /^[A-Za-z0-9._-]{1,128}$/;
 
+/** Enough fraction digits for the exact value of any finite float64 (the smallest subnormal is 2^-1074). */
+export const LAB_DECIMAL_MAX_SCALE = 1074;
+
 export function isLabDecimal(x: unknown): x is LabDecimal {
   if (!x || typeof x !== "object") return false;
   const { value, scale } = x as LabDecimal;
-  if (typeof value !== "string" || !Number.isInteger(scale) || scale < 0 || scale > 18) return false;
+  if (typeof value !== "string" || !Number.isInteger(scale) || scale < 0 || scale > LAB_DECIMAL_MAX_SCALE) return false;
+  if (value.length > LAB_DECIMAL_MAX_SCALE + 400) return false;
   if (!DECIMAL.test(value)) return false;
   const frac = value.includes(".") ? value.split(".")[1].length : 0;
   if (frac !== scale) return false;
@@ -271,6 +294,42 @@ export function labDecimalSub(a: LabDecimal, b: LabDecimal): LabDecimal {
   const frac = digits.slice(digits.length - scale);
   const body = scale > 0 ? `${int}.${frac}` : int;
   return { value: neg ? `-${body}` : body, scale };
+}
+
+/** The exact value of a finite float64, in decimal (canonical: no trailing fraction zeros). */
+export function float64ExactDecimal(x: number): LabDecimal {
+  if (!Number.isFinite(x)) throw new Error(`not a finite float64: ${x}`);
+  if (x === 0) return { value: "0", scale: 0 };
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, x);
+  const bits = view.getBigUint64(0);
+  const neg = bits >> 63n === 1n;
+  const biased = Number((bits >> 52n) & 0x7ffn);
+  let mantissa = bits & ((1n << 52n) - 1n);
+  let exponent: number;
+  if (biased === 0) exponent = -1074;
+  else { mantissa |= 1n << 52n; exponent = biased - 1075; }
+  let body: string;
+  if (exponent >= 0) body = (mantissa << BigInt(exponent)).toString();
+  else {
+    // mantissa * 2^e = mantissa * 5^k / 10^k with k = -e
+    const k = -exponent;
+    const digits = (mantissa * 5n ** BigInt(k)).toString().padStart(k + 1, "0");
+    const frac = digits.slice(digits.length - k).replace(/0+$/, "");
+    const int = digits.slice(0, digits.length - k);
+    body = frac.length > 0 ? `${int}.${frac}` : int;
+  }
+  const value = neg ? `-${body}` : body;
+  return { value, scale: body.includes(".") ? body.split(".")[1].length : 0 };
+}
+
+const isZeroDecimal = (v: string) => /^-?0(\.0+)?$/.test(v);
+const sameQuantity = (a: LabDecimal, b: LabDecimal) => isZeroDecimal(labDecimalSub(a, b).value);
+
+/** True when `d` is exactly the value of some finite float64. */
+export function isExactFloat64(d: LabDecimal): boolean {
+  const x = Number(d.value);
+  return Number.isFinite(x) && sameQuantity(d, float64ExactDecimal(x));
 }
 
 // ── Evaluation ────────────────────────────────────────────────────────────────
@@ -367,6 +426,13 @@ function ruleProblems(r: LabRun): string[] {
     if (!side.available && (side.state !== null || !nonEmpty(side.unavailableReason))) p.push(`${name}: unavailable needs a reason and no state`);
   }
 
+  // Representation rule 1: a float64 reference is the exact value of its double, never a rendering.
+  if (r.reference.originalRepresentation === "float64" && r.reference.state) {
+    const st = r.reference.state;
+    for (const res of LAB_RESOURCES) if (!isExactFloat64(st.stock[res])) p.push(`reference stock.${res} is not the exact value of a float64`);
+    if (!isExactFloat64(st.rewardProgress)) p.push("reference rewardProgress is not the exact value of a float64");
+  }
+
   let differing = 0;
   let unsupported = 0;
   r.diffs.forEach((d, i) => {
@@ -376,10 +442,15 @@ function ruleProblems(r: LabRun): string[] {
       else if (d.rawResidual !== labDecimalSub(d.continuum, d.reference).value) p.push(`diffs[${i}]: rawResidual is not continuum - reference`);
       else if (/^0(\.0+)?$/.test(d.rawResidual)) p.push(`diffs[${i}]: a zero residual is not a difference`);
       if (d.semanticReason !== null) p.push(`diffs[${i}]: numeric has no semanticReason`);
+      if (isLabDecimal(d.reference) && isLabDecimal(d.continuum)) {
+        const expected = r.reference.originalRepresentation === "float64" ? Number(d.continuum.value) === Number(d.reference.value) : null;
+        if (d.sameFloat64 !== expected) p.push(`diffs[${i}]: sameFloat64 must be ${expected}`);
+      }
     } else {
       if (d.kind === "semantic") differing++;
       else unsupported++;
       if (d.rawResidual !== null) p.push(`diffs[${i}]: ${d.kind} has no rawResidual`);
+      if (d.sameFloat64 !== null) p.push(`diffs[${i}]: ${d.kind} has no sameFloat64`);
       if (!nonEmpty(d.semanticReason)) p.push(`diffs[${i}]: ${d.kind} needs a semanticReason`);
     }
   });
@@ -400,6 +471,15 @@ function ruleProblems(r: LabRun): string[] {
       if (!r.continuum.engineSha) p.push("PASS: continuum engineSha missing");
       if (r.diffs.length > 0 || r.unsupported.length > 0) p.push("PASS: differences or unsupported fields present");
       if (pa.compared !== LAB_COMPARED_PATHS.length || pa.exact !== pa.compared) p.push("PASS: every field must be compared and exact");
+      // Representation rule 5: identical states, exactly.
+      if (r.reference.state && r.continuum.state) {
+        const a = r.reference.state, b = r.continuum.state;
+        for (const res of LAB_RESOURCES) if (!sameQuantity(a.stock[res], b.stock[res])) p.push(`PASS: the sides differ at stock.${res}`);
+        if (!sameQuantity(a.rewardProgress, b.rewardProgress)) p.push("PASS: the sides differ at rewardProgress");
+        for (const bl of LAB_BUILDINGS) if (a.buildings[bl] !== b.buildings[bl]) p.push(`PASS: the sides differ at buildings.${bl}`);
+        if (JSON.stringify(a.construction) !== JSON.stringify(b.construction)) p.push("PASS: the sides differ at construction");
+        if (a.accruedAtMs !== b.accruedAtMs) p.push("PASS: the sides differ at accruedAtMs");
+      }
       break;
     case "MISMATCH":
       if (differing === 0) p.push("MISMATCH: no numeric or semantic difference");

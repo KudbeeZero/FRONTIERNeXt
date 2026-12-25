@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LAB_TEST_FIXTURE_LABEL } from "@shared/continuumLabFixtures";
 import { buildRunView } from "./viewModel";
+import { float64ExactDecimal } from "@shared/continuumLab";
 import { dec, fixtureRun, syntheticRealEnginePass } from "./testSupport";
 
 const row = (v: ReturnType<typeof buildRunView>, path: string) => v.rows.find((r) => r.path === path)!;
@@ -119,7 +120,7 @@ describe("unavailable, failed and timed-out runs", () => {
 describe("invalid input", () => {
   it("an unknown status or schema is INVALID and shows no rows", () => {
     const a = fixtureRun("lab-tf-timeout-24h"); (a as unknown as { status: string }).status = "GREEN";
-    const b = fixtureRun("lab-tf-timeout-24h"); (b as unknown as { schema: string }).schema = "continuum-lab/2";
+    const b = fixtureRun("lab-tf-timeout-24h"); (b as unknown as { schema: string }).schema = "continuum-lab/1";
     for (const raw of [a, b, null, "x", {}]) {
       const v = buildRunView(raw);
       expect(v.verdict).toBe("INVALID");
@@ -176,7 +177,7 @@ describe("an unsupported field never shows a placeholder value", () => {
     run.continuum.state!.rewardProgress = dec("0"); // the contract needs a decimal; this one is a placeholder
     run.parity = { compared: 14, exact: 13, differing: 0, unsupported: 1 };
     run.unsupported = ["rewardProgress"];
-    run.diffs = [{ path: "rewardProgress", kind: "unsupported", reference: dec("6"), continuum: null, rawResidual: null, semanticReason: "not modelled" }];
+    run.diffs = [{ path: "rewardProgress", kind: "unsupported", reference: dec("6"), continuum: null, rawResidual: null, semanticReason: "not modelled", sameFloat64: null }];
     return run;
   };
   it("the Continuum cell reads UNSUPPORTED, not the placeholder 0", () => {
@@ -204,14 +205,36 @@ describe("an exact value without a terminating decimal is shown exactly", () => 
     /** SYNTHETIC, built in this test: the shape the adapter records for a fraction-only engine answer. */
     const run = syntheticRealEnginePass();
     run.status = "MISMATCH";
-    run.reference.state!.rewardProgress = dec("0.03333333333333333");
+    run.reference.state!.rewardProgress = float64ExactDecimal(1 / 30); // continuum-lab/2: the double's exact value
     run.continuum.state!.rewardProgress = dec("0");
     run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
-    run.diffs = [{ path: "rewardProgress", kind: "semantic", reference: dec("0.03333333333333333"), continuum: "1/30", rawResidual: null, semanticReason: "no terminating decimal" }];
+    run.diffs = [{ path: "rewardProgress", kind: "semantic", reference: float64ExactDecimal(1 / 30), continuum: "1/30", rawResidual: null, semanticReason: "no terminating decimal", sameFloat64: null }];
     const v = buildRunView(run);
     const r = row(v, "rewardProgress");
     expect(r.marker).toBe("semantic");
     expect(r.continuum).toBe("1/30");
     expect(v.verdict).toBe("MISMATCH");
+  });
+});
+
+describe("continuum-lab/2: a representation-only difference is named, still red, never waived", () => {
+  it("a numeric difference with sameFloat64 says so in the row and the difference list, and stays a MISMATCH", () => {
+    /** SYNTHETIC, built in this test: what the adapter records for 416.32 against Frontier's float64. */
+    const run = syntheticRealEnginePass();
+    const ref = float64ExactDecimal(416.32);
+    const cont = dec("416.320000");
+    run.status = "MISMATCH";
+    run.reference.state!.stock.iron = ref;
+    run.continuum.state!.stock.iron = cont;
+    run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+    run.diffs = [{ path: "stock.iron", kind: "numeric", reference: ref, continuum: cont, rawResidual: "0.00000000000000682121026329696178436279296875", semanticReason: null, sameFloat64: true }];
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("MISMATCH");
+    expect(v.tone).toBe("red");
+    const r = v.rows.find((x) => x.path === "stock.iron")!;
+    expect(r.residual).toBe("0.00000000000000682121026329696178436279296875");
+    expect(r.representation).toMatch(/same float64/i);
+    expect(v.diffs[0].representation).toMatch(/same float64/i);
+    expect(v.rows.find((x) => x.path === "stock.fuel")!.representation).toBeNull();
   });
 });

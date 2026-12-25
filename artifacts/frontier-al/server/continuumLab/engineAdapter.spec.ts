@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { settle, terrainOf } from "@shared/territory";
-import { evaluateLabRun } from "@shared/continuumLab";
+import { evaluateLabRun, float64ExactDecimal, labDecimalSub } from "@shared/continuumLab";
 import { LAB_TEST_FIXTURE_RUNS } from "@shared/continuumLabFixtures";
 import { engineInput, exactMicro, floatToDecimal, microToDecimal, runExperiment, ENGINE_ENTRY } from "./engineAdapter";
 import { LAB_EXPERIMENTS } from "./experiments";
@@ -39,6 +39,19 @@ const correct = (over: object = {}, state: object = {}) => ({
     stockMicro: { iron: "416320000", fuel: "457000000", crystal: "52040000", food: "180000000", research: "0" },
     buildings: { headquarters: 3, mine: 1, farm: 1, power_plant: 1, warehouse: 3, research_facility: 0 },
     construction: null, accruedAtMs: String(ONE_HOUR.t0Ms + 3_600_000), ...state,
+  },
+  ...over,
+});
+
+/** The 24 h construction base: every true result is an exact double (all stocks 1900), so an exact engine can PASS. */
+const DAY = LAB_EXPERIMENTS.find((e) => e.id === "ex-construction-boundary-24h")!;
+const exactDay = (over: object = {}, state: object = {}) => ({
+  schema: "continuum-territory-output/1", engineMode: "stub", engineSha: ENG, engineTreeClean: true, runtimeUnmodified: true,
+  computeMs: "0.5", processed: true, unsupported: ["rewardProgress"],
+  state: {
+    stockMicro: { iron: "1900000000", fuel: "1900000000", crystal: "1900000000", food: "1900000000", research: "0" },
+    buildings: { headquarters: 3, mine: 2, farm: 1, power_plant: 1, warehouse: 3, research_facility: 0 },
+    construction: null, accruedAtMs: String(DAY.t0Ms + 86_400_000), ...state,
   },
   ...over,
 });
@@ -81,14 +94,31 @@ describe("the reference side is Frontier's real settle()", () => {
     const run = await runExperiment(ONE_HOUR, { engineDir: undefined, appSha: APP });
     const s = settle(ONE_HOUR.start, ONE_HOUR.terrain, ONE_HOUR.t0Ms + 3_600_000);
     for (const r of ["iron", "fuel", "crystal", "food", "research"] as const) {
-      expect(run.reference.state!.stock[r]).toEqual(floatToDecimal(s.stock[r]));
+      // continuum-lab/2: the exact value of the double, never its shortest rendering
+      expect(run.reference.state!.stock[r]).toEqual(float64ExactDecimal(s.stock[r]));
     }
     expect(run.reference.provenance).toBe("real-engine");
     expect(run.reference.engine).toBe("frontier-settle");
   });
 });
 
-describe("engine outcomes, each a valid continuum-lab/1 run (STUB engines)", () => {
+describe("continuum-lab/2: a decimal-exact engine against float64 quantities (STUB engine)", () => {
+  it("416.32 and 52.04 differ from Frontier's doubles by representation only: MISMATCH, sameFloat64, exact residuals, never PASS", async () => {
+    const run = await runExperiment(ONE_HOUR, { engineDir: answer(correct({ unsupported: [] }, { rewardProgress: "6" })), appSha: APP });
+    expect(run.status).toBe("MISMATCH");
+    expect(run.diffs.map((d) => d.path)).toEqual(["stock.iron", "stock.crystal"]);
+    for (const d of run.diffs) {
+      expect(d.sameFloat64).toBe(true);
+      expect(d.rawResidual).toBe(labDecimalSub(d.continuum as never, d.reference as never).value);
+      expect(d.rawResidual!.length).toBeGreaterThan(20);
+    }
+    expect(run.diffs[0].rawResidual).toBe("0.00000000000000682121026329696178436279296875");
+    expect(run.reason).toMatch(/2 of them \(stock\.iron, stock\.crystal\) round to the very float64/);
+    expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
+  });
+});
+
+describe("engine outcomes, each a valid continuum-lab/2 run (STUB engines)", () => {
   it("no engine configured: UNAVAILABLE", async () => {
     const run = await runExperiment(ONE_HOUR, { engineDir: undefined, appSha: APP });
     expect(run.status).toBe("UNAVAILABLE");
@@ -110,7 +140,7 @@ describe("engine outcomes, each a valid continuum-lab/1 run (STUB engines)", () 
   });
 
   it("all 13 modelled fields exact, reward progress unsupported: UNSUPPORTED, never a PASS", async () => {
-    const run = await runExperiment(ONE_HOUR, { engineDir: answer(correct()), appSha: APP });
+    const run = await runExperiment(DAY, { engineDir: answer(exactDay()), appSha: APP });
     expect(run.status).toBe("UNSUPPORTED");
     expect(run.parity).toEqual({ compared: 14, exact: 13, differing: 0, unsupported: 1 });
     expect(run.diffs).toEqual([expect.objectContaining({ path: "rewardProgress", kind: "unsupported", continuum: null })]);
@@ -119,15 +149,15 @@ describe("engine outcomes, each a valid continuum-lab/1 run (STUB engines)", () 
   });
 
   it("one micro-unit of iron off: MISMATCH with the exact raw residual", async () => {
-    const off = correct({}, { stockMicro: { ...correct().state.stockMicro, iron: "416320001" } });
-    const run = await runExperiment(ONE_HOUR, { engineDir: answer(off), appSha: APP });
+    const off = exactDay({}, { stockMicro: { ...exactDay().state.stockMicro, iron: "1900000001" } });
+    const run = await runExperiment(DAY, { engineDir: answer(off), appSha: APP });
     expect(run.status).toBe("MISMATCH");
-    expect(run.diffs[0]).toMatchObject({ path: "stock.iron", kind: "numeric", rawResidual: "0.000001" });
+    expect(run.diffs[0]).toMatchObject({ path: "stock.iron", kind: "numeric", rawResidual: "0.000001", sameFloat64: false });
     expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
   });
 
   it("an engine that omits reward progress without listing it is still UNSUPPORTED (never assumed)", async () => {
-    const run = await runExperiment(ONE_HOUR, { engineDir: answer(correct({ unsupported: [] })), appSha: APP });
+    const run = await runExperiment(DAY, { engineDir: answer(exactDay({ unsupported: [] })), appSha: APP });
     expect(run.unsupported).toContain("rewardProgress");
     expect(run.status).toBe("UNSUPPORTED");
   });
@@ -171,25 +201,25 @@ describe("recorded runs are served next to the TEST FIXTURE runs, never mixed", 
 });
 
 describe("reward progress (phase 2): explicit inputs, exact comparison (STUB engines)", () => {
-  const modelled = (state: object) => correct({ unsupported: [] }, state);
+  const modelled = (state: object) => exactDay({ unsupported: [] }, state);
   it("passes the stored progress and Frontier's two reward constants to the engine as decimal strings", () => {
     const p = engineInput(ONE_HOUR);
     expect("input" in p && p.input.reward).toEqual({ progress: "0", rollMinutes: "10", progressCap: "6" });
   });
   it("STUB: every field exact, reward progress included, is a PASS and the only route to green", async () => {
-    const run = await runExperiment(ONE_HOUR, { engineDir: answer(modelled({ rewardProgress: "6" })), appSha: APP });
+    const run = await runExperiment(DAY, { engineDir: answer(modelled({ rewardProgress: "6" })), appSha: APP });
     expect(run.status).toBe("PASS");
     expect(run.unsupported).toEqual([]);
     expect(run.parity).toEqual({ compared: 14, exact: 14, differing: 0, unsupported: 0 });
     expect(evaluateLabRun(run).verdict).toBe("EXPERIMENTAL_PASS");
   });
   it("STUB: a reward progress one hundred-thousandth short is a MISMATCH with the exact residual", async () => {
-    const run = await runExperiment(ONE_HOUR, { engineDir: answer(modelled({ rewardProgress: "5.99999" })), appSha: APP });
+    const run = await runExperiment(DAY, { engineDir: answer(modelled({ rewardProgress: "5.99999" })), appSha: APP });
     expect(run.status).toBe("MISMATCH");
-    expect(run.diffs).toEqual([expect.objectContaining({ path: "rewardProgress", kind: "numeric", rawResidual: "-0.00001" })]);
+    expect(run.diffs).toEqual([expect.objectContaining({ path: "rewardProgress", kind: "numeric", rawResidual: "-0.00001", sameFloat64: false })]);
   });
   it("STUB: an exact value that does not terminate in decimal is a semantic MISMATCH naming the fraction, never rounded", async () => {
-    const run = await runExperiment(ONE_HOUR, { engineDir: answer(modelled({ rewardProgressFraction: "1/30" })), appSha: APP });
+    const run = await runExperiment(DAY, { engineDir: answer(modelled({ rewardProgressFraction: "1/30" })), appSha: APP });
     expect(run.status).toBe("MISMATCH");
     const d = run.diffs.find((x) => x.path === "rewardProgress")!;
     expect(d.kind).toBe("semantic");

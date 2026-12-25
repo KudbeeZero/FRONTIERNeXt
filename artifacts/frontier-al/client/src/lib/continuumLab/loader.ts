@@ -2,7 +2,7 @@
  * Reads the lab interface. Read-only by construction: `LabGet` takes a path and nothing else, so a
  * write, a body or a header is not expressible. Nothing here throws; every outcome is a value.
  */
-import { LAB_API, LAB_RUN_ID_PATTERN, type LabRunCatalog, type LabStatus } from "@shared/continuumLab";
+import { CONTINUUM_LAB_SCHEMA, LAB_API, LAB_RUN_ID_PATTERN, type LabRunCatalog, type LabStatus } from "@shared/continuumLab";
 import { isLabStatus, parseLabCatalog } from "./guards";
 
 export type LabGet = (path: string) => Promise<Response>;
@@ -26,7 +26,7 @@ export function createLabLoader(get: LabGet) {
         if (res.status === 404) return { kind: "off" };
         if (!res.ok) return { kind: "error", message: `The lab answered ${res.status}.` };
         const body = await readJson(res);
-        if (!body.ok || !isLabStatus(body.body)) return { kind: "error", message: "The lab status is not a continuum-lab/1 status." };
+        if (!body.ok || !isLabStatus(body.body)) return { kind: "error", message: `The lab status is not a ${CONTINUUM_LAB_SCHEMA} status.` };
         return { kind: "on", status: body.body };
       } catch (e) {
         return { kind: "error", message: message(e) };

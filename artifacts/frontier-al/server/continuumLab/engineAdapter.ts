@@ -1,5 +1,10 @@
 /**
- * Continuum Lab engine adapter (`continuum-lab/1`). Owner: Claude 1.
+ * Continuum Lab engine adapter (`continuum-lab/2`). Owner: Claude 1.
+ *
+ * Numeric representation (continuum-lab/2): the reference side reports each float64 quantity as the EXACT value of
+ * its double (`float64ExactDecimal`), so the residual against the engine's exact value is never rounded away.
+ * Engine INPUTS are the shortest round-trip decimal of each float input (the decimal that identifies the double,
+ * e.g. rate 6.272), refused when that decimal is not exact in micro-units; the input choice is stated, not hidden.
  *
  * Runs one synthetic base two ways and reconciles the results exactly:
  *   reference  Frontier's own pure `settle()` from shared/territory.ts (float64), in this process;
@@ -27,6 +32,7 @@ import {
 import { REWARD_PROGRESS_CAP, REWARD_ROLL_MINUTES } from "@shared/baseRewards";
 import {
   CONTINUUM_LAB_SCHEMA,
+  float64ExactDecimal,
   LAB_BUILDINGS,
   LAB_HORIZON_MS,
   LAB_RESOURCES,
@@ -166,11 +172,11 @@ function referenceState(s: BaseState): LabState {
   const c = s.construction;
   return {
     atMs: String(s.accruedAt),
-    stock: Object.fromEntries(LAB_RESOURCES.map((r) => [r, floatToDecimal(s.stock[r])])) as LabState["stock"],
+    stock: Object.fromEntries(LAB_RESOURCES.map((r) => [r, float64ExactDecimal(s.stock[r])])) as LabState["stock"],
     buildings: Object.fromEntries(LAB_BUILDINGS.map((b) => [b, s.buildings[b] ?? 0])) as LabState["buildings"],
     construction: c ? { type: c.type, level: c.level, startedAtMs: String(c.startedAt), completesAtMs: String(c.completesAt) } : null,
     accruedAtMs: String(s.accruedAt),
-    rewardProgress: floatToDecimal(s.rewardProgress ?? 0),
+    rewardProgress: float64ExactDecimal(s.rewardProgress ?? 0),
   };
 }
 
@@ -281,12 +287,12 @@ export async function runExperiment(
   const diffs: LabDiff[] = [];
   const numeric = (path: string, a: LabDecimal, b: LabDecimal) => {
     const residual = labDecimalSub(b, a).value;
-    if (!isZero(residual)) diffs.push({ path, kind: "numeric", reference: a, continuum: b, rawResidual: residual, semanticReason: null });
+    if (!isZero(residual)) diffs.push({ path, kind: "numeric", reference: a, continuum: b, rawResidual: residual, semanticReason: null, sameFloat64: Number(b.value) === Number(a.value) });
   };
   for (const r of LAB_RESOURCES) numeric(`stock.${r}`, refState.stock[r], cState.stock[r]);
   for (const b of LAB_BUILDINGS) numeric(`buildings.${b}`, { value: String(refState.buildings[b]), scale: 0 }, { value: String(cState.buildings[b]), scale: 0 });
   if (JSON.stringify(refState.construction) !== JSON.stringify(cState.construction)) {
-    diffs.push({ path: "construction", kind: "semantic", reference: JSON.stringify(refState.construction), continuum: JSON.stringify(cState.construction), rawResidual: null, semanticReason: "The two sides disagree on the construction state." });
+    diffs.push({ path: "construction", kind: "semantic", reference: JSON.stringify(refState.construction), continuum: JSON.stringify(cState.construction), rawResidual: null, semanticReason: "The two sides disagree on the construction state.", sameFloat64: null });
   }
   numeric("accruedAtMs", { value: refState.accruedAtMs, scale: 0 }, { value: cState.accruedAtMs, scale: 0 });
   const unsupported = [...o.unsupported];
@@ -297,14 +303,20 @@ export async function runExperiment(
   if (exactFractionOnly) {
     // The exact value has no terminating decimal, so no float64 can equal it: a real difference, shown exactly.
     diffs.push({ path: "rewardProgress", kind: "semantic", reference: refState.rewardProgress, continuum: fraction!, rawResidual: null,
-      semanticReason: `The exact reward progress is the fraction ${fraction}, which has no terminating decimal; Frontier's float64 settle() reports ${refState.rewardProgress.value}.` });
+      semanticReason: `The exact reward progress is the fraction ${fraction}, which has no terminating decimal; Frontier's float64 settle() reports ${refState.rewardProgress.value}.`, sameFloat64: null });
   } else if (!unsupported.includes("rewardProgress")) numeric("rewardProgress", refState.rewardProgress, cState.rewardProgress);
   else {
-    diffs.push({ path: "rewardProgress", kind: "unsupported", reference: refState.rewardProgress, continuum: null, rawResidual: null, semanticReason: "The engine's territory module does not model reward progress yet." });
+    diffs.push({ path: "rewardProgress", kind: "unsupported", reference: refState.rewardProgress, continuum: null, rawResidual: null, semanticReason: "The engine's territory module does not model reward progress yet.", sameFloat64: null });
   }
   const differing = diffs.some((d) => d.kind !== "unsupported");
   const status: LabRunStatus = differing ? "MISMATCH" : unsupported.length ? "UNSUPPORTED" : "PASS";
-  return run(status, continuum, diffs, unsupported, null, engineSha);
+  // Say plainly how much of a mismatch is float64 representation: reported, never waived (continuum-lab/2 rule 4).
+  const numericDiffs = diffs.filter((d) => d.kind === "numeric");
+  const representationOnly = numericDiffs.filter((d) => d.sameFloat64 === true).map((d) => d.path);
+  const reason = status === "MISMATCH" && numericDiffs.length > 0
+    ? `${numericDiffs.length} numeric difference${numericDiffs.length === 1 ? "" : "s"}, exact and unrounded. ${representationOnly.length} of them (${representationOnly.join(", ") || "none"}) round to the very float64 Frontier holds: the difference is float64 representation of the same number, still not a match. ${numericDiffs.length - representationOnly.length} differ beyond float64 representation.`
+    : null;
+  return run(status, continuum, diffs, unsupported, reason, engineSha);
   } catch (error) {
     const reason = `The engine's answer could not be reconciled: ${(error as Error).message}`;
     return run("FAILED", off(reason), [], [], reason, engineSha);

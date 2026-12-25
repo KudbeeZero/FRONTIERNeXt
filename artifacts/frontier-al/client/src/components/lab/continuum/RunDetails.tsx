@@ -62,7 +62,8 @@ export function RunDetails({ view }: { view: RunView }) {
                 <div className="break-words font-mono text-xs sm:text-sm">
                   {r.continuum}
                   {r.marker !== "none" && <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-red-300">{MARKER_TEXT[r.marker]}</span>}
-                  {r.residual !== null && <span className="mt-0.5 block text-[11px] text-muted-foreground">residual {r.residual}</span>}
+                  {r.residual !== null && <span className="mt-0.5 block break-all text-[11px] text-muted-foreground">residual {r.residual}</span>}
+                  {r.representation && <span data-testid="lab-same-float64" className="mt-0.5 block text-[11px] text-amber-300">{r.representation}</span>}
                 </div>
               </div>
             ))}
@@ -78,7 +79,8 @@ export function RunDetails({ view }: { view: RunView }) {
                 <p className="font-semibold break-words">{d.label} <span className="font-mono text-xs text-muted-foreground">{d.path}</span> · <span className="uppercase text-xs">{d.kind}</span></p>
                 <p className="break-words font-mono text-xs">reference: {d.reference}</p>
                 <p className="break-words font-mono text-xs">continuum: {d.continuum}</p>
-                {d.residual !== null && <p className="font-mono text-xs">raw residual: {d.residual}</p>}
+                {d.residual !== null && <p className="break-all font-mono text-xs">raw residual: {d.residual}</p>}
+                {d.representation && <p className="text-xs text-amber-300">{d.representation}</p>}
                 {d.reason && <p className="mt-1 break-words text-sm">{d.reason}</p>}
               </li>
             ))}

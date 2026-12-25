@@ -1,5 +1,5 @@
 /**
- * Frozen contract `continuum-lab/1`: the verdict rule, exact decimals, the gate and the TEST FIXTURE
+ * Contract `continuum-lab/2` (supersedes /1): the verdict rule, exact decimals, the gate and the TEST FIXTURE
  * runs. The "real-engine" run below is built inside this test only, to prove what green requires; it
  * is not served and no engine produced it.
  */
@@ -17,6 +17,8 @@ import {
   evaluateLabRun,
   isLabDecimal,
   labDecimalSub,
+  float64ExactDecimal,
+  LAB_DECIMAL_MAX_SCALE,
   type LabRun,
 } from "./continuumLab";
 import { LAB_TEST_FIXTURE_LABEL, LAB_TEST_FIXTURE_RUNS, LAB_TEST_FIXTURE_VERDICTS, fixtureInputJson } from "./continuumLabFixtures";
@@ -129,7 +131,7 @@ describe("the green rule: only a real engine at a pinned source", () => {
     ["sides on different app commits", (r: LabRun) => { r.continuum.appSha = "b".repeat(40); }],
     ["continuum unavailable", (r: LabRun) => { r.continuum.available = false; r.continuum.state = null; r.continuum.unavailableReason = "x"; }],
     ["one numeric difference", (r: LabRun) => {
-      r.diffs = [{ path: "stock.iron", kind: "numeric", reference: { value: "1", scale: 0 }, continuum: { value: "2", scale: 0 }, rawResidual: "1", semanticReason: null }];
+      r.diffs = [{ path: "stock.iron", kind: "numeric", reference: { value: "1", scale: 0 }, continuum: { value: "2", scale: 0 }, rawResidual: "1", semanticReason: null, sameFloat64: false }];
       r.parity.exact -= 1; r.parity.differing = 1;
     }],
     ["an unsupported field listed", (r: LabRun) => { r.unsupported = ["rewardProgress"]; }],
@@ -183,9 +185,9 @@ describe("consistency rules for the other statuses", () => {
   });
 });
 
-describe("INVALID: the shape is not continuum-lab/1", () => {
+describe("INVALID: the shape is not continuum-lab/2", () => {
   it.each([
-    ["wrong schema", (r: any) => { r.schema = "continuum-lab/2"; }],
+    ["wrong schema", (r: any) => { r.schema = "continuum-lab/1"; }],
     ["unknown status", (r: any) => { r.status = "OK"; }],
     ["a quantity as a float", (r: any) => { r.reference.state.stock.iron = 120; }],
     ["a decimal whose scale lies", (r: any) => { r.reference.state.stock.iron = { value: "120.0", scale: 6 }; }],
@@ -224,6 +226,67 @@ describe("gate and interface", () => {
     expect(LAB_API.runs).toBe("/api/dev/continuum/runs");
     expect(LAB_API.run("lab-tf-timeout-24h")).toBe("/api/dev/continuum/runs/lab-tf-timeout-24h");
     expect(LAB_API.run("a/b")).toBe("/api/dev/continuum/runs/a%2Fb");
-    expect(CONTINUUM_LAB_SCHEMA).toBe("continuum-lab/1");
+    expect(CONTINUUM_LAB_SCHEMA).toBe("continuum-lab/2");
+  });
+});
+
+describe("continuum-lab/2 numeric representation: the reference is the exact value of its float64, never a rendering", () => {
+  it("float64ExactDecimal writes the double's exact binary value in decimal", () => {
+    expect(float64ExactDecimal(0.1)).toEqual({ value: "0.1000000000000000055511151231257827021181583404541015625", scale: 55 });
+    const iron = float64ExactDecimal(416.32);
+    expect(iron.value.startsWith("416.31999999999999")).toBe(true);
+    expect(Number(iron.value)).toBe(416.32);
+    expect(isLabDecimal(iron)).toBe(true);
+    expect(float64ExactDecimal(457)).toEqual({ value: "457", scale: 0 });
+    expect(float64ExactDecimal(-0)).toEqual({ value: "0", scale: 0 });
+    expect(float64ExactDecimal(-0.5)).toEqual({ value: "-0.5", scale: 1 });
+    expect(float64ExactDecimal(Number.MIN_VALUE).scale).toBe(1074);
+    expect(float64ExactDecimal(Number.MAX_VALUE).value).toMatch(/^1797693134862315708\d{290}$/);
+    expect(() => float64ExactDecimal(Number.NaN)).toThrow();
+    expect(() => float64ExactDecimal(Number.POSITIVE_INFINITY)).toThrow();
+  });
+
+  it("decimals may carry up to 1074 fraction digits (any finite double), not more", () => {
+    expect(LAB_DECIMAL_MAX_SCALE).toBe(1074);
+    expect(isLabDecimal({ value: `0.${"0".repeat(1073)}1`, scale: 1074 })).toBe(true);
+    expect(isLabDecimal({ value: `0.${"0".repeat(1074)}1`, scale: 1075 })).toBe(false);
+  });
+
+  it("a float64 reference rendered short (416.32) is a contract violation: it rounds away the residual", () => {
+    const run = hypotheticalRealPass();
+    run.reference.state!.stock.iron = { value: "416.32", scale: 2 };
+    run.continuum.state!.stock.iron = { value: "416.320000", scale: 6 };
+    const e = evaluateLabRun(run);
+    expect(e.verdict).toBe("CONTRACT_VIOLATION");
+    expect(e.problems.join(" ")).toMatch(/exact value of a float64/);
+  });
+
+  it("PASS requires the two states to be identical, quantity by quantity, exactly", () => {
+    const run = hypotheticalRealPass();
+    run.reference.state!.stock.iron = float64ExactDecimal(416.32);
+    run.continuum.state!.stock.iron = { value: "416.320000", scale: 6 };
+    const e = evaluateLabRun(run);
+    expect(e.verdict).toBe("CONTRACT_VIOLATION");
+    expect(e.problems.join(" ")).toMatch(/stock\.iron/);
+  });
+
+  it("a numeric diff states sameFloat64, recomputed by the contract; true is a diagnostic, never a pass", () => {
+    const run = hypotheticalRealPass();
+    const ref = float64ExactDecimal(416.32);
+    const cont = { value: "416.320000", scale: 6 };
+    run.status = "MISMATCH";
+    run.reference.state!.stock.iron = ref;
+    run.continuum.state!.stock.iron = cont;
+    run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+    const diff = { path: "stock.iron", kind: "numeric" as const, reference: ref, continuum: cont, rawResidual: labDecimalSub(cont, ref).value, semanticReason: null, sameFloat64: true };
+    run.diffs = [diff];
+    expect(diff.rawResidual).toMatch(/^0\.00000000000000682121026329696178436279296875$/);
+    expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
+    run.diffs = [{ ...diff, sameFloat64: false }];
+    expect(evaluateLabRun(run).problems.join(" ")).toMatch(/sameFloat64/);
+    const { sameFloat64: _omit, ...missing } = diff;
+    run.diffs = [missing as never];
+    expect(evaluateLabRun(run).verdict).not.toBe("EXPERIMENTAL_PASS");
+    expect(evaluateLabRun(run).problems.join(" ")).toMatch(/sameFloat64/);
   });
 });

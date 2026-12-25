@@ -1,5 +1,5 @@
 /**
- * Continuum Lab read-only API (`continuum-lab/1`, see shared/continuumLab.ts).
+ * Continuum Lab read-only API (`continuum-lab/2`, see shared/continuumLab.ts).
  *
  * Three GET paths, no compute endpoint, no write method. Every request is re-checked against the gate
  * (CONTINUUM_LOCAL_LAB=true, APP_ENV=local, not production, loopback request with a local Host and
@@ -55,7 +55,7 @@ export function createContinuumLabRouter(opts: { env?: () => Env; source: LabRun
     next();
   });
 
-  // Only runs whose shape is continuum-lab/1 are ever served.
+  // Only runs whose shape is continuum-lab/2 are ever served.
   const servable = () => opts.source.runs().filter((r) => evaluateLabRun(r).verdict !== "INVALID");
 
   router.get("/status", (_req, res) => {

@@ -1,7 +1,7 @@
 /**
  * Recorded Continuum Lab runs: JSON files written by script/continuum-lab-record.ts into CONTINUUM_LAB_RUNS_DIR
  * (outside the repository). Served alongside the TEST FIXTURE runs, never mixed with them: every run states its own
- * fixture kind and provenance. Only files that are valid continuum-lab/1 are served. No computation happens here.
+ * fixture kind and provenance. Only files that are valid continuum-lab/2 are served (runs recorded under /1 are refused). No computation happens here.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

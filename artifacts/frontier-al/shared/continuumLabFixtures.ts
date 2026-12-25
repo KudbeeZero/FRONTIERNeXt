@@ -1,5 +1,6 @@
 /**
- * Deterministic TEST FIXTURE runs for `continuum-lab/1` (FROZEN 2026-12-25).
+ * Deterministic TEST FIXTURE runs for `continuum-lab/2` (2026-12-25). Reference quantities are exact float64
+ * values (continuum-lab/2 rule 1), so the fractional ones are dyadic: 9.75 and 0.375, not 9.8 and 0.42.
  *
  * Every run here is `fixture.kind: "deliberate-test"` with `provenance: "fixture"` on both sides. They
  * exist so the panel, the server and QA can show each negative state on demand. None is, or can
@@ -38,11 +39,11 @@ const START: LabState = {
 
 const AFTER: LabState = {
   atMs: T24,
-  stock: { iron: d("120.000000"), fuel: d("61.000000"), crystal: d("9.800000"), food: d("78.000000"), research: d("0.000000") },
+  stock: { iron: d("120.000000"), fuel: d("61.000000"), crystal: d("9.750000"), food: d("78.000000"), research: d("0.000000") },
   buildings: { headquarters: 1, mine: 2, farm: 1, power_plant: 1, warehouse: 0, research_facility: 0 },
   construction: null,
   accruedAtMs: T24,
-  rewardProgress: d("0.420000"),
+  rewardProgress: d("0.375000"),
 };
 
 const timing = (compute: string, adapter: string | null, total: string) => ({
@@ -84,7 +85,7 @@ interface FixtureSpec {
   status: LabRunStatus;
   reason?: string;
   continuum: LabSide;
-  diffs?: LabDiff[];
+  diffs?: Omit<LabDiff, "sameFloat64">[];
   unsupported?: string[];
   compared: number;
   /** "sha256:" + hex of `fixtureInputJson(id)`; checked by the spec. */
@@ -92,7 +93,13 @@ interface FixtureSpec {
 }
 
 function build(spec: FixtureSpec): LabRun {
-  const diffs = spec.diffs ?? [];
+  // sameFloat64, by the contract's own rule: numeric diffs against a float64 reference; null otherwise.
+  const diffs: LabDiff[] = (spec.diffs ?? []).map((x) => ({
+    ...x,
+    sameFloat64: x.kind === "numeric" && typeof x.reference === "object" && x.reference && typeof x.continuum === "object" && x.continuum
+      ? Number(x.continuum.value) === Number(x.reference.value)
+      : null,
+  }));
   const differing = diffs.filter((x) => x.kind !== "unsupported").length;
   const unsupported = diffs.filter((x) => x.kind === "unsupported").length;
   return {
@@ -161,7 +168,7 @@ export const LAB_TEST_FIXTURE_RUNS: readonly LabRun[] = [
     diffs: [{
       path: "rewardProgress",
       kind: "unsupported",
-      reference: d("0.420000"),
+      reference: d("0.375000"),
       continuum: null,
       rawResidual: null,
       semanticReason: "The continuum side does not model rare-drop progress.",

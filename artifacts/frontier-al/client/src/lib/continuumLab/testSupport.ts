@@ -16,11 +16,11 @@ export const dec = (value: string): LabDecimal => ({ value, scale: value.include
 
 const STATE: LabState = {
   atMs: "1798848000000",
-  stock: { iron: dec("120.000000"), fuel: dec("61.000000"), crystal: dec("9.800000"), food: dec("78.000000"), research: dec("0.000000") },
+  stock: { iron: dec("120.000000"), fuel: dec("61.000000"), crystal: dec("9.750000"), food: dec("78.000000"), research: dec("0.000000") },
   buildings: { headquarters: 1, mine: 2, farm: 1, power_plant: 1, warehouse: 0, research_facility: 0 },
   construction: null,
   accruedAtMs: "1798848000000",
-  rewardProgress: dec("0.420000"),
+  rewardProgress: dec("0.375000"), // continuum-lab/2: a float64 reference is an exact double (9.75, 0.375)
 };
 
 const side = (engine: LabSide["engine"]): LabSide => ({
