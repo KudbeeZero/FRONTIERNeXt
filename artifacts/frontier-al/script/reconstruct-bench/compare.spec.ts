@@ -2,7 +2,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LAB_RUN_ID_PATTERN } from "@shared/continuumLab";
+import { LAB_HORIZON_MS, LAB_RUN_ID_PATTERN } from "@shared/continuumLab";
+import { buildBlocker, buildSeconds } from "@shared/territory";
 import { ENGINE_ENTRY, engineInput, runExperiment, type LabExperiment } from "../../server/continuumLab/engineAdapter";
 import { PINNED_ENGINE_SHA, classify, compareWithEngine, runsFromFolder, stats } from "./compare";
 import { RECONSTRUCT_EXPERIMENTS } from "./experiments";
@@ -23,11 +24,30 @@ const refusing = (engineSha: string) => stub({ schema: "continuum-territory-outp
 const via = (dir: string) => (ex: LabExperiment) => runExperiment(ex, { engineDir: dir, appSha: null });
 
 describe("the published experiments", () => {
-  it("are seeded, inside the declared limits, with ids the contract accepts and no 0 h window", () => {
-    expect(RECONSTRUCT_EXPERIMENTS).toHaveLength(120);
-    expect(new Set(RECONSTRUCT_EXPERIMENTS.map((e) => e.id)).size).toBe(120);
+  const of = (prefix: string) => RECONSTRUCT_EXPERIMENTS.filter((e) => e.id.startsWith(prefix));
+  it("are seeded, with ids the contract accepts and no 0 h window", () => {
+    expect([of("sparse-").length, of("real-timer-").length, of("hour-grid-").length]).toEqual([120, 40, 40]);
+    expect(new Set(RECONSTRUCT_EXPERIMENTS.map((e) => e.id)).size).toBe(200);
     for (const e of RECONSTRUCT_EXPERIMENTS) expect(`lab-${e.id}`).toMatch(LAB_RUN_ID_PATTERN);
     expect(reaches.length).toBeGreaterThan(0);
+  });
+  it("construction cases complete inside the window: real timers off the hour grid, invented timers on it", () => {
+    const HOUR = 3_600_000;
+    for (const e of [...of("real-timer-"), ...of("hour-grid-")]) {
+      const c = e.start.construction!;
+      const after = c.completesAt - e.t0Ms;
+      expect(c.startedAt).toBeLessThanOrEqual(e.t0Ms);
+      expect(after).toBeGreaterThan(0);
+      expect(after).toBeLessThanOrEqual(LAB_HORIZON_MS[e.horizon]);
+      expect(buildBlocker({ ...e.start, construction: null }, c.type)).toBeNull();
+      if (e.id.startsWith("real-timer-")) {
+        expect(c.completesAt - c.startedAt).toBe(buildSeconds(c.type, c.level) * 1000);
+        expect(after % HOUR).not.toBe(0);
+      } else {
+        expect(after % HOUR).toBe(0);
+        expect(e.title).toContain("invented timer");
+      }
+    }
   });
 });
 
