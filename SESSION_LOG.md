@@ -2,8 +2,8 @@
 
 ## Latest Session
 
-- **PR Number:** #352
-- **PR Title:** docs(ai-civ): plan status — what is built, AI-02 before AI-01, one gate run at a time
-- **Merge SHA:** 11bb7fcb03c4da7d5ae76ea04c5efdddd46c5620
-- **Date/Time (UTC):** 2026-12-25T07:15:00Z
-- **Files Changed:** docs/FRONTIER_AI_CIVILIZATION_PLAN.md
+- **PR Number:** #353
+- **PR Title:** fix(verify): date the machine lock from when it is taken, not when the run began waiting
+- **Merge SHA:** 41e2f77d3c59b26765be3d14349030df0c1a7a9b
+- **Date/Time (UTC):** 2026-12-25T07:25:28Z
+- **Files Changed:** artifacts/frontier-al/script/guards/verifyLock.spec.ts,scripts/verifyLock.mjs,session-notes/2026-12-25-verify-lock-acquired-at.md
