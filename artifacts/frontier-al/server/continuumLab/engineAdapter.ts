@@ -76,6 +76,37 @@ export interface EngineOutput {
 
 // ── Exact conversions ─────────────────────────────────────────────────────────
 
+/** Plain account of a MISMATCH: how many differences are float64 representation only, how many go beyond it. Never waives one. */
+export function mismatchReason(diffs: LabDiff[]): string {
+  const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+  const numeric = diffs.filter((d) => d.kind === "numeric");
+  const same = numeric.filter((d) => d.sameFloat64 === true).map((d) => d.path);
+  const beyond = numeric.filter((d) => d.sameFloat64 !== true).map((d) => d.path);
+  const semantic = diffs.filter((d) => d.kind === "semantic").map((d) => d.path);
+  const parts: string[] = [];
+  if (numeric.length) {
+    parts.push(`${numeric.length} numeric ${plural(numeric.length, "difference", "differences")}, exact and unrounded.`);
+    if (same.length) parts.push(`${same.length} (${same.join(", ")}) ${plural(same.length, "rounds", "round")} to the very float64 Frontier holds: float64 representation of the same number, still not a match.`);
+    if (beyond.length) parts.push(`${beyond.length} (${beyond.join(", ")}) ${plural(beyond.length, "differs", "differ")} beyond float64 representation.`);
+  }
+  if (semantic.length) parts.push(`${semantic.length} semantic ${plural(semantic.length, "difference", "differences")} (${semantic.join(", ")}).`);
+  return parts.join(" ");
+}
+
+/**
+ * Diagnostic only, never a verdict: the float64 nearest to an exact fraction against the float64 Frontier holds.
+ * IEEE division of two integers below 2^53 is correctly rounded, so the note is exact; larger terms get no note.
+ */
+function nearestFloat64Note(fraction: string, reference: string): string {
+  const [n, d] = fraction.split("/").map((x) => BigInt(x));
+  const limit = 2n ** 53n;
+  if (n >= limit || d >= limit) return "";
+  const nearest = Number(n) / Number(d);
+  return nearest === Number(reference)
+    ? ` Its nearest float64 is ${nearest}, the very float64 Frontier holds: representation only, still not a match.`
+    : ` Its nearest float64 is ${nearest}; Frontier holds a different float64.`;
+}
+
 /** A float64 as its shortest round-trip decimal (the value JavaScript itself prints). Refuses exponents. */
 export function floatToDecimal(x: number): LabDecimal {
   if (!Number.isFinite(x)) throw new Error(`not finite: ${x}`);
@@ -303,7 +334,7 @@ export async function runExperiment(
   if (exactFractionOnly) {
     // The exact value has no terminating decimal, so no float64 can equal it: a real difference, shown exactly.
     diffs.push({ path: "rewardProgress", kind: "semantic", reference: refState.rewardProgress, continuum: fraction!, rawResidual: null,
-      semanticReason: `The exact reward progress is the fraction ${fraction}, which has no terminating decimal; Frontier's float64 settle() reports ${refState.rewardProgress.value}.`, sameFloat64: null });
+      semanticReason: `The exact reward progress is the fraction ${fraction}, which has no terminating decimal; Frontier's float64 settle() reports ${refState.rewardProgress.value}.${nearestFloat64Note(fraction!, refState.rewardProgress.value)}`, sameFloat64: null });
   } else if (!unsupported.includes("rewardProgress")) numeric("rewardProgress", refState.rewardProgress, cState.rewardProgress);
   else {
     diffs.push({ path: "rewardProgress", kind: "unsupported", reference: refState.rewardProgress, continuum: null, rawResidual: null, semanticReason: "The engine's territory module does not model reward progress yet.", sameFloat64: null });
@@ -311,11 +342,7 @@ export async function runExperiment(
   const differing = diffs.some((d) => d.kind !== "unsupported");
   const status: LabRunStatus = differing ? "MISMATCH" : unsupported.length ? "UNSUPPORTED" : "PASS";
   // Say plainly how much of a mismatch is float64 representation: reported, never waived (continuum-lab/2 rule 4).
-  const numericDiffs = diffs.filter((d) => d.kind === "numeric");
-  const representationOnly = numericDiffs.filter((d) => d.sameFloat64 === true).map((d) => d.path);
-  const reason = status === "MISMATCH" && numericDiffs.length > 0
-    ? `${numericDiffs.length} numeric difference${numericDiffs.length === 1 ? "" : "s"}, exact and unrounded. ${representationOnly.length} of them (${representationOnly.join(", ") || "none"}) round to the very float64 Frontier holds: the difference is float64 representation of the same number, still not a match. ${numericDiffs.length - representationOnly.length} differ beyond float64 representation.`
-    : null;
+  const reason = status === "MISMATCH" ? mismatchReason(diffs) : null;
   return run(status, continuum, diffs, unsupported, reason, engineSha);
   } catch (error) {
     const reason = `The engine's answer could not be reconciled: ${(error as Error).message}`;

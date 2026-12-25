@@ -113,7 +113,7 @@ describe("continuum-lab/2: a decimal-exact engine against float64 quantities (ST
       expect(d.rawResidual!.length).toBeGreaterThan(20);
     }
     expect(run.diffs[0].rawResidual).toBe("0.00000000000000682121026329696178436279296875");
-    expect(run.reason).toMatch(/2 of them \(stock\.iron, stock\.crystal\) round to the very float64/);
+    expect(run.reason).toBe("2 numeric differences, exact and unrounded. 2 (stock.iron, stock.crystal) round to the very float64 Frontier holds: float64 representation of the same number, still not a match.");
     expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
   });
 });
@@ -217,6 +217,8 @@ describe("reward progress (phase 2): explicit inputs, exact comparison (STUB eng
     const run = await runExperiment(DAY, { engineDir: answer(modelled({ rewardProgress: "5.99999" })), appSha: APP });
     expect(run.status).toBe("MISMATCH");
     expect(run.diffs).toEqual([expect.objectContaining({ path: "rewardProgress", kind: "numeric", rawResidual: "-0.00001", sameFloat64: false })]);
+    // Nothing here is representation: the reason must not say it is.
+    expect(run.reason).toBe("1 numeric difference, exact and unrounded. 1 (rewardProgress) differs beyond float64 representation.");
   });
   it("STUB: an exact value that does not terminate in decimal is a semantic MISMATCH naming the fraction, never rounded", async () => {
     const run = await runExperiment(DAY, { engineDir: answer(modelled({ rewardProgressFraction: "1/30" })), appSha: APP });
@@ -226,6 +228,9 @@ describe("reward progress (phase 2): explicit inputs, exact comparison (STUB eng
     expect(d.semanticReason).toMatch(/1\/30/);
     expect(d.continuum).toBe("1/30");
     expect(d.rawResidual).toBeNull();
+    // Diagnostic only: the fraction's nearest float64 against the float64 Frontier holds.
+    expect(d.semanticReason).toMatch(/Its nearest float64 is 0\.03333333333333333; Frontier holds a different float64\./);
+    expect(run.reason).toBe("1 semantic difference (rewardProgress).");
     expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
   });
 });
