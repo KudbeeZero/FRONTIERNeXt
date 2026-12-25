@@ -18,16 +18,18 @@ export const elapsed = (ms: number) => {
   return `+${[d && `${d}d`, h && `${h}h`, m && `${m}m`, `${s % 60}s`].filter(Boolean).join(" ")}`.replace(/ 0s$/, "");
 };
 
+export const isFixture = (v: ShadowView) => v.sessionId.startsWith("fixture:");
+
 /** Green needs more than equal numbers: a connected engine and every check passing. */
 export const shownVerdict = (v: ShadowView): ShadowVerdict => {
-  if (!v.engine.connected) return "missing";
+  if (!v.engine.connected || isFixture(v)) return "missing";
   if (v.checks.some((c) => !c.ok) || v.ledger.some((l) => !l.holds)) return "different";
   return v.verdict;
 };
 
 const Badge = ({ verdict }: { verdict: ShadowVerdict }) => <span data-verdict={verdict} className={cn("rounded border px-1.5 py-0.5 text-[10px] uppercase", TONE[verdict])}>{WORD[verdict]}</span>;
 
-function Rows({ title, rows }: { title: string; rows: ShadowRow[] }) {
+function Rows({ title, rows, fixture }: { title: string; rows: ShadowRow[]; fixture: boolean }) {
   return (
     <div>
       <p className="mt-2 text-xs uppercase tracking-wide text-muted-foreground">{title}</p>
@@ -35,7 +37,7 @@ function Rows({ title, rows }: { title: string; rows: ShadowRow[] }) {
         <details key={r.name} className="border-b border-border/40 py-1 text-xs">
           <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 font-mono">
             <span className="w-24">{r.name}</span><span>{r.frontier.text}</span><span className="text-muted-foreground">engine {r.continuum?.text ?? "—"}</span>
-            <span className="ml-auto"><Badge verdict={r.verdict} /></span>
+            <span className="ml-auto"><Badge verdict={fixture ? "missing" : r.verdict} /></span>
           </summary>
           <p className="break-all pt-1 font-mono text-[10px] text-muted-foreground">
             Frontier {r.frontier.num}/{r.frontier.den} · engine {r.continuum ? `${r.continuum.num}/${r.continuum.den}` : "no answer"} · difference {r.difference ? `${r.difference.num}/${r.difference.den}` : "unknown"}
@@ -61,6 +63,7 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
   );
   return (
     <div className="space-y-3">
+      {isFixture(view) && <p data-testid="fixture-banner" className="rounded border border-amber-500 p-2 text-center text-sm font-bold text-amber-200">TEST FIXTURE — written by hand to show the layout. Not a game run and not an engine result.</p>}
       <p className="text-xs text-amber-200">Synthetic territory in a throwaway local database. Frontier decides everything; the engine only watches.</p>
       <div className="flex flex-wrap items-center gap-2">
         <span data-testid="sandbox-clock" className="font-mono text-lg">{elapsed(Number(view.nowMs) - Number(view.startedAtMs))}</span>
@@ -86,8 +89,8 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
             {!view.engine.connected && <p className="text-xs text-amber-300">Engine not connected: {view.engine.reason ?? "no reason given"}.</p>}
             <p className="break-all text-[10px] text-muted-foreground">Engine {view.engine.sha ?? "unknown"} · {SHADOW_SCHEMA}</p>
             {view.checks.filter((c) => !c.ok).map((c) => <p key={c.name} className="text-xs text-red-300">Check failed, {c.name}: {c.detail}</p>)}
-            <Rows title="Stored now" rows={view.stored} />
-            <Rows title="Collected since the start" rows={view.collected} />
+            <Rows title="Stored now" rows={view.stored} fixture={isFixture(view)} />
+            <Rows title="Collected since the start" rows={view.collected} fixture={isFixture(view)} />
             <p className="mt-2 text-xs uppercase tracking-wide text-muted-foreground">Engine ledger: produced, lost to full stores</p>
             {view.ledger.map((l) => (
               <p key={l.resource} className="font-mono text-[10px]">{l.resource}: {l.start.text} + {l.produced.text} made = {l.stored.text} stored + {l.collected.text} collected + <span className="text-amber-300">{l.overflow.text} lost</span>{!l.holds && <span className="text-red-300"> · does not balance</span>}</p>
@@ -98,9 +101,9 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
             <ol className="max-h-72 overflow-y-auto">
               {[...view.steps].reverse().map((s) => (
                 <li key={s.seq} className="border-b border-border/40 py-1 text-xs">
-                  <span className="font-mono text-muted-foreground">{elapsed(Number(s.atMs) - Number(view.startedAtMs))}</span> {s.label} <Badge verdict={s.verdict} />
+                  <span className="font-mono text-muted-foreground">{elapsed(Number(s.atMs) - Number(view.startedAtMs))}</span> {s.label} <Badge verdict={isFixture(view) ? "missing" : s.verdict} />
                   {s.refused && <span className="text-amber-300"> refused: {s.refused}</span>}
-                  {s.firstDifference && <span className="text-red-300"> first differs: {s.firstDifference}</span>}
+                  {s.firstDifference && !isFixture(view) && s.verdict === "different" && <span className="text-red-300"> first differs: {s.firstDifference}</span>}
                 </li>
               ))}
             </ol>

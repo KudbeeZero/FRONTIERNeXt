@@ -50,6 +50,15 @@ describe("the sandbox page", () => {
     expect(html(ready(testView(), { replay: { schema: "continuum-shadow/1", steps: 2, identical: false, original: "a", replayed: "b" } }))).toContain("Replay does not match");
     expect(html(ready(testView(), { message: "Not enough iron" }))).toContain("Not enough iron");
   });
+  it("a test fixture says so and is never green", () => {
+    const h = html(ready(testView({ sessionId: "fixture:preview" })));
+    expect(h).toContain("TEST FIXTURE");
+    expect(h).not.toContain(green);
+  });
+  it("names no first difference when nothing was compared", () => {
+    expect(html(ready(testView({ sessionId: "fixture:preview" })))).not.toContain("first differs");
+    expect(html(ready(testView({ engine: { connected: false, sha: null, reason: "not running" } })))).not.toContain("first differs");
+  });
   it("disables actions while one is in flight, and stacks in one column on a phone", () => {
     expect(html(ready(testView(), { busy: true }))).toMatch(/data-testid="jump-1h"[^>]*disabled|disabled=""[^>]*data-testid="jump-1h"/);
     expect(html(ready())).toMatch(/grid-cols-1[^"]*lg:grid-cols-2/);

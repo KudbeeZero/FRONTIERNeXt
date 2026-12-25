@@ -52,7 +52,7 @@ export function TerritoryScene({ view }: { view: ShadowView }) {
                 <div className={cn("w-1/2 rounded-sm", color)} style={{ height: bar(stored?.frontier ?? null) }} />
                 <div className={cn("w-1/2 rounded-sm opacity-50", color)} style={{ height: bar(stored?.continuum ?? null) }} />
               </div>
-              <p className="uppercase text-muted-foreground">{r.slice(0, 4)}</p>
+              <p className="uppercase text-muted-foreground">{r === "research" ? "res." : r.slice(0, 4)}</p>
               <p>{stored?.frontier.text ?? "—"}</p>
               <p className="text-muted-foreground">+{t.ratesPerMinute[r as keyof typeof t.ratesPerMinute].toFixed(1)}/m</p>
             </div>
