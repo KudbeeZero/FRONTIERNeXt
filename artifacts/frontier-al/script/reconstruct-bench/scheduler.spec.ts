@@ -142,3 +142,26 @@ describe("hot and cold", () => {
   });
   it("thresholds without a gap are refused", () => expect(() => make({ enterHot: 2, exitHot: 2 })).toThrow(/exitHot/));
 });
+
+describe("sparse to dense and back", () => {
+  it.each([1, 2, 3])("loses and repeats nothing, with duplicates and late arrivals (order %i)", (seed) => {
+    const next = rng(seed);
+    const phase = (from: number, count: number, gap: number) => Array.from({ length: count }, (_, i) => ev(`p${from}-${i}`, from + i * gap));
+    const all = [...phase(100_000, 20, 120_000), ...phase(3_000_000, 200, 100), ...phase(4_000_000, 20, 120_000)];
+    // One in ten arrives a few places late; one in ten is delivered twice.
+    const arrivals = all.map((e, i) => ({ e, key: i + (next() < 0.1 ? 5.5 : 0) })).sort((a, b) => a.key - b.key).flatMap(({ e }) => (next() < 0.1 ? [e, { ...e }] : [e]));
+    const s = make({ maxCheckpoints: 100, enterHot: 20, exitHot: 2, minDwellMs: 0, maxEventsPerWake: 50 });
+    const modes: string[] = [];
+    let queued = 0, duplicates = 0;
+    for (const e of arrivals) {
+      const offer = s.offer(e);
+      if (offer === "queued") queued++; else if (offer === "duplicate") duplicates++; else throw new Error(`${e.id} ${offer}`);
+      const w = s.wake(e.atMs);
+      if (w.mode !== modes[modes.length - 1]) modes.push(w.mode);
+    }
+    const end = drain(s, T0 + 10_000_000);
+    expect([queued, duplicates]).toEqual([all.length, arrivals.length - all.length]);
+    expect(end.state).toEqual(all.reduce(apply, { base: start, history: [] } as State));
+    expect(modes.slice(0, 3)).toEqual(["cold", "hot", "cold"]);
+  });
+});

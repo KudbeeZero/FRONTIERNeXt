@@ -71,13 +71,14 @@ export function inputOf(s: Script) {
 }
 export type TimelineInput = ReturnType<typeof inputOf>;
 
-function script(i: number): Script {
-  const next = rng(TIMELINE_SEED * 1_000_003 + i);
+/** `size` fixes the window and the number of events wanted, for the timing workload; without it the case is `tl-<i>`. */
+export function script(i: number, size?: { id: string; seed: number; window: number; wanted: number }): Script {
+  const next = rng(size?.seed ?? TIMELINE_SEED * 1_000_003 + i);
   const int = (n: number) => Math.floor(next() * n);
   const pick = <T>(xs: readonly T[]) => xs[int(xs.length)];
   const t0Ms = T0 + int(3_600_000);
   // One in ten runs for days, so stores fill up; the rest 30 s to 2 h, log-uniform.
-  const window = i % 10 === 9 ? 86_400_000 + int(2 * 86_400_000) : Math.round(30_000 * Math.pow(240, next()));
+  const window = size ? size.window : i % 10 === 9 ? 86_400_000 + int(2 * 86_400_000) : Math.round(30_000 * Math.pow(240, next()));
   const targetMs = t0Ms + window;
 
   const hq = 1 + int(3);
@@ -93,7 +94,7 @@ function script(i: number): Script {
   if (i % 16 === 5) start.stock[pick(RESOURCES)] += 100 + 200 * hq + 400 * (buildings.warehouse ?? 0);
   const openFor = (b: BaseState) => BUILDING_TYPES.filter((t) => !buildBlocker(b, t));
   // Now and then one is already under way, sometimes already finished.
-  if (next() < 0.2 && openFor(start).length) {
+  if (next() < 0.2 && openFor(start).length && size?.wanted !== 0) {
     const type = pick(openFor(start));
     const level = (start.buildings[type] ?? 0) + 1;
     const length = buildSeconds(type, level) * 1000;
@@ -102,7 +103,7 @@ function script(i: number): Script {
   }
   const terrain = terrainOf(pick(BIOMES), 40 + int(61), pick(YIELDS));
 
-  const wanted = i === 0 ? 2 : i === 1 ? 40 : 2 + int(39);
+  const wanted = size ? size.wanted : i === 0 ? 2 : i === 1 ? 40 : 2 + int(39);
   const times: number[] = [];
   while (times.length < wanted) {
     times.push(times.length && next() < 0.25 ? times[times.length - 1] : t0Ms + int(window + 1));
@@ -146,8 +147,8 @@ function script(i: number): Script {
   }
   settlePending(targetMs);
   // A dropped build can leave a short list; collections make up the minimum of two.
-  while (events < 2) { actions.push({ atMs: targetMs, kind: "collect" }); events++; }
-  return { id: `tl-${i}`, t0Ms, targetMs, terrain, start, actions };
+  while (events < Math.min(2, wanted)) { actions.push({ atMs: targetMs, kind: "collect" }); events++; }
+  return { id: size?.id ?? `tl-${i}`, t0Ms, targetMs, terrain, start, actions };
 }
 
 export const TIMELINE_SCRIPTS: Script[] = Array.from({ length: 320 }, (_, i) => script(i));
