@@ -66,7 +66,8 @@ export interface ShadowInterval {
 export interface ShadowStep {
   seq: number;
   atMs: string;
-  action: ShadowAction | { kind: "sabotage-ends" };
+  /** Two things happen by themselves during a wait; each gets its own step at its own instant. */
+  action: ShadowAction | { kind: "sabotage-ends" } | { kind: "construction-finished"; building: BuildingType; level: number };
   label: string;
   /** The game's refusal, when it refused. A refused action is not sent to the engine as an event. */
   refused: string | null;
