@@ -118,13 +118,14 @@ export function deriveMemories(facts: MemoryFacts): MemoryDraft[] {
   for (const b of context.battles) {
     if (b.won === null) continue;
     const where = plotLink(b.plotId);
+    // A main-plot raid never changes who owns the plot, so the wording must not say it did.
     const title = b.role === "defender"
-      ? (b.won ? `We held ${where} against ${b.opponent}` : `We lost ${where} to ${b.opponent}`)
-      : (b.won ? `We took ${where} from ${b.opponent}` : `Our attack on ${where} failed against ${b.opponent}`);
+      ? (b.won ? `We held ${where} against ${b.opponent}` : `${b.opponent} won a raid on ${where}; we keep the plot`)
+      : (b.won ? `We won the raid on ${where}; ${b.opponent} keeps the plot` : `Our raid on ${where} was repelled by ${b.opponent}`);
     out.push({
       kind: "battle", key: `battle:${b.parcelId}:${b.resolveTs}`, occurredAt: b.resolveTs,
       importance: b.role === "defender" ? (b.won ? 2 : 3) : (b.won ? 3 : 2),
-      title, body: `${b.role === "defender" ? "Defence" : "Attack"} at [[${where}]] against ${b.opponent}: ${b.won ? "victory" : "defeat"}.`,
+      title, body: `${b.role === "defender" ? "Defence" : "Raid"} at [[${where}]] against ${b.opponent}: ${b.won ? "victory" : "defeat"}. Plot ownership is unchanged.`,
       refs: { plotIds: b.plotId == null ? [] : [b.plotId], opponent: b.opponent },
     });
   }
@@ -179,6 +180,8 @@ export function memoriesToMarkdown(commanderName: string, memories: CommanderMem
 
 // ── Welcome-back briefing ────────────────────────────────────────────────────
 
+import type { SubplotWarView } from "./subplotWar";
+
 export type WelcomeAction = Exclude<CommanderAction, { kind: "ask" }>;
 
 export interface WelcomeBriefing {
@@ -196,6 +199,8 @@ export interface WelcomeBriefing {
   remembered: string | null;
   /** Who attacked this player since the last visit (recorded battles only), most attacks first. */
   attackers: { opponent: string; attacks: number; held: number; lost: number; running: number }[];
+  /** Subplot strikes you were part of that you have not yet acknowledged: private to this player. */
+  subplotWar: SubplotWarView[];
   /** How much land there is and how much of it is building, from the same territory view as the rest. */
   territories: { count: number; constructing: number; firstParcelId: string | null };
   /** Exactly three when the game state allows; never more. */
@@ -217,14 +222,20 @@ export function buildWelcomeBriefing(input: {
   commander: { name: string; archetype: Archetype | null; lockedUntil?: number | null } | null;
   officers: { id: string; name: string; tier: string; lockedUntil?: number }[];
   memories: Pick<CommanderMemory, "title" | "importance" | "occurredAt" | "kind">[];
+  /** Already viewer-scoped (viewSubplotWar), so nothing about other players can leak through here. */
+  subplotWar?: SubplotWarView[];
 }): WelcomeBriefing {
   const { context, lastSeenAt, commander } = input;
   const now = context.now;
   const happened = context.battles
     .filter((b) => b.won !== null && (lastSeenAt === null || b.resolveTs > lastSeenAt) && b.resolveTs <= now)
     .map((b) => b.role === "defender"
-      ? `${b.won ? "Held" : "Lost"} ${plotLink(b.plotId)} against ${b.opponent}`
-      : `${b.won ? "Took" : "Failed to take"} ${plotLink(b.plotId)} from ${b.opponent}`);
+      ? (b.won
+        ? `Held ${plotLink(b.plotId)} against ${b.opponent}`
+        : `${b.opponent} won a raid on ${plotLink(b.plotId)}: you keep the plot, but its influence is damaged until repaired`)
+      : (b.won
+        ? `Won the raid on ${plotLink(b.plotId)} against ${b.opponent}: the plot stays theirs`
+        : `Raid on ${plotLink(b.plotId)} was repelled by ${b.opponent}`));
   const threats = context.battles
     .filter((b) => b.role === "defender" && b.won === null)
     .map((b) => ({ parcelId: b.parcelId, plotId: b.plotId, opponent: b.opponent, resolveTs: b.resolveTs }));
@@ -297,6 +308,7 @@ export function buildWelcomeBriefing(input: {
     officerReports,
     remembered,
     attackers,
+    subplotWar: (input.subplotWar ?? []).slice(0, 8),
     territories: {
       count: context.overview.territories.length,
       constructing: context.overview.territories.filter((t) => !!t.base?.construction).length,

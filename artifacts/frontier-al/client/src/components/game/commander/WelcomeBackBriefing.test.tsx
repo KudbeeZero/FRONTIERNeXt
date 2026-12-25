@@ -14,6 +14,7 @@ const briefing: WelcomeBriefing = {
   officerReports: ["Reaper #1 is ready for orders"],
   remembered: "Our first settlement: Plot #4",
   attackers: [{ opponent: "SPECTRE", attacks: 1, held: 0, lost: 0, running: 1 }, { opponent: "KRONOS", attacks: 1, held: 1, lost: 0, running: 0 }],
+  subplotWar: [],
   territories: { count: 2, constructing: 0, firstParcelId: "p4" },
   actions: [
     { kind: "view_defenses", parcelId: "p6", label: "Defend Plot #6" },
@@ -40,6 +41,16 @@ describe("WelcomeBackView", () => {
     const html = view(briefing);
     expect(html.match(/data-testid="welcome-action-\d"/g)).toHaveLength(3);
     expect(html.indexOf("Defend Plot #6")).toBeLessThan(html.indexOf("Collect Plot #4"));
+  });
+
+  it("lists subplot battles for the returning defender, with a way to the territory, and is not 'quiet'", () => {
+    const html = view({ ...briefing, happened: [], completed: [], threats: [], collect: null, subplotWar: [
+      { id: "b1", role: "defender", won: false, headline: "Alice captured your subplot 4 on plot #12", counterpart: "Alice", plotId: 12, subIndex: 3, parcelId: "parcel-12", ts: 1, unseen: true },
+    ] });
+    expect(html).toContain("Alice captured your subplot 4 on plot #12");
+    expect(html).toContain('data-testid="welcome-subplot-go-b1"');
+    expect(html).toContain("Show Plot #12");
+    expect(html).not.toContain("The frontier was quiet");
   });
 
   it("says the frontier was quiet when nothing happened, and hides empty sections", () => {

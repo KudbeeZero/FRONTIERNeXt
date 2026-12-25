@@ -345,3 +345,22 @@ export function wsClientCount(): number {
 export function broadcastWorldEvent(event: unknown): void {
   _broadcastRaw({ type: "world_event", payload: event });
 }
+
+/**
+ * sendToPlayers — deliver a message only to sockets authenticated as one of the given players.
+ * Unlike broadcastRaw this never reaches other players, so it is the channel for private notices.
+ * A player who is offline simply gets nothing here; the durable record is how they catch up.
+ */
+export function sendToPlayers(playerIds: readonly string[], obj: unknown): number {
+  if (!_wss) return 0;
+  const want = new Set(playerIds);
+  const msg = JSON.stringify(obj);
+  let sent = 0;
+  for (const client of _wss.clients as Set<WsClient>) {
+    if (client.readyState === WebSocket.OPEN && client.playerId && want.has(client.playerId)) {
+      client.send(msg);
+      sent += 1;
+    }
+  }
+  return sent;
+}

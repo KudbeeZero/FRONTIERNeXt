@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { serverNow } from "@/lib/serverClock";
 import { useBattleTick } from "@/hooks/useGameSocket";
 import type { Battle, GameEvent, Player } from "@shared/schema";
+import { useWarNotices } from "@/hooks/useWarNotices";
+import { SubplotWarList } from "./SubplotWarList";
 
 interface BattlesPanelProps {
   battles: Battle[];
@@ -14,6 +16,8 @@ interface BattlesPanelProps {
   players: Player[];
   onWatchBattle?: (battleId: string) => void;
   onViewOnGlobe?: (parcelId: string) => void;
+  /** Signed-in player: shows their own subplot strikes and defences. */
+  playerId?: string;
   className?: string;
 }
 
@@ -187,7 +191,8 @@ function EventItem({ event }: { event: GameEvent }) {
   );
 }
 
-export function BattlesPanel({ battles, events, players, onWatchBattle, onViewOnGlobe, className }: BattlesPanelProps) {
+export function BattlesPanel({ battles, events, players, onWatchBattle, onViewOnGlobe, playerId, className }: BattlesPanelProps) {
+  const warNotices = useWarNotices(playerId);
   // A recent server battle_tick lets us drop a battle whose countdown has elapsed and
   // the server no longer lists as active (resolved) — snappier than the 1.5s flush.
   // Future battles (resolveTs ahead) always show, so a tick race can't hide a new one.
@@ -239,6 +244,19 @@ export function BattlesPanel({ battles, events, players, onWatchBattle, onViewOn
             </div>
           )}
 
+          {warNotices.views.length > 0 && (
+            <div className="space-y-2" data-testid="battles-subplot-war">
+              <h3 className="text-xs font-display uppercase tracking-wide text-muted-foreground">
+                Subplot battles{warNotices.unseen.length > 0 ? ` (${warNotices.unseen.length} new)` : ""}
+              </h3>
+              <SubplotWarList
+                views={warNotices.views.slice(0, 10)}
+                onShow={(v) => { void warNotices.acknowledge([v.id]); onViewOnGlobe?.(v.parcelId); }}
+                onSeen={(ids) => void warNotices.acknowledge(ids)}
+              />
+            </div>
+          )}
+
           {battleEvents.length > 0 && (
             <div className="space-y-1">
               <h3 className="text-xs font-display uppercase tracking-wide text-muted-foreground">
@@ -250,7 +268,7 @@ export function BattlesPanel({ battles, events, players, onWatchBattle, onViewOn
             </div>
           )}
 
-          {activeBattles.length === 0 && recentBattles.length === 0 && battleEvents.length === 0 && (
+          {activeBattles.length === 0 && recentBattles.length === 0 && battleEvents.length === 0 && warNotices.views.length === 0 && (
             <div className="text-center py-12 text-muted-foreground">
               <Swords className="w-12 h-12 mx-auto mb-3 opacity-30" />
               <p className="font-display uppercase tracking-wide text-base">No Battles Yet</p>
