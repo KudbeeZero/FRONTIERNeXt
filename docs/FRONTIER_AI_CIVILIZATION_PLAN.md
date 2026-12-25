@@ -1,6 +1,9 @@
 # FRONTIER AI Civilization Engine — implementation plan
 
-> **Status: plan only (2026-12-24).** Nothing in this file is built or active. Every number marked
+> **Status: partly built (2026-12-25).** Built so far: shadow-mode governance (#345, off by default),
+> faction membership history (#346, records joins and leaves), the dev enemy tool (#347, dev-only, gated)
+> and the drill guard (#348, a test); see the status paragraph in §5. Nothing else in this file is active.
+> Every number marked
 > *pilot* is a proposal for a LocalNet experiment, not a live game rule. The roadmap entry is
 > [Phase 27](./FRONTIER_MASTER_ROADMAP.md); the baton is [HANDOFF.md](./HANDOFF.md). Rules that
 > govern PRs, gates and coordination stay in [PR_RULES.md](./PR_RULES.md) and win over this file.
@@ -145,7 +148,10 @@ Migrations through `0024` are on `main`; `0019` is reserved for #302; the next A
 next free number (`0025` or later) at PR time.
 
 **Status (2026-12-25).** Merged: #345 shadow mode, #346 membership history (`0024`), #347 dev enemy tool
-gated and authorized (the dev-tool half of AI-01), #348 drill guard (invariant 15). Order: **AI-02 step 1
+gated and authorized (the dev-tool half of AI-01), #348 drill guard (invariant 15); test harness #349 and
+#350 (database-suite time limits and temp-directory cleanup). Overlapping `verify:full` runs on one machine
+made passing tests time out (measured: a timed-out test took 1.05 s alone and 5.35 s under load), so gate
+runs go one at a time (#351, a machine-wide lock, merged). Order: **AI-02 step 1
 first** (one source of truth for human protection, behind `AI_HUMAN_PROTECTION`; no migration), then
 AI-01, because both touch `launchAttack`. AI-01 needs **no new table**: `deployAttack` already locks the
 attacker row in one transaction, so the AI cooldown check and write and the in-flight caps (under one
@@ -214,7 +220,7 @@ drills (#337) stay cosmetic and separate from live engagements and battle record
 2. Officers bought with resources vs earned ASCEND (AI-03 is financial-adjacent).
 3. Whether AI should earn ASCEND, and at what emission (Phase F answers; the owner decides).
 4. Whether existing AI land above a cap may ever be reduced (this plan says never; preserve and freeze).
-5. Sequencing: done. #338, #342, #345, #346, #347 and #348 are merged.
+5. Sequencing: done. #338, #342, #345, #346, #347 and #348 are merged; AI-02 step 1 is next, then AI-01.
 6. Whether the research workspace may later publish a sanitized summary.
 7. **Approved 2026-12-25 (option b); merged as #346 (`8de60fb`).** Faction memory persistence (Phase G): an append-only `faction_membership_history` table (recommended; also gives AI-01/AI-02 an exact membership-at-the-time source) or an `ai_faction_memories` table written at battle resolution. Both are additive migrations. Migration `0024` was applied to the local playtest database after a verified backup (14 baseline rows, one per human faction member); the local server was restarted on the merged code so joins and leaves are recorded from then on.
 8. **Approved 2026-12-25.** Faction memory parameters: 24 h half-life, 120 h horizon, weights 16 (raid lost) and 4 (raid repelled).
