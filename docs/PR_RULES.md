@@ -53,7 +53,7 @@ this file wins for pull requests, branches, CI and coordination.
 
 ## 5. Lifecycle, gates and CI cost
 
-- **Open as draft.** Mark ready only after the local gates pass and the PR body is complete.
+- **Open as draft for financial PRs.** Routine PRs may open ready once their local gates pass and the PR body is complete.
 - **Local-first verification (owner, 2026-12-23).** GitHub CI no longer runs automatically;
   local gates replace it for routine work (from the repository root, one at a time):
   ```
@@ -100,17 +100,25 @@ independent reviews in §6.
 
 ## 6. Merging
 
-- **Routine PRs:** merge only when `verify:full` reports `PASS` for the exact head commit
-  with a clean tree (`verify:status` shows VALID, commit equals the PR head), review
-  comments are resolved, and browser verification is done for UI changes. Paste the
-  stamp summary (commit, result, step list with test counts) into the PR before merging.
-- **Financial, blockchain, ASA, auth, infrastructure and migration PRs** (and #302):
-  additionally need a green manual GitHub CI run on the exact head and the gates below.
+- **Routine nonfinancial PRs:** the lead merges when `verify:full` reports `PASS` for the exact
+  head commit with a clean tree (`verify:status` shows VALID, commit equals the PR head), review
+  comments are resolved or answered, and browser verification is done for UI changes. Paste the
+  stamp summary (commit, result, step list with test counts) into the PR before merging. No
+  separate reviewer is required. Owner standing authorization covers this (CLAUDE.md).
+- **Financial, blockchain, ASA, auth, infrastructure and migration PRs** merge only when all of
+  these hold on the exact head:
+  1. `verify:full` `PASS` with a clean tree, and browser acceptance done where client files changed;
+  2. a green manual GitHub CI run on that head;
+  3. an independent review recorded in `docs/audits/` with verdict `PASS` for that head;
+  4. the owner's approval of this merge, given in chat for this PR. Migrations also need the
+     owner's approval of the migration itself.
+  Financial PRs never join a stack.
+- **Agents other than the lead never merge.** Claude 2 and Kilo open PRs, request review and report
+  SHAs; the lead merges. (Owner, 2026-12-25, after #358 was merged before its review.)
 - Never merge a failed, incomplete, stale or unverified change.
-- **The owner approves each merge** unless the owner has separately authorized it.
-- Funds, ASA, auth and mint changes need the independent review recorded in
-  `docs/audits/` before merge. MainNet stays blocked until `/mainnet-gate` and
-  `algo-auditor` pass. Neither gate is implied by a green build.
+- **MainNet is separate from merging.** Merging to `main` is not MainNet activation. Nothing is
+  configured for, enabled on, or pointed at MainNet until `/mainnet-gate` and `algo-auditor` both
+  pass. Those gates are read-only checks on enablement, not conditions for merging.
 
 ## 7. Agent coordination (shared checkout)
 
@@ -132,7 +140,7 @@ Request approval for:
 - destructive database operations or irreversible data changes;
 - changes to agreed economic policy;
 - a third open PR outside a stack, or a sixth open PR;
-- merging a PR unless separately authorized.
+- merging a financial PR (per-merge approval, §6), or any merge outside the routine rule in §6.
 
 Proceed without approval for: code, local testing, browser verification, bug fixes,
 documentation, performance work, UI work, necessary development branches, and focused

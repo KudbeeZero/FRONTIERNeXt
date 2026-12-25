@@ -71,8 +71,9 @@ completed units without asking again, for:
 
 **Still requires explicit owner approval, each time:** financial, blockchain-settlement, ASA or
 transfer, authentication, production infrastructure, destructive migrations, MainNet, production
-deployment, paid spending, or a third open PR. Standing authorization never waives `/mainnet-gate`,
-`algo-auditor` or independent financial review.
+deployment, paid spending, or a third open PR. For a financial merge, standing authorization never
+waives the per-merge approval, the independent review recorded in `docs/audits/`, or the manual CI run.
+`/mainnet-gate` and `algo-auditor` gate MainNet enablement, not merges to `main` (docs/PR_RULES.md §6).
 
 **Limits that always apply:** at most two independent open PRs, or up to five stacked (docs/PR_RULES.md §1); one writer per checkout; never discard or
 overwrite another contributor's uncommitted work or stashes (preserve them, verify the hash, then
@@ -251,8 +252,9 @@ coverage. See `artifacts/frontier-al/docs/COVERAGE_GATE.md`.
 These belong to the game and are enforced by gates; see
 [`artifacts/frontier-al/CLAUDE.md`](./artifacts/frontier-al/CLAUDE.md) for the full set.
 
-- **No funds / ASA / transfer code moves toward mainnet** without a `/mainnet-gate`
-  PASS **and** an `algo-auditor` pass.
+- **No funds / ASA / transfer code is configured for, enabled on, or pointed at MainNet** without a
+  `/mainnet-gate` PASS **and** an `algo-auditor` pass. Merging to `main` needs the financial merge
+  conditions in docs/PR_RULES.md §6 instead.
 - **Don't merge `wip/atomic-purchase`** (off-limits branch). Nothing in `ops/kestra/`
   may point at mainnet.
 - **Don't reintroduce mock/demo data** into plot/HUD surfaces — they are live,

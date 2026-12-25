@@ -72,8 +72,9 @@ blocker, not a skip (see `/ship` step 12). Audit file format is unchanged
    the baton, it isn't the plan.
 3. **Nothing lands on `main` unreviewed.** Normal units merge only after CI is green
    on the final head + a completed self-audit (local green alone never merges). Funds/ASA/auth
-   units additionally require `/mainnet-gate` PASS + `algo-auditor` PASS + the
-   independent second pass.
+   units additionally require the independent second pass recorded in `docs/audits/`, the owner's
+   approval of the merge, and a manual CI run. `/mainnet-gate` PASS + `algo-auditor` PASS are required
+   before any MainNet enablement (docs/PR_RULES.md §6).
 4. **Never over-claim.** A result is "validated" only if a test backs it. Say
    "untested" when it is untested. "CI is green" and "the fix works" are separate
    claims — verify both, pin the exact head SHA.
