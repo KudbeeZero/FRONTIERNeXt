@@ -5,12 +5,11 @@
  */
 import { BUILDING_TYPES, TERRITORY_RESOURCES, type BaseState, type Buildings, type Terrain, type TerritoryResource } from "@shared/territory";
 import { MINE_COOLDOWN_MS } from "@shared/schema";
-import { R, add, div, max, meant, min, mul, rat, sub } from "./exact";
+import { R, add, div, max, meant, min, mul, rat, sub , ZERO } from "./exact";
 
 export interface RateChange { atMs: number; terrain: Terrain }
 export interface OracleState { buildings: Buildings; construction: BaseState["construction"]; stock: Record<TerritoryResource, R>; rewardProgress: R; accruedAt: number; segments: number }
 
-const ZERO = rat(0n);
 export const ROLL_MINUTES = rat(BigInt(2 * MINE_COOLDOWN_MS), 60_000n);
 export const PROGRESS_CAP = div(rat(60n), ROLL_MINUTES);
 const lv = (b: Buildings, t: (typeof BUILDING_TYPES)[number]) => BigInt(b[t] ?? 0);

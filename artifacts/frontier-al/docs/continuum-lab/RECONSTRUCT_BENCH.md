@@ -5,12 +5,12 @@
 - **With exact fractions and real millisecond times, the engine and Frontier's rules agree.** 200 of 200 cases, 1,200 of 1,200
   quantities equal as fractions, including 80 constructions completing inside the window and 64 power-short bases.
 - **This is correctness, not speed.** No speed comparison was made, and nothing here shows Continuum is faster than Frontier.
-- **The evidence is weak on rates.** Only 49 of the 200 cases end with a store still filling, and no 30-day case does. A full
-  store hides a rate error. 60 near-empty cases are written to close this; their engine run is pending.
+- **Rates are tested by near-empty stores.** Only 49 of the 200 cases end with a store still filling (a full store hides a rate
+  error), so 60 near-empty cases were added: 60 of 60 processed, 360 of 360 quantities equal, 0 inputs different
+  (`reconstruct-exact-a21485d-near-empty`).
 - **Settlement is a small part of a real request.** `settle()` costs about 1.35 us per base for any window length, about 6% of a
   2,000-base map read (measured by the lead, Pilot 02). Even a free settlement could save only about that 6%.
-- **Player events and ownership changes are not compared.** A rate change inside a window (other than one construction)
-  cannot be expressed in the engine input.
+- **Many events in one window are not yet run on the engine** (`/3`, below). Ownership changes are not compared.
 
 ## Exact comparison (`continuum-territory-input/2`)
 
@@ -22,6 +22,16 @@ The lead ran the 200 cases of `experiments.ts` (app commit `2f6e645`) at engine 
 rationals, and rebuilds the engine input from the case alone. **0 quantities unequal and 0 inputs different.** No tolerance.
 
 Against Frontier's float64 the lead reports 1,093 of 1,200 quantities equal and a largest difference of 2.8e-13 (2.48 ulp).
+
+## Many events on one territory (`continuum-territory-input/3`)
+
+`timeline.ts` has 320 seeded timelines (6,595 events, 2 to 40 each) and one invalid input per refusal code.
+`timelineRef.ts` is the exact answer, event by event, with produced, collected and overflow computed separately; every case
+conserves `start + produced = stock + collected + overflow` and answers the same when the window is split. 303 cases end with
+a store still filling (1,172 stores); 51 reach a cap (155 stores). **The engine has not run them yet.**
+
+The same timelines on Frontier's float64 functions: 1,758 quantities differ from the exact value by rounding only, 162 are
+equal, none diverge, and no collection or roll count differs by a whole unit.
 
 ## How a difference is classified
 

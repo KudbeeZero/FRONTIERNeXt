@@ -59,3 +59,4 @@ export function toNumber(a: R): number {
   if (round && (sticky || q & 1n)) q += 1n;
   return Number(q) * 2 ** (1 - shift);
 }
+export const ZERO: R = rat(0n);
