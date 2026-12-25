@@ -8,10 +8,11 @@
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { removeTempDir } from "./cleanup";
 import { APP_DIR, startPostgres } from "./database";
 
 const freePort = () =>
@@ -49,7 +50,7 @@ async function main() {
     code = await new Promise<number>((resolve) => child.on("exit", (c) => resolve(c ?? 1)));
   } finally {
     await postgres.stop().catch(() => undefined);
-    rmSync(root, { recursive: true, force: true });
+    removeTempDir(root);
   }
   process.exit(code);
 }
