@@ -7,7 +7,7 @@ conflict, [docs/PR_RULES.md](./docs/PR_RULES.md) wins for PRs, branches and coor
 ## Read first (in this order, nothing else until you need it)
 1. [docs/HANDOFF.md](./docs/HANDOFF.md): current unit, NEXT, HARD RULES.
 2. [docs/PR_RULES.md](./docs/PR_RULES.md) §1, §5 and §6: PR limits, local gates, merging.
-3. The plan for your lane: [AI Civilization](./docs/FRONTIER_AI_CIVILIZATION_PLAN.md) or [Project Continuum local pilot](./docs/CONTINUUM_LOCAL_PILOT.md). Do not import or publish private research; use the sanitized pilot's assigned scope.
+3. The plan for your lane: [AI Civilization](./docs/FRONTIER_AI_CIVILIZATION_PLAN.md) or [Project Continuum local pilot](./docs/CONTINUUM_LOCAL_PILOT.md) (actual preserved engine / read-only Territory Lab; viewport optimization deferred). Do not import or publish private research; use the sanitized pilot's assigned scope.
 
 ## Lanes (who writes what)
 Identify your assigned role explicitly; do not infer it from model or runtime. Read your own role card before writing:
