@@ -145,6 +145,15 @@ describe("territorial governance (candidate; forward-only, nothing is ever confi
     // stamps from the future (a reset clock) do not count against the day
     expect(mayExpand(fac({ lastExpandH: null, expandedAtH: [100, 101, 102, 103] }), world({ aiPlots: 100 }), 5, noGap).ok).toBe(true);
   });
+  it("owner pacing (2026-12-24): human-first lets a faction buy at most 6 plots a day, 2 hours apart", () => {
+    const p = TERRITORY_POLICIES.humanFirst;
+    expect(p).toMatchObject({ minGapH: 2, maxPerDay: 6 });
+    expect(mayExpand(fac({ lastExpandH: 10, expandedAtH: [10] }), world(), 11.9, p)).toMatchObject({ reason: "SPACING" });
+    expect(mayExpand(fac({ lastExpandH: 10, expandedAtH: [10] }), world(), 12, p).ok).toBe(true);
+    const six = [0, 2, 4, 6, 8, 10];
+    expect(mayExpand(fac({ lastExpandH: 10, expandedAtH: six }), world(), 12, p)).toMatchObject({ reason: "DAILY_LIMIT" });
+    expect(mayExpand(fac({ lastExpandH: 10, expandedAtH: six }), world(), 24, p).ok).toBe(true);
+  });
   it("keeps a 30 iron / 20 fuel reserve after the purchase", () => {
     const w = world({ aiPlots: 100 });
     expect(mayExpand(fac({ iron: 39, plots: 10 }), w, 0, TERRITORY_POLICIES.progressive)).toMatchObject({ reason: "CANNOT_AFFORD" });

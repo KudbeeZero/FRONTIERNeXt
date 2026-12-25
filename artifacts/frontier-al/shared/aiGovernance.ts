@@ -153,7 +153,7 @@ export const TERRITORY_POLICIES: Record<"today" | "strict" | "progressive" | "hu
   today: { label: "today: per-faction cap of 25% of all 21,000 plots (5,250), flat 10 iron + 5 fuel", factionCap: 5250, combinedCap: Infinity, progressive: false, keep: { iron: 0, fuel: 0 }, minGapH: 0, maxPerDay: Infinity, humanReserveShare: 0 },
   strict: { label: "1,050 per faction, 3,150 combined, progressive cost, 6 h spacing, 4 a day", factionCap: 1050, combinedCap: 3150, progressive: true, keep: { iron: 30, fuel: 20 }, minGapH: 6, maxPerDay: 4, humanReserveShare: 0 },
   progressive: { label: "progressive cost only (today's caps)", factionCap: 5250, combinedCap: Infinity, progressive: true, keep: { iron: 30, fuel: 20 }, minGapH: 0, maxPerDay: Infinity, humanReserveShare: 0 },
-  humanFirst: { label: "combined AI <= 25% of buyable land, faction <= a quarter of that, 50% free-land reserve", factionCap: null, combinedCap: null, combinedShare: 0.25, progressive: true, keep: { iron: 30, fuel: 20 }, minGapH: 0, maxPerDay: Infinity, humanReserveShare: 0.5 },
+  humanFirst: { label: "combined AI <= 25% of buyable land, faction <= a quarter of that, 50% free-land reserve, at most 6 a day 2 h apart (owner 2026-12-24)", factionCap: null, combinedCap: null, combinedShare: 0.25, progressive: true, keep: { iron: 30, fuel: 20 }, minGapH: 2, maxPerDay: 6, humanReserveShare: 0.5 },
 };
 
 export interface FactionLedger {
