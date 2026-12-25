@@ -40,6 +40,7 @@ import { withFactionVoice } from "../engine/narrative/factionVoice.js";
 import { PlotGrid } from "./ai-spatial";
 import { AiOutcomeLog, attempt, chooseExpansionTarget, expansionTargets, type AiPlot, type Behavior } from "./ai-expansion";
 import * as civ from "./ai-civilization";
+import { beginShadowTurn, resetShadow, type ShadowTurn } from "./ai-governance-shadow";
 
 /** Failures are no longer swallowed: one throttled line per (faction, action, reason), counts kept for diagnostics. */
 const aiLog = new AiOutcomeLog();
@@ -51,7 +52,7 @@ let lastSummaryAt = 0;
 const rhythm = new Map<string, civ.Rhythm>();
 export const aiOutcomeSummary = () => aiLog.summary();
 /** Test hook: forget recovery history, refused builds and logged outcomes. */
-export function resetAiMemory(): void { recoveryMemory = null; lastSummaryAt = 0; rhythm.clear(); buildLedger = new civ.BuildLedger(); aiLog.counts.clear(); humanFirstSeen.clear(); humanShieldCounts.clear(); }
+export function resetAiMemory(): void { recoveryMemory = null; lastSummaryAt = 0; rhythm.clear(); buildLedger = new civ.BuildLedger(); aiLog.counts.clear(); humanFirstSeen.clear(); humanShieldCounts.clear(); resetShadow(); }
 
 type DB = typeof db;
 type Player = ReturnType<typeof rowToPlayer>;
@@ -151,6 +152,8 @@ interface AiTurnContext {
   protect: civ.ProtectionState;
   /** Human-player protections (AI_HUMAN_PROTECTION); null when the policy is off. */
   humans: { policy: HumanProtectionPolicy; records: Map<string, HumanRecord> | null } | null;
+  /** AI governance shadow mode (AI_GOVERNANCE_SHADOW); null when off. It only counts and logs; it never changes an action. */
+  shadow: ShadowTurn | null;
 }
 
 /** First recorded activity per human; it never changes, so keep it for the process. */
@@ -263,6 +266,7 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
     grid: new PlotGrid(allParcels),
     protect: { now, plotCount, recoveredAt },
     humans: await loadHumanProtection(db, now, aiIds, plotCount),
+    shadow: beginShadowTurn(db, { now, aiPlayers: allAiPlayers, activeBattles, parcels: allParcels }),
   };
 
   for (const aiRow of allAiPlayers) {
@@ -421,6 +425,8 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
     if (Object.keys(summary).length) console.log("[ai] outcome counts", JSON.stringify(summary));
   }
 
+  ctx.shadow?.logSummaryIfDue(now);
+
   // Bump turn counter
   await db.update(gameMeta)
     .set({ currentTurn: sql`${gameMeta.currentTurn} + 1`, lastUpdateTs: now })
@@ -447,6 +453,17 @@ async function launchAttack(
   if (ctx.aiActiveBattleCount >= AI_MAX_ACTIVE_BATTLES) return false;       // global cap
   if (process.env.AI_ENABLED !== 'true') return false;
 
+  // Shadow mode: what would the candidate governance rules say about this attack? Counted and logged; the attack proceeds regardless.
+  if (ctx.shadow) {
+    await ctx.shadow.checkAttack({
+      ai: { id: ai.id, name: ai.name, iron: ai.iron, fuel: ai.fuel },
+      target: { parcelId: target.id, ownerId: target.ownerId, ownerType: target.ownerType },
+      ownedCount: ctx.protect.plotCount.get(target.ownerId) ?? 0,
+      recoveredAt: ctx.protect.recoveredAt.get(target.ownerId) ?? null,
+      aiInFlightTotal: ctx.aiActiveBattleCount,
+    });
+  }
+
   try {
     await ops.deployAttack({
       attackerId:      ai.id,
@@ -454,6 +471,7 @@ async function launchAttack(
       troopsCommitted: troops,
       resourcesBurned: { iron: ATTACK_BASE_COST.iron, fuel: ATTACK_BASE_COST.fuel },
     });
+    ctx.shadow?.noteAttackLaunched({ attackerName: ai.name, attackerId: ai.id, targetOwnerId: target.ownerId, targetOwnerType: target.ownerType });
 
     const evt: GameEvent = {
       id:          randomUUID(),
@@ -707,6 +725,7 @@ async function stepExpand(
   const enemy = behavior === "raider" ? nearestOther(ai, ownedParcels, allParcels) : null;
   const target = chooseExpansionTarget(behavior, targets, ownedParcels, enemy, Math.random());
   if (!target) return false;
+  ctx.shadow?.checkExpand({ ai: { name: ai.name, iron: ai.iron, fuel: ai.fuel }, ownedCount: ownedParcels.length, targetParcelId: target.id });
   if (!(await charge(db, ai.id, civ.POLICY.expansionCost))) {
     aiLog.record({ ok: false, action: "expand", faction: ai.name, reason: "cannot afford the expansion cost" }, ctx.now);
     return false;
@@ -718,6 +737,7 @@ async function stepExpand(
     aiLog.record({ ok: false, action: "expand", faction: ai.name, reason: errText(e), plotId: target.plotId }, ctx.now);
     return false;
   }
+  ctx.shadow?.noteExpanded(ai.name);
   const evt: GameEvent = {
     id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: target.id,
     description: withFactionVoice(ai.name, "expand", target.plotId ?? ctx.now, `${ai.name} expanded its territory`), timestamp: ctx.now,
