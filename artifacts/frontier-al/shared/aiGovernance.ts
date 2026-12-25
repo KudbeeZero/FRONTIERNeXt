@@ -37,7 +37,7 @@ export const MILITARY_POLICY = {
 
 /** Verdict order: the first failing rule is the reported reason. */
 export const RULE_ORDER = [
-  "DUPLICATE_ACTION", "AFFILIATED_TARGET", "LAST_PLOT", "RECOVERY_SHIELD", "ATTACKER_COOLDOWN", "FACTION_IN_FLIGHT_CAP",
+  "SUBPLOT_TARGET", "DUPLICATE_ACTION", "AFFILIATED_TARGET", "LAST_PLOT", "RECOVERY_SHIELD", "ATTACKER_COOLDOWN", "FACTION_IN_FLIGHT_CAP",
   "GLOBAL_IN_FLIGHT_CAP", "CANNOT_AFFORD", "OFFICER_UNAVAILABLE", "HUMAN_COOLDOWN", "LOSS_RECOVERY",
   "NEW_PLAYER_SHIELD", "OFFLINE_TARGET", "PILE_ON",
 ] as const;
@@ -57,6 +57,11 @@ export interface AttackInput {
     officersAvailable: number;
   };
   target: {
+    /**
+     * What is being attacked. The AI has no subplot system (owner rule, 2026-12-25): it never buys, builds on, strikes or
+     * owns subplots, so a "subplot" target is refused before anything else is considered.
+     */
+    kind: "parcel" | "subplot";
     ownerKind: "ai" | "human";
     ownerFaction: Faction | null;
     /** The faction a human has joined (membership at the time of the attack). */
@@ -88,6 +93,7 @@ export function authorizeAttack(s: AttackInput): AttackVerdict {
   const p = MILITARY_POLICY;
   const fails = new Set<AttackRule>();
 
+  if (t.kind === "subplot") fails.add("SUBPLOT_TARGET");
   if (w.recentActionIds.includes(s.actionId)) fails.add("DUPLICATE_ACTION");
   const sameFaction = (t.ownerKind === "ai" && t.ownerFaction === a.faction) || (t.ownerKind === "human" && t.affiliation === a.faction);
   if (sameFaction) fails.add("AFFILIATED_TARGET");
