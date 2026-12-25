@@ -18,6 +18,10 @@ case.
 
 ---
 
+## Team-aware execution
+
+Claude 1 is the lead and sole merger. The loop below is the lead's end-to-end integration loop. Claude 2 and Kilo may run distinct scoped work packages in their own existing clones and contributor branches for the same lead-owned PR; they stop at a committed handoff with immutable SHAs and focused verification evidence. See [AGENT_TEAM_OPERATING_MODEL.md](./AGENT_TEAM_OPERATING_MODEL.md). The current local-first and financial merge gates, PR limits and lead-only merge rule in [PR_RULES.md](./PR_RULES.md) supersede the historical CI language below. Never switch another agent's checkout, kill shared services, or create a new worktree.
+
 ## The single-agent end-to-end loop (`/ship`)
 
 ```
