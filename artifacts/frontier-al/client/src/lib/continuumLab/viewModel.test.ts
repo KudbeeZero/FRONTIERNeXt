@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LAB_TEST_FIXTURE_LABEL } from "@shared/continuumLabFixtures";
 import { buildRunView } from "./viewModel";
-import { dec, fixtureRun, syntheticRealEnginePass, syntheticUnsupportedExperiment } from "./testSupport";
+import { dec, fixtureRun, syntheticRealEnginePass, syntheticSemanticFraction, syntheticUnsupportedExperiment } from "./testSupport";
 
 const row = (v: ReturnType<typeof buildRunView>, path: string) => v.rows.find((r) => r.path === path)!;
 
@@ -245,5 +245,25 @@ describe("provenance of a side that did not run", () => {
     const prov = buildRunView(run).versions.find((x) => x.label === "Provenance")!;
     expect(prov.reference).toBe("real-engine");
     expect(prov.continuum).toBe("real-engine (did not run)");
+  });
+});
+
+describe("a semantic difference on a decimal field: the diff holds the truth, not the state placeholder", () => {
+  it("the row shows the exact value the difference reports, never the engine's placeholder 0", () => {
+    const v = buildRunView(syntheticSemanticFraction());
+    const r = row(v, "rewardProgress");
+    expect(v.verdict).toBe("MISMATCH");
+    expect(r.marker).toBe("semantic");
+    expect(r.continuum).toBe("375/98");
+    expect(r.reference).toBe("3.8265306122448974");
+  });
+  it("a semantic difference on construction keeps the readable state text in the row", () => {
+    const v = buildRunView(fixtureRun("lab-tf-semantic-construction-24h"));
+    expect(row(v, "construction").continuum).toMatch(/level 2/);
+  });
+  it("a numeric difference keeps the state values in its row", () => {
+    const v = buildRunView(fixtureRun("lab-tf-mismatch-iron-24h"));
+    expect(row(v, "stock.iron").continuum).not.toBe("UNSUPPORTED");
+    expect(row(v, "stock.iron").marker).toBe("numeric");
   });
 });

@@ -70,3 +70,19 @@ export const syntheticUnsupportedExperiment = (): LabRun => {
   run.diffs = [{ path: "rewardProgress", kind: "unsupported", reference: dec("6"), continuum: null, rawResidual: null, semanticReason: "The engine does not model reward progress yet." }];
   return run;
 };
+
+/**
+ * SYNTHETIC, built in a test, shaped like a recorded run where the exact value is a fraction the decimal state
+ * cannot hold: the engine state carries a placeholder `0`, and only the semantic diff states the exact value.
+ */
+export const syntheticSemanticFraction = (): LabRun => {
+  const run = syntheticRealEnginePass();
+  run.runId = "lab-synthetic-fraction-1h";
+  run.status = "MISMATCH";
+  run.fixture = { ...run.fixture, id: "synthetic-fraction", label: "EXPERIMENT — synthetic payload built in a unit test" };
+  run.reference.state!.rewardProgress = { value: "3.8265306122448974", scale: 16 };
+  run.continuum.state!.rewardProgress = dec("0");
+  run.parity = { compared: 14, exact: 13, differing: 1, unsupported: 0 };
+  run.diffs = [{ path: "rewardProgress", kind: "semantic", reference: { value: "3.8265306122448974", scale: 16 }, continuum: "375/98", rawResidual: null, semanticReason: "The exact value is the fraction 375/98." }];
+  return run;
+};

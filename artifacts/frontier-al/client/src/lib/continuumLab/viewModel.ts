@@ -178,6 +178,12 @@ export function buildRunView(raw: unknown): RunView {
         if (diff.continuum === null || diff.continuum === undefined) cont = unsupportedCell();
       } else cont = unsupportedCell();
     }
+    // A semantic difference on a decimal field exists because the decimal state cannot hold the exact value
+    // (for example a fraction). The state then carries a placeholder, so the difference's own value is shown.
+    if (diff?.kind === "semantic" && isDecimalPath(path)) {
+      if (diff.reference !== null && diff.reference !== undefined) ref = { text: shownText(diff.reference), key: "" };
+      if (diff.continuum !== null && diff.continuum !== undefined) cont = { text: shownText(diff.continuum), key: "" };
+    }
     let marker: Marker = diff ? diff.kind : unsupportedHere ? "unsupported" : "none";
     if (!diff && !unsupportedHere && run.reference.state && run.continuum.state && sidesDiffer(run.reference.state, run.continuum.state, path)) {
       marker = "unreported";
