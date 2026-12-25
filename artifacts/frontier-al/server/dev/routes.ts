@@ -14,6 +14,7 @@ import {
   plotReservations,
   purchaseIntents,
   battles as battlesTable,
+  gameEvents as gameEventsTable,
   territoryBases,
   territoryPlayers,
 } from "../db-schema";
@@ -23,6 +24,8 @@ import { signSession, setSessionCookie } from "../auth";
 import { getAdminAddress, getAlgodClient } from "../services/chain/client";
 import { holdsAsset, reconcilePurchases } from "../purchase/service";
 import { ATTACK_BASE_COST } from "@shared/schema";
+import { randomUUID } from "node:crypto";
+import { authorizeEnemyStrike, enemyToolEnabled } from "./enemy";
 import { degreesBetween } from "../commander/session";
 import { localAccounts } from "./wallets";
 import { TERRITORY_RESOURCES } from "@shared/territory";
@@ -137,15 +140,36 @@ export function registerDevRoutes(app: Express, deps: { markDirty(): void }): vo
     return { finished };
   }, true));
 
-  /** An AI faction takes a neighbouring plot, and optionally attacks yours. */
-  app.post("/api/dev/tools/enemy", handle(async (req) => {
+  /**
+   * An AI faction takes a neighbouring plot, and optionally attacks yours. Off unless DEV_ENEMY_TOOL=1 (404 otherwise,
+   * like every disabled dev route). A strike is authorized by the AI governance rules and is paid for from the faction's
+   * own stock; it is never credited. See ./enemy.ts.
+   */
+  app.post("/api/dev/tools/enemy", (_req, res, next) => (enemyToolEnabled() ? next() : res.status(404).end()), handle(async (req, res) => {
     const playerId = String(req.body?.playerId);
     const attack = req.body?.attack === true;
     const mine = await db.select().from(parcelsTable).where(eq(parcelsTable.ownerId, playerId));
     if (!mine.length) throw new Error("This player has no territory yet");
-    const target = mine[0];
+    // A plot already under attack cannot be struck again: aim at one that is not.
+    const target = mine.find((p) => !p.activeBattleId) ?? mine[0];
     const [ai] = await db.select().from(playersTable).where(eq(playersTable.isAi, true)).limit(1);
     if (!ai) throw new Error("No AI faction exists");
+
+    const strikeAt = Date.now();
+    if (attack) {
+      const aiPlayers = await db.select({ id: playersTable.id, name: playersTable.name }).from(playersTable).where(eq(playersTable.isAi, true));
+      const { verdict } = await authorizeEnemyStrike(db, {
+        now: strikeAt,
+        ai: { id: ai.id, name: ai.name, iron: ai.iron, fuel: ai.fuel },
+        aiPlayers,
+        target: { parcelId: target.id, ownerId: playerId, ownerType: target.ownerType },
+      });
+      if (!verdict.ok) {
+        // Refused before anything is written: no plot settled, no resources, no battle.
+        res.status(409);
+        return { error: `Refused by AI governance: ${verdict.reason}`, faction: ai.name, reason: verdict.reason, allFailures: verdict.allFailures };
+      }
+    }
 
     const nearby = (await db.select().from(parcelsTable).where(sql`abs(${parcelsTable.lat} - ${target.lat}) < 4`))
       .filter((p) => !p.ownerId && !p.activeBattleId && p.purchasePriceAlgo !== null && p.biome !== "water")
@@ -156,17 +180,21 @@ export function registerDevRoutes(app: Express, deps: { markDirty(): void }): vo
         .where(eq(parcelsTable.id, nearby[0].id));
       settled = nearby[0].plotId;
     }
+    let battleId: string | null = null;
     if (attack) {
-      await db.update(playersTable).set({
-        iron: sql`${playersTable.iron} + ${ATTACK_BASE_COST.iron}`,
-        fuel: sql`${playersTable.fuel} + ${ATTACK_BASE_COST.fuel}`,
-      }).where(eq(playersTable.id, ai.id));
-      await storage.deployAttack({
+      // No credit: the faction pays the cost from its own stock (deployAttack deducts it and refuses if it cannot).
+      const battle = await storage.deployAttack({
         attackerId: ai.id, targetParcelId: target.id, troopsCommitted: 1,
         resourcesBurned: { iron: ATTACK_BASE_COST.iron, fuel: ATTACK_BASE_COST.fuel },
       });
+      battleId = battle.id;
+      // The engine records its strikes as ai_action events; say where this one came from.
+      await db.insert(gameEventsTable).values({
+        id: randomUUID(), type: "ai_action", playerId: ai.id, parcelId: target.id, battleId: battle.id,
+        description: `[dev tool] ${ai.name} strike on plot #${target.plotId} (DEV_ENEMY_TOOL)`, ts: strikeAt,
+      });
     }
-    return { faction: ai.name, settledPlot: settled, attackedPlot: attack ? target.plotId : null };
+    return { faction: ai.name, settledPlot: settled, attackedPlot: attack ? target.plotId : null, battleId };
   }, true));
 
   app.get("/api/dev/tools/nfts", handle(async (req) => {
