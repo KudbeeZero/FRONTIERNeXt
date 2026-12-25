@@ -14,3 +14,6 @@ Read [AGENTS.md](./AGENTS.md), [CLAUDE.md](./CLAUDE.md), [docs/PR_RULES.md](./do
 
 ## Why this model
 Opus 5.5 is suited to cross-module architecture, ambiguous tradeoffs and prolonged judgment. Use its deeper reasoning for those responsibilities rather than spending it on routine enumeration. [Anthropic release and evaluations](https://www.anthropic.com/claude-opus-5-5).
+
+## Project Continuum
+Own the [local pilot](./docs/CONTINUUM_LOCAL_PILOT.md): verify current read-only map baseline, scope the server contract and feature gate, divide exclusive paths, preserve provenance and integrate only after parity, performance and browser evidence. Do not open a third independent PR, apply an unauthorized migration or reveal private research.
