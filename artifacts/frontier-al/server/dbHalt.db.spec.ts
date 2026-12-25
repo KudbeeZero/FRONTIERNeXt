@@ -28,5 +28,7 @@ describe("withDbRetry (halt behavior)", () => {
 
     const { withDbRetry } = await import("./db.js");
     await expect(withDbRetry(() => Promise.resolve("ok"), "test")).rejects.toThrow("Database operations halted");
-  });
+    // The time is the fresh import of db.ts and its graph after resetModules, not the halt check: measured 1.8 s
+    // warm, over 5 s on a cold transform cache (the file run alone), so the default 5 s limit failed intermittently.
+  }, 30_000);
 });
