@@ -25,7 +25,7 @@ import { getAdminAddress, getAlgodClient } from "../services/chain/client";
 import { holdsAsset, reconcilePurchases } from "../purchase/service";
 import { ATTACK_BASE_COST } from "@shared/schema";
 import { randomUUID } from "node:crypto";
-import { authorizeEnemyStrike, enemyToolEnabled } from "./enemy";
+import { authorizeEnemyStrike, enemyLaunchOptions, enemyToolEnabled } from "./enemy";
 import { degreesBetween } from "../commander/session";
 import { localAccounts } from "./wallets";
 import { TERRITORY_RESOURCES } from "@shared/territory";
@@ -186,7 +186,7 @@ export function registerDevRoutes(app: Express, deps: { markDirty(): void }): vo
       const battle = await storage.deployAttack({
         attackerId: ai.id, targetParcelId: target.id, troopsCommitted: 1,
         resourcesBurned: { iron: ATTACK_BASE_COST.iron, fuel: ATTACK_BASE_COST.fuel },
-      });
+      }, enemyLaunchOptions(strikeAt)); // AI_LAUNCH_ATOMIC: the same atomic path as the engine; undefined (unchanged) when off
       battleId = battle.id;
       // The engine records its strikes as ai_action events; say where this one came from.
       await db.insert(gameEventsTable).values({

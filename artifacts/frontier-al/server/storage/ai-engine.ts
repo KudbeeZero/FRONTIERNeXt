@@ -21,7 +21,8 @@ import {
   battles as battlesTable,
 } from "../db-schema";
 import { humanProtectionEnabled, judgeHumanTarget } from "../engine/ai/humanProtection";
-import { MILITARY_POLICY } from "@shared/aiGovernance";
+import { MILITARY_POLICY, authorizeAttack, type AttackVerdict } from "@shared/aiGovernance";
+import { atomicLaunchEnabled, lastAttackAtFromCooldown, type AiLaunchOptions } from "../engine/ai/atomicLaunch";
 import { sanitizeFaction } from "@shared/factionIdentity";
 import { sphereDistance } from "../sphereUtils";
 import {
@@ -129,7 +130,8 @@ export type AiOps = {
   mineResources:  (action: MineAction)    => Promise<any>;
   collectAll:     (playerId: string)       => Promise<any>;
   purchaseLand:   (action: PurchaseAction) => Promise<any>;
-  deployAttack:   (action: AttackAction)   => Promise<any>;
+  /** `aiLaunch` (AI_LAUNCH_ATOMIC) is server-only: the engine passes it, no client body can. */
+  deployAttack:   (action: AttackAction, aiLaunch?: AiLaunchOptions) => Promise<any>;
   upgradeBase:    (action: UpgradeAction)  => Promise<any>;
   addEvent:       (event: Omit<GameEvent, "id"> & { id?: string }) => Promise<void>;
   /** Optional: supply currently-active battles so the loop can enforce caps/dedup. */
@@ -140,6 +142,8 @@ interface AiTurnContext {
   now: number;
   /** Running count of AI-launched battles across this tick (enforces the cap). */
   aiActiveBattleCount: number;
+  /** Unresolved attacks per AI faction (id), updated as this tick launches; read by the constitution's in-flight cap. */
+  aiInFlightById: Map<string, number>;
   /** Target parcel ids already covered by an active battle this tick. */
   battleTargetIds: Set<string>;
   newEvents: GameEvent[];
@@ -320,6 +324,8 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
   const activeBattles = ops.getActiveBattles ? await ops.getActiveBattles() : [];
   const aiActiveBattleCount = activeBattles.filter((b) => aiIds.has(b.attackerId)).length;
   const battleTargetIds = new Set(activeBattles.map((b) => b.targetParcelId));
+  const aiInFlightById = new Map<string, number>();
+  for (const b of activeBattles) if (aiIds.has(b.attackerId)) aiInFlightById.set(b.attackerId, (aiInFlightById.get(b.attackerId) ?? 0) + 1);
 
   // World history is the source of truth for recovery cooldowns; read it once per process, then keep it in memory.
   if (!recoveryMemory) recoveryMemory = await loadRecoveries(db, now);
@@ -332,7 +338,7 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
     if (owner) plotCount.set(owner, (plotCount.get(owner) ?? 0) - 1);
   }
   const ctx: AiTurnContext = {
-    now, aiActiveBattleCount, battleTargetIds, newEvents,
+    now, aiActiveBattleCount, aiInFlightById, battleTargetIds, newEvents,
     grid: new PlotGrid(allParcels),
     protect: { now, plotCount, recoveredAt },
     humans: await loadHumanProtection(db, now, allAiPlayers),
@@ -505,6 +511,30 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
   return newEvents;
 }
 
+/**
+ * AI-01 (AI_LAUNCH_ATOMIC): the constitution's verdict on one AI attack, for EVERY attack path (launchAttack is the only
+ * caller of the deploy). The input is built by the same builder the shadow and the human-protection selector use. Human
+ * rules apply when AI_HUMAN_PROTECTION supplied this human's facts; the attacker's cooldown is read back as "last attack"
+ * (cooldownUntil - 60 s), so the rule refuses exactly while now < attackCooldownUntil.
+ */
+function authorizeAiAttack(ctx: AiTurnContext, ai: Player, target: AiParcelRow): AttackVerdict {
+  const human = target.ownerType === "ai" || !target.ownerId ? null : ctx.humans?.facts?.get(target.ownerId) ?? null;
+  const input = buildAttackInput({
+    now: ctx.now, aiNameById: ctx.humans?.aiNameById ?? new Map(), inFlight: ctx.aiInFlightById.get(ai.id) ?? 0, state: NO_ATTACKER_HISTORY, human,
+    facts: {
+      ai: { id: ai.id, name: ai.name, iron: ai.iron, fuel: ai.fuel },
+      target: { parcelId: target.id, ownerId: target.ownerId!, ownerType: target.ownerType },
+      ownedCount: ctx.protect.plotCount.get(target.ownerId!) ?? 0,
+      recoveredAt: ctx.protect.recoveredAt.get(target.ownerId!) ?? null,
+      aiInFlightTotal: ctx.aiActiveBattleCount,
+    },
+  });
+  input.attacker.lastAttackAt = lastAttackAtFromCooldown(ai.attackCooldownUntil);
+  // buildAttackInput always switches human protection on; here it is on only where the engine loaded this human's facts.
+  input.flags = { ...input.flags, humanProtection: !!human };
+  return authorizeAttack(input);
+}
+
 /** Launch an attack if all safeguards pass; returns true if a battle was created. */
 async function launchAttack(
   db: DB,
@@ -522,6 +552,14 @@ async function launchAttack(
   if (!humanShieldAllows(ctx, ai.id, target)) return false;                // every attack path, reconquest included
   if (ctx.aiActiveBattleCount >= AI_MAX_ACTIVE_BATTLES) return false;       // global cap
   if (process.env.AI_ENABLED !== 'true') return false;
+  const atomic = atomicLaunchEnabled();
+  if (atomic) {
+    const verdict = authorizeAiAttack(ctx, ai, target);
+    if (!verdict.ok) {
+      aiLog.record({ ok: false, action: "attack", faction: ai.name, reason: `refused by authorizeAttack: ${verdict.reason}`, plotId: target.plotId }, ctx.now);
+      return false;
+    }
+  }
 
   // Shadow mode: what would the candidate governance rules say about this attack? Counted and logged; the attack proceeds regardless.
   if (ctx.shadow) {
@@ -535,12 +573,16 @@ async function launchAttack(
   }
 
   try {
-    await ops.deployAttack({
+    const action: AttackAction = {
       attackerId:      ai.id,
       targetParcelId:  target.id,
       troopsCommitted: troops,
       resourcesBurned: { iron: ATTACK_BASE_COST.iron, fuel: ATTACK_BASE_COST.fuel },
-    });
+    };
+    // Flag on: one operation id per launch and the cooldown travel with the call, and the transaction writes the cooldown.
+    // Flag off: the call is exactly main's (one argument; the cooldown is written below, after the deploy).
+    const aiLaunch: AiLaunchOptions | undefined = atomic ? { operationId: randomUUID(), cooldownMs, now: ctx.now } : undefined;
+    await (aiLaunch ? ops.deployAttack(action, aiLaunch) : ops.deployAttack(action));
     ctx.shadow?.noteAttackLaunched({ attackerName: ai.name, attackerId: ai.id, targetOwnerId: target.ownerId, targetOwnerType: target.ownerType });
 
     const evt: GameEvent = {
@@ -554,12 +596,16 @@ async function launchAttack(
     await ops.addEvent(evt);
     ctx.newEvents.push(evt);
 
-    // Apply a reasonable cooldown so a faction does not attack every tick.
-    await db.update(playersTable)
-      .set({ attackCooldownUntil: ctx.now + cooldownMs } as any)
-      .where(eq(playersTable.id, ai.id));
+    // Apply a reasonable cooldown so a faction does not attack every tick. With AI_LAUNCH_ATOMIC the transaction already
+    // wrote it with the battle; a second write here would sit outside that transaction.
+    if (!atomic) {
+      await db.update(playersTable)
+        .set({ attackCooldownUntil: ctx.now + cooldownMs } as any)
+        .where(eq(playersTable.id, ai.id));
+    }
 
     ctx.aiActiveBattleCount += 1;
+    ctx.aiInFlightById.set(ai.id, (ctx.aiInFlightById.get(ai.id) ?? 0) + 1);
     ctx.battleTargetIds.add(target.id);
     // A second faction must not take the same owner's other plot this turn.
     const pc = ctx.protect.plotCount as Map<string, number>;

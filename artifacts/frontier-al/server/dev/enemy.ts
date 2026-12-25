@@ -13,10 +13,12 @@
  * A check is not a commit: nothing here is atomic with the launch. That is acceptable for a single-user dev tool and is
  * the reason the engine's activation unit exists.
  */
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { db as Db } from "../db";
 import { battles as battlesTable, parcels as parcelsTable } from "../db-schema";
-import { authorizeAttack, type AttackInput, type AttackVerdict } from "@shared/aiGovernance";
+import { MILITARY_POLICY, authorizeAttack, type AttackInput, type AttackVerdict } from "@shared/aiGovernance";
+import { atomicLaunchEnabled, type AiLaunchOptions } from "../engine/ai/atomicLaunch";
 import { ShadowState, buildAttackInput, loadHumanFacts, type HumanFacts } from "../storage/ai-governance-shadow";
 
 type DB = typeof Db;
@@ -25,6 +27,15 @@ type DB = typeof Db;
 export function enemyToolEnabled(env: Record<string, string | undefined> = process.env): boolean {
   const v = env.DEV_ENEMY_TOOL;
   return v === "1" || v === "true";
+}
+
+/**
+ * Server-only launch options for a dev strike. With AI_LAUNCH_ATOMIC on the strike takes the same atomic path as the
+ * engine's (cooldown from the locked row, caps under the launch lock, one operation id); off, it is undefined and the
+ * strike is the dev tool of #347, unchanged. The cooldown is the constitution's, not a number of this file's.
+ */
+export function enemyLaunchOptions(now: number, env: Record<string, string | undefined> = process.env): AiLaunchOptions | undefined {
+  return atomicLaunchEnabled(env) ? { operationId: randomUUID(), cooldownMs: MILITARY_POLICY.attackerCooldownMs, now } : undefined;
 }
 
 export interface EnemyStrike {

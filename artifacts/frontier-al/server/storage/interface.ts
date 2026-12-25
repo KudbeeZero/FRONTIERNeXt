@@ -67,7 +67,8 @@ export interface IStorage {
    */
   openLootBox(playerId: string, lootBoxId: string): Promise<OpenLootBoxResult>;
   upgradeBase(action: UpgradeAction): Promise<LandParcel>;
-  deployAttack(action: AttackAction): Promise<Battle>;
+  /** `aiLaunch` is server-only (AI_LAUNCH_ATOMIC): AI launch options never come from a client body. */
+  deployAttack(action: AttackAction, aiLaunch?: import("../engine/ai/atomicLaunch").AiLaunchOptions): Promise<Battle>;
   buildImprovement(action: BuildAction): Promise<LandParcel>;
   purchaseLand(action: PurchaseAction): Promise<LandParcel>;
   collectAll(playerId: string): Promise<{ iron: number; fuel: number; crystal: number }>;
