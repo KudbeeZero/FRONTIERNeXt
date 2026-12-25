@@ -122,16 +122,35 @@ export function engineInput(ex: LabExperiment): { input: Record<string, unknown>
   const capMicro = exactMicro(capacityOf(ex.start.buildings), 1n);
   if (capMicro === null) return { unsupported: "capacity is not exact in micro-units" };
   const c = ex.start.construction;
+  const targetMs = ex.t0Ms + LAB_HORIZON_MS[ex.horizon];
+  // A construction completing inside the window changes the rates (and possibly power and cap) at its boundary.
+  // The engine applies the level itself; it receives the post-construction rates and cap as data, derived here from
+  // the same buildings Frontier will hold after the boundary.
+  let afterConstruction: { ratesMicroPerDay: Record<string, string>; capMicro: string } | undefined;
+  if (c && c.completesAt <= targetMs) {
+    const after = { ...ex.start.buildings, [c.type]: c.level };
+    const afterRates = ratesPerMinute(after, ex.terrain);
+    const afterMicro: Record<string, string> = {};
+    for (const r of TERRITORY_RESOURCES) {
+      const perDay = exactMicro(afterRates[r], 1440n);
+      if (perDay === null) return { unsupported: `post-construction rate of ${r} (${afterRates[r]}/min) is not exact in micro-units per day` };
+      afterMicro[r] = perDay;
+    }
+    const afterCap = exactMicro(capacityOf(after), 1n);
+    if (afterCap === null) return { unsupported: "post-construction capacity is not exact in micro-units" };
+    afterConstruction = { ratesMicroPerDay: afterMicro, capMicro: afterCap };
+  }
   return {
     input: {
       schema: "continuum-territory-input/1",
       t0Ms: String(ex.t0Ms),
-      targetMs: String(ex.t0Ms + LAB_HORIZON_MS[ex.horizon]),
+      targetMs: String(targetMs),
       ratesMicroPerDay,
       capMicro,
       stockMicro,
       buildings: Object.fromEntries(BUILDING_TYPES.map((b) => [b, ex.start.buildings[b] ?? 0])),
       construction: c ? { type: c.type, level: c.level, startedAtMs: String(c.startedAt), completesAtMs: String(c.completesAt) } : null,
+      ...(afterConstruction ? { afterConstruction } : {}),
       // Reward progress: the stored progress and Frontier's two reward constants, passed as data (the engine
       // implements the rule itself; nothing of Frontier's transition is shared).
       reward: {

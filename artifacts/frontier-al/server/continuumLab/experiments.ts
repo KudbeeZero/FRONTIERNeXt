@@ -44,10 +44,19 @@ export const LAB_EXPERIMENTS: readonly LabExperiment[] = [
   },
   {
     id: "ex-construction-boundary-24h",
-    title: "a construction completes inside the window (engine support pending)",
+    title: "a Mine upgrade completes 5 hours into the window (rates change at the boundary)",
     horizon: "24h",
     t0Ms: T0,
     terrain,
     start: start({ construction: { type: "mine", level: 2, startedAt: T0, completesAt: T0 + 5 * 3_600_000 } }),
+  },
+  // The boundary exactly at the target: Frontier applies the level (completesAt <= now) with no production after it.
+  {
+    id: "ex-construction-at-target-1h",
+    title: "a Mine upgrade completes exactly at the end of the hour",
+    horizon: "1h",
+    t0Ms: T0,
+    terrain,
+    start: start({ construction: { type: "mine", level: 2, startedAt: T0, completesAt: T0 + 3_600_000 } }),
   },
 ];

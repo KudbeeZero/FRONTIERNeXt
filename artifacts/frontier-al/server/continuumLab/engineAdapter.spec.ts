@@ -199,3 +199,19 @@ describe("reward progress (phase 2): explicit inputs, exact comparison (STUB eng
     expect(evaluateLabRun(run).verdict).toBe("MISMATCH");
   });
 });
+
+describe("construction completing inside the window (phase 3): post-construction rates and cap as data", () => {
+  const BOUNDARY = LAB_EXPERIMENTS.find((e) => e.id === "ex-construction-boundary-24h")!;
+  it("passes the rates and cap of the buildings after the construction, exact in micro-units", () => {
+    const p = engineInput(BOUNDARY);
+    // Mine 1 -> 2 at T0+5h: iron 12.544/min, crystal 1.568/min; fuel and food unchanged; cap unchanged at 1900.
+    expect("input" in p && p.input.afterConstruction).toEqual({
+      ratesMicroPerDay: { iron: "18063360000", fuel: "10368000000", crystal: "2257920000", food: "3600000000", research: "0" },
+      capMicro: "1900000000",
+    });
+  });
+  it("no construction, or one completing after the target: no afterConstruction is sent", () => {
+    const p = engineInput(ONE_HOUR);
+    expect("input" in p && p.input.afterConstruction).toBeUndefined();
+  });
+});
