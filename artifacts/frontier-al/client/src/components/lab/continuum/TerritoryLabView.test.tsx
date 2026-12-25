@@ -38,8 +38,8 @@ describe("the fixed labels", () => {
   });
   it("the banner text is not taken from the payload", () => {
     const run = fixtureRun("lab-tf-mismatch-iron-24h") as unknown as Record<string, unknown>;
-    run.banner = "REAL RESOURCES";
-    expect(html(on(ready(run)))).not.toContain("REAL RESOURCES");
+    run.banner = "PAYLOAD-BANNER-XYZ";
+    expect(html(on(ready(run)))).not.toContain("PAYLOAD-BANNER-XYZ");
   });
 });
 
@@ -70,8 +70,9 @@ describe("choosing a run", () => {
   it("horizons with no recorded run are disabled; the recorded one is not", () => {
     const h = html(on({ kind: "none" }, "tf-timeout"));
     const btn = (hz: string) => h.match(new RegExp(`<button[^>]*data-horizon="${hz}"[^>]*>`))![0];
-    expect(btn("24h")).not.toContain("disabled");
-    for (const hz of ["1h", "7d", "30d"]) expect(btn(hz)).toContain("disabled");
+    const isDisabled = (tag: string) => /\sdisabled(=""|\s|>)/.test(tag); // the attribute, not the disabled: class variants
+    expect(isDisabled(btn("24h"))).toBe(false);
+    for (const hz of ["1h", "7d", "30d"]) expect(isDisabled(btn(hz))).toBe(true);
   });
   it("nothing chosen: asks for a choice; no run: says no recorded run; unknown ?run=: says so", () => {
     expect(html(on({ kind: "none" }, null))).toMatch(/Choose a fixture/);
@@ -87,7 +88,8 @@ describe("choosing a run", () => {
 describe("a run", () => {
   it("MISMATCH fixture: labelled TEST FIXTURE, 14 rows, the residual and both values", () => {
     const h = html(on(ready(fixtureRun("lab-tf-mismatch-iron-24h"))));
-    expect(h).toContain(LAB_TEST_FIXTURE_LABEL);
+    // The fixture picker lists every label, so look for the run panel's own label element.
+    expect(h).toContain('data-testid="lab-test-fixture"');
     expect((h.match(/data-row="/g) ?? []).length).toBe(14);
     expect(h).toContain("-0.000010");
     expect(h).toContain("119.999990");
@@ -115,13 +117,13 @@ describe("a run", () => {
     expect(h).toContain("CONTRACT VIOLATION");
     expect(h).toContain('data-tone="red"');
     expect(h).not.toContain('data-tone="green"');
-    expect(h).toContain(LAB_TEST_FIXTURE_LABEL);
+    expect(h).toContain('data-testid="lab-test-fixture"');
   });
   it("a synthetic real-engine payload (built in the test) is the only green, with no test-fixture label", () => {
     const h = html(on(ready(syntheticRealEnginePass())));
     expect(h).toContain('data-tone="green"');
     expect(h).toContain("EXACT MATCH");
-    expect(h).not.toContain(LAB_TEST_FIXTURE_LABEL);
+    expect(h).not.toContain('data-testid="lab-test-fixture"');
   });
   it("an invalid payload: INVALID in red, no rows", () => {
     const h = html(on(ready({ schema: "continuum-lab/9" })));

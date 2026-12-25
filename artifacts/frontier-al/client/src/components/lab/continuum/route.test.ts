@@ -7,7 +7,7 @@ const app = readFileSync(path.join(clientSrc, "App.tsx"), "utf8");
 
 describe("the /lab/continuum route", () => {
   it("is one lazy import and one route, before the catch-all and outside the wallet provider", () => {
-    expect((app.match(/\/lab\/continuum/g) ?? []).length).toBe(1);
+    expect((app.match(/path="\/lab\/continuum"/g) ?? []).length).toBe(1);
     expect((app.match(/components\/lab\/continuum\/TerritoryLabPage/g) ?? []).length).toBe(1);
     expect(app).toMatch(/const\s+\w+\s*=\s*lazy\(\(\)\s*=>\s*import\("@\/components\/lab\/continuum\/TerritoryLabPage"\)\)/);
     const route = app.indexOf('path="/lab/continuum"');
