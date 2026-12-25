@@ -404,3 +404,11 @@ describe("correctness and performance are separate questions", () => {
     expect(v.headline).not.toMatch(/ms|fast|slow|speed/i);
   });
 });
+
+describe("pending evidence names the schema actually served", () => {
+  it("says which schema the measurement is missing from, never an older one", async () => {
+    const { LAB_PENDING_STATUS } = await import("./strings");
+    const { CONTINUUM_LAB_SCHEMA } = await import("@shared/continuumLab");
+    expect(LAB_PENDING_STATUS).toContain(CONTINUUM_LAB_SCHEMA);
+  });
+});
