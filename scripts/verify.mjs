@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lockPath, release, tryAcquire } from "./verifyLock.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APP = "artifacts/frontier-al";
@@ -207,6 +208,26 @@ if (mode === "status") {
 }
 
 // ── Run ──────────────────────────────────────────────────────────────────────
+// One full or release run at a time on this machine: overlapping runs made passing tests time out.
+let lockWaitedSeconds = 0;
+if (mode !== "quick") {
+  const lockFile = lockPath();
+  const me = { pid: process.pid, root: ROOT, mode, startedAt: new Date().toISOString() };
+  let lock = tryAcquire(lockFile, me);
+  let lastNotice = -Infinity;
+  while (!lock.ok) {
+    if (lockWaitedSeconds - lastNotice >= 60) {
+      const h = lock.holder;
+      console.log(`[verify] waiting: another ${h?.mode ?? "verify"} run holds the machine (${h?.root ?? "unknown clone"}, pid ${h?.pid ?? "?"}, since ${h?.startedAt ?? "?"}); waited ${lockWaitedSeconds}s`);
+      lastNotice = lockWaitedSeconds;
+    }
+    await new Promise((r) => setTimeout(r, 15_000));
+    lockWaitedSeconds += 15;
+    lock = tryAcquire(lockFile, me);
+  }
+  process.on("exit", () => release(lockFile, process.pid));
+  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(130));
+}
 const started = Date.now();
 const before = fingerprint();
 const generatedSnapshot = new Map(GENERATED.filter((f) => existsSync(path.join(ROOT, f))).map((f) => [f, readFileSync(path.join(ROOT, f))]));
@@ -297,7 +318,7 @@ const stamp = {
   mode, result, commit: before.head, dirty: before.dirty, untrackedFiles: before.untracked,
   fingerprint: before.fingerprint, base, mergeBase, changedFiles: files.length,
   node: process.version, startedAt: new Date(started).toISOString(), finishedAt: new Date().toISOString(),
-  seconds: Math.round((Date.now() - started) / 1000), steps: results, warnings, manualGates: manual,
+  seconds: Math.round((Date.now() - started) / 1000), lockWaitedSeconds, steps: results, warnings, manualGates: manual,
 };
 mkdirSync(stampDir, { recursive: true });
 writeFileSync(path.join(stampDir, `${mode}.json`), JSON.stringify(stamp, null, 2) + "\n");
