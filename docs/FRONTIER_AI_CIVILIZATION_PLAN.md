@@ -87,6 +87,8 @@ Labels: PROVEN = follows from code read; MEASURED = observed in the local playte
 
 **Phase D (2026-12-25, decided by the lead under the owner's standing instruction; not activated).** PROVEN: today's per-faction 25% cap has no combined limit, so four factions may own all 19,736 buyable plots. SIMULATED (10 seeds, 7/30/90 days, measured rates): under today's rules NEXUS-7 hits its cap on day 19.2–19.4 and, with 20 newcomers a day, free land runs out on day 68.5–69.6 (2,184 human plots refused by day 90; 4,296 with income doubled). Decision: model D, human-first: combined AI ≤ 25% of buyable land, each faction ≤ 1,233 (freezes no one today), progressive cost 10/5 × (1 + ⌊plots/100⌋), keep 30/20, never below a 50% free-land reserve; 0 human refusals in every run. **Owner decisions (same day):** AI land is paced at most 6 plots per faction per day, 2 h apart (at most 24 a day for all AI, against about 512 today; simulated 90-day growth 2,481 → 2,752 with 0 human refusals), and the AI never touches subplots. Both are HARD RULES (CLAUDE.md, HANDOFF). Feeds AI-04/AI-05 (no migration needed).
 
+**Phase G (2026-12-25, faction memory; candidate, not wired).** PROVEN: no table stores AI faction memory, and faction membership is kept only as current state (`player_faction_id`, `faction_joined_at`); joining resets the date and leaving sets both to NULL, so a human's faction for a past event is known only after their current join date and is otherwise **unknown** (never "none"). Model: memory is a set of incidents keyed `battle:<id>` (only battles the faction defended), score = Σ w >> ⌊age / 24 h⌋ with w = 16 (raid lost) or 4 (repelled); integers only, no clock or randomness. PROVEN and tested: order independence, idempotent re-ingestion, scores never rise without new incidents and reach exactly 0 after 120 h, pruning older incidents is lossless, restart equals replay, and score ≤ 2 × 16 × (most incidents in any 24 h). MEASURED (local playtest DB, read-only): 432 resolved battles, all attacker wins; 300 grievance incidents, 299 of them AI against AI; VANGUARD and SPECTRE already hold grievances against each other (124 and 52), so retaliation could lock them into a feud (INFERRED; Phase H tests it). Decisions for AI-08: memory only reorders targets that already passed `authorizeAttack`, with a capped weight; affiliation is recorded at the time of the event. Persistence needs an additive migration (owner decision 7 below).
+
 Still open: the rest of `reconquest.ts` and `factionIdentity.ts`; the yield-formula cross-check; what limits troops per attack; the 12-21 13:16 human-attributed `ai_action` rows.
 
 ## 3. Lanes and ownership
@@ -195,8 +197,10 @@ drills (#337) stay cosmetic and separate from live engagements and battle record
 2. Officers bought with resources vs earned ASCEND (AI-03 is financial-adjacent).
 3. Whether AI should earn ASCEND, and at what emission (Phase F answers; the owner decides).
 4. Whether existing AI land above a cap may ever be reduced (this plan says never; preserve and freeze).
-5. Sequencing against #338 and the batching branch, and approval for a third open PR if wanted.
+5. Sequencing: #338 and the batching branch (#342) are merged; approval for a third open PR if wanted.
 6. Whether the research workspace may later publish a sanitized summary.
+7. Faction memory persistence (Phase G): an append-only `faction_membership_history` table (recommended; also gives AI-01/AI-02 an exact membership-at-the-time source) or an `ai_faction_memories` table written at battle resolution. Both are additive migrations.
+8. Faction memory parameters: 24 h half-life, 120 h horizon, weights 16 (raid lost) and 4 (raid repelled).
 
 ## 9. Risks
 
