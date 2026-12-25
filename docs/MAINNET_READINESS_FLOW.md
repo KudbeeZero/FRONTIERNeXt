@@ -49,8 +49,8 @@ those are owner actions taken only after a clean gate.
 - At most two open PRs into `main` (drafts count; see docs/PR_RULES.md); a third needs explicit owner approval. Nothing lands on `main` unreviewed.
 - Never over-claim — "validated" requires a test; otherwise say "untested".
 - Off-limits: nothing in `ops/kestra/` points at mainnet; no funds/ASA/transfer
-  code to mainnet without `mainnet-gate` **and** `algo-auditor`; do not merge
-  `wip/atomic-purchase`.
+  code is enabled on or pointed at mainnet without `mainnet-gate` **and** `algo-auditor`
+  (merging to `main` follows docs/PR_RULES.md §6); do not merge `wip/atomic-purchase`.
 
 ## Why these exist
 The transaction surface is funds-bearing. Testnet hides failure modes that cost

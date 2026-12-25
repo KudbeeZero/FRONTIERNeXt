@@ -48,12 +48,29 @@ this file wins for pull requests, branches, CI and coordination.
   to be committed, or that is preserved on purpose and recorded in the handoff.
 - Keep local work that is not ready in a named local branch. Do not push it.
 - Delete the branch and its worktree after merge.
-- **Worktrees:** do not create new worktrees. Remove a worktree when its work is merged
-  or the owner has said it may go.
+- **Worktrees:** do not create new worktrees. They share one `.git`, so one agent's stash, reset or
+  hook run reaches another agent's work. Remove a worktree when its work is merged or the owner has
+  said it may go.
+- **Workspaces and folders (owner, 2026-12-25).** Nothing new is created loose beside the project.
+  The project's parent folder (`testLM` on the owner's machine) holds only:
+  - `FRONTIERNeXt`: the shared checkout that runs the playtest stack;
+  - `workspaces/<agent>`: **one** clone per agent (`lead`, `claude2`, `kilo`). Reuse it by switching
+    branches; do not make a clone per PR. A second clone for the same agent needs a reason recorded
+    in the handoff and is deleted when that work is merged;
+  - `FRONTIER_EVIDENCE/<topic>`: screenshots, logs and audit records;
+  - `backups/`: database backups and safety copies (keep the newest three database backups);
+  - the private research folders (never pushed, never cleaned by this rule).
+  Temporary files go in the agent's own session scratch folder, not beside the project.
+- **Cleanup (owner, 2026-12-25).** The agent that made a clone or backup removes it when its work is
+  merged, or when it is older than 7 days, after checking that it holds nothing unique:
+  `git status` clean, `git log --branches --not --remotes` empty and `git stash list` empty (or the
+  stash is recorded and preserved). Anything that fails the check is reported to the lead, not
+  deleted. Another agent's clone, backup or evidence is never deleted without that agent's or the
+  owner's yes. Every removal is listed in the session report.
 
 ## 5. Lifecycle, gates and CI cost
 
-- **Open as draft.** Mark ready only after the local gates pass and the PR body is complete.
+- **Open as draft for financial PRs.** Routine PRs may open ready once their local gates pass and the PR body is complete.
 - **Local-first verification (owner, 2026-12-23).** GitHub CI no longer runs automatically;
   local gates replace it for routine work (from the repository root, one at a time):
   ```
@@ -100,17 +117,35 @@ independent reviews in §6.
 
 ## 6. Merging
 
-- **Routine PRs:** merge only when `verify:full` reports `PASS` for the exact head commit
-  with a clean tree (`verify:status` shows VALID, commit equals the PR head), review
-  comments are resolved, and browser verification is done for UI changes. Paste the
-  stamp summary (commit, result, step list with test counts) into the PR before merging.
-- **Financial, blockchain, ASA, auth, infrastructure and migration PRs** (and #302):
-  additionally need a green manual GitHub CI run on the exact head and the gates below.
+- **Routine nonfinancial PRs:** the lead merges when `verify:full` reports `PASS` for the exact
+  head commit with a clean tree (`verify:status` shows VALID, commit equals the PR head), review
+  comments are resolved or answered, and browser verification is done for UI changes. Paste the
+  stamp summary (commit, result, step list with test counts) into the PR before merging. No
+  separate reviewer is required. Owner standing authorization covers this (CLAUDE.md).
+- **Financial, blockchain, ASA, auth, infrastructure and migration PRs** merge only when all of
+  these hold on the exact head:
+  1. `verify:full` `PASS` with a clean tree, and browser acceptance done where client files changed;
+  2. a green manual GitHub CI run on that head;
+  3. an independent review recorded in `docs/audits/` with verdict `PASS` for that head;
+  4. the owner's approval of this merge, given in chat for this PR. Migrations also need the
+     owner's approval of the migration itself.
+  Financial PRs never join a stack.
+- **Verify once, on the final head (owner, 2026-12-25).** `verify:full`, and the manual CI run where
+  one is required (started at the same time, not after it), run once per PR: after the code is final
+  and the reviews are in. Intermediate commits get focused tests (red first, then green) and
+  `verify:quick` before each push; never a full run per commit.
+- **Docs-only commits after the final run (owner, 2026-12-25).** A later commit that only adds or
+  changes files under `docs/` (for example the independent review record in `docs/audits/`) does
+  not require a new `verify:full` or CI run. The verified commit then counts as "the exact head" for
+  the conditions above, provided the lead pastes `git diff --stat <verified-sha>..HEAD` into the PR,
+  showing only `docs/` paths, before merging. Any other change (code, tests, migrations,
+  `session-notes/`, Markdown outside `docs/`) needs a new run.
+- **Agents other than the lead never merge.** Claude 2 and Kilo open PRs, request review and report
+  SHAs; the lead merges. (Owner, 2026-12-25, after #358 was merged before its review.)
 - Never merge a failed, incomplete, stale or unverified change.
-- **The owner approves each merge** unless the owner has separately authorized it.
-- Funds, ASA, auth and mint changes need the independent review recorded in
-  `docs/audits/` before merge. MainNet stays blocked until `/mainnet-gate` and
-  `algo-auditor` pass. Neither gate is implied by a green build.
+- **MainNet is separate from merging.** Merging to `main` is not MainNet activation. Nothing is
+  configured for, enabled on, or pointed at MainNet until `/mainnet-gate` and `algo-auditor` both
+  pass. Those gates are read-only checks on enablement, not conditions for merging.
 
 ## 7. Agent coordination (shared checkout)
 
@@ -132,7 +167,7 @@ Request approval for:
 - destructive database operations or irreversible data changes;
 - changes to agreed economic policy;
 - a third open PR outside a stack, or a sixth open PR;
-- merging a PR unless separately authorized.
+- merging a financial PR (per-merge approval, §6), or any merge outside the routine rule in §6.
 
 Proceed without approval for: code, local testing, browser verification, bug fixes,
 documentation, performance work, UI work, necessary development branches, and focused
