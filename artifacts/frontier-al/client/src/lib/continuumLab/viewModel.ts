@@ -238,7 +238,9 @@ export function buildRunView(raw: unknown): RunView {
   const representationSummary = representationOnly === 0 ? null
     : `${representationOnly} of ${reported} difference${reported === 1 ? "" : "s"} round${representationOnly === 1 ? "s" : ""} to the same float64 as Frontier's value: representation only. None is an exact mathematical match.`;
   const origin: RunView["origin"] = ev.testFixture ? "test-fixture" : "experiment";
-  const originLabel = ev.testFixture ? LAB_TEST_FIXTURE_LABEL : experimentLabel(r, c);
+  const originLabel = ev.testFixture ? LAB_TEST_FIXTURE_LABEL : verdict === "CONTRACT_VIOLATION"
+    ? "EXPERIMENT — claimed as a recorded run, but it breaks the result rules, so nothing here is vouched for"
+    : experimentLabel(r, c);
   return {
     verdict, tone: TONES[verdict], headline: HEADLINES[verdict](run), status: run.status, representationSummary,
     testFixture: ev.testFixture, testFixtureLabel: ev.testFixture ? LAB_TEST_FIXTURE_LABEL : null, origin, originLabel,

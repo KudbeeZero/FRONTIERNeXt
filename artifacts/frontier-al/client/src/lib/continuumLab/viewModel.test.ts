@@ -483,3 +483,18 @@ describe("continuum-lab/2: exact doubles, representation-only differences, inval
     expect(v.representationSummary).toBeNull();
   });
 });
+
+describe("an experiment that breaks the contract is not vouched for", () => {
+  it("never says 'actual engines' once the run violates the result rules", () => {
+    const run = syntheticRealEnginePass();
+    run.targetMs = "1798848000001"; // breaks 'target minus start equals the horizon'
+    const v = buildRunView(run);
+    expect(v.verdict).toBe("CONTRACT_VIOLATION");
+    expect(v.origin).toBe("experiment");
+    expect(v.originLabel).not.toMatch(/actual engines/i);
+    expect(v.originLabel).toMatch(/breaks the result rules/i);
+  });
+  it("a well-formed experiment still says so", () => {
+    expect(buildRunView(syntheticRealEnginePass()).originLabel).toMatch(/actual engines/i);
+  });
+});
