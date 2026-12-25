@@ -72,6 +72,9 @@ export interface RunView {
 const NOT_REPORTED = "not reported";
 const NOT_MEASURED = "not measured";
 const UNAVAILABLE = "unavailable";
+/** Shown instead of any value a side carries for a field the run lists as unsupported: the contract
+ * needs a decimal there, so the carried value is a placeholder and is never displayed as data. */
+const UNSUPPORTED_TEXT = "UNSUPPORTED";
 
 const LABELS: Record<string, string> = {
   construction: "Construction",
@@ -159,19 +162,23 @@ export function buildRunView(raw: unknown): RunView {
   const diffByPath = new Map<string, LabDiff>();
   for (const d of run.diffs) if (!diffByPath.has(d.path)) diffByPath.set(d.path, d);
 
+  const unsupportedPaths = new Set<string>(run.unsupported);
+  for (const d of run.diffs) if (d.kind === "unsupported") unsupportedPaths.add(d.path);
+
   const unreported: string[] = [];
   const rows: RowView[] = LAB_COMPARED_PATHS.map((path) => {
     const ref = cell(run.reference.state, path);
     const cont = cell(run.continuum.state, path);
     const diff = diffByPath.get(path);
-    let marker: Marker = diff ? diff.kind : "none";
-    if (!diff && run.reference.state && run.continuum.state && sidesDiffer(run.reference.state, run.continuum.state, path)) {
+    const unsupported = unsupportedPaths.has(path);
+    let marker: Marker = unsupported ? "unsupported" : diff ? diff.kind : "none";
+    if (!diff && !unsupported && run.reference.state && run.continuum.state && sidesDiffer(run.reference.state, run.continuum.state, path)) {
       marker = "unreported";
       unreported.push(path);
     }
     return {
       path, label: labelOf(path),
-      reference: ref?.text ?? UNAVAILABLE, continuum: cont?.text ?? UNAVAILABLE,
+      reference: ref?.text ?? UNAVAILABLE, continuum: unsupported ? UNSUPPORTED_TEXT : cont?.text ?? UNAVAILABLE,
       marker, residual: diff?.kind === "numeric" ? diff.rawResidual : null,
     };
   });

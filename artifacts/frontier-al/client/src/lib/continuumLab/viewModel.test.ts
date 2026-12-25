@@ -165,3 +165,36 @@ describe("nothing in the view carries a path", () => {
     }
   });
 });
+
+describe("an unsupported field never shows a placeholder value", () => {
+  /** SYNTHETIC, built in this test: the shape the real-engine adapter records when the engine does not model a field. */
+  const unsupportedReward = () => {
+    const run = syntheticRealEnginePass();
+    run.status = "UNSUPPORTED";
+    run.reason = "The engine does not model reward progress.";
+    run.reference.state!.rewardProgress = dec("6");
+    run.continuum.state!.rewardProgress = dec("0"); // the contract needs a decimal; this one is a placeholder
+    run.parity = { compared: 14, exact: 13, differing: 0, unsupported: 1 };
+    run.unsupported = ["rewardProgress"];
+    run.diffs = [{ path: "rewardProgress", kind: "unsupported", reference: dec("6"), continuum: null, rawResidual: null, semanticReason: "not modelled" }];
+    return run;
+  };
+  it("the Continuum cell reads UNSUPPORTED, not the placeholder 0", () => {
+    const r = row(buildRunView(unsupportedReward()), "rewardProgress");
+    expect(r.marker).toBe("unsupported");
+    expect(r.continuum).toBe("UNSUPPORTED");
+    expect(r.reference).toBe("6");
+  });
+  it("a path listed as unsupported without a diff entry is still shown as UNSUPPORTED", () => {
+    const run = unsupportedReward();
+    run.diffs = [];
+    const r = row(buildRunView(run), "rewardProgress");
+    expect(r.marker).toBe("unsupported");
+    expect(r.continuum).toBe("UNSUPPORTED");
+  });
+  it("the verdict stays UNSUPPORTED (amber), never green", () => {
+    const v = buildRunView(unsupportedReward());
+    expect(v.verdict).toBe("UNSUPPORTED");
+    expect(v.tone).toBe("amber");
+  });
+});
