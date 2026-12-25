@@ -11,3 +11,10 @@
   The owner approved keeping `continuum-lab/2`; see "Compatibility exception" in `docs/continuum-lab/CONTRACT_HANDOFF.md`.
 - **Open:** partial reward across a boundary, several constructions in one window, sub-hour instants, and whether 26 ulp in reward
   progress can ever cost a player a roll.
+
+## Later the same day: the dev proxy repeats the "this machine only" check
+
+An independent review of the PR's CodeQL alerts found a gap outside them. The Vite dev server listens on the network, and its lab proxy connects
+from this machine with a rewritten Host. With `CONTINUUM_LAB_API` set to a local lab API, another device on the network could read the
+recordings (read-only). Reproduced over this machine's network address (200), then fixed with `server/continuumLab/labProxy.ts` (404).
+Two of the three tests in `labProxy.spec.ts` failed before the fix.
