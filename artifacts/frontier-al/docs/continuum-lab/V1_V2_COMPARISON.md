@@ -88,7 +88,7 @@ A test now requires every experiment to pass the Headquarters rule; it failed fi
 | `long-boundary-7d` | 7 days, Mine 2 completes on day 7 | **PASS** 14/14 | crystal 1440. No boundary: 1260; new rate throughout: 1900 (cap) |
 | `long-30d` | 30 days, crystal never reaches the cap | **PASS** 14/14 | crystal 1080 (= 0.025 × 43200). The rate 0.025 is not a binary fraction, and Frontier's product still lands exactly on 1080 |
 | `construction-boundary-24h` | Mine upgrade at +5 h | PASS 14/14 | weak (all stocks at the cap) |
-| the four tundra and reward MISMATCH runs | as above | MISMATCH | classified as above; unchanged |
+| the six MISMATCH runs (four representation-only on the tundra base, two reward-progress) | as above | MISMATCH | classified as above; unchanged |
 
 **Long-horizon parity holds at 7 d and 30 d.** Frontier's `settle()` is one multiplication per segment, so its float error does not grow with the horizon. The engine's 720 hourly steps over 30 days stay exact.
 

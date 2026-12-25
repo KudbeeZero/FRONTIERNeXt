@@ -114,7 +114,7 @@ The `c36bee2` re-recording (`continuum-lab-runs-v2/app-c36bee2-engine-9489718`, 
 `b8b0c5d` recording below apart from the app commit and the timings.
 **Two of its PASS runs are retired:** `power-boundary-24h` and `warehouse-boundary-24h` start from bases the game's build rule forbids.
 The comparison of every /1 and /2 experiment, with an exact oracle separating representation from actual errors, is in
-[V1_V2_COMPARISON.md](./V1_V2_COMPARISON.md). The current set (`36ecd5b`) has 7 PASS and 5 MISMATCH; it adds two reachable
+[V1_V2_COMPARISON.md](./V1_V2_COMPARISON.md). The current set (`36ecd5b`) has 6 PASS and 6 MISMATCH; it adds two reachable
 boundary experiments and three long-horizon ones (7 d, 7 d with a boundary, 30 d).
 
 Recorded 2026-12-25, app `b8b0c5d`, engine `9489718` (unmodified runtime), folder `continuum-lab-runs-v2/app-b8b0c5d-engine-9489718`.
@@ -176,7 +176,7 @@ How the panel shows them:
 
 ## Not claimed
 
-- Exact parity (/2, `36ecd5b`) is shown for seven synthetic bases. It covers whole-hour windows of 24 h, 7 d and 30 d, with at most one construction per window.
+- Exact parity (/2, `36ecd5b`) is shown for six synthetic bases. It covers whole-hour windows of 24 h, 7 d and 30 d, with at most one construction per window.
   - Long horizons are recorded since `36ecd5b` (`long-7d`, `long-boundary-7d`, `long-30d`), on bases kept below the cap.
   - Sub-hour instants are refused.
 - The engine does not derive rates or caps. Frontier's `ratesPerMinute` and `capacityOf` (including power efficiency) give the before and after values, and the adapter passes them as data. Parity tests time integration, the cap, the boundary split, construction application and reward progress; it does not independently test the rate formulas.
