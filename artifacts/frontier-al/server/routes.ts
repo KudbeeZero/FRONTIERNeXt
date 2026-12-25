@@ -9,6 +9,7 @@ import { z } from "zod";
 import { db, withDbRetry, getPoolStats } from "./db";
 import { parcels as parcelsTable, plotNfts as plotNftsTable, players as playersTable, mintIdempotency as mintIdempotencyTable, battles as battlesTable, gameEvents as gameEventsTable, gameMeta, tradeOrders as tradeOrdersTable, subParcels as subParcelsTable, orbitalEvents as orbitalEventsTable, commanderNfts as commanderNftsTable, commanderMintIdempotency as commanderMintIdempotencyTable, plotMintRetryQueue as plotMintRetryQueueTable } from "./db-schema";
 import { eq, sql, desc, lt } from "drizzle-orm";
+import { changeFaction } from "./storage/factionMembership";
 import { recommendTerraform, type TerraformGoal } from "./engine/narrative/advisor";
 import { plotTerminalBrief, type PlotOwnership } from "./engine/narrative/plotTerminal";
 import { broadcastRaw, sendToPlayers, markDirty, useStateFeed, wsClientCount } from "./wsServer";
@@ -1855,38 +1856,14 @@ export async function registerRoutes(
       const def = FACTION_DEFINITIONS.find((f) => f.name === factionName);
       if (!def) return res.status(404).json({ error: "Faction not found" });
 
-      // Ensure this is a human player
-      const [playerRow] = await db
-        .select({ id: playersTable.id, isAi: playersTable.isAi, playerFactionId: playersTable.playerFactionId, factionJoinedAt: playersTable.factionJoinedAt })
-        .from(playersTable)
-        .where(eq(playersTable.id, playerId));
-
-      if (!playerRow) return res.status(404).json({ error: "Player not found" });
-      if (playerRow.isAi) return res.status(400).json({ error: "AI players cannot join factions" });
-
-      // Enforce 24h cooldown on faction switching (first-time joins are always allowed)
-      const COOLDOWN_MS = 24 * 60 * 60 * 1000;
-      if (playerRow.playerFactionId && playerRow.playerFactionId !== factionName) {
-        const joinedAt = playerRow.factionJoinedAt ? Number(playerRow.factionJoinedAt) : 0;
-        const elapsed = Date.now() - joinedAt;
-        if (elapsed < COOLDOWN_MS) {
-          return res.status(400).json({
-            error: "Faction switch cooldown active",
-            cooldownEndsAt: joinedAt + COOLDOWN_MS,
-          });
-        }
+      // One transaction: lock the player, check the 24 h switch cooldown, update, append membership history (0024).
+      const result = await changeFaction(playerId, factionName);
+      if (!result.ok) {
+        return res.status(result.status).json({ error: result.error, ...(result.cooldownEndsAt !== undefined ? { cooldownEndsAt: result.cooldownEndsAt } : {}) });
       }
 
-      await db
-        .update(playersTable)
-        .set({
-          playerFactionId: factionName,
-          factionJoinedAt: Date.now(),
-        })
-        .where(eq(playersTable.id, playerId));
-
       markDirty();
-      res.json({ success: true, factionName, previousFaction: playerRow.playerFactionId ?? null });
+      res.json({ success: true, factionName, previousFaction: result.previousFaction });
     } catch (err) {
       res.status(500).json({ error: "Failed to join faction" });
     }
@@ -1898,20 +1875,11 @@ export async function registerRoutes(
       const { playerId } = req.body as { playerId?: string };
       if (!playerId) return res.status(400).json({ error: "playerId required" });
 
-      const [playerRow] = await db
-        .select({ id: playersTable.id, playerFactionId: playersTable.playerFactionId })
-        .from(playersTable)
-        .where(eq(playersTable.id, playerId));
-
-      if (!playerRow) return res.status(404).json({ error: "Player not found" });
-
-      await db
-        .update(playersTable)
-        .set({ playerFactionId: null, factionJoinedAt: null })
-        .where(eq(playersTable.id, playerId));
+      const result = await changeFaction(playerId, null);
+      if (!result.ok) return res.status(result.status).json({ error: result.error });
 
       markDirty();
-      res.json({ success: true, previousFaction: playerRow.playerFactionId ?? null });
+      res.json({ success: true, previousFaction: result.previousFaction });
     } catch (err) {
       res.status(500).json({ error: "Failed to leave faction" });
     }
