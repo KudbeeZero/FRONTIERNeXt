@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRONTIER Database Performance Lab — Dashboard (measured vs modeled)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0b1020; color: #e6eaf5; }
+  header { padding: 16px 24px; background: #141b33; border-bottom: 1px solid #263156; }
+  h1 { margin: 0; font-size: 20px; }
+  .note { font-size: 12px; color: #8b97b5; margin-top: 4px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; margin-left: 8px; }
+  .measured { background: #1b3a2a; color: #7ee787; }
+  .modeled { background: #3a2f1b; color: #ffb86b; }
+  main { padding: 16px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: #141b33; border: 1px solid #263156; border-radius: 8px; padding: 16px; overflow-x: auto; }
+  .card h2 { margin-top: 0; font-size: 15px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #263156; text-align: left; white-space: nowrap; }
+  th { background: #1d2746; position: sticky; top: 0; }
+  .warn { color: #ffb86b; }
+  .ok { color: #7ee787; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FRONTIER Database Performance Lab <span class="badge measured">MEASURED (JS in-memory)</span> <span class="badge modeled">MODELED (theoretical)</span></h1>
+  <div class="note">Measured = actual execution from empirical-benchmark.js / settlement-harness.js. Modeled = theoretical estimates from benchmark-harness.js (assumptions, not measurements). Never substitute one for another.</div>
+</header>
+<main>
+  <div class="card">
+    <h2>Measured — Empirical JS Benchmark <span class="badge measured">MEASURED</span></h2>
+    <table id="emp"></table>
+  </div>
+  <div class="card">
+    <h2>Modeled — Theoretical Model <span class="badge modeled">MODELED</span></h2>
+    <table id="bench"></table>
+  </div>
+  <div class="card">
+    <h2>Query Optimization Matrix (modeled) <span class="badge modeled">MODELED</span></h2>
+    <table id="matrix"></table>
+  </div>
+  <div class="card" style="grid-column: 1 / -1;">
+    <h2>Settlement Parity (measured) <span class="badge measured">MEASURED</span></h2>
+    <p>settlement-harness.js: per-step reference vs lazy accrual — EXACT parity, 100,000 randomized comparisons + fixed cases (including 2/6/10-tick reviewer example → 0/400/1200). Exit 1 on any mismatch.</p>
+  </div>
+</main>
+<script>
+async function loadCSV(url, tableId) {
+  try {
+    const txt = await (await fetch(url)).text();
+    const lines = txt.trim().split("\n");
+    const header = lines[0].split(",");
+    const table = document.getElementById(tableId);
+    const thead = table.insertRow();
+    header.forEach(h => { const th = document.createElement("th"); th.textContent = h; thead.appendChild(th); });
+    for (let i = 1; i < lines.length; i++) {
+      const cells = lines[i].split(",");
+      const row = table.insertRow();
+      cells.forEach((c, j) => { const td = row.insertCell(); td.textContent = c; });
+    }
+  } catch (e) {
+    document.getElementById(tableId).innerHTML = "<tr><td colspan='5' class='warn'>CSV not found. Run the generator first.</td></tr>";
+  }
+}
+loadCSV("empirical-benchmark-results.csv", "emp");   // measured
+loadCSV("PERFORMANCE_BENCHMARKS.csv", "bench");       // modeled
+loadCSV("QUERY_OPTIMIZATION_MATRIX.csv", "matrix");   // modeled
+</script>
+</body>
+</html>
