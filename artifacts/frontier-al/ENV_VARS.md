@@ -21,11 +21,11 @@
 | NODE_ENV | Environment flag | `production` |
 | PORT | Server listen port (set in `fly.toml` `[env]`) | `5000` |
 | AI_ENABLED | Enable/disable AI faction turns | `false` |
-| AI_HUMAN_PROTECTION | Shield human players from AI attacks (see the thresholds below). Off unless exactly `true`. If the AI cannot read player history it makes no attacks on humans that turn. | `false` |
-| AI_HUMAN_COOLDOWN_MIN | Minutes after any AI attack on a human before another AI faction may attack that human. Pile-ons are always blocked while one AI battle against them is pending. | `30` |
-| AI_HUMAN_LOSS_RECOVERY_MIN | Minutes after a human loses a plot before AI may attack them again. | `60` |
-| AI_HUMAN_NEWCOMER_HOURS | Hours a new human (never attacked, at most 3 plots) is shielded from AI attacks. Their last remaining plot is also shielded. | `24` |
-| AI_HUMAN_RETALIATION_HOURS | Hours during which a faction the human attacked may answer, ignoring the newcomer, last-plot and loss shields (only that faction). | `2` |
+| AI_HUMAN_PROTECTION | Shield human players from AI attacks. Off unless exactly `true`. **Single source of truth (AI-02, 2026-12-25): when on, the engine's decision on a human target is `authorizeAttack` in `shared/aiGovernance.ts`, restricted to its human-protection rules: AFFILIATED_TARGET (the human joined the attacking faction), LAST_PLOT, HUMAN_COOLDOWN (30 min), LOSS_RECOVERY (60 min), NEW_PLAYER_SHIELD (48 h), OFFLINE_TARGET (no action of the player's own in 10 min; events written about them, such as a weapon strike or a held defence, do not count), PILE_ON (60 min).** Thresholds are the constitution's (`MILITARY_POLICY`), not settings. If the AI cannot read the human's record it makes no attacks on humans that turn. | `false` |
+| ~~AI_HUMAN_COOLDOWN_MIN~~ | **Retired (AI-02).** Ignored. The cooldown is `MILITARY_POLICY.humanCooldownMs` (30 min). | n/a |
+| ~~AI_HUMAN_LOSS_RECOVERY_MIN~~ | **Retired (AI-02).** Ignored. Loss recovery is `MILITARY_POLICY.humanLossRecoveryMs` (60 min). | n/a |
+| ~~AI_HUMAN_NEWCOMER_HOURS~~ | **Retired (AI-02).** Ignored. The new-player shield is `MILITARY_POLICY.newPlayerShieldMs` (48 h, any plot count). | n/a |
+| ~~AI_HUMAN_RETALIATION_HOURS~~ | **Retired (AI-02).** Ignored. The retaliation exception no longer exists: attacking an AI faction lifts no shield. | n/a |
 | AI_GOVERNANCE_SHADOW | **Shadow mode** for the candidate AI governance rules (`shared/aiGovernance.ts`). Off unless exactly `1` or `true`. When on, each AI attack and expansion is checked against the rules with real inputs and every would-be denial is counted and logged as one `[ai-governance-shadow]` JSON line (plus a summary every 10 minutes). It never blocks, delays or changes an action and writes nothing. Needs `AI_ENABLED=true` to see anything. | `false` |
 | AI_GOVERNANCE_SHADOW_LOG_WINDOW_MS | Optional. Log at most one denial line per (action, faction, rule) per window, with a `suppressed` count on the next line. `0` logs every denial. Counters are always exact. | `0` |
 | AI_GOVERNANCE_SHADOW_FACTS_TIMEOUT_MS | Optional. Longest the shadow waits for one human's record (faction, activity, battles) before skipping the human-only rules for that tick and counting it as unavailable. | `1500` |
