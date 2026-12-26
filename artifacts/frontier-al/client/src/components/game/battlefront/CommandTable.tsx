@@ -18,6 +18,11 @@ import { cn } from "@/lib/utils";
 import { BATTLE_DURATION_MS, type Battle, type LandParcel, type Player } from "@shared/schema";
 import { formatCountdown } from "../commander/shared";
 import { TacticalMap } from "./TacticalMap";
+import { ReadinessNotice, StrikeList } from "./Briefing";
+import { refreshBriefings, useReadiness, useTargetBriefing } from "@/lib/battlefront/useBriefing";
+import { useSpecialAttack } from "@/hooks/useGameState";
+import { useToast } from "@/hooks/use-toast";
+import type { SpecialAttackAction } from "@shared/schema";
 import { LaunchCountdown, useLaunchCountdown } from "./LaunchCountdown";
 
 export interface CommandTableProps {
@@ -44,6 +49,8 @@ const Head = ({ children }: { children: React.ReactNode }) => <h3 className="fon
 const Fact = ({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) => (
   <div className="flex items-baseline justify-between gap-3 border-b border-border/30 py-1"><span className="text-muted-foreground">{label}</span><span className={cn("text-right font-mono", tone)}>{value}</span></div>
 );
+/** The query key also carries what the target looked like; the request does not. */
+const forecastBody = (key: string) => { const { seenDefence: _, ...body } = JSON.parse(key); return body; };
 const panel = "min-h-0 overflow-y-auto bg-slate-950/80 p-4 space-y-4 text-xs min-[2200px]:p-6 min-[2200px]:text-base";
 
 export function CommandTable({ player, allParcels, ownedParcels, selectedParcel, battles, onSelectTarget, sourceParcelId, onSourceParcelChange, troops, onTroopsChange, extras, onExtrasChange, onAttack, isAttacking, theatre, onOpenBattle }: CommandTableProps) {
@@ -79,11 +86,14 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
   const maxTroops = maxTroopsFor(player);
   const state = resolveLaunchState({ target, sourceParcelId, selectedCommander: officer, personalLead, player, cost, attacking: isAttacking, now: clock });
 
+  const briefing = useTargetBriefing(target?.id ?? null);
+  // The briefing is the server's word on what this player may know of the stores; the intel list covers its absence.
+  const told = briefing && briefing.parcelId === target?.id ? briefing : null;
   const body = target && troops >= 1
     ? buildForecastRequest({ attackerId: player.id, targetParcelId: target.id, troops, cost, commanderId: officer?.commander.id, sourceParcelId: sourceParcelId ?? undefined })
     : null;
   // Wait for the sliders to settle before asking.
-  const key = JSON.stringify(body);
+  const key = JSON.stringify(body && { ...body, seenDefence: told ? [told.defenceLevel, told.improvements] : null });
   const [asked, setAsked] = useState(key);
   useEffect(() => { const t = setTimeout(() => setAsked(key), 250); return () => clearTimeout(t); }, [key]);
   const forecast = useQuery<BattleForecast>({
@@ -91,11 +101,19 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
     enabled: asked !== "null",
     staleTime: 5_000,
     retry: false,
-    queryFn: async ({ signal }) => (await apiRequest("POST", "/api/battle/forecast", JSON.parse(asked), { signal })).json(),
+    queryFn: async ({ signal }) => (await apiRequest("POST", "/api/battle/forecast", forecastBody(asked), { signal })).json(),
   });
   const current = asked === key && body ? forecast.data : undefined;
   const intel = useTargetIntel();
-  const known = target ? withIntel(target, player.id, intel) : null;
+  const readinessNow = useReadiness();
+  const strike = useSpecialAttack();
+  const { toast } = useToast();
+  const known = !target ? null : !told ? withIntel(target, player.id, intel)
+    : withIntel(target, player.id, told.stores.known ? [{ id: target.id, ironStored: told.stores.iron, fuelStored: told.stores.fuel, crystalStored: told.stores.crystal }] : []);
+  const sendStrike = (attackType: string) => strike.mutate({ playerId: player.id, targetParcelId: target!.id, attackType: attackType as SpecialAttackAction["attackType"] }, {
+    onSuccess: () => { refreshBriefings(); },
+    onError: (err) => toast({ title: "Strike not sent", description: serverErrorText(err), variant: "destructive" }),
+  });
   const outcome = known ? consequences(known, allParcels) : null;
 
   // Presets ask the server's forecast and set only troops and extra stores.
@@ -150,6 +168,8 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
               <Fact label="Fortification levels" value={fortLevels(target) ?? "unknown"} />
               <Fact label="Influence" value={target.influence ?? "unknown"} />
               <Fact label="Stored there now" value={haulText(known?.ironStored == null ? null : { iron: Math.floor(known.ironStored), fuel: Math.floor(known.fuelStored), crystal: Math.floor(known.crystalStored) }) || "nothing"} />
+              {told && <Fact label="Terrain defence" value={`×${told.terrainDefence}`} />}
+              {told?.radar && <Fact label="Radar" value="present" tone="text-amber-300" />}
               {origin && <Fact label="Distance" value={formatDistanceLabel(sphereDistance(origin.lat, origin.lng, target.lat, target.lng))} />}
               {target.activeBattleId && <p className="mt-2 text-amber-300">A battle is already being fought here.</p>}
             </div>
@@ -226,6 +246,14 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
             )}
           </section>
 
+          {told && told.strikes.length > 0 && (
+            <section data-testid="command-strikes">
+              <Head>Soften first</Head>
+              <p className="my-1 text-muted-foreground">Special strikes really lower the defence before a raid. They cost ASCEND and are separate from it.</p>
+              <StrikeList strikes={told.strikes} now={clock} busy={strike.isPending} onStrike={sendStrike} />
+            </section>
+          )}
+
           {outcome && (
             <section data-testid="command-consequences">
               <Head>If the raid succeeds</Head>
@@ -239,6 +267,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
           )}
         </div>
         <div className="border-t border-border p-3">
+          {readinessNow && <div className="mb-2 text-xs"><ReadinessNotice readiness={readinessNow} now={clock} /></div>}
           <Button
             className="h-14 w-full whitespace-normal px-2 font-display text-sm uppercase leading-tight tracking-[0.15em]" variant="destructive" data-testid="command-launch"
             disabled={!isLaunchEnabled(state) || !(officer || personalLead) || !target || countdown.remaining !== null}

@@ -33,7 +33,7 @@ function Terrain({ biome }: { biome: string }) {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), y = heightAt(x, z, biome);
       pos.setY(i, y);
-      let c = rgb(base, 0.82 + seeded(i) * 0.3 + y * 0.015);
+      let c = rgb(base, (biome === "water" ? 2 : 0.82) + seeded(i) * 0.3 + y * 0.015);
       if ((biome === "mountain" || biome === "tundra") && y > 8) c = rgb([214, 222, 232]);
       if (biome === "volcanic" && y < 1.2 && seeded(i + 7) > 0.86) c = rgb([255, 120, 30]);
       c.toArray(colors, i * 3);

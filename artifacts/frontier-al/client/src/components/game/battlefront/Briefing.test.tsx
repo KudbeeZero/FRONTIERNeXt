@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { BattleEvent, DefenderOrders, NextAction, Readiness, StrikeOption } from "@shared/battlefront";
+import { DefenderOrdersView, NextMovesView, ReadinessNotice, StrikeList, Timeline } from "./Briefing";
+
+const none = () => {};
+const text = (node: React.ReactElement) => renderToStaticMarkup(node).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const button = (node: React.ReactElement, label: RegExp) => renderToStaticMarkup(node).match(/<button[^>]*>.*?<\/button>/g)?.find((b) => label.test(b)) ?? "";
+
+describe("special strikes", () => {
+  const strikes: StrikeOption[] = [
+    { type: "emp_blast", name: "EMP Blast", costAscend: 40, effect: "Disables shields", readyAt: null, blockers: [] },
+    { type: "orbital_strike", name: "Orbital Strike", costAscend: 120, effect: "Cuts defence", readyAt: null, blockers: ["insufficient_ascend"] },
+  ];
+  const list = <StrikeList strikes={strikes} now={0} busy={false} onStrike={none} />;
+  it("shows each cost and why one cannot be used", () => {
+    expect(text(list)).toContain("40 ASCEND");
+    expect(text(list)).toContain("not enough ASCEND");
+    expect(button(list, /Orbital/)).toContain("disabled");
+    expect(button(list, /EMP/)).not.toContain('disabled=""');
+  });
+});
+
+describe("why no attack can start", () => {
+  const ready = { blockers: [], readyAt: null } as unknown as Readiness;
+  it("is silent when ready, and names the blocker and when it ends otherwise", () => {
+    expect(text(<ReadinessNotice readiness={ready} now={0} />)).toBe("");
+    expect(text(<ReadinessNotice readiness={{ ...ready, blockers: ["attack_cooldown"], readyAt: 90_000 }} now={0} />)).toMatch(/cooling down.*1m 30s/);
+  });
+});
+
+describe("the defender's orders", () => {
+  const orders: DefenderOrders = {
+    collect: { useful: true, atStake: { iron: 30, fuel: 2, crystal: 0 }, total: { iron: 101, fuel: 9, crystal: 0 } },
+    influenceAtStake: 15,
+    fortify: [
+      { type: "turret", level: 0, cost: { iron: 80, fuel: 40 }, affordable: true, influenceDamageAfter: 14 },
+      { type: "shield_gen", level: 3, cost: null, affordable: false, influenceDamageAfter: 15 },
+    ],
+    counter: null,
+    counterBlockers: ["no_known_origin"],
+    ifLost: { cooldownMs: 120_000, moraleMs: 300_000 },
+  };
+  const view = <DefenderOrdersView orders={orders} now={0} busy={false} onBuild={none} onCollect={none} onCounter={none} />;
+  it("offers a build per fortification with its cost, and what is at stake", () => {
+    expect(text(view)).toContain("80 iron · 40 fuel");
+    expect(text(view)).toContain("30 iron, 2 fuel");
+    expect(text(view)).toContain("2m 0s");
+    expect(button(view, /Turret/)).not.toContain('disabled=""');
+    expect(button(view, /Shield/)).toContain("disabled");
+  });
+  it("says why it cannot strike back, and never speaks of winning", () => {
+    expect(text(view)).toContain("origin of this raid is not known");
+    expect(text(view)).not.toMatch(/win|chance|odds/i);
+  });
+});
+
+describe("what comes next", () => {
+  const next: NextAction[] = [{ id: "raid_again", parcelId: "p", plotId: 7, readyAt: 60_000, blockers: ["commander_locked"] }];
+  it("offers the server's moves with their blockers, and the way back", () => {
+    const view = <NextMovesView next={next} now={0} busy={false} onBuild={none} onTarget={none} onPlanet={none} />;
+    expect(text(view)).toContain("Raid plot #7 again");
+    expect(text(view)).toContain("1m 0s");
+    expect(text(view)).toContain("Back to the planet");
+  });
+});
+
+describe("the live timeline", () => {
+  const events: BattleEvent[] = [{ at: 61_000, kind: "built", by: "defender", text: "Bo built a turret" }];
+  it("lists recorded events with their time into the battle", () => {
+    expect(text(<Timeline events={events} startTs={1_000} />)).toContain("1m 0s Bo built a turret");
+  });
+  it("is quiet when nothing was recorded", () => {
+    expect(text(<Timeline events={[]} startTs={0} />)).toContain("Nothing recorded yet");
+  });
+});

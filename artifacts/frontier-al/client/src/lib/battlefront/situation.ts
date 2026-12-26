@@ -2,7 +2,7 @@
  * What a raid would cost and change, from the rules the server settles with (@shared/battlefront).
  * It says nothing about who will win: that comes from the server's forecast before launch and its record after.
  */
-import { defenderChoices, defenderPenalty, influenceDamage as damageTo, pillageOf, type Stock } from "@shared/battlefront";
+import { influenceDamage as damageTo, pillageOf, type Stock } from "@shared/battlefront";
 import { CASCADE_DEFENSE_PENALTY, type LandParcel } from "@shared/schema";
 
 const DEFENSIVE = new Set(["turret", "shield_gen", "fortress"]);
@@ -46,26 +46,3 @@ export function consequences(target: LandParcel, parcels: readonly LandParcel[])
   };
 }
 
-export interface DefenderOption { kind: "collect" | "fortify" | "counter"; title: string; effect: string; available: boolean }
-export interface Defender { id: string; consecutiveLosses?: number; attackCooldownUntil?: number | null }
-
-const minutes = (ms: number) => `${ms / 60_000} min`;
-
-/** What this defender can still do while the battle runs. The result was fixed at launch; these change what it costs. */
-export function defenderOptions(target: LandParcel, viewer: Defender, battle: { status: string; resolveTs: number; defenderId: string | null }, now: number): DefenderOption[] {
-  const choices = defenderChoices({ battle, playerId: viewer.id, stored: stock(target), improvements: target.improvements ?? [], attackCooldownUntil: viewer.attackCooldownUntil, now });
-  const penalty = defenderPenalty(viewer.consecutiveLosses ?? 0), damage = influenceDamage(target);
-  return choices.flatMap((c): DefenderOption[] => {
-    if (c.id === "collect") {
-      const stored = c.atStake ? haulText(c.atStake) : "";
-      return c.useful && stored ? [{ kind: "collect", title: "Evacuate the stores", effect: `Collect before impact and the raiders cannot take ${stored}.`, available: true }] : [];
-    }
-    if (c.id === "fortify") {
-      return c.useful ? [{ kind: "fortify", title: "Reinforce the works", effect: `Turret, shield and fortress levels finished before impact cut influence damage${damage === null ? "" : ` (now ${damage})`}. They do not change the result.`, available: true }] : [];
-    }
-    return [{
-      kind: "counter", title: "Strike back before impact", available: c.useful,
-      effect: `A lost defence brings a ${minutes(penalty.cooldownMs)} attack cooldown and ${minutes(penalty.moraleMs)} of reduced attack. ${c.useful ? "A counterattack launched first avoids both." : "Your attacks are still cooling down, so you cannot strike back yet."}`,
-    }];
-  });
-}

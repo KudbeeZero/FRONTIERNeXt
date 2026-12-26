@@ -9,10 +9,10 @@ import { navigate } from "wouter/use-browser-location";
 import { apiRequest } from "@/lib/queryClient";
 import { serverNow } from "@/lib/serverClock";
 import { useToast } from "@/hooks/use-toast";
-import { useCollectAll } from "@/hooks/useGameState";
+import { useBuild, useCollectAll } from "@/hooks/useGameState";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { buildSequenceFromReplay, fortificationLevel, type ReplayRecordLike } from "@/lib/battle/sequenceFromReplay";
-import { defenderOptions, haulText, plunder, withIntel } from "@/lib/battlefront/situation";
+import { haulText, plunder, withIntel } from "@/lib/battlefront/situation";
 import { sideColors } from "@/lib/battlefront/sideColors";
 import { cameraDirectorAt } from "@/lib/battle/cameraDirector";
 import { beatSound } from "@/lib/battle/beatSound";
@@ -20,9 +20,10 @@ import { playBeatSpec } from "@/lib/battle/battleSoundPlayer";
 import { useVisualPrefs } from "@/hooks/useVisualPrefs";
 import { setVisualPref } from "@/lib/globe/visualPrefs";
 import { readDraft, writeDraft } from "@/hooks/usePlannerDraft";
-import { attackReadiness, usePersonalCommander } from "@/lib/personalCommander";
+import { DefenderOrdersView, NextMovesView, Timeline } from "./Briefing";
+import { refreshBriefings, useBattleBriefing } from "@/lib/battlefront/useBriefing";
 import { useTargetIntel } from "@/lib/battlefront/useTargetIntel";
-import { debriefFor, nextActions, pendingState, sideOf, type NextAction, type ReplayFacts } from "@/lib/battlefront/timeline";
+import { debriefFor, pendingState, sideOf, type ReplayFacts } from "@/lib/battlefront/timeline";
 import { Button } from "@/components/ui/button";
 import type { Battle, LandParcel, Player } from "@shared/schema";
 import { formatCountdown } from "../commander/shared";
@@ -86,23 +87,20 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
     if (cue) playBeatSpec(cue);
   }, [beat?.kind, sound]);
 
-  // When the commander who led this raid can lead again, if the game says they are still away.
-  const personal = usePersonalCommander(viewer.id).data?.commander ?? null;
-  const officerBack = viewer.commanders?.find((c) => c.id === battle.commanderId)?.lockedUntil ?? null;
-  const own = attackReadiness({ officerCount: viewer.commanders?.length ?? 0, personalCommander: personal, playerId: viewer.id, battles: [battle], now: clock });
-  const personalBack = own.kind === "personal" && own.lead.state === "locked" ? clock + own.lead.lockRemainingMs : null;
-  const backAt = officerBack && officerBack > clock ? officerBack : personalBack;
-  const act = (action: NextAction) => {
-    if (action.kind === "again") return onCounter(action.plot);
-    // GameLayout restores the selected plot from this draft.
-    if (action.kind === "rebuild") writeDraft({ selectedParcelId: action.plot, plannerSourceParcelId: readDraft()?.plannerSourceParcelId ?? null });
-    navigate("/game");
-  };
+  const briefing = useBattleBriefing(battle.id, !resolved);
+  const build = useBuild();
+  const toPlanet = () => navigate("/game");
 
   const collect = useCollectAll();
   const { toast } = useToast();
   const debrief = replay.data && over ? debriefFor(replay.data, battle, viewer.id) : null;
   const intel = useTargetIntel();
+  const sendBuild = (parcelId: string, improvementType: "turret" | "shield_gen" | "fortress") => build.mutate({ playerId: viewer.id, parcelId, improvementType }, {
+    onSuccess: () => { refreshBriefings(); },
+    onError: (err) => toast({ title: "Not built", description: err.message, variant: "destructive" }),
+  });
+  // The works as they stood when the battle was fought, when the server kept them.
+  const works = briefing?.result?.atLaunch?.improvements ?? target?.improvements;
   const stored = target ? plunder(withIntel(target, viewer.id, intel)) : null;
   const factionOf = (id: string | null | undefined, plot: LandParcel | undefined) => plot?.effectiveFaction ?? players.find((p) => p.id === id)?.playerFactionId ?? nameOf(id);
   const colors = sideColors(factionOf(battle.attackerId, source), factionOf(battle.defenderId, target));
@@ -119,8 +117,8 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
         <BattleView
           attacker={{ name: attackerName, color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
           defender={{ name: defenderName, color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
-          travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(target?.improvements)} outcome={sequence?.outcome ?? null}
-          biome={target?.biome} improvements={target?.improvements} troops={battle.troopsCommitted}
+          travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(works as LandParcel["improvements"])} outcome={sequence?.outcome ?? null}
+          biome={target?.biome} improvements={works} troops={battle.troopsCommitted}
           beatAge={beat ? at - beat.startMs : 0} camera={sequence ? cameraDirectorAt(sequence, at) : null}
         />
       </div>
@@ -134,21 +132,19 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
               <Row label="Troops committed" value={battle.troopsCommitted} />
               <Row label="Spent" value={`${battle.resourcesBurned.iron} iron · ${battle.resourcesBurned.fuel} fuel${battle.crystalBurned ? ` · ${battle.crystalBurned} crystal` : ""}`} />
               <p className="text-muted-foreground">The powers were fixed at launch. The server reveals the result when the clock runs out.</p>
+              {briefing && <><p className="pt-2 font-display uppercase tracking-wide text-muted-foreground">As it happens</p><Timeline events={briefing.events} startTs={briefing.startTs} /></>}
             </div>
             <div className="space-y-2">
-              {side === "defender" && target ? defenderOptions(target, viewer, battle, clock).map((o) => (
-                <div key={o.kind} className="rounded border border-border/60 p-2">
-                  <p className="font-display uppercase tracking-wide">{o.title}</p>
-                  <p className="text-muted-foreground">{o.effect}</p>
-                  {o.kind === "collect" && (
-                    <Button size="sm" className="mt-1" disabled={collect.isPending} data-testid="battle-collect" onClick={() => collect.mutate(viewer.id, {
-                      onSuccess: () => toast({ title: "Stores collected", description: "Every one of your plots was emptied into your inventory." }),
-                      onError: (e) => toast({ title: "Not collected", description: e.message, variant: "destructive" }),
-                    })}>Collect all stores</Button>
-                  )}
-                  {o.kind === "counter" && o.available && source && <Button size="sm" variant="outline" className="mt-1" onClick={() => onCounter(source.id)}>Target their plot #{source.plotId}</Button>}
-                </div>
-              )) : (
+              {briefing?.orders && target ? (
+                <DefenderOrdersView
+                  orders={briefing.orders} now={clock} busy={collect.isPending || build.isPending}
+                  onBuild={(type) => sendBuild(target.id, type)} onCounter={onCounter}
+                  onCollect={() => collect.mutate(viewer.id, {
+                    onSuccess: () => { refreshBriefings(); },
+                    onError: (e) => toast({ title: "Not collected", description: e.message, variant: "destructive" }),
+                  })}
+                />
+              ) : side === "defender" ? <p className="text-muted-foreground">Fetching your orders…</p> : (
                 <>
                   <Row label="Stored at the target now" value={haulText(stored) || "nothing to take"} />
                   <p className="text-muted-foreground">If the raid succeeds you take 30% (rounded down) of what is stored when it ends. The defender can still collect first.</p>
@@ -172,13 +168,8 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
         )}
         {debrief && (
           <div className="grid grid-cols-2 gap-6" data-testid="battle-debrief">
-            <div className="col-span-2 flex flex-wrap items-center gap-2" data-testid="battle-next">
-              <span className="font-display uppercase tracking-wide text-muted-foreground">Next</span>
-              {nextActions({ side, won: debrief.won, target, commanderBackAt: backAt }).map((a) => (
-                <Button key={a.kind} size="sm" variant={a.kind === "planet" ? "outline" : "default"} onClick={() => act(a)}>
-                  {a.label}{a.kind === "again" && a.availableAt ? ` · commander back in ${formatCountdown(a.availableAt - clock)}` : ""}
-                </Button>
-              ))}
+            <div className="col-span-2">
+              <NextMovesView next={briefing?.next ?? []} now={clock} busy={build.isPending} onBuild={sendBuild} onTarget={onCounter} onPlanet={toPlanet} />
             </div>
             <div>
               <p className={`font-display text-2xl uppercase tracking-widest ${debrief.won === false ? "text-red-300" : "text-emerald-300"}`}>{debrief.title}</p>
@@ -192,6 +183,7 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
               {side === "defender" && (viewer.moraleDebuffUntil ?? 0) > clock && <p className="text-amber-300">Current morale penalty: {formatCountdown(viewer.moraleDebuffUntil! - clock)}</p>}
             </div>
             <div>
+              {briefing && briefing.events.length > 0 && <div className="mb-3"><p className="font-display uppercase tracking-wide text-muted-foreground">What happened</p><Timeline events={briefing.events} startTs={briefing.startTs} /></div>}
               <p className="font-display uppercase tracking-wide text-muted-foreground">Server battle log</p>
               <ol className="space-y-1">{debrief.lines.map((l, i) => <li key={i} className="font-mono">{l}</li>)}</ol>
               <p className="mt-2 text-muted-foreground">These rules have no casualties or experience points.</p>
