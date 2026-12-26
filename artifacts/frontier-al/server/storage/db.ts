@@ -54,9 +54,6 @@ import {
   MAX_SATELLITES,
   SATELLITE_YIELD_BONUS,
   calculateAscendPerDay,
-  MORALE_DEBUFF_BASE_MS,
-  ATTACK_COOLDOWN_PER_LOSS_MS,
-  PILLAGE_RATE,
   CASCADE_DEFENSE_PENALTY,
   COMMANDER_LOCK_MS,
   ORBITAL_RESOURCE_BURST_BONUS,
@@ -83,12 +80,8 @@ import {
   type AiFactionState,
   type ContestedPlot,
 } from "../engine/ai/reconquest.js";
-import {
-  BASE_INFLUENCE_DAMAGE,
-  INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL,
-  MIN_INFLUENCE_DAMAGE,
-  INFLUENCE_YIELD_THRESHOLD,
-} from "../engine/battle/tuning.js";
+import { INFLUENCE_YIELD_THRESHOLD } from "../engine/battle/tuning.js";
+import { defenderPenalty, influenceDamage, pillageOf } from "@shared/battlefront";
 import { eq, and, or, desc, lt, gt, gte, sql, sum, isNull, inArray } from "drizzle-orm";
 import { db } from "../db";
 import {
@@ -2218,15 +2211,12 @@ export class DbStorage implements IStorage {
         const attackerWins = outcome === "attacker_wins";
 
         // ── Influence damage calculation ──────────────────────────────────────
-        const totalDefenseLevels = ((targetRow.improvements ?? []) as any[])
-          .filter((i: any) => ["turret", "shield_gen", "fortress"].includes(i.type))
-          .reduce((sum: number, i: any) => sum + (i.level ?? 1), 0);
         const rawInfluenceDamage = attackerWins
-          ? Math.max(
-              MIN_INFLUENCE_DAMAGE,
-              Math.round(BASE_INFLUENCE_DAMAGE * (1 - totalDefenseLevels * INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL))
-            )
+          ? influenceDamage((targetRow.improvements ?? []) as { type: string; level?: number }[])
           : 0;
+        const pillaged = attackerWins
+          ? pillageOf({ iron: targetRow.ironStored, fuel: targetRow.fuelStored, crystal: targetRow.crystalStored })
+          : { iron: 0, fuel: 0, crystal: 0 };
         const currentInfluence = (targetRow as any).influence ?? 100;
         const newInfluence = attackerWins
           ? Math.max(0, currentInfluence - rawInfluenceDamage)
@@ -2252,9 +2242,7 @@ export class DbStorage implements IStorage {
 
         if (attackerWins) {
           // ── Pillage stored resources ──────────────────────────────────────
-          const pillagedIron    = Math.floor(targetRow.ironStored    * PILLAGE_RATE);
-          const pillagedFuel    = Math.floor(targetRow.fuelStored    * PILLAGE_RATE);
-          const pillagedCrystal = Math.floor(targetRow.crystalStored * PILLAGE_RATE);
+          const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillaged;
 
           // ── Apply morale/cooldown penalties to defender ───────────────────
           let defenderPenaltyMsg = "";
@@ -2262,18 +2250,14 @@ export class DbStorage implements IStorage {
             const [defenderRow] = await tx.select().from(playersTable)
               .where(eq(playersTable.id, battleRow.defenderId));
             if (defenderRow) {
-              const prevConsecutive = defenderRow.consecutiveLosses ?? 0;
-              const newConsecutive  = prevConsecutive + 1;
-              const debuffMs        = MORALE_DEBUFF_BASE_MS * (1 + prevConsecutive * 0.5);
-              const moraleUntil     = now + debuffMs;
-              const cooldownUntil   = now + ATTACK_COOLDOWN_PER_LOSS_MS * newConsecutive;
+              const penalty = defenderPenalty(defenderRow.consecutiveLosses ?? 0);
 
               await tx.update(playersTable)
                 .set({
                   attacksLost:        sql`${playersTable.attacksLost} + 1`,
-                  consecutiveLosses:  newConsecutive,
-                  moraleDebuffUntil:  moraleUntil,
-                  attackCooldownUntil: cooldownUntil,
+                  consecutiveLosses:  penalty.consecutiveLosses,
+                  moraleDebuffUntil:  now + penalty.moraleMs,
+                  attackCooldownUntil: now + penalty.cooldownMs,
                 })
                 .where(eq(playersTable.id, battleRow.defenderId));
 
@@ -2402,9 +2386,7 @@ export class DbStorage implements IStorage {
         } catch { /* non-blocking */ }
 
         // ── Save replay to Redis (fire-and-forget, 24-hour TTL) ──────────
-        const pillagedIron    = attackerWins ? Math.floor(targetRow.ironStored    * PILLAGE_RATE) : 0;
-        const pillagedFuel    = attackerWins ? Math.floor(targetRow.fuelStored    * PILLAGE_RATE) : 0;
-        const pillagedCrystal = attackerWins ? Math.floor(targetRow.crystalStored * PILLAGE_RATE) : 0;
+        const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillaged;
         const replayRecord: BattleReplayRecord = {
           battleId:       battleRow.id,
           attackerName:   attackerRow.name,
