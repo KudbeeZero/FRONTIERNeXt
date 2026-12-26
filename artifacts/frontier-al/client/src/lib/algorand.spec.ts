@@ -24,7 +24,10 @@ import {
   BATCH_WINDOW_MS,
 } from "./algorand";
 
-const fakeTxn = {} as any;
+// The network check (networkGuard.test.ts) runs before every signature: these transactions are on the server's chain.
+const HASH = new Uint8Array(32).fill(1);
+const fakeTxn = { genesisHash: HASH } as any;
+vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ chain: { genesisId: "test", genesisHash: btoa(String.fromCharCode(...HASH)) } }) }));
 
 // Mock the algosdk module to avoid ESM import issues
 vi.mock("algosdk", () => {
@@ -59,6 +62,7 @@ vi.mock("algosdk", () => {
       Indexer,
       makePaymentTxnWithSuggestedParamsFromObject: vi.fn(() => ({
         txID: () => "MOCK_TX_ID",
+        genesisHash: new Uint8Array(32).fill(1),
       })),
       assignGroupID: vi.fn(),
     },
@@ -211,7 +215,7 @@ describe("buildAndSignWithFreshParams", () => {
 
     const buildTxn = (params: any) => {
       capturedParams = params;
-      return { params } as any;
+      return { ...fakeTxn, params } as any;
     };
 
     const result = await buildAndSignWithFreshParams(buildTxn, "ADDR");

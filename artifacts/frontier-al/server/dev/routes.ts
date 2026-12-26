@@ -22,6 +22,7 @@ import { storage } from "../storage";
 import { devToolsEnabled, isLocalRequest } from "../config/environment";
 import { signSession, setSessionCookie } from "../auth";
 import { getAdminAddress, getAlgodClient } from "../services/chain/client";
+import { assertOwnChain } from "../services/chain/identity";
 import { holdsAsset, reconcilePurchases } from "../purchase/service";
 import { ATTACK_BASE_COST } from "@shared/schema";
 import { randomUUID } from "node:crypto";
@@ -83,10 +84,12 @@ export function registerDevRoutes(app: Express, deps: { markDirty(): void }): vo
   app.post("/api/dev/tools/sign", handle(async (req) => {
     const a = account(req.body?.account);
     const key = algosdk.mnemonicToSecretKey(a.mnemonic);
-    const txns = (req.body?.txns ?? []) as string[];
+    const txns = ((req.body?.txns ?? []) as string[])
+      .map((encoded) => algosdk.decodeUnsignedTransaction(new Uint8Array(Buffer.from(encoded, "base64"))));
+    // A page built for another network can still reach this server: never sign its transactions.
+    await assertOwnChain(txns);
     return {
-      signed: txns.map((encoded) => {
-        const txn = algosdk.decodeUnsignedTransaction(new Uint8Array(Buffer.from(encoded, "base64")));
+      signed: txns.map((txn) => {
         if (txn.sender.toString() !== a.address) throw new Error("That transaction is not from this wallet");
         return Buffer.from(txn.signTxn(key.sk)).toString("base64");
       }),
