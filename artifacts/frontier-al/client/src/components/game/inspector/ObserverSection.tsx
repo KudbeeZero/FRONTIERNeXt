@@ -23,6 +23,19 @@ function Ledger({ ledger }: { ledger: ObserveInterval["engine"] }) {
 }
 const lasted = (from: string, to: string) => { const s = Math.max(0, Math.round((Number(to) - Number(from)) / 1000)); return s < 90 ? `${s}s` : s < 5_400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
 
+const moved = (e: ObserveEvent) => (e.jump ? TERRITORY_RESOURCES.filter((r) => e.jump![r].num !== "0").map((r) => `${r} ${e.jump![r].num.startsWith("-") ? "" : "+"}${e.jump![r].text}`).join(", ") : "");
+
+/** The cause, only as far as the events show one. */
+function Why({ events }: { events: ObserveEvent[] }) {
+  const first = events.find((e) => e.firstDifference), shifted = first && moved(first) ? first : events.find((e) => moved(e));
+  return (
+    <div data-testid="why" className="rounded border border-red-500/60 p-2">
+      {first ? <p>First difference: {time(first.atMs)}, "{first.label}".</p> : <p>The first difference is older than the events kept here.</p>}
+      {shifted ? <p className="text-red-300">At "{shifted.label}" the game applied the change to time already played: {moved(shifted)} with no time passing.</p> : <p className="text-muted-foreground">The cause is not identified from these events.</p>}
+    </div>
+  );
+}
+
 export function ObserverSection({ state }: { state: ObserverState }) {
   if (state.kind !== "ok") {
     return (
@@ -43,6 +56,7 @@ export function ObserverSection({ state }: { state: ObserverState }) {
       {stale && <p className="text-amber-300">Stale: {problem ?? `no answer for ${Math.round(ageMs / 1000)} s`}. Showing the last answer.</p>}
       {!view.engine.connected && <p className="text-amber-300">Engine not connected: {view.engine.reason ?? "no reason given"}.</p>}
       {view.verdict === "timing" && <p className="text-amber-300">Timing: the two differ by no more than can be explained because the instant of a change is not known.</p>}
+      {usable && (view.verdict === "different" || view.verdict === "timing") && <Why events={events} />}
       {view.gap && <p className="text-amber-300">The comparison started again: {view.gap}</p>}
       <p className="text-muted-foreground">Watching since {time(view.watchingSinceMs)} · game last settled {time(view.lastSettledAtMs)} · observed {time(view.observedAtMs)}</p>
       {view.total.map((r) => (
@@ -58,13 +72,11 @@ export function ObserverSection({ state }: { state: ObserverState }) {
       {[...events].reverse().slice(0, 40).map((e) => (
         <div key={e.seq} className="border-b border-border/40 py-1">
           <p><span className="font-mono text-muted-foreground">{time(e.atMs)}</span> {e.label} <Badge verdict={shown(e.verdict)} />{e.firstDifference && <span className="text-red-300"> first difference</span>}</p>
-          {e.jump && TERRITORY_RESOURCES.some((r) => e.jump![r].num !== "0") && (
-            <p className="rounded border border-red-500/60 p-1 text-red-300">Changed past time (no time passed): {TERRITORY_RESOURCES.filter((r) => e.jump![r].num !== "0").map((r) => `${r} ${e.jump![r].num.startsWith("-") ? "" : "+"}${e.jump![r].text}`).join(", ")}</p>
-          )}
+          {moved(e) && <p className="rounded border border-red-500/60 p-1 text-red-300">Changed past time (no time passed): {moved(e)}</p>}
           {e.interval && (
-            <p className="font-mono text-[10px]">{lasted(e.interval.fromMs, e.atMs)} at {e.interval.ratesPerMinute.iron.toFixed(1)}/min iron, {e.interval.ratesPerMinute.crystal.toFixed(1)}/min crystal · limit {e.interval.capacity} · engine's ledger: <Ledger ledger={e.interval.engine} /></p>
+            <p className="font-mono text-[10px]">{e.kind === "clock-moved" ? "Developer tool: game time was skipped," : lasted(e.interval.fromMs, e.atMs)} at {e.interval.ratesPerMinute.iron.toFixed(1)}/min iron, {e.interval.ratesPerMinute.crystal.toFixed(1)}/min crystal · limit {e.interval.capacity} · engine's ledger: <Ledger ledger={e.interval.engine} /></p>
           )}
-          <p className="font-mono text-[10px] text-muted-foreground">gained {e.gained.filter((g) => g.frontier.num !== "0").map((g) => `${g.name} ${g.frontier.text} (engine ${g.continuum?.text ?? "none"})`).join(", ") || "nothing"} · game {ms(e.cost.gameMs)} · observer added {ms(e.cost.hookMs)}</p>
+          <p className="font-mono text-[10px] text-muted-foreground">gained {e.gained.filter((g) => g.frontier.num !== "0").map((g) => `${g.name} ${g.frontier.text} (engine ${g.continuum?.text ?? "none"})`).join(", ") || "nothing"}{e.cost.gameMs !== null && ` · game ${ms(e.cost.gameMs)} · observer added ${ms(e.cost.hookMs)}`}</p>
         </div>
       ))}
       <p className="text-[10px] text-muted-foreground">Overhead: this panel's request {ms(requestMs)}, {requests} requests while open. Server medians: game action {ms(view.performance.gameMs?.median)}, observer hook {ms(view.performance.hookMs?.median)}, engine round trip {ms(view.performance.engineRoundTripMs?.median)}. Engine {view.engine.sha?.slice(0, 7) ?? "unknown"} · {OBSERVE_SCHEMA}</p>

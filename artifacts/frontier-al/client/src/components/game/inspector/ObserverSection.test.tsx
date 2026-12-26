@@ -46,6 +46,29 @@ describe("the observer section", () => {
     expect(html(ok(without))).toContain("no engine ledger");
     expect(html(ok(without))).not.toContain("made 150");
   });
+  const zero = quantity(rat(0n));
+  const jump = { iron: quantity(rat(27n, 2n)), fuel: zero, crystal: zero, food: zero, research: zero };
+  const off = observeRow("iron", rat(130n), rat(120n), BOUND, rat(0n));
+  const changed = { ...observeView().events[0], seq: 2, kind: "terms-changed" as const, label: "Plot changed: yield 1 to 1.2", verdict: "different" as const, firstDifference: true, jump };
+  const later = { ...observeView().events[0], seq: 3, kind: "clock-moved" as const, label: "Developer tool: 120 min passed", verdict: "different" as const };
+  const why = (h: string) => h.slice(h.indexOf('data-testid="why"'), h.indexOf("</div>", h.indexOf('data-testid="why"')));
+  it("says why at the top: the first differing event and what it moved on past time", () => {
+    const h = html(ok(observeView({ total: [off], verdict: "different", events: [changed, later] })));
+    for (const text of ["First difference", "Plot changed: yield 1 to 1.2", "iron +13.5", "already played"]) expect(why(h), text).toContain(text);
+    expect(h.indexOf('data-testid="why"')).toBeLessThan(h.indexOf("Frontier 130"));
+  });
+  it("names no cause it was not shown, and says nothing when the two agree", () => {
+    const h = html(ok(observeView({ total: [off], verdict: "different", events: [later] })));
+    expect(why(h)).toContain("cause is not identified");
+    expect(why(h)).not.toContain("already played");
+    expect(html(ok())).not.toContain('data-testid="why"');
+  });
+  it("does not time a developer clock jump with the wall clock", () => {
+    const h = html(ok(observeView({ events: [{ ...later, atMs: "1000", verdict: "equal" }] })));
+    expect(h).toContain("game time was skipped");
+    expect(h).not.toContain("0s at");
+    expect(h).not.toContain("not measured · observer");
+  });
   it("has plain words for every other state, with no result in any", () => {
     for (const [s, text] of [[{ kind: "loading" }, "Asking the observer"], [{ kind: "unwatched" }, "not watching this territory"], [{ kind: "unavailable", message: "down" }, "Observer unavailable: down"]] as const) {
       expect(html(s)).toContain(text);
