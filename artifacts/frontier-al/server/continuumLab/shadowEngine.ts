@@ -3,6 +3,7 @@
  * stdout, one JSON line each way. It is given no database address, no network port and no other environment.
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Fraction } from "@shared/continuumShadow";
@@ -30,7 +31,7 @@ export interface ShadowEngine {
 
 const TIMEOUT_MS = 10_000;
 
-export function createShadowEngine(dir: string | undefined, entry = "serve-lab.mjs"): ShadowEngine {
+export function createShadowEngine(dir: string | undefined): ShadowEngine {
   let child: ChildProcess | null = null;
   let sha: string | null = null;
   let reason: string | null = "The engine has not started yet.";
@@ -45,8 +46,8 @@ export function createShadowEngine(dir: string | undefined, entry = "serve-lab.m
   const start = (): Promise<void> => new Promise((resolve) => {
     sha = null;
     if (!dir) { reason = "No engine is configured (CONTINUUM_ENGINE_DIR is unset)."; return resolve(); }
-    const started = spawn(process.execPath, [join(dir, entry)], {
-      cwd: dir, stdio: ["pipe", "pipe", "ignore"], env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+    const started = spawn(process.execPath, [join(dir, "serve-lab.mjs")], {
+      cwd: tmpdir(), stdio: ["pipe", "pipe", "ignore"], env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
     });
     child = started;
     const current = () => child === started;
@@ -66,8 +67,10 @@ export function createShadowEngine(dir: string | undefined, entry = "serve-lab.m
         reason = pinned ? null : "The engine's source has uncommitted changes, so its version cannot be named.";
         return resolve();
       }
-      waiting.get(line.id)?.(line);
+      const answer = waiting.get(line.id);
+      if (typeof answer !== "function") return; // answered already, timed out, or never asked
       waiting.delete(line.id);
+      answer(line);
     });
   });
 
