@@ -138,7 +138,7 @@ export default function BattlePlannerPage() {
   if (gameLoading || !player) {
     return (
       <div className="flex items-center justify-center min-h-[400px] text-slate-400 text-xs">
-        {gameLoading ? "Loading battle planner…" : "Connect your wallet to access the battle planner."}
+        {gameLoading ? "Loading battle planner…" : <span>Connect your wallet to access the battle planner. <a href="/" className="underline text-cyan-300">Go to sign in</a></span>}
       </div>
     );
   }
