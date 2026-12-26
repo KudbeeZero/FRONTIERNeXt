@@ -92,6 +92,20 @@ function groundLayer(parcels: readonly LandParcel[], key: string, w: number, h: 
     xyz.set([Math.cos(p.lat * RAD) * Math.cos(p.lng * RAD), Math.cos(p.lat * RAD) * Math.sin(p.lng * RAD), Math.sin(p.lat * RAD)], i * 3);
     buckets[Math.min(rows - 1, Math.floor((p.lat + 90) / cell)) * cols + (Math.floor((p.lng + 180) / cell) % cols)].push(i);
   });
+  /** The plots that can be nearest to a point of one cell: looked up once per cell, not once per texel. */
+  const around = (row: number, col: number): Int32Array => {
+    // Meridians close up towards the poles, so look further along the row there: as far as its narrowest edge needs.
+    const narrow = Math.max(0.05, Math.cos(Math.max(Math.abs(row * cell - 90), Math.abs((row + 1) * cell - 90)) * RAD));
+    const found: number[] = [];
+    for (let reach = 1; !found.length && reach <= cols; reach *= 2) {
+      const wide = Math.min(cols / 2, Math.ceil(reach / narrow));
+      for (let r = Math.max(0, row - reach); r <= Math.min(rows - 1, row + reach); r++) {
+        for (let dx = -wide; dx <= (wide * 2 >= cols ? wide - 1 : wide); dx++) for (const i of buckets[r * cols + ((col + dx + cols) % cols)]) found.push(i);
+      }
+    }
+    return Int32Array.from(found);
+  };
+  let nearby: Int32Array[] = [], nearbyRow = -1;
   const rough = parcels.map((p) => ROUGH[p.biome] ?? 0.1);
   const nearest = new Int32Array(w * h).fill(-1), shade = new Uint8Array(w * h);
   const cos = Float64Array.from({ length: w }, (_, tx) => Math.cos((((tx + 0.5) / w) * 360 - 180) * RAD));
@@ -101,23 +115,14 @@ function groundLayer(parcels: readonly LandParcel[], key: string, w: number, h: 
     for (const end = Math.min(h, ty + BAND); ty < end; ty++) {
       const lat = 90 - ((ty + 0.5) / h) * 180, cl = Math.cos(lat * RAD), z = Math.sin(lat * RAD), v = ty / h;
       const row = Math.min(rows - 1, Math.floor((lat + 90) / cell));
+      if (row !== nearbyRow) { nearby = []; nearbyRow = row; }
       for (let tx = 0; tx < w; tx++) {
         const qx = cl * cos[tx], qy = cl * sin[tx], col = Math.floor((((tx + 0.5) / w) * 360) / cell);
-        // Meridians close up towards the poles, so look further along the row there.
+        const near = (nearby[col] ??= around(row, col));
         let best = -1, bestDot = -2;
-        for (let reach = 1; best < 0 && reach <= cols; reach *= 2) {
-          const wide = Math.min(cols / 2, Math.ceil(reach / Math.max(0.05, cl)));
-          for (let dy = -reach; dy <= reach; dy++) {
-            const r = row + dy;
-            if (r < 0 || r >= rows) continue;
-            for (let dx = -wide; dx <= wide; dx++) {
-              const bucket = buckets[r * cols + ((col + dx + cols) % cols)];
-              for (let n = 0; n < bucket.length; n++) {
-                const i = bucket[n], d = qx * xyz[i * 3] + qy * xyz[i * 3 + 1] + z * xyz[i * 3 + 2];
-                if (d > bestDot) { bestDot = d; best = i; }
-              }
-            }
-          }
+        for (let n = 0; n < near.length; n++) {
+          const i = near[n], d = qx * xyz[i * 3] + qy * xyz[i * 3 + 1] + z * xyz[i * 3 + 2];
+          if (d > bestDot) { bestDot = d; best = i; }
         }
         nearest[ty * w + tx] = best;
         if (best < 0) continue;

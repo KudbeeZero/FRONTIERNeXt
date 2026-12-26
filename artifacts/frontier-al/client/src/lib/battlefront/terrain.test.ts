@@ -28,6 +28,18 @@ describe("painting the planet by plot", () => {
     expect(near(texel(t, 10, -100), "forest")).toBe(true);
     expect(near(texel(t, -20, 80), "desert")).toBe(true);
   });
+  it("gives every texel its truly nearest plot, at the poles and across the date line too", () => {
+    const parcels = Array.from({ length: 2_000 }, (_, i) => plot(`p${i}`, Math.asin(1 - (2 * i + 1) / 2_000) * (180 / Math.PI), ((i * 137.50776) % 360) - 180));
+    const t = bakeTerritory(parcels, "me", 144, 72), rad = Math.PI / 180;
+    const at = parcels.map((p) => [Math.cos(p.lat * rad) * Math.cos(p.lng * rad), Math.cos(p.lat * rad) * Math.sin(p.lng * rad), Math.sin(p.lat * rad)]);
+    let wrong = 0;
+    for (let ty = 0; ty < 72; ty++) for (let tx = 0; tx < 144; tx++) {
+      const lat = (90 - (ty + 0.5) * 2.5) * rad, lng = ((tx + 0.5) * 2.5 - 180) * rad;
+      const dot = (c: number[]) => Math.cos(lat) * Math.cos(lng) * c[0] + Math.cos(lat) * Math.sin(lng) * c[1] + Math.sin(lat) * c[2];
+      if (dot(at[t.plot[ty * 144 + tx]]) < Math.max(...at.map(dot)) - 1e-12) wrong++;
+    }
+    expect(wrong).toBe(0);
+  }, 20_000);
   it("keeps terrain dim enough for holdings to stand out", () => {
     for (const biome of ["desert", "tundra", "plains"]) expect(Math.max(...toned(biome))).toBeLessThan(120);
   });
