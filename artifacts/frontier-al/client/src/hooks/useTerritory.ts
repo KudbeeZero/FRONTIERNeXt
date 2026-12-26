@@ -56,11 +56,13 @@ export function useTerritoryActions(playerId: string | undefined) {
       onSuccess,
     }),
     build: useMutation({
+      mutationKey: ["territory-action", "build"],
       mutationFn: (input: { parcelId: string; building: BuildingType; targetLevel: number }) =>
         post("/api/actions/territory/build", { playerId, ...input }),
       onSuccess,
     }),
     collect: useMutation({
+      mutationKey: ["territory-action", "collect"],
       mutationFn: (parcelId: string) =>
         post<{ moved: Record<string, number>; rewards?: { minerals?: Record<string, number>; lootBoxes?: number } }>("/api/actions/territory/collect", { playerId, parcelId }),
       onSuccess,

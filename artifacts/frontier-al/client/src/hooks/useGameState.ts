@@ -52,6 +52,7 @@ export function useOpenLootBox() {
 
 export function useUpgrade() {
   return useMutation({
+    mutationKey: ["territory-action", "yield-upgrade"],
     mutationFn: async (action: UpgradeAction) => {
       // Idempotency nonce — reuse the key the caller generated for THIS logical
       // action (stable across retries), or fall back to a fresh one. The server
