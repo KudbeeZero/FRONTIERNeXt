@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
+import { navigate } from "wouter/use-browser-location";
 import { CommandTable } from "@/components/game/battlefront/CommandTable";
 import { BattleTheatre } from "@/components/game/battlefront/BattleTheatre";
 import { useMediaQuery } from "@/lib/battlefront/useMediaQuery";
@@ -39,7 +40,6 @@ export default function BattlePlannerPage() {
   const battles: Battle[] = gameState?.battles ?? [];
 
   // Escape steps back: out of a watched battle, then out of the Battlefront. The launch countdown and dialogs keep their own.
-  const [, navigate] = useLocation();
   useEffect(() => {
     if (!desktop) return;
     const back = (e: KeyboardEvent) => {
@@ -49,7 +49,7 @@ export default function BattlePlannerPage() {
     };
     window.addEventListener("keydown", back);
     return () => window.removeEventListener("keydown", back);
-  }, [desktop, watching, navigate]);
+  }, [desktop, watching]);
 
   // Hydrate once from the saved draft (origin + target), then never overwrite user input.
   useEffect(() => {
