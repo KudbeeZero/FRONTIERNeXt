@@ -193,8 +193,8 @@ export function StageLabels({ attacker, defender, fortLevels, biome = "plains", 
     <div className="pointer-events-none absolute inset-0">
       <div className="absolute left-3 top-3">{plate(attacker, done && outcome === "defender_wins")}</div>
       <div className="absolute right-3 top-3 text-right">{plate(defender, done && outcome === "attacker_wins")}</div>
-      {fortLevels > 0 && <p className="absolute bottom-2 right-3 font-mono text-[11px] text-slate-200" data-testid="battle-stage-forts">fortifications L{fortLevels}</p>}
-      <p className="absolute bottom-2 left-3 font-mono text-[11px] uppercase tracking-widest text-slate-200">{biome}</p>
+      {fortLevels > 0 && <p className="absolute right-3 top-[7.25rem] font-mono text-[11px] text-slate-200" data-testid="battle-stage-forts">fortifications L{fortLevels}</p>}
+      <p className="absolute right-3 top-[6.25rem] font-mono text-[11px] uppercase tracking-widest text-slate-200">{biome}</p>
       {done && outcome && (
         <p className="absolute inset-x-0 top-20 text-center sm:top-5 font-display text-5xl font-bold tracking-[0.3em] drop-shadow-lg motion-safe:animate-in motion-safe:zoom-in-50" style={{ color: outcome === "attacker_wins" ? attacker.color : defender.color }}>
           {outcome === "attacker_wins" ? "BREAKTHROUGH" : "DEFENCE HELD"}
