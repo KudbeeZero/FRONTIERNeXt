@@ -205,6 +205,17 @@ describe("the hook", () => {
 });
 
 describe("verdicts", () => {
+  it("compares the totals again after an outage, and leaves the step that cannot be known missing", async () => {
+    const t = new ObservedTerritory(plotOf("a"), baseAt(0), 0), change = (n: number): CommittedChange => ({ transaction: String(n), parcelId: "a", atUs: String(n * 1_000_000), atSource: "commit", base: { before: baseAt(0), after: baseAt(0) }, plot: { before: plotOf("a", 79 + n), after: plotOf("a", 80 + n) }, receivedAt: n * 1000 });
+    const answer = async (qs: Question[], ok = true) => { for (const q of qs) q.done(ok ? await engine.ask(q.input) : { ok: false, reason: "No engine." }); };
+    await answer([t.begin()]); await answer(t.apply(change(1), null, 1), false); await answer(t.apply(change(2), null, 1));
+    const [, down, back] = t.events;
+    expect(down).toMatchObject({ verdict: "missing", missingReason: "No engine." });
+    expect(back.verdict).not.toBe("missing");
+    expect(back.missingReason).toBeNull();
+    expect(back.gained.map((g) => g.verdict)).toEqual(back.gained.map(() => "missing"));
+  });
+
   it("does not call a gap equal when only the unknown instant can explain it", () => {
     const one = rat(1n), tiny = rat(1n, 10n ** 12n), zero = rat(0n);
     expect(observeRow("iron", one, one, tiny, one).verdict).toBe("equal");

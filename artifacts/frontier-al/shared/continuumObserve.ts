@@ -58,11 +58,15 @@ export interface ObserveEvent {
   lagMs: number | null;
   kind: ObserveKind;
   label: string;
+  /**
+   * Over the totals since the comparison began, up to this event; not over `gained`. The two can differ: after an outage the
+   * totals can be compared again while the step cannot, and a difference can vanish when a store fills up.
+   */
   verdict: ObserveVerdict;
   missingReason: string | null;
   /** Set when this is the first event after which the two sides differ. */
   firstDifference: boolean;
-  /** What each side gave the player since the event before (stored plus collected). Empty while pending. */
+  /** What each side gave the player since the event before (stored plus collected). Empty while pending; `missing` when this event or the one before got no answer. */
   gained: ObserveRow[];
   /** What the game's stored amounts did at this instant, with no time passing. Not zero: a change was applied to past time. */
   jump: Record<TerritoryResource, Quantity> | null;
