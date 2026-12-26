@@ -19,7 +19,7 @@ export interface LocalPostgres {
   stop(): Promise<void>;
 }
 
-export async function startPostgres(options: { dataDir: string; port: number; password: string; database?: string }): Promise<LocalPostgres> {
+export async function startPostgres(options: { dataDir: string; port: number; password: string; database?: string; settings?: string[] }): Promise<LocalPostgres> {
   const database = options.database ?? "frontier";
   if (!/^[a-z][a-z0-9_]{0,62}$/.test(database)) throw new Error(`invalid database name: ${database}`);
   const server = new EmbeddedPostgres({
@@ -30,6 +30,8 @@ export async function startPostgres(options: { dataDir: string; port: number; pa
     persistent: true,
     // Windows would otherwise create a WIN1252 cluster that rejects the migrations.
     initdbFlags: ["--encoding=UTF8", "--locale=C"],
+    // Server settings such as "track_commit_timestamp=on"; none unless the caller asks.
+    postgresFlags: (options.settings ?? []).flatMap((setting) => ["-c", setting]),
     onLog: () => {},
     onError: (message) => console.error("[postgres]", String(message).trim()),
   });

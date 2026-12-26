@@ -38,6 +38,7 @@ async function main() {
     port: await freePort(),
     password: randomBytes(16).toString("hex"),
     database: `frontier_test_${randomBytes(4).toString("hex")}`,
+    settings: ["track_commit_timestamp=on"], // the observer uses commit times when the database keeps them
   });
   let code = 1;
   try {

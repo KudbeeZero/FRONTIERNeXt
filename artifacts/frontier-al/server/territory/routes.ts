@@ -5,6 +5,7 @@
  */
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
+import { getAuth } from "../auth";
 import { db } from "../db";
 import { BUILDING_TYPES } from "@shared/territory";
 import { FOCUSES, personaFor, type CommanderSession } from "@shared/commander";
@@ -61,7 +62,7 @@ function fail(res: Response, error: unknown) {
 export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   if (!db) return;
   // Unless CONTINUUM_OBSERVE=true on a local developer server, this is the plain store.
-  const store = withContinuumObserver(app, new DbTerritoryStore(db));
+  const store = withContinuumObserver(app, new DbTerritoryStore(db), (req) => getAuth(req)?.playerId ?? null);
 
   /** Ownership-checked handler. */
   const as = <T extends { playerId: string }>(

@@ -1,9 +1,10 @@
 /**
  * Where the Continuum observer is attached to the real game: around the one store that every territory change goes through.
- * Off (the default) the game gets its own store back and nothing else is loaded. On, each finished change is copied to the
- * observer after it was committed. The observer can neither delay, change nor fail a game action.
+ * Off (the default) the game gets its own store back and nothing else is loaded. On, what each finished action moved is copied
+ * to the observer after it was committed; the change itself is reported by the database (commitFeed.ts). A failing observer
+ * cannot fail a game action.
  */
-import type { Express, RequestHandler } from "express";
+import type { Express, Request, RequestHandler } from "express";
 import type { BaseState, Stock } from "@shared/territory";
 import { OBSERVE_API } from "@shared/continuumObserve";
 import { devToolsEnabled } from "../config/environment";
@@ -52,12 +53,12 @@ export function observeStore<S extends TerritoryStore>(store: S, sink: Sink): S 
 }
 
 /** Wraps the store and serves the read-only view. The observer and the engine adapter are loaded only here, only when enabled. */
-export function withContinuumObserver<S extends TerritoryStore>(app: Pick<Express, "use">, store: S): S {
+export function withContinuumObserver<S extends TerritoryStore>(app: Pick<Express, "use">, store: S, playerOf: (req: Request) => string | null): S {
   if (!observerEnabled()) return store;
   const early: Observation[] = [];
   let sink: Sink = (o) => void early.push(o);
   const ready = import("./observer").then(({ startObserver }) => {
-    const observer = startObserver({ read: () => store.allBases(), engineDir: process.env.CONTINUUM_ENGINE_DIR });
+    const observer = startObserver({ databaseUrl: process.env.DATABASE_URL, engineDir: process.env.CONTINUUM_ENGINE_DIR, playerOf });
     sink = observer.sink;
     early.splice(0).forEach(sink);
     console.log("[continuum-observe] watching the local game, read-only");

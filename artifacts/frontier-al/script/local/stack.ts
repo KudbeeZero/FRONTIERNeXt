@@ -417,7 +417,7 @@ async function main() {
 
   try {
     step("PostgreSQL");
-    postgres = await startPostgres({ dataDir: path.join(LOCAL, "pg"), port: PG_PORT, password: pgPassword });
+    postgres = await startPostgres({ dataDir: path.join(LOCAL, "pg"), port: PG_PORT, password: pgPassword, settings: process.env.CONTINUUM_OBSERVE === "true" ? ["track_commit_timestamp=on"] : [] });
     ok(`running on :${PG_PORT}`);
     const applied = await migrate(postgres.url);
     ok(applied.length ? `applied: ${applied.join(", ")}` : "schema up to date");

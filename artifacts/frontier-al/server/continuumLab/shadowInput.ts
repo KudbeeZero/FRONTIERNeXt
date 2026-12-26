@@ -52,7 +52,7 @@ export class EventLog {
       schema: "continuum-territory-input/3", t0Ms: String(this.t0), targetMs: String(target), ...this.first,
       stock: Object.fromEntries(TERRITORY_RESOURCES.map((r) => [r, this.opening ? toWire(this.opening.stock[r]) : zero])),
       reward: { progress: this.opening ? toWire(this.opening.progress) : zero, rollMs: toWire(rmul(meant(REWARD_ROLL_MINUTES), rat(60_000n))), progressCap: toWire(meant(REWARD_PROGRESS_CAP)) },
-      events: this.entries,
+      events: [...this.entries],
     };
   }
 }

@@ -53,9 +53,9 @@ describe("shadow mode gate", () => {
       if (/\.tsx?$/.test(f) && /from "[^"]*shadow(Routes|Session|Engine)"|import\("[^"]*shadow(Routes|Session|Engine)"\)/.test(readFileSync(p, "utf8"))) users.push(f);
     });
     walk(join(__dirname, "..")); walk(join(__dirname, "../../script"));
-    expect(users.filter((f) => !/^shadow|\.spec\.ts$/.test(f)).sort()).toEqual(["continuum-shadow.ts", "observedTerritory.ts", "observer.ts", "testReference.ts"]);
+    expect(users.filter((f) => !/^shadow|\.spec\.ts$/.test(f)).sort()).toEqual(["continuum-shadow.ts", "observedTerritory.ts", "observer.ts", "steadyEngine.ts", "testReference.ts"]);
     // The observer uses the engine process, never the synthetic session or its routes.
-    for (const f of ["observer.ts", "observedTerritory.ts", "observeHook.ts"]) expect(readFileSync(join(__dirname, f), "utf8")).not.toMatch(/shadow(Routes|Session)"/);
+    for (const f of ["observer.ts", "observedTerritory.ts", "observeHook.ts", "steadyEngine.ts", "commitFeed.ts"]) expect(readFileSync(join(__dirname, f), "utf8")).not.toMatch(/shadow(Routes|Session)"/);
   });
 });
 
