@@ -1,3 +1,4 @@
+import { recentBattles } from "@/lib/recentBattles";
 import { useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import { Swords, Clock, User, Bot, ChevronRight, AlertTriangle, CheckCircle2, TrendingDown, ShieldOff, Eye, Globe } from "lucide-react";
@@ -238,7 +239,7 @@ const BIOMES = [
 export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOnGlobe, onPlotSelect, onAttackTarget, equippedCommander, playerId, className }: WarRoomPanelProps) {
   const warNotices = useWarNotices(playerId);
   const activeBattles = battles.filter((b) => b.status === "pending");
-  const recentBattles = battles.filter((b) => b.status === "resolved").slice(0, 5);
+  const recent = recentBattles(battles, 5);
   const recentEvents = events.slice(0, 15);
 
   const [biomeFilter, setBiomeFilter] = useState<string>("all");
@@ -340,7 +341,7 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
         <TabsContent value="battles" className="flex-1 min-h-0 m-0 p-0">
           <ScrollArea className="h-full">
             <div className="p-4 space-y-3">
-              {activeBattles.length === 0 && recentBattles.length === 0 ? (
+              {activeBattles.length === 0 && recent.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   <AlertTriangle className="w-8 h-8 mx-auto mb-2 opacity-50" />
                   <p className="font-display uppercase tracking-wide">No Active Battles</p>
@@ -350,10 +351,10 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
                   {activeBattles.map((battle) => (
                     <BattleCard key={battle.id} battle={battle} players={players} onWatch={onWatchBattle} onViewOnGlobe={onViewOnGlobe} />
                   ))}
-                  {recentBattles.length > 0 && (
+                  {recent.length > 0 && (
                     <>
                       <p className="text-xs text-muted-foreground uppercase font-display tracking-wide pt-2">Recent</p>
-                      {recentBattles.map((battle) => (
+                      {recent.map((battle) => (
                         <BattleCard key={battle.id} battle={battle} players={players} onWatch={onWatchBattle} onViewOnGlobe={onViewOnGlobe} />
                       ))}
                     </>
