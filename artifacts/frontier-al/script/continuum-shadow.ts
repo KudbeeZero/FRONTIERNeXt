@@ -31,7 +31,7 @@ async function main() {
 
   const root = mkdtempSync(path.join(os.tmpdir(), "frontier-shadow-"));
   const postgres = await startPostgres({ dataDir: path.join(root, "pg"), port: await freePort(), password: randomBytes(16).toString("hex"), database: `frontier_shadow_${randomBytes(4).toString("hex")}` });
-  const engine = createShadowEngine(process.env.CONTINUUM_ENGINE_DIR, process.env.CONTINUUM_SHADOW_ENTRY);
+  const engine = createShadowEngine(process.env.CONTINUUM_ENGINE_DIR);
   let stopping = false;
   const stop = async (code: number) => { if (stopping) return; stopping = true; engine.stop(); await postgres.stop().catch(() => undefined); removeTempDir(root); process.exit(code); };
   process.on("SIGINT", () => void stop(0)).on("SIGTERM", () => void stop(0));

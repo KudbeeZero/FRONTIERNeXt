@@ -65,7 +65,6 @@
 | CONTINUUM_LAB_PORT | Local lab only: port of the standalone preview (`script/continuum-lab-preview.ts`, 127.0.0.1). Port 5000 is refused. | 5110 |
 | CONTINUUM_SHADOW | **Local research program, off by default.** Exactly `true` lets `script/continuum-shadow.ts` start: a synthetic territory on its own throwaway PostgreSQL, settled by the game's code and watched by the external engine. Also needs `CONTINUUM_LOCAL_LAB=true` and `APP_ENV=local`. The game server ignores it and has no such route. | unset |
 | CONTINUUM_SHADOW_QUIET | Shadow program only: number of quiet synthetic bases to add (0 to 20000), for measurements. | 0 |
-| CONTINUUM_SHADOW_ENTRY | Shadow program only: the engine's service file inside `CONTINUUM_ENGINE_DIR`. | `serve-lab.mjs` |
 | CONTINUUM_SHADOW_STOP_ON_STDIN | Shadow program only: `true` stops it cleanly when its standard input closes, for scripts that start it. | unset |
 | CONTINUUM_LAB_API | Local Vite only: where `/api/dev/continuum` is proxied, e.g. `http://127.0.0.1:5112`. | the game server |
 | CONTINUUM_ENGINE_DIR | Offline recorder only (`script/continuum-lab-record.ts`): folder of the external engine, outside the repository. The server never reads it. | unset (runs are UNAVAILABLE) |
