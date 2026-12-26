@@ -10,7 +10,7 @@ import type { Battle, Player, CommanderAvatar, LandParcel } from "@shared/schema
 import { COMMANDER_INFO } from "@shared/schema";
 import { BattleSequenceTimeline } from "./BattleSequenceTimeline";
 import { buildSequenceFromReplay, fortificationLevel } from "@/lib/battle/sequenceFromReplay";
-import { factionColor } from "@/lib/battle/factionColor";
+import { sideColors } from "@/lib/battlefront/sideColors";
 import { BattleStage } from "./battlefront/BattleStage";
 import { shouldPlayBattleCinematics } from "@/lib/battle/cinematicsEnabled";
 import { useVisualPrefs } from "@/hooks/useVisualPrefs";
@@ -125,6 +125,10 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
   const defender = players.find((p) => p.id === battle.defenderId);
   const attackerName = attacker?.name ?? "Attacker";
   const defenderName = defender?.name ?? "Defender";
+  const colors = sideColors(
+    sourceParcel?.effectiveFaction ?? attacker?.playerFactionId ?? attackerName,
+    targetParcel?.effectiveFaction ?? defender?.playerFactionId ?? defenderName,
+  );
 
   // Find which commander was used
   const usedCommander: CommanderAvatar | undefined = battle.commanderId
@@ -212,8 +216,8 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
             <div className="space-y-2" data-testid="battle-watch-live">
               <div className="h-56">
                 <BattleStage
-                  attacker={{ name: attackerName, color: factionColor(attackerName), power: battle.attackerPower }}
-                  defender={{ name: defenderName, color: factionColor(defenderName), power: battle.defenderPower }}
+                  attacker={{ name: attackerName, color: colors.attacker, power: battle.attackerPower }}
+                  defender={{ name: defenderName, color: colors.defender, power: battle.defenderPower }}
                   travel={progress / 100} beat={null} fortLevels={fortificationLevel(targetParcel?.improvements)} outcome={null}
                 />
               </div>

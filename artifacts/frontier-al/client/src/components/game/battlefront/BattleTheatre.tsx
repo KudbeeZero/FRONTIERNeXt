@@ -10,9 +10,10 @@ import { serverNow } from "@/lib/serverClock";
 import { useToast } from "@/hooks/use-toast";
 import { useCollectAll } from "@/hooks/useGameState";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-import { factionColor } from "@/lib/battle/factionColor";
 import { buildSequenceFromReplay, fortificationLevel, type ReplayRecordLike } from "@/lib/battle/sequenceFromReplay";
-import { defenderOptions, haulText, plunder } from "@/lib/battlefront/situation";
+import { defenderOptions, haulText, plunder, withIntel } from "@/lib/battlefront/situation";
+import { sideColors } from "@/lib/battlefront/sideColors";
+import { useTargetIntel } from "@/lib/battlefront/useTargetIntel";
 import { debriefFor, pendingState, sideOf, type ReplayFacts } from "@/lib/battlefront/timeline";
 import { Button } from "@/components/ui/button";
 import type { Battle, LandParcel, Player } from "@shared/schema";
@@ -74,7 +75,10 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
   const collect = useCollectAll();
   const { toast } = useToast();
   const debrief = replay.data && over ? debriefFor(replay.data, battle, viewer.id) : null;
-  const stored = target ? plunder(target) : null;
+  const intel = useTargetIntel();
+  const stored = target ? plunder(withIntel(target, viewer.id, intel)) : null;
+  const factionOf = (id: string | null | undefined, plot: LandParcel | undefined) => plot?.effectiveFaction ?? players.find((p) => p.id === id)?.playerFactionId ?? nameOf(id);
+  const colors = sideColors(factionOf(battle.attackerId, source), factionOf(battle.defenderId, target));
   // Until the playback ends the stage shows the powers stored at launch; after it, the recorded ones, roll included.
   const recorded = over ? replay.data : undefined;
 
@@ -86,8 +90,8 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
       </div>
       <div className="min-h-0 flex-1 p-3">
         <BattleStage
-          attacker={{ name: attackerName, color: factionColor(attackerName), power: recorded?.attackerPower ?? battle.attackerPower }}
-          defender={{ name: defenderName, color: factionColor(defenderName), power: recorded?.defenderPower ?? battle.defenderPower }}
+          attacker={{ name: attackerName, color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
+          defender={{ name: defenderName, color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
           travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(target?.improvements)} outcome={sequence?.outcome ?? null}
         />
       </div>
@@ -145,7 +149,7 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
               <Row label="Committed by the attacker" value={`${battle.troopsCommitted} troops · ${battle.resourcesBurned.iron} iron · ${battle.resourcesBurned.fuel} fuel${battle.crystalBurned ? ` · ${battle.crystalBurned} crystal` : ""}`} />
               <Row label="Taken from the plot" value={haulText(debrief.spoils) || "nothing"} />
               {debrief.influenceDamage !== null && <Row label="Influence damage" value={debrief.influenceDamage} />}
-              {replay.data!.outcome === "attacker_wins" && <p className="mt-1 text-muted-foreground">The plot keeps its owner. Its defence level was halved, and the owner's plots within about 5 degrees lose 1 defence.</p>}
+              {replay.data!.outcome === "attacker_wins" && <p className="mt-1 text-muted-foreground">The plot keeps its owner. Its defence level was halved, never below 1, and the owner's plots within about 5 degrees lose 1 defence.</p>}
               {side === "defender" && (viewer.attackCooldownUntil ?? 0) > clock && <p className="text-amber-300">Current attack cooldown: {formatCountdown(viewer.attackCooldownUntil! - clock)}</p>}
               {side === "defender" && (viewer.moraleDebuffUntil ?? 0) > clock && <p className="text-amber-300">Current morale penalty: {formatCountdown(viewer.moraleDebuffUntil! - clock)}</p>}
             </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LandParcel } from "@shared/schema";
-import { consequences, defenderOptions, haulText, influenceDamage, plunder } from "./situation";
+import { consequences, defenderOptions, haulText, influenceDamage, plunder, withIntel } from "./situation";
 
 const parcel = (over: Partial<LandParcel> = {}) => ({
   id: "t", plotId: 7, lat: 0, lng: 0, ownerId: "d", defenseLevel: 5, influence: 100, ironStored: 101, fuelStored: 9, crystalStored: 0, improvements: [], ...over,
@@ -28,7 +28,7 @@ describe("what a battle would cost and change", () => {
   it("says unknown where the plot's figures were not sent", () => {
     const bare = parcel({ ironStored: undefined, fuelStored: undefined, crystalStored: undefined, improvements: undefined, defenseLevel: undefined, influence: undefined });
     expect(consequences(bare, [bare])).toMatchObject({ haul: null, defenseAfter: null, influenceAfter: null, influenceDamage: null });
-    expect(haulText(plunder(bare))).toBe("unknown");
+    expect(haulText(plunder(bare))).toBe("hidden");
     expect(options(bare).map((o) => o.kind)).toEqual(["fortify", "counter"]);
     expect(JSON.stringify(options(bare))).not.toContain("NaN");
   });
@@ -49,5 +49,15 @@ describe("what a battle would cost and change", () => {
   it("offers nothing to anyone but the defender of a running battle", () => {
     expect(defenderOptions(parcel(), { id: "someone" }, battle, 1_000)).toEqual([]);
     expect(defenderOptions(parcel(), { id: "d" }, battle, 600_000)).toEqual([]);
+  });
+  // The server sends a rival's stores as 0 (server/stateScope.ts): that 0 is not a figure.
+  it("never reads a rival's stores from game state", () => {
+    const rival = parcel({ ironStored: 0, fuelStored: 0, crystalStored: 0 });
+    expect(haulText(plunder(withIntel(rival, "me", [])))).toBe("hidden");
+    const listed = withIntel(rival, "me", [{ id: "t", ironStored: 500, fuelStored: 300, crystalStored: 101 }]);
+    expect(plunder(listed)).toEqual({ iron: 150, fuel: 90, crystal: 30 });
+  });
+  it("reads the viewer's own stores from game state", () => {
+    expect(plunder(withIntel(parcel(), "d", []))).toEqual({ iron: 30, fuel: 2, crystal: 0 });
   });
 });

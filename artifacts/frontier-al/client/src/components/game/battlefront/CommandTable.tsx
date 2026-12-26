@@ -8,7 +8,8 @@ import { buildForecastRequest, forecastFactors, forecastSummary, serverErrorText
 import { computeAttackCost, evaluateCommanders, formatDistanceLabel, isAffordable, isLaunchEnabled, LAUNCH_STATE_LABEL, maxTroopsFor, resolveLaunchState, sphereDistance } from "@/lib/battlePlanner";
 import { attackReadiness, requestCommanderNaming, usePersonalCommander } from "@/lib/personalCommander";
 import { commanderRestNotice } from "@/lib/commanderRest";
-import { consequences, fortLevels, haulText } from "@/lib/battlefront/situation";
+import { consequences, fortLevels, haulText, withIntel } from "@/lib/battlefront/situation";
+import { useTargetIntel } from "@/lib/battlefront/useTargetIntel";
 import { pendingState } from "@/lib/battlefront/timeline";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -92,7 +93,9 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
     queryFn: async ({ signal }) => (await apiRequest("POST", "/api/battle/forecast", JSON.parse(asked), { signal })).json(),
   });
   const current = asked === key && body ? forecast.data : undefined;
-  const outcome = target ? consequences(target, allParcels) : null;
+  const intel = useTargetIntel();
+  const known = target ? withIntel(target, player.id, intel) : null;
+  const outcome = known ? consequences(known, allParcels) : null;
 
   const pick = (p: LandParcel) => (p.ownerId === player.id ? onSourceParcelChange(p.id) : onSelectTarget(p.id));
   const countdown = useLaunchCountdown(() => {});
@@ -126,7 +129,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
               <Fact label="Defence level" value={target.defenseLevel ?? "unknown"} />
               <Fact label="Fortification levels" value={fortLevels(target) ?? "unknown"} />
               <Fact label="Influence" value={target.influence ?? "unknown"} />
-              <Fact label="Stored there now" value={haulText(target.ironStored == null ? null : { iron: Math.floor(target.ironStored), fuel: Math.floor(target.fuelStored), crystal: Math.floor(target.crystalStored) }) || "nothing"} />
+              <Fact label="Stored there now" value={haulText(known?.ironStored == null ? null : { iron: Math.floor(known.ironStored), fuel: Math.floor(known.fuelStored), crystal: Math.floor(known.crystalStored) }) || "nothing"} />
               {origin && <Fact label="Distance" value={formatDistanceLabel(sphereDistance(origin.lat, origin.lng, target.lat, target.lng))} />}
               {target.activeBattleId && <p className="mt-2 text-amber-300">A battle is already being fought here.</p>}
             </div>

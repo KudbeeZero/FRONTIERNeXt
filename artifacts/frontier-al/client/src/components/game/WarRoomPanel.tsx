@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { navigate } from "wouter/use-browser-location";
 import { Swords, Clock, User, Bot, ChevronRight, AlertTriangle, CheckCircle2, TrendingDown, ShieldOff, Eye, Globe } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -285,6 +286,15 @@ export function WarRoomPanel({ battles, events, players, onWatchBattle, onViewOn
             </Badge>
           )}
         </div>
+        {/* The plot selected in the game is already in the planner draft (GameLayout), so it opens there. */}
+        <a
+          href="/battle-planner"
+          onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); navigate("/battle-planner"); }}
+          className="hidden mt-3 h-10 items-center justify-center gap-2 rounded-md bg-destructive font-display text-sm uppercase tracking-[0.2em] text-destructive-foreground hover:bg-destructive/85 lg:flex"
+          data-testid="warroom-open-battlefront"
+        >
+          <Swords className="h-4 w-4" />Open Battlefront
+        </a>
         {equippedCommander && (
           <div className="mt-3 max-w-sm rounded-lg border border-cyan-300/15 bg-cyan-300/[.035] px-2.5 py-2">
             <CommanderIdentityMark commander={equippedCommander} equipped />

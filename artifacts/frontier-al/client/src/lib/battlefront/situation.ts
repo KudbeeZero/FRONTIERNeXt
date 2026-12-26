@@ -14,12 +14,22 @@ export const fortLevels = (p: LandParcel): number | null => p.improvements?.filt
 export const influenceDamage = (p: LandParcel): number | null => (p.improvements ? damageTo(p.improvements) : null);
 export type Haul = Stock;
 const stock = (p: LandParcel): Stock | null => (p.ironStored == null || p.fuelStored == null || p.crystalStored == null ? null : { iron: p.ironStored, fuel: p.fuelStored, crystal: p.crystalStored });
+export type StoreIntel = { id: string; ironStored: number; fuelStored: number; crystalStored: number };
+/**
+ * The plot with only the stores this viewer may know. Game state carries a rival's stores as 0 (server/stateScope.ts),
+ * so those come from the target intel list, or are left out.
+ */
+export function withIntel(p: LandParcel, viewerId: string, intel: readonly StoreIntel[]): LandParcel {
+  if (p.ownerId === viewerId) return p;
+  const row = intel.find((r) => r.id === p.id);
+  return { ...p, ironStored: row?.ironStored, fuelStored: row?.fuelStored, crystalStored: row?.crystalStored } as LandParcel;
+}
 export function plunder(p: LandParcel): Haul | null {
   const held = stock(p);
   return held && pillageOf(held);
 }
 /** "" when there is nothing to take. */
-export const haulText = (h: Haul | null) => (h ? (["iron", "fuel", "crystal"] as const).filter((r) => h[r] > 0).map((r) => `${h[r]} ${r}`).join(", ") : "unknown");
+export const haulText = (h: Haul | null) => (h ? (["iron", "fuel", "crystal"] as const).filter((r) => h[r] > 0).map((r) => `${h[r]} ${r}`).join(", ") : "hidden");
 
 /** If the attacker wins, on today's figures. Ownership never changes. */
 export function consequences(target: LandParcel, parcels: readonly LandParcel[]) {
