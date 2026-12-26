@@ -11,12 +11,12 @@ import { collectSummary } from "@/lib/collectSummary";
 import { territoryUi, useTerritoryUi } from "@/lib/territoryUi";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { cn } from "@/lib/utils";
 import { TacticalTerminal } from "../TacticalTerminal";
 import { QuickCommand } from "../commander/QuickCommand";
 import { WelcomeBackBriefing } from "../commander/WelcomeBackBriefing";
 import { DevPanel, useDevTools } from "../dev/DevPanel";
 import { TerritoryPanel } from "./TerritoryPanel";
+import { HudButton } from "./HudButton";
 
 // Developer inspector: only in a build made with the flag. A server without the observer answers 404 and it stays hidden.
 const ContinuumInspector = import.meta.env.VITE_CONTINUUM_INSPECTOR === "true" ? lazy(() => import("../inspector/ContinuumInspector")) : null;
@@ -47,6 +47,7 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [quickOpen, setQuickOpen] = useState(false);
+  const [inspectorSlot, setInspectorSlot] = useState<HTMLElement | null>(null);
 
   if (!playerId) return null;
 
@@ -139,6 +140,7 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
               <Wrench className="h-4 w-4" />
             </HudButton>
           )}
+          {ContinuumInspector && <span ref={setInspectorSlot} className="contents" />}
         </nav>,
         document.body,
       )}
@@ -176,42 +178,14 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
       {ui.dev && dev.data && <DevPanel playerId={playerId} />}
       {ContinuumInspector && (
         <Suspense fallback={null}>
-          <ContinuumInspector overview={overview} selectedParcelId={ui.base?.parcelId ?? selected?.id ?? null} />
+          <ContinuumInspector
+            overview={overview}
+            selectedParcelId={ui.base?.parcelId ?? selected?.id ?? null}
+            // On a phone BASE covers the whole button row, so there the button floats above it.
+            slot={isMobile && ui.base ? null : inspectorSlot}
+          />
         </Suspense>
       )}
     </>
-  );
-}
-
-function HudButton({
-  label,
-  active,
-  attention,
-  onClick,
-  testid,
-  children,
-}: {
-  label: string;
-  active: boolean;
-  attention?: boolean;
-  onClick: () => void;
-  testid: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-testid={testid}
-      aria-pressed={active}
-      className={cn(
-        "flex h-10 items-center gap-1.5 rounded-full border bg-card/95 px-3 font-display text-[11px] uppercase tracking-wider shadow-lg backdrop-blur",
-        active ? "border-cyan-400 text-cyan-200" : "border-border text-foreground hover:border-cyan-500/60",
-        attention && "animate-pulse border-amber-400 text-amber-300",
-      )}
-    >
-      {children}
-      {label}
-    </button>
   );
 }

@@ -14,7 +14,9 @@ function honest(r: ObserveRow): boolean {
   if (rounding.n < 0n || rounding.n * 1000n >= rounding.d) return false;
   return r.verdict === observeRow(r.name, fromWire(r.frontier), r.continuum ? fromWire(r.continuum) : null, rounding, fromWire(r.timingBound)).verdict;
 }
-const honestEvent = (e: ObserveEvent) => e.gained.every(honest) && (e.verdict === "pending" || worstObserved([e.verdict, ...e.gained.map((g) => g.verdict)]) === e.verdict);
+// Each gain is checked on its own. It is not held against the event's verdict: that one is about the totals since watching
+// began, a gain only about the step since the event before, and the two may rightly differ.
+const honestEvent = (e: ObserveEvent) => e.gained.every(honest);
 
 export function readView(body: unknown): ObserveView | null {
   try {

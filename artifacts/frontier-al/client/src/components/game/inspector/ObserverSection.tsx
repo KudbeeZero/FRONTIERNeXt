@@ -21,6 +21,8 @@ const time = (ms: string | number) => new Date(Number(ms)).toLocaleTimeString();
 /** Local time with all six decimals the database gave. */
 const micro = (us: string) => { const d = new Date(Number(BigInt(us) / 1000n)); return `${[d.getHours(), d.getMinutes(), d.getSeconds()].map((x) => String(x).padStart(2, "0")).join(":")}.${us.padStart(6, "0").slice(-6)}`; };
 const ms = (x: number | null | undefined) => (x == null ? "not measured" : `${Number.isInteger(x) ? x : x.toFixed(1)} ms`);
+/** A server reason that is about to be followed by the panel's own full stop. */
+const clause = (s: string) => s.replace(/\.+$/, "");
 const signed = (q: { num: string; text: string }) => `${q.num.startsWith("-") ? "" : "+"}${q.text}`;
 const nonZero = (amounts: Record<string, { num: string; text: string }>) => TERRITORY_RESOURCES.filter((r) => amounts[r] && amounts[r].num !== "0");
 const lasted = (from: string, to: string) => { const s = Math.max(0, Math.round((Number(to) - Number(from)) / 1000)); return s < 90 ? `${s}s` : s < 5_400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
@@ -81,7 +83,7 @@ export function ObserverSection({ state }: { state: ObserverState }) {
       loading: "Asking the observer…", unwatched: "The observer is not watching this territory yet. It starts when the game changes it.",
       "signed-out": "Sign in to the game to see the observer.", forbidden: "This territory is not yours, so the observer does not show it.",
     };
-    return <p data-testid="observer" className="rounded border border-amber-500/60 p-2 text-amber-200">{state.kind === "unavailable" ? `Observer unavailable: ${state.message}. The game is unaffected; nothing is being compared.` : words[state.kind]}</p>;
+    return <p data-testid="observer" className="rounded border border-amber-500/60 p-2 text-amber-200">{state.kind === "unavailable" ? `Observer unavailable: ${clause(state.message)}. The game is unaffected; nothing is being compared.` : words[state.kind]}</p>;
   }
   const { view, events, ageMs, requestMs, requests, problem } = state;
   const stale = view.stale || ageMs > STALE_MS || !!problem;
@@ -97,9 +99,9 @@ export function ObserverSection({ state }: { state: ObserverState }) {
       {view.source === "synthetic-fixture" && <p className="rounded border border-amber-500 p-2 font-bold text-amber-200">SYNTHETIC FIXTURE: not a game run and not an engine result.</p>}
       <p className="flex flex-wrap items-center gap-2">Frontier and Continuum: <Badge verdict={shown(current(view.verdict))} /><span className="text-muted-foreground">evidence: {view.source === "live-local-game" ? "live local game" : "synthetic"} · version {view.version}</span></p>
       {!!unexplained.length && <p data-testid="unexplained" className="rounded border-2 border-red-500 p-2 font-bold text-red-300">UNEXPLAINED CHANGE: {unexplained.slice(-3).map((e) => `${e.label} (${time(e.atMs)})`).join("; ")}. Neither the game's rule nor a reported action accounts for it.</p>}
-      {stale && <p className="text-amber-300">Stale: {problem ?? view.missingReason ?? (view.stale ? "the server reports its comparison is old" : `no answer for ${Math.round(ageMs / 1000)} s`)}. Showing the last finished comparison.</p>}
+      {stale && <p className="text-amber-300">Stale: {clause(problem ?? view.missingReason ?? (view.stale ? "the server reports its comparison is old" : `no answer for ${Math.round(ageMs / 1000)} s`))}. Showing the last finished comparison.</p>}
       {!stale && view.missingReason && <p className="text-amber-300">No answer: {view.missingReason}</p>}
-      {!view.engine.connected && <p className="text-amber-300">Engine not connected: {view.engine.reason ?? "no reason given"}.</p>}
+      {!view.engine.connected && <p className="text-amber-300">Engine not connected: {clause(view.engine.reason ?? "no reason given")}.</p>}
       {view.verdict === "timing" && <p className="text-amber-300">Timing: further apart than rounding, but within what the uncertainty listed below can explain.</p>}
       {usable && (view.verdict === "different" || view.verdict === "timing") && <Why events={events} />}
       {view.gap && <p className="text-amber-300">The comparison started again: {view.gap}</p>}
@@ -127,7 +129,7 @@ export function ObserverSection({ state }: { state: ObserverState }) {
             <Terms {...e.terms} />
             {e.interval && <p>{e.kind === "clock-moved" ? "Developer tool: game time was skipped," : lasted(e.interval.fromMs, e.atMs)} at {e.interval.ratesPerMinute.iron.toFixed(1)}/min iron, {e.interval.ratesPerMinute.crystal.toFixed(1)}/min crystal · limit {e.interval.capacity} · engine's ledger: <Ledger ledger={e.interval.engine} /></p>}
             <p className="text-muted-foreground">
-              {e.verdict === "pending" ? "gained: not compared yet" : `gained ${e.gained.filter((g) => g.frontier.num !== "0").map((g) => `${g.name} ${g.frontier.text} (engine ${g.continuum?.text ?? "none"})`).join(", ") || "nothing"}`}
+              {e.verdict === "pending" ? "gained: not compared yet" : !e.missingReason && e.gained.some((g) => !g.continuum) ? "gained: this step cannot be compared: the event before had no answer" : `gained ${e.gained.filter((g) => g.frontier.num !== "0").map((g) => `${g.name} ${g.frontier.text} (engine ${g.continuum?.text ?? "none"})`).join(", ") || "nothing"}`}
               {e.cost.gameMs !== null && ` · game ${ms(e.cost.gameMs)} · observer added ${ms(e.cost.hookMs)}`}
             </p>
           </div>

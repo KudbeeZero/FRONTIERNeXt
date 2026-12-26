@@ -35,6 +35,14 @@ describe("the observer client", () => {
     expect(merged.map((x) => [x.seq, x.verdict])).toEqual([[1, "equal"], [2, "equal"], [3, "equal"]]);
     expect(mergeEvents([], Array.from({ length: 250 }, (_, i) => e(i + 1)))).toHaveLength(200);
   });
+  // An event's verdict is about the totals up to it; `gained` is only the step since the event before.
+  it("keeps an event whose step differs from its own verdict, in both directions seen", () => {
+    const unknown = observeRow("iron", rat(125n), null, rat(1n, 10n ** 9n), rat(0n));
+    expect(readView(observeView({ events: [observeEvent({ gained: [unknown], verdict: "rounding" })] }))).not.toBeNull();
+    const off = observeRow("iron", rat(130n), rat(120n), rat(1n, 10n ** 9n), rat(0n));
+    expect(readView(observeView({ events: [observeEvent({ gained: [off], verdict: "equal" })] }))).not.toBeNull();
+    expect(readView(observeView({ events: [observeEvent({ gained: [{ ...off, verdict: "equal" }], verdict: "equal" })] }))).toBeNull();
+  });
   it("rejects an answer that claims better agreement than its numbers", () => {
     const good = observeView();
     expect(readView(good)).not.toBeNull();
@@ -42,7 +50,6 @@ describe("the observer client", () => {
     expect(readView({ ...good, total: [{ ...row, verdict: "equal" }] })).toBeNull();
     expect(readView({ ...good, total: [row], verdict: "equal" })).toBeNull();
     expect(readView({ ...good, total: [row], verdict: "different" })).not.toBeNull();
-    expect(readView({ ...good, events: [observeEvent({ gained: [row], verdict: "equal" })] })).toBeNull();
     expect(readView({ ...good, schema: "continuum-observe/1" })).toBeNull();
   });
 });
