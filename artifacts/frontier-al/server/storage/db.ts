@@ -82,7 +82,7 @@ import {
   type ContestedPlot,
 } from "../engine/ai/reconquest.js";
 import { INFLUENCE_YIELD_THRESHOLD } from "../engine/battle/tuning.js";
-import { defenderPenalty, influenceDamage, pillageOf } from "@shared/battlefront";
+import { defenceAfterStrike, defenderPenalty, influenceDamage, pillageOf } from "@shared/battlefront";
 import { eq, and, or, desc, lt, gt, gte, sql, sum, isNull, inArray } from "drizzle-orm";
 import { db } from "../db";
 import {
@@ -1932,15 +1932,15 @@ export class DbStorage implements IStorage {
 
       if (action.attackType === "orbital_strike") {
         const defReduction = Math.floor(target.defenseLevel * 0.5);
-        targetUpdates.defenseLevel = Math.max(1, target.defenseLevel - defReduction);
+        targetUpdates.defenseLevel = defenceAfterStrike(action.attackType, target.defenseLevel);
         baseDamage += defReduction * 5;
         effectDescription = `Orbital Strike reduced defense by ${defReduction}`;
       } else if (action.attackType === "emp_blast") {
-        targetUpdates.defenseLevel = Math.max(1, target.defenseLevel - 2);
+        targetUpdates.defenseLevel = defenceAfterStrike(action.attackType, target.defenseLevel);
         (targetUpdates as any).empDebuffUntil = Date.now() + 10 * 60 * 1000;
         effectDescription = "EMP disabled turrets and shields — defense –2 for 10 min";
       } else if (action.attackType === "siege_barrage") {
-        targetUpdates.defenseLevel = Math.max(1, target.defenseLevel - 1);
+        targetUpdates.defenseLevel = defenceAfterStrike(action.attackType, target.defenseLevel);
         // Splash nearby — fetch candidate enemy parcels, then filter by
         // sphereDistance in application code to find true neighbours.
         const allNearby = await tx.select().from(parcelsTable)
