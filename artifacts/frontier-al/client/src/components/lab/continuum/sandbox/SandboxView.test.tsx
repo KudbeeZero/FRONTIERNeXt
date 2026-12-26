@@ -185,6 +185,11 @@ describe("the guided tour and the comparison", () => {
     for (const text of ["workload-2b3260e", "Recorded by the lead", "one machine", "not independently checked", "No conclusion", "37–39 ms", "10–13 ms", "41–48 ms", "50–68 ms", "Map sharing", "Engine cost"]) expect(rec, text).toContain(text);
     expect(rec).not.toContain("timing-f0b25fd");
   });
+  it("counts one step and one event in the singular", () => {
+    const h = renderToStaticMarkup(createElement(Compare, { seen: { quiet: testView() } }));
+    expect(h).toContain("1 step ended different");
+    expect(h).not.toContain("1 steps");
+  });
   it("never counts a fixture as a recording", () => {
     const h = renderToStaticMarkup(createElement(Compare, { seen: { quiet: testView({ sessionId: "fixture:preview" }) } }));
     expect(h).not.toContain('data-verdict="equal"');

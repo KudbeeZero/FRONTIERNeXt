@@ -19,7 +19,7 @@ export function Compare({ seen }: { seen: Partial<Record<ShadowScenario, ShadowV
               <>
                 <p><Badge verdict={shownVerdict(v)} /></p>
                 <p>{v.steps.filter((x) => !x.refused).length} events over {elapsed(Number(v.nowMs) - Number(v.startedAtMs)).slice(1)}</p>
-                <p>{v.steps.filter((x) => x.verdict === "different").length} steps ended different</p>
+                <p>{v.steps.filter((x) => x.verdict === "different").length} step{v.steps.filter((x) => x.verdict === "different").length === 1 ? "" : "s"} ended different</p>
                 <p>iron lost to a full store: {v.ledger.find((l) => l.resource === "iron")?.overflow.text ?? "no ledger"}</p>
               </>
             ) : cost ? (
