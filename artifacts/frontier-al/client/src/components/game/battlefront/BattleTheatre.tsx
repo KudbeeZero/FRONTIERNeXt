@@ -130,7 +130,7 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
               <div className="my-1 h-1.5 overflow-hidden rounded bg-muted"><div className="h-full bg-red-400" style={{ width: `${live.progress * 100}%` }} /></div>
               <p className="text-muted-foreground">Result fixed at launch, revealed when the clock runs out.</p>
             </div>
-            <div className={`${card} absolute left-3 top-20 max-h-[40%] w-64 overflow-y-auto`}>
+            <div className={`${card} absolute left-3 top-28 max-h-[40%] w-64 overflow-y-auto`}>
               <Row label="Committed" value={committed} />
               {briefing && <><p className="pt-2 font-display uppercase tracking-wide text-muted-foreground">As it happens</p><Timeline events={briefing.events} startTs={briefing.startTs} /></>}
             </div>
