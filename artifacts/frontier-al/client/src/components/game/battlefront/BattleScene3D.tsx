@@ -329,7 +329,14 @@ function Director({ live }: { live: Live }) {
   return null;
 }
 
-export default function BattleScene3D(props: BattleStageProps) {
+/** Reports once a frame has actually been rendered: the callback of the second frame runs after the first render. */
+function Drawn({ onDrawn }: { onDrawn?: () => void }) {
+  const frames = useRef(0);
+  useFrame(() => { if (++frames.current === 2) onDrawn?.(); });
+  return null;
+}
+
+export default function BattleScene3D(props: BattleStageProps & { onDrawn?: () => void }) {
   const { attacker, defender, biome = "plains", improvements, troops = 1, outcome, beat } = props;
   const done = beat === "resolve" || beat === "aftermath";
   const live = useRef({ ...props, lost: false, held: false });
@@ -358,6 +365,7 @@ export default function BattleScene3D(props: BattleStageProps) {
       <Craft live={live} color={attacker.color} troops={troops} />
       <Effects live={live} />
       <Director live={live} />
+      <Drawn onDrawn={props.onDrawn} />
     </Canvas>
   );
 }

@@ -75,6 +75,14 @@ describe("what comes next", () => {
   });
 });
 
+describe("a move that is blocked", () => {
+  const move = (blockers: Extract<NextAction, { blockers: unknown }>["blockers"]) => button(<NextMovesView next={[{ id: "raid_again", parcelId: "p", plotId: 7, readyAt: null, blockers } as NextAction]} now={0} busy={false} onBuild={none} onTarget={none} onPlanet={none} />, /Raid plot/);
+  it("does not look like the thing to press", () => {
+    expect(move(["commander_locked"])).toContain('data-blocked="true"');
+    expect(move([])).not.toContain("data-blocked");
+  });
+});
+
 describe("the live timeline", () => {
   const events: BattleEvent[] = [{ at: 61_000, kind: "built", by: "defender", text: "Bo built a turret" }];
   it("lists recorded events with their time into the battle", () => {

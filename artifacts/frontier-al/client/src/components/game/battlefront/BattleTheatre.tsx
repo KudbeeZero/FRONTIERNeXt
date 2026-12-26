@@ -60,15 +60,18 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
+  // Held until the stage has a picture; the timeout keeps a scene that never reports from holding it for good.
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setDrawn(true), 5_000); return () => clearTimeout(t); }, []);
   const length = sequence?.durationMs ?? 0;
   const at = still ? length : Math.min(elapsed, length);
   const over = !!sequence && at >= length;
   useEffect(() => { setElapsed(0); setPlaying(true); }, [battle.id]);
   useEffect(() => {
-    if (!sequence || !playing || over) return;
+    if (!sequence || !playing || over || !drawn) return;
     let last = performance.now(), frame = requestAnimationFrame(function step(now) { setElapsed((e) => e + (now - last) * speed); last = now; frame = requestAnimationFrame(step); });
     return () => cancelAnimationFrame(frame);
-  }, [sequence, playing, speed, over]);
+  }, [sequence, playing, speed, over, drawn]);
 
   const beat = sequence ? [...sequence.beats].reverse().find((b) => at >= b.startMs) ?? sequence.beats[0] : null;
   const transit = sequence?.beats.find((b) => b.kind === "transit");
@@ -77,9 +80,9 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
 
   const sound = useVisualPrefs().battleSound;
   useEffect(() => {
-    const cue = sound && playing && !over && beat ? beatSound(beat.kind) : null;
+    const cue = sound && drawn && playing && !over && beat ? beatSound(beat.kind) : null;
     if (cue) playBeatSpec(cue);
-  }, [beat?.kind, sound]);
+  }, [beat?.kind, sound, drawn]);
 
   const build = useBuild();
   const toPlanet = () => navigate("/game");
@@ -115,6 +118,7 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-1">
           <BattleView
+            onReady={() => setDrawn(true)}
             attacker={{ name: attackerName, role: side === "attacker" ? "Attacker · you" : "Attacker", color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
             defender={{ name: defenderName, role: side === "defender" ? "Defender · you" : "Defender", color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
             travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(works as LandParcel["improvements"])} outcome={sequence?.outcome ?? null}
