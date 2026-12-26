@@ -37,7 +37,8 @@ export function termsOf(buildings: Buildings, terrain: Terrain, c: Construction 
 /** The session's history as the engine sees it. Only appended to; every question is answered from the start. */
 export class EventLog {
   private readonly entries: ({ id: string; atMs: string; seq: number } & ({ kind: "collect" } | ({ kind: "production" } & Terms)))[] = [];
-  constructor(private readonly t0: number, private readonly first: Terms) {}
+  /** `opening`: what was already there at `t0`. A synthetic territory starts empty; one of the real game does not. */
+  constructor(private readonly t0: number, private readonly first: Terms, private readonly opening?: { stock: Record<TerritoryResource, Rat>; progress: Rat }) {}
   get size() { return this.entries.length; }
   private place(at: number) {
     const last = this.entries.at(-1), atMs = String(at);
@@ -49,8 +50,8 @@ export class EventLog {
     const zero = { num: "0", den: "1" };
     return {
       schema: "continuum-territory-input/3", t0Ms: String(this.t0), targetMs: String(target), ...this.first,
-      stock: Object.fromEntries(TERRITORY_RESOURCES.map((r) => [r, zero])),
-      reward: { progress: zero, rollMs: toWire(rmul(meant(REWARD_ROLL_MINUTES), rat(60_000n))), progressCap: toWire(meant(REWARD_PROGRESS_CAP)) },
+      stock: Object.fromEntries(TERRITORY_RESOURCES.map((r) => [r, this.opening ? toWire(this.opening.stock[r]) : zero])),
+      reward: { progress: this.opening ? toWire(this.opening.progress) : zero, rollMs: toWire(rmul(meant(REWARD_ROLL_MINUTES), rat(60_000n))), progressCap: toWire(meant(REWARD_PROGRESS_CAP)) },
       events: this.entries,
     };
   }

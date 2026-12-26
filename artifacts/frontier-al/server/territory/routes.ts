@@ -13,6 +13,7 @@ import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
 import { build, collect, getOverview } from "./service";
 import { sharedMapEnabled, territoryMapHandler } from "./mapRead";
+import { withContinuumObserver } from "../continuumLab/observeHook";
 import { briefing, respond, starterClaimedReply, threatStatus } from "../commander/engine";
 import type { GameState } from "@shared/schema";
 import { storage } from "../storage";
@@ -59,7 +60,8 @@ function fail(res: Response, error: unknown) {
 
 export function registerTerritoryRoutes(app: Express, deps: Deps): void {
   if (!db) return;
-  const store = new DbTerritoryStore(db);
+  // Unless CONTINUUM_OBSERVE=true on a local developer server, this is the plain store.
+  const store = withContinuumObserver(app, new DbTerritoryStore(db));
 
   /** Ownership-checked handler. */
   const as = <T extends { playerId: string }>(

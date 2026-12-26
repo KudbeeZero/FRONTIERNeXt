@@ -44,7 +44,7 @@ describe("shadow mode gate", () => {
     expect((await post(`${url}/reset`, '{"scenario":"real"}')).status).toBe(409);
   });
 
-  it("is not reachable from the game server: only the local script and tests import it", () => {
+  it("is not reachable from the game server: only the local script, the observer (engine only) and tests import it", () => {
     const users: string[] = [];
     const walk = (dir: string) => readdirSync(dir).forEach((f) => {
       const p = join(dir, f);
@@ -53,7 +53,9 @@ describe("shadow mode gate", () => {
       if (/\.tsx?$/.test(f) && /from "[^"]*shadow(Routes|Session|Engine)"|import\("[^"]*shadow(Routes|Session|Engine)"\)/.test(readFileSync(p, "utf8"))) users.push(f);
     });
     walk(join(__dirname, "..")); walk(join(__dirname, "../../script"));
-    expect(users.filter((f) => !/^shadow|\.spec\.ts$/.test(f))).toEqual(["continuum-shadow.ts"]);
+    expect(users.filter((f) => !/^shadow|\.spec\.ts$/.test(f)).sort()).toEqual(["continuum-shadow.ts", "observedTerritory.ts", "observer.ts", "testReference.ts"]);
+    // The observer uses the engine process, never the synthetic session or its routes.
+    for (const f of ["observer.ts", "observedTerritory.ts", "observeHook.ts"]) expect(readFileSync(join(__dirname, f), "utf8")).not.toMatch(/shadow(Routes|Session)"/);
   });
 });
 
