@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampView, hitTest, panBy, project, zoomBy, type MapView } from "./projection";
+import { clampView, hitTest, panBy, project, zoomBy, type MapView, keyAction } from "./projection";
 
 const view: MapView = { lat: 0, lng: 0, radius: 1000 };
 const size = { w: 800, h: 600 };
@@ -30,5 +30,18 @@ describe("the tactical map projection", () => {
     expect(hitTest(plots, view, size, 401, 300, 10)?.id).toBe("a");
     expect(hitTest(plots, view, size, 416, 300, 10)?.id).toBe("b");
     expect(hitTest(plots, view, size, 100, 100, 10)).toBeNull();
+  });
+});
+
+describe("the map by keyboard", () => {
+  it("pans with the arrows, zooms with plus and minus, picks with Enter, goes back with Home", () => {
+    expect(keyAction("ArrowLeft")).toEqual({ pan: [80, 0] });
+    expect(keyAction("ArrowDown")).toEqual({ pan: [0, -80] });
+    expect(keyAction("+")).toEqual({ zoom: 1.35 });
+    expect(keyAction("-")).toEqual({ zoom: 1 / 1.35 });
+    expect(keyAction("Enter")).toEqual({ pick: true });
+    expect(keyAction("Home")).toEqual({ home: true });
+    expect(keyAction("Escape")).toBeNull();
+    expect(keyAction("a")).toBeNull();
   });
 });

@@ -170,7 +170,7 @@ export default function BattlePlannerPage() {
       <div className="flex h-[100dvh] flex-col overflow-hidden bg-slate-950 text-foreground" data-testid="battlefront-desktop">
         <header className="flex items-center justify-between border-b border-red-500/30 bg-gradient-to-r from-red-950/60 via-slate-950 to-slate-950 px-5 py-2">
           <h1 className="font-display text-base uppercase tracking-[0.3em] text-red-300">Battlefront</h1>
-          <Link href="/game" className="rounded border border-border px-3 py-1 font-display text-[11px] uppercase tracking-wider hover:border-cyan-400" data-testid="battlefront-back">Back to the planet</Link>
+          <Link href="/game" className="rounded border border-border px-3 py-1 font-display text-[11px] uppercase tracking-wider hover:border-cyan-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400" data-testid="battlefront-back">Back to the planet</Link>
         </header>
         <div className="min-h-0 flex-1">
           <CommandTable

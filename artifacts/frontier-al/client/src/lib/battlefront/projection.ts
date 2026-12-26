@@ -36,3 +36,20 @@ export function hitTest<T extends { lat: number; lng: number }>(plots: readonly 
   }
   return best;
 }
+
+export type KeyAction = { pan: [number, number] } | { zoom: number } | { pick: true } | { home: true };
+const STEP = 80;
+/** What a key does on the map; null leaves it to the page. An arrow looks that way, so the ground moves the other. */
+export function keyAction(key: string): KeyAction | null {
+  switch (key) {
+    case "ArrowLeft": return { pan: [STEP, 0] };
+    case "ArrowRight": return { pan: [-STEP, 0] };
+    case "ArrowUp": return { pan: [0, STEP] };
+    case "ArrowDown": return { pan: [0, -STEP] };
+    case "+": case "=": return { zoom: 1.35 };
+    case "-": return { zoom: 1 / 1.35 };
+    case "Enter": return { pick: true };
+    case "Home": return { home: true };
+    default: return null;
+  }
+}

@@ -1,7 +1,7 @@
 /** The command table's map: the real plots, seen from above. Drag to pan, wheel to zoom, click to select. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { factionColor } from "@/lib/battle/factionColor";
-import { hitTest, panBy, project, zoomBy, type MapView, type Size } from "@/lib/battlefront/projection";
+import { hitTest, keyAction, panBy, project, zoomBy, type MapView, type Size } from "@/lib/battlefront/projection";
 import { planetPainter, territoryBaker, type Texture } from "@/lib/battlefront/terrain";
 import type { Battle, LandParcel } from "@shared/schema";
 
@@ -19,6 +19,8 @@ export interface TacticalMapProps {
 const MINE = "#f8fafc";
 const colorOf = (p: LandParcel, playerId: string) => (p.ownerId === playerId ? MINE : p.ownerId ? factionColor(p.effectiveFaction) : "rgba(148,163,184,0.28)");
 /** The planet's surface for one view, being painted: call `step` until it is true, then take `finish()`. */
+const MOVING_PIXELS = 120_000;
+
 function planetLayer(texture: Texture, view: MapView, size: Size, scale: number, exact: boolean) {
   const w = Math.ceil(size.w * scale), h = Math.ceil(size.h * scale);
   const layer = document.createElement("canvas");
@@ -77,13 +79,15 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
   const [view, setView] = useState<MapView>({ lat: home?.lat ?? 0, lng: home?.lng ?? 0, radius: 1_600 });
   const [hover, setHover] = useState<{ x: number; y: number; parcel: LandParcel } | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const [keys, setKeys] = useState(false);
 
   const texture = useChart(parcels, playerId);
   // Coarse at once, so the map follows the hand. Once the view has rested, the exact picture is painted
   // in slices and swapped in whole; moving again drops it.
   const coarse = useMemo(() => {
     if (!size.w || !texture) return null;
-    const paint = planetLayer(texture, view, size, 1 / 3, false);
+    // A third of the screen, but never so many pixels that a drag frame is late on a big one.
+    const paint = planetLayer(texture, view, size, Math.min(1 / 3, Math.sqrt(MOVING_PIXELS / (size.w * size.h))), false);
     while (!paint.step());
     return paint.finish();
   }, [texture, view, size]);
@@ -116,32 +120,43 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
     return () => { observer.disconnect(); el.removeEventListener("wheel", wheel); };
   }, []);
 
+  const still = useMemo(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
+  const ratio = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  const backing = useRef<HTMLCanvasElement | null>(null);
+  const ground = useMemo(() => {
+    if (!size.w) return null;
+    const layer = (backing.current ??= document.createElement("canvas"));
+    if (layer.width !== size.w * ratio || layer.height !== size.h * ratio) { layer.width = size.w * ratio; layer.height = size.h * ratio; }
+    const ctx = layer.getContext("2d")!;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.fillStyle = "#030712"; ctx.fillRect(0, 0, size.w, size.h);
+    if (planet) ctx.drawImage(planet, 0, 0, size.w, size.h);
+    ctx.strokeStyle = "rgba(103,232,249,0.35)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(size.w / 2, size.h / 2, view.radius, 0, Math.PI * 2); ctx.stroke();
+    // Plot sites, once there is room to tell them apart; held ones are marked at any zoom.
+    const dot = Math.min(6, Math.max(2, view.radius / 500));
+    for (const parcel of parcels) {
+      if (!parcel.ownerId && view.radius < 900) continue;
+      const p = project(parcel.lat, parcel.lng, view, size);
+      if (!p || p.x < -dot || p.y < -dot || p.x > size.w + dot || p.y > size.h + dot) continue;
+      const side = parcel.ownerId ? dot * 1.6 : dot * 0.7;
+      ctx.fillStyle = parcel.ownerId ? colorOf(parcel, playerId) : "rgba(226,232,240,0.35)";
+      ctx.fillRect(p.x - side / 2, p.y - side / 2, side, side);
+    }
+    return { layer };
+  }, [parcels, playerId, view, size, planet, ratio]);
+
   useEffect(() => {
     const el = canvas.current, ctx = el?.getContext("2d");
-    if (!el || !ctx || !size.w) return;
-    const ratio = window.devicePixelRatio || 1;
-    el.width = size.w * ratio; el.height = size.h * ratio;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!el || !ctx || !ground) return;
+    if (el.width !== ground.layer.width || el.height !== ground.layer.height) { el.width = ground.layer.width; el.height = ground.layer.height; }
     const byId = new Map(parcels.map((p) => [p.id, p]));
     const pending = battles.filter((b) => b.status === "pending");
     let frame = 0;
     const draw = () => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(ground.layer, 0, 0);
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.fillStyle = "#030712"; ctx.fillRect(0, 0, size.w, size.h);
-      if (planet) ctx.drawImage(planet, 0, 0, size.w, size.h);
-      ctx.strokeStyle = "rgba(103,232,249,0.35)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(size.w / 2, size.h / 2, view.radius, 0, Math.PI * 2); ctx.stroke();
-
-      // Plot sites, once there is room to tell them apart; held ones are marked at any zoom.
-      const dot = Math.min(6, Math.max(2, view.radius / 500));
-      for (const parcel of parcels) {
-        if (!parcel.ownerId && view.radius < 900) continue;
-        const p = project(parcel.lat, parcel.lng, view, size);
-        if (!p || p.x < -dot || p.y < -dot || p.x > size.w + dot || p.y > size.h + dot) continue;
-        const s = parcel.ownerId ? dot * 1.6 : dot * 0.7;
-        ctx.fillStyle = parcel.ownerId ? colorOf(parcel, playerId) : "rgba(226,232,240,0.35)";
-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-      }
 
       const t = now();
       for (const battle of pending) {
@@ -179,26 +194,64 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
         for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(a.x + x * 11, a.y + y * 11); ctx.lineTo(a.x + x * 24, a.y + y * 24); }
         ctx.stroke();
       }
+      // What the pointer is over, and the middle of the view when the keyboard is in use.
+      const h = hover && project(hover.parcel.lat, hover.parcel.lng, view, size);
+      if (h) { ctx.strokeStyle = "rgba(248,250,252,0.9)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(h.x, h.y, 13, 0, Math.PI * 2); ctx.stroke(); }
+      if (keys) {
+        ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 2; ctx.beginPath();
+        for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(size.w / 2 + x * 6, size.h / 2 + y * 6); ctx.lineTo(size.w / 2 + x * 18, size.h / 2 + y * 18); }
+        ctx.stroke();
+      }
       if (pending.length && !still) frame = requestAnimationFrame(draw);
     };
     draw();
     // With motion reduced the markers still have to move with the clock.
     const tick = pending.length && still ? setInterval(draw, 5_000) : undefined;
     return () => { cancelAnimationFrame(frame); clearInterval(tick); };
-  }, [parcels, playerId, target, originId, battles, view, size, now, planet]);
+  }, [parcels, playerId, target, originId, battles, view, size, now, ground, hover, keys]);
+
+  const owed = useRef({ x: 0, y: 0, frame: 0 });
+  const pan = (dx: number, dy: number) => {
+    const o = owed.current;
+    o.x += dx; o.y += dy;
+    o.frame ||= requestAnimationFrame(() => { const { x, y } = o; o.x = o.y = o.frame = 0; setView((v) => panBy(v, x, y)); });
+  };
+  useEffect(() => () => cancelAnimationFrame(owed.current.frame), []);
+
+  const [note, setNote] = useState("");
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 2_500); return () => clearTimeout(t); }, [note]);
+  const choose = (parcel: LandParcel) => {
+    setNote(parcel.ownerId ? "" : `Plot #${parcel.plotId} is unclaimed: nothing to raid.`);
+    if (parcel.ownerId) onPick(parcel);
+  };
+  const press = (e: React.KeyboardEvent) => {
+    const action = keyAction(e.key);
+    if (!action) return;
+    e.preventDefault(); setKeys(true); setHover(null);
+    if ("pan" in action) setView((v) => panBy(v, ...action.pan));
+    else if ("zoom" in action) setView((v) => zoomBy(v, action.zoom));
+    else if ("home" in action) { const to = target ?? home; if (to) setView((v) => ({ ...v, lat: to.lat, lng: to.lng })); }
+    else {
+      const parcel = hitTest(parcels, view, size, size.w / 2, size.h / 2, 30);
+      if (parcel) choose(parcel);
+    }
+  };
 
   const at = (e: React.PointerEvent) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   return (
     <div className="relative h-full w-full overflow-hidden" data-testid="tactical-map">
       <canvas
         ref={canvas}
-        aria-label="Tactical map. Drag to pan, scroll to zoom, click a plot to select it."
-        className={`block h-full w-full touch-none ${hover ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"}`}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { ...at(e), moved: false }; }}
+        aria-label="Tactical map. Drag or use the arrow keys to pan, scroll or plus and minus to zoom, click or press Enter to select a plot."
+        tabIndex={0}
+        onKeyDown={press}
+        onBlur={() => setKeys(false)}
+        className={`block h-full w-full touch-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-400 ${hover ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"}`}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { ...at(e), moved: false }; setKeys(false); }}
         onPointerMove={(e) => {
           const p = at(e), d = drag.current;
           if (d) {
-            if (d.moved || Math.hypot(p.x - d.x, p.y - d.y) > 4) { setView((v) => panBy(v, p.x - d.x, p.y - d.y)); drag.current = { ...p, moved: true }; setHover(null); }
+            if (d.moved || Math.hypot(p.x - d.x, p.y - d.y) > 4) { pan(p.x - d.x, p.y - d.y); drag.current = { ...p, moved: true }; setHover(null); }
             return;
           }
           const parcel = hitTest(parcels, view, size, p.x, p.y, 12);
@@ -208,11 +261,12 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
           const p = at(e), d = drag.current; drag.current = null;
           if (!d || d.moved) return;
           const parcel = hitTest(parcels, view, size, p.x, p.y, 14);
-          if (parcel) onPick(parcel);
+          if (parcel) choose(parcel);
         }}
         onPointerLeave={() => setHover(null)}
       />
       {!texture && <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center font-display uppercase tracking-[0.2em] text-cyan-200/80" role="status" data-testid="map-charting">Charting the planet…</p>}
+      {note && <p className="pointer-events-none absolute left-1/2 top-10 -translate-x-1/2 rounded border border-border bg-slate-950/95 px-3 py-1 text-xs" role="status" data-testid="map-note">{note}</p>}
       {hover && (
         <div className="pointer-events-none absolute whitespace-nowrap rounded border border-cyan-500/40 bg-slate-950/95 px-2 py-1 font-mono text-[11px]" style={{ left: Math.min(hover.x + 14, size.w - 220), top: hover.y + 14 }}>
           {describe(hover.parcel, playerId)}
@@ -228,7 +282,7 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
           <li key={label} className="flex items-center gap-1"><span className="h-2 w-2" style={{ background: color }} />{label}</li>
         ))}
       </ul>
-      <p className="pointer-events-none absolute left-3 top-3 font-mono text-[10px] uppercase tracking-widest text-cyan-200/60">Drag to pan · scroll to zoom · rival plot to attack · your plot to launch from</p>
+      <p className="pointer-events-none absolute left-3 top-3 font-mono text-[10px] uppercase tracking-widest text-cyan-200/60">Drag or arrows to pan · scroll or +/− to zoom · rival plot to attack · your plot to launch from</p>
     </div>
   );
 }
