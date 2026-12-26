@@ -1,6 +1,7 @@
 /** The panel's content, without state. Frontier's figures are the server's; nothing here is computed for the engine. */
 import { BUILDING_INFO, TERRITORY_RESOURCES, type TerritoryView } from "@shared/territory";
 import type { Entry, Segment } from "@/lib/inspector/journal";
+import { ObserverSection, type ObserverState } from "./ObserverSection";
 
 export interface InspectorPanelProps {
   territory: TerritoryView | null;
@@ -9,13 +10,15 @@ export interface InspectorPanelProps {
   entries: Entry[];
   segments: Segment[];
   onClose: () => void;
+  /** Absent until the observer has been asked. */
+  observer?: ObserverState | null;
 }
 const STALE_MS = 15_000;
 const time = (ms: number) => new Date(ms).toLocaleTimeString();
 const lasted = (ms: number) => (ms < 90_000 ? `${Math.round(ms / 1000)}s` : ms < 5_400_000 ? `${Math.round(ms / 60_000)} min` : `${(ms / 3_600_000).toFixed(1)} h`);
 const num = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(2));
 
-export function InspectorPanel({ territory: t, serverNow, receivedAgoMs, entries, segments, onClose }: InspectorPanelProps) {
+export function InspectorPanel({ territory: t, serverNow, receivedAgoMs, entries, segments, onClose, observer }: InspectorPanelProps) {
   const c = t?.base.construction;
   const shown = TERRITORY_RESOURCES.filter((r) => t && (t.rates[r] || t.base.stock[r]));
   return (
@@ -25,7 +28,7 @@ export function InspectorPanel({ territory: t, serverNow, receivedAgoMs, entries
         <button type="button" data-testid="inspector-close" onClick={onClose} className="rounded border border-border px-2 py-0.5">Close</button>
       </div>
       <p className="text-muted-foreground">Local development only. Evidence: live local game, as seen by this browser. It sends nothing and changes nothing.</p>
-      <p className="rounded border border-amber-500/60 p-2 text-amber-200">Observer not connected: there is no Continuum result, no difference and no stored settlement time. Nothing is being compared.</p>
+      {observer ? <ObserverSection state={observer} /> : <p className="rounded border border-amber-500/60 p-2 text-amber-200">Observer not connected: there is no Continuum result, no difference and no stored settlement time. Nothing is being compared.</p>}
       {!t || serverNow === null ? <p className="text-muted-foreground">No territory to show yet.</p> : (
         <>
           <section>
@@ -33,13 +36,13 @@ export function InspectorPanel({ territory: t, serverNow, receivedAgoMs, entries
             <p className="text-muted-foreground">Frontier's answer for {time(serverNow)}, settled when it was read.</p>
             {receivedAgoMs !== null && receivedAgoMs > STALE_MS && <p className="text-amber-300">Stale: no new answer for {lasted(receivedAgoMs)}.</p>}
             <table className="mt-1 w-full font-mono">
-              <thead><tr className="text-left text-muted-foreground"><th>resource</th><th>Frontier stored</th><th>Continuum</th></tr></thead>
+              <thead><tr className="text-left text-muted-foreground"><th>resource</th><th>Frontier stored</th>{!observer && <th>Continuum</th>}</tr></thead>
               <tbody>
                 {shown.map((r) => (
                   <tr key={r} className="border-t border-border/40 align-top">
                     <td>{r}</td>
                     <td>{num(t.base.stock[r])} of {t.capacity}<br /><span className="text-muted-foreground">{t.rates[r].toFixed(1)}/min</span>{t.base.stock[r] >= t.capacity && <span className="block text-amber-300">full: production lost, loss amount not measured</span>}</td>
-                    <td className="text-muted-foreground">not observed</td>
+                    {!observer && <td className="text-muted-foreground">not observed</td>}
                   </tr>
                 ))}
               </tbody>

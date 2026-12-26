@@ -18,8 +18,8 @@ import { WelcomeBackBriefing } from "../commander/WelcomeBackBriefing";
 import { DevPanel, useDevTools } from "../dev/DevPanel";
 import { TerritoryPanel } from "./TerritoryPanel";
 
-// Developer inspector: absent from a production build, and from a dev server without the flag.
-const ContinuumInspector = import.meta.env.DEV && import.meta.env.VITE_CONTINUUM_INSPECTOR === "true" ? lazy(() => import("../inspector/ContinuumInspector")) : null;
+// Developer inspector: only in a build made with the flag. A server without the observer answers 404 and it stays hidden.
+const ContinuumInspector = import.meta.env.VITE_CONTINUUM_INSPECTOR === "true" ? lazy(() => import("../inspector/ContinuumInspector")) : null;
 
 interface Props {
   playerId: string | undefined;
