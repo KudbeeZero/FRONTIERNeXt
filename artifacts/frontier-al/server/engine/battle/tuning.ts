@@ -69,9 +69,7 @@ export const AI_FACTION_PRESETS: Record<string, { attackModifier: number; defens
 };
 
 export const CRYSTAL_POWER_FACTOR = 1.2;
-export const BASE_INFLUENCE_DAMAGE = 15;
-export const INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL = 0.04;
-export const MIN_INFLUENCE_DAMAGE = 3;
+export { BASE_INFLUENCE_DAMAGE, INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL, MIN_INFLUENCE_DAMAGE } from "@shared/battlefront";
 export const INFLUENCE_YIELD_THRESHOLD = 20;
 /** A missile hit costs the target plot (weapon damage / this) influence, before defense. */
 export const WEAPON_DAMAGE_PER_INFLUENCE = 20;

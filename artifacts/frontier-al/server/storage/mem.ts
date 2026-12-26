@@ -44,6 +44,7 @@ import type {
   OpenLootBoxResult,
   LootBoxReward,
 } from "@shared/schema";
+import { defenderPenalty, pillageOf } from "@shared/battlefront";
 import {
   biomeBonuses,
   MINE_COOLDOWN_MS,
@@ -67,9 +68,6 @@ import {
   MAX_SATELLITES,
   SATELLITE_YIELD_BONUS,
   calculateAscendPerDay,
-  MORALE_DEBUFF_BASE_MS,
-  ATTACK_COOLDOWN_PER_LOSS_MS,
-  PILLAGE_RATE,
   CASCADE_DEFENSE_PENALTY,
   COMMANDER_LOCK_MS,
   ORBITAL_IMPACT_CHANCE,
@@ -1387,9 +1385,9 @@ export class MemStorage implements IStorage {
 
           if (attackerWins) {
             // ── Pillage stored resources ────────────────────────────────────
-            const pillagedIron    = Math.floor(targetParcel.ironStored    * PILLAGE_RATE);
-            const pillagedFuel    = Math.floor(targetParcel.fuelStored    * PILLAGE_RATE);
-            const pillagedCrystal = Math.floor(targetParcel.crystalStored * PILLAGE_RATE);
+            const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillageOf({
+              iron: targetParcel.ironStored, fuel: targetParcel.fuelStored, crystal: targetParcel.crystalStored,
+            });
             targetParcel.ironStored    -= pillagedIron;
             targetParcel.fuelStored    -= pillagedFuel;
             targetParcel.crystalStored -= pillagedCrystal;
@@ -1401,13 +1399,12 @@ export class MemStorage implements IStorage {
               defender.attacksLost++;
 
               // ── Morale debuff: scales with consecutive losses ─────────────
-              const prevConsecutive = defender.consecutiveLosses ?? 0;
-              defender.consecutiveLosses = prevConsecutive + 1;
-              const debuffMs = MORALE_DEBUFF_BASE_MS * (1 + prevConsecutive * 0.5);
-              defender.moraleDebuffUntil = now + debuffMs;
+              const penalty = defenderPenalty(defender.consecutiveLosses ?? 0);
+              defender.consecutiveLosses = penalty.consecutiveLosses;
+              defender.moraleDebuffUntil = now + penalty.moraleMs;
 
               // ── Attack cooldown: stacks per consecutive loss ──────────────
-              defender.attackCooldownUntil = now + ATTACK_COOLDOWN_PER_LOSS_MS * defender.consecutiveLosses;
+              defender.attackCooldownUntil = now + penalty.cooldownMs;
 
               // ── Cascade vulnerability: adjacent defender parcels lose 1 def
               const adjacentDefenderParcels = this.findNearbyParcels(targetParcel, 0.05)

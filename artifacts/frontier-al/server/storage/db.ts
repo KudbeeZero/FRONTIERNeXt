@@ -54,9 +54,6 @@ import {
   MAX_SATELLITES,
   SATELLITE_YIELD_BONUS,
   calculateAscendPerDay,
-  MORALE_DEBUFF_BASE_MS,
-  ATTACK_COOLDOWN_PER_LOSS_MS,
-  PILLAGE_RATE,
   CASCADE_DEFENSE_PENALTY,
   COMMANDER_LOCK_MS,
   ORBITAL_RESOURCE_BURST_BONUS,
@@ -70,6 +67,7 @@ import { resolveBattle, resolveBattleFromPowers } from "../engine/battle/resolve
 import { buildLaunchProfile } from "../engine/battle/profileAdapter.js";
 import { serializeBattleSnapshotForStorage } from "../engine/battle/snapshotReplay.js";
 import { buildReplayLog } from "../engine/battle/replayLog.js";
+import type { BattleSnapshot } from "@shared/combatProfile";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { CRYSTAL_POWER_FACTOR } from "../engine/battle/tuning.js";
@@ -83,12 +81,8 @@ import {
   type AiFactionState,
   type ContestedPlot,
 } from "../engine/ai/reconquest.js";
-import {
-  BASE_INFLUENCE_DAMAGE,
-  INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL,
-  MIN_INFLUENCE_DAMAGE,
-  INFLUENCE_YIELD_THRESHOLD,
-} from "../engine/battle/tuning.js";
+import { INFLUENCE_YIELD_THRESHOLD } from "../engine/battle/tuning.js";
+import { defenderPenalty, influenceDamage, pillageOf } from "@shared/battlefront";
 import { eq, and, or, desc, lt, gt, gte, sql, sum, isNull, inArray } from "drizzle-orm";
 import { db } from "../db";
 import {
@@ -2218,15 +2212,12 @@ export class DbStorage implements IStorage {
         const attackerWins = outcome === "attacker_wins";
 
         // ── Influence damage calculation ──────────────────────────────────────
-        const totalDefenseLevels = ((targetRow.improvements ?? []) as any[])
-          .filter((i: any) => ["turret", "shield_gen", "fortress"].includes(i.type))
-          .reduce((sum: number, i: any) => sum + (i.level ?? 1), 0);
         const rawInfluenceDamage = attackerWins
-          ? Math.max(
-              MIN_INFLUENCE_DAMAGE,
-              Math.round(BASE_INFLUENCE_DAMAGE * (1 - totalDefenseLevels * INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL))
-            )
+          ? influenceDamage((targetRow.improvements ?? []) as { type: string; level?: number }[])
           : 0;
+        const pillaged = attackerWins
+          ? pillageOf({ iron: targetRow.ironStored, fuel: targetRow.fuelStored, crystal: targetRow.crystalStored })
+          : { iron: 0, fuel: 0, crystal: 0 };
         const currentInfluence = (targetRow as any).influence ?? 100;
         const newInfluence = attackerWins
           ? Math.max(0, currentInfluence - rawInfluenceDamage)
@@ -2252,9 +2243,7 @@ export class DbStorage implements IStorage {
 
         if (attackerWins) {
           // ── Pillage stored resources ──────────────────────────────────────
-          const pillagedIron    = Math.floor(targetRow.ironStored    * PILLAGE_RATE);
-          const pillagedFuel    = Math.floor(targetRow.fuelStored    * PILLAGE_RATE);
-          const pillagedCrystal = Math.floor(targetRow.crystalStored * PILLAGE_RATE);
+          const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillaged;
 
           // ── Apply morale/cooldown penalties to defender ───────────────────
           let defenderPenaltyMsg = "";
@@ -2262,18 +2251,14 @@ export class DbStorage implements IStorage {
             const [defenderRow] = await tx.select().from(playersTable)
               .where(eq(playersTable.id, battleRow.defenderId));
             if (defenderRow) {
-              const prevConsecutive = defenderRow.consecutiveLosses ?? 0;
-              const newConsecutive  = prevConsecutive + 1;
-              const debuffMs        = MORALE_DEBUFF_BASE_MS * (1 + prevConsecutive * 0.5);
-              const moraleUntil     = now + debuffMs;
-              const cooldownUntil   = now + ATTACK_COOLDOWN_PER_LOSS_MS * newConsecutive;
+              const penalty = defenderPenalty(defenderRow.consecutiveLosses ?? 0);
 
               await tx.update(playersTable)
                 .set({
                   attacksLost:        sql`${playersTable.attacksLost} + 1`,
-                  consecutiveLosses:  newConsecutive,
-                  moraleDebuffUntil:  moraleUntil,
-                  attackCooldownUntil: cooldownUntil,
+                  consecutiveLosses:  penalty.consecutiveLosses,
+                  moraleDebuffUntil:  now + penalty.moraleMs,
+                  attackCooldownUntil: now + penalty.cooldownMs,
                 })
                 .where(eq(playersTable.id, battleRow.defenderId));
 
@@ -2385,11 +2370,12 @@ export class DbStorage implements IStorage {
           }
         } catch { /* non-blocking */ }
 
+        const [defender] = battleRow.defenderId
+          ? await tx.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, battleRow.defenderId)) : [];
+
         // ── Narrative commentary (logging only) ──────────────────────────
         try {
-          const defName = battleRow.defenderId
-            ? (allAiPlayers.find((p: any) => p.id === battleRow.defenderId)?.name ?? "Defender")
-            : "Unowned";
+          const defName = battleRow.defenderId ? (defender?.name ?? "Defender") : "Unowned";
           const narrativeText = buildNarrative({
             type: attackerWins ? "battle_won" : "battle_lost",
             actorName: attackerRow.name,
@@ -2402,15 +2388,13 @@ export class DbStorage implements IStorage {
         } catch { /* non-blocking */ }
 
         // ── Save replay to Redis (fire-and-forget, 24-hour TTL) ──────────
-        const pillagedIron    = attackerWins ? Math.floor(targetRow.ironStored    * PILLAGE_RATE) : 0;
-        const pillagedFuel    = attackerWins ? Math.floor(targetRow.fuelStored    * PILLAGE_RATE) : 0;
-        const pillagedCrystal = attackerWins ? Math.floor(targetRow.crystalStored * PILLAGE_RATE) : 0;
+        const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillaged;
+        // The power was worked out from the defences at launch; a turret built since did not take part.
+        const atLaunch = (battleRow.battleSnapshot as BattleSnapshot | null)?.profile?.targetDefense;
         const replayRecord: BattleReplayRecord = {
           battleId:       battleRow.id,
           attackerName:   attackerRow.name,
-          defenderName:   battleRow.defenderId
-            ? (allAiPlayers.find((p: any) => p.id === battleRow.defenderId)?.name ?? "Defender")
-            : "Unclaimed",
+          defenderName:   battleRow.defenderId ? (defender?.name ?? "Defender") : "Unclaimed",
           attackerPower:  battleResult.attackerPower,
           defenderPower:  battleResult.defenderPower,
           randFactor,
@@ -2433,9 +2417,9 @@ export class DbStorage implements IStorage {
             hasCommander:          !!battleRow.commanderId,
             attackerPowerSnapshot: battleRow.attackerPower,
             defenderPower:         battleRow.defenderPower,
-            defenseLevel:          targetRow.defenseLevel,
+            defenseLevel:          atLaunch?.defenseLevel ?? targetRow.defenseLevel,
             biome:                 targetRow.biome,
-            improvements:          (targetRow.improvements ?? []) as { type: string; level: number }[],
+            improvements:          (atLaunch?.improvements ?? targetRow.improvements ?? []) as { type: string; level: number }[],
             plotId:                targetRow.plotId,
             attackerWins,
             pillagedIron,

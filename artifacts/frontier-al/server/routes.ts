@@ -54,6 +54,8 @@ import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAl
 import { reconcileStaleCommanderMint } from "./services/chain/commanderAsaLookup";
 import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plotMintStatus";
 import { registerTerritoryRoutes } from "./territory/routes";
+import { attackableParcels, registerBattlefrontRoutes } from "./battlefront/routes";
+import { battleHistory } from "./battlefront/history";
 import { registerCommanderGenesisRoutes } from "./commander/genesisRoutes";
 import { registerDevRoutes } from "./dev/routes";
 import { registerContinuumLabRoutes } from "./continuumLab/routes";
@@ -3031,41 +3033,8 @@ export async function registerRoutes(
   // Optional query param: ?biome=forest
   app.get("/api/parcels/attackable", async (req, res) => {
     try {
-      const { session } = req as any;
-      const playerId = (session?.playerId as string) ?? "";
       const biomeFilter = req.query.biome as string | undefined;
-
-      const rows = await withDbRetry(
-        () =>
-          db
-            .select({
-              id:             parcelsTable.id,
-              plotId:         parcelsTable.plotId,
-              biome:          parcelsTable.biome,
-              ownerId:        parcelsTable.ownerId,
-              defenseLevel:   parcelsTable.defenseLevel,
-              lat:            parcelsTable.lat,
-              lng:            parcelsTable.lng,
-              ironStored:     parcelsTable.ironStored,
-              fuelStored:     parcelsTable.fuelStored,
-              crystalStored:  parcelsTable.crystalStored,
-              activeBattleId: parcelsTable.activeBattleId,
-            })
-            .from(parcelsTable)
-            .where(
-              sql`
-                ${parcelsTable.ownerId} IS NOT NULL
-                AND ${parcelsTable.ownerId} != ${playerId}
-                AND ${parcelsTable.activeBattleId} IS NULL
-                ${biomeFilter ? sql`AND ${parcelsTable.biome} = ${biomeFilter}` : sql``}
-              `
-            )
-            .orderBy(
-              sql`(${parcelsTable.ironStored} + ${parcelsTable.fuelStored} + ${parcelsTable.crystalStored}) DESC`
-            )
-            .limit(50),
-        "getAttackableParcels"
-      );
+      const rows = await withDbRetry(() => attackableParcels("", biomeFilter), "getAttackableParcels");
 
       res.json({ parcels: rows });
     } catch (err) {
@@ -4113,67 +4082,7 @@ export async function registerRoutes(
       const outcome = req.query.outcome as string | undefined;
       const player  = req.query.player  as string | undefined;
 
-      // Fetch resolved battles from DB, newest first
-      const allResolved = await db.select()
-        .from(battlesTable)
-        .where(eq(battlesTable.status, "resolved"))
-        .orderBy(desc(battlesTable.resolveTs));
-
-      // Pre-load player names for lookup
-      const playerIds = new Set<string>();
-      for (const b of allResolved) {
-        playerIds.add(b.attackerId);
-        if (b.defenderId) playerIds.add(b.defenderId);
-      }
-      const playerRows = playerIds.size > 0
-        ? await db.select({ id: playersTable.id, name: playersTable.name })
-            .from(playersTable)
-            .where(sql`${playersTable.id} = ANY(ARRAY[${sql.raw([...playerIds].map(id => `'${id}'`).join(","))}]::text[])`)
-        : [];
-      const nameById = new Map(playerRows.map(p => [p.id, p.name]));
-
-      // Pre-load parcel plotIds
-      const parcelIds = [...new Set(allResolved.map(b => b.targetParcelId))];
-      const parcelRows = parcelIds.length > 0
-        ? await db.select({ id: parcelsTable.id, plotId: parcelsTable.plotId, biome: parcelsTable.biome })
-            .from(parcelsTable)
-            .where(sql`${parcelsTable.id} = ANY(ARRAY[${sql.raw(parcelIds.map(id => `'${id}'`).join(","))}]::text[])`)
-        : [];
-      const parcelById = new Map(parcelRows.map(p => [p.id, p]));
-
-      // Build enriched records and apply filters
-      let records = allResolved.map(b => {
-        const attackerName = nameById.get(b.attackerId) ?? "Unknown";
-        const defenderName = b.defenderId ? (nameById.get(b.defenderId) ?? "Unclaimed") : "Unclaimed";
-        const parcel       = parcelById.get(b.targetParcelId);
-        return {
-          id:            b.id,
-          attackerName,
-          defenderName,
-          plotId:        parcel?.plotId ?? 0,
-          biome:         parcel?.biome  ?? "plains",
-          outcome:       b.outcome,
-          attackerPower: b.attackerPower,
-          defenderPower: b.defenderPower,
-          randFactor:    b.randFactor   ?? 0,
-          pillagedIron:  0,
-          pillagedFuel:  0,
-          pillagedCrystal: 0,
-          resolvedAt:    b.resolveTs,
-          startTs:       b.startTs,
-          resolveTs:     b.resolveTs,
-        };
-      });
-
-      if (outcome) records = records.filter(r => r.outcome === outcome);
-      if (player)  records = records.filter(r =>
-        r.attackerName.toLowerCase().includes(player.toLowerCase()) ||
-        r.defenderName.toLowerCase().includes(player.toLowerCase())
-      );
-
-      const total   = records.length;
-      const paged   = records.slice(offset, offset + limit);
-      res.json({ battles: paged, total, hasMore: offset + limit < total });
+      res.json(await battleHistory({ limit, offset, outcome, player }));
     } catch (err) {
       console.error("[battles/history]", err);
       res.status(500).json({ error: "Internal server error" });
@@ -4564,6 +4473,7 @@ export async function registerRoutes(
     writeLimiter: actionsLimiter,
   });
   registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldState: () => stateFeed.refresh() });
+  registerBattlefrontRoutes(app);
   registerDevRoutes(app, { markDirty });
   // Read-only Continuum Lab: 404 unless CONTINUUM_LOCAL_LAB=true on a local, non-production server.
   registerContinuumLabRoutes(app);
