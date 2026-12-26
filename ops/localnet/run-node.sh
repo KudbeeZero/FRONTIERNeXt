@@ -4,14 +4,16 @@
 # Stays in the foreground. Pass "reset" to throw the chain away and start again.
 set -euo pipefail
 
-HOME_DIR="$HOME/frontier-localnet"
+HOME_DIR="$HOME/${LOCALNET_HOME:-frontier-localnet}"
+ALGOD_PORT="${LOCALNET_ALGOD_PORT:-4001}"
+KMD_PORT="${LOCALNET_KMD_PORT:-4002}"
 BIN="$HOME_DIR/bin"
 NET="$HOME_DIR/net"
 TOKEN="$(printf 'a%.0s' $(seq 1 64))"
 
 [ -x "$BIN/algod" ] || { echo "Algorand node not installed; run ops/localnet/install.sh" >&2; exit 1; }
 
-# Only one node per machine: stop a previous one before touching its files.
+# Only one node per instance: stop a previous one before touching its files.
 if [ -d "$NET/node" ]; then
   "$BIN/goal" node stop -d "$NET/node" >/dev/null 2>&1 || true
   "$BIN/goal" kmd stop -d "$NET/node" >/dev/null 2>&1 || true
@@ -42,13 +44,13 @@ chmod 700 "$KMD_DIR"
 # "goal network create" leaves a temporary kmd running on a random port.
 "$BIN/goal" kmd stop -d "$DATA" >/dev/null 2>&1 || true
 
-cat > "$DATA/config.json" <<'JSON'
-{ "EndpointAddress": "0.0.0.0:4001", "EnableDeveloperAPI": true }
+cat > "$DATA/config.json" <<JSON
+{ "EndpointAddress": "0.0.0.0:$ALGOD_PORT", "EnableDeveloperAPI": true }
 JSON
 printf '%s' "$TOKEN" > "$DATA/algod.token"
 printf '%s' "$TOKEN" > "$DATA/algod.admin.token"
-cat > "$KMD_DIR/kmd_config.json" <<'JSON'
-{ "address": "0.0.0.0:4002", "allowed_origins": ["*"] }
+cat > "$KMD_DIR/kmd_config.json" <<JSON
+{ "address": "0.0.0.0:$KMD_PORT", "allowed_origins": ["*"] }
 JSON
 printf '%s' "$TOKEN" > "$KMD_DIR/kmd.token"
 chmod 600 "$KMD_DIR/kmd.token"

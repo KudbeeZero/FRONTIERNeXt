@@ -59,6 +59,15 @@ identified itself as this private chain.
 Because the game listens on `127.0.0.1` only, a phone on your network cannot
 open it. Use the browser's device toolbar for phone layouts.
 
+### A second game next to the first
+
+`LOCAL_INSTANCE=1` (up to `9`), started **from another checkout**, runs a separate
+game with its own database, chain and accounts: game `5010`, PostgreSQL `5554`,
+relay `4111`, node `4011`/`4012`, chain data in `~/frontier-localnet-1`. Each
+further number adds ten. `LOCAL_PORT` still picks the game's port. Starting,
+stopping or resetting one leaves the other alone; pass the same `LOCAL_INSTANCE`
+to `--stop` and `--reset`.
+
 ## Data, accounts and secrets
 
 Everything lives in `artifacts/frontier-al/.local/` (ignored by git):
