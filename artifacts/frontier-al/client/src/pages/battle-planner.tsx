@@ -16,7 +16,7 @@ import { resolveInitialSource, resolveTarget, buildAttackPayload } from "@/lib/p
 import type { Player, LandParcel, Battle } from "@shared/schema";
 
 export default function BattlePlannerPage() {
-  const { data: gameState, isLoading: gameLoading } = useGameState();
+  const { data: gameState, isLoading: gameLoading, isError: gameFailed, refetch } = useGameState();
   const { isConnected, address } = useWallet();
   const player = useCurrentPlayer(address);
   const attackMutation = useAttack();
@@ -138,6 +138,16 @@ export default function BattlePlannerPage() {
     setSourceParcelId(id);
     persist({ source: id });
   };
+
+  // A failed load is not a signed-out player. Data already on screen stays.
+  if (!gameState && gameFailed) {
+    return (
+      <div className="flex min-h-[400px] flex-col items-center justify-center gap-3 text-xs text-slate-400" role="alert">
+        <p>Could not load the game.</p>
+        <button type="button" onClick={() => refetch()} className="rounded border border-border px-4 py-1.5 font-display uppercase tracking-wider hover:border-cyan-400">Retry</button>
+      </div>
+    );
+  }
 
   if (gameLoading || !player) {
     return (
