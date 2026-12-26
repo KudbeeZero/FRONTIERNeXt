@@ -49,5 +49,5 @@ describe("what a defender can still do while the battle runs", () => {
     expect(defenderChoices({ ...base, battle: { ...battle, status: "resolved" } })).toEqual([]);
   });
 
-  it("names its version", () => expect(BATTLEFRONT_CONTRACT).toBe("battlefront/1"));
+  it("names its version", () => expect(BATTLEFRONT_CONTRACT).toBe("battlefront/2"));
 });

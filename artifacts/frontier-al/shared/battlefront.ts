@@ -7,7 +7,7 @@
  */
 import { ATTACK_COOLDOWN_PER_LOSS_MS, MORALE_DEBUFF_BASE_MS, PILLAGE_RATE } from "./schema";
 
-export const BATTLEFRONT_CONTRACT = "battlefront/1";
+export const BATTLEFRONT_CONTRACT = "battlefront/2";
 
 export const BASE_INFLUENCE_DAMAGE = 15;
 export const INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL = 0.04;
@@ -73,4 +73,128 @@ export function defenderChoices(input: {
     { id: "fortify", useful: influenceAtStake > MIN_INFLUENCE_DAMAGE, changesWinner: false, influenceAtStake },
     { id: "counterattack", useful: !(input.attackCooldownUntil && input.attackCooldownUntil > now), changesWinner: false },
   ];
+}
+
+
+// ── What the server tells a player (GET /api/battlefront/*, see server/battlefront) ─────────────────────────────
+// Null or `known: false` always means "not told", never zero. A pending battle carries no hint of its result.
+
+export type Side = "attacker" | "defender" | "observer";
+/** The only phases a battle has: under way, due but not settled yet, settled. */
+export type BattlePhase = "underway" | "awaiting_result" | "resolved";
+export type Stores = ({ known: true } & Stock) | { known: false };
+export type Fortification = "turret" | "shield_gen" | "fortress";
+
+export interface Leader { id: string; kind: "officer" | "personal"; name: string; tier: string | null; attackBonus: number; readyAt: number | null }
+
+export interface Readiness {
+  leaders: Leader[];
+  activeAttacks: number;
+  maxAttacks: number;
+  cooldownUntil: number | null;
+  /** Attacks launched before this are weaker by `moralePenalty` (a fraction). */
+  moraleUntil: number | null;
+  moralePenalty: number;
+  /** One troop's cost; the smallest and largest commitment. */
+  troopCost: { iron: number; fuel: number };
+  maxTroops: number;
+  /** Why no attack at all can start now, whatever the target. Empty: ready. */
+  blockers: ("attack_cooldown" | "no_commander" | "commander_locked" | "attack_limit" | "insufficient_resources")[];
+  /** When the time-based blockers end; null when none does, or when time alone will not help. */
+  readyAt: number | null;
+}
+
+export interface StrikeOption {
+  type: string;
+  name: string;
+  costAscend: number;
+  effect: string;
+  readyAt: number | null;
+  /** Empty: can be used now, through POST /api/actions/special-attack. */
+  blockers: ("no_officer" | "officer_tier" | "insufficient_ascend" | "cooldown" | "own_territory")[];
+}
+
+export interface TargetBriefing {
+  contract: string;
+  serverTime: number;
+  parcelId: string;
+  plotId: number;
+  biome: string;
+  terrainDefence: number;
+  defenceLevel: number;
+  influence: number;
+  improvements: { type: string; level: number }[];
+  radar: boolean;
+  holder: { id: string; name: string; isAI: boolean } | null;
+  underAttack: boolean;
+  stores: Stores;
+  /** If a raid succeeds on today's figures. A main plot never changes hands. */
+  raid: { haul: Stores; influenceDamage: number; defenceAfter: number; ownerChanges: false };
+  strikes: StrikeOption[];
+}
+
+export interface BattleEvent {
+  at: number;
+  kind: "launched" | "strike" | "weapon_hit" | "built" | "stores_collected" | "counterattack" | "resolved";
+  by: Side;
+  text: string;
+}
+
+export interface FortifyOption {
+  type: Fortification;
+  level: number;
+  /** Null at the top level. */
+  cost: { iron: number; fuel: number } | null;
+  affordable: boolean;
+  influenceDamageAfter: number;
+}
+
+/** The defender's moves while the battle runs. None changes who wins. */
+export interface DefenderOrders {
+  collect: { useful: boolean; atStake: Stock; total: Stock };
+  influenceAtStake: number;
+  /** POST /api/actions/build. */
+  fortify: FortifyOption[];
+  /** The plot the attack came from, when it can be struck now. */
+  counter: { parcelId: string; plotId: number } | null;
+  counterBlockers: (Readiness["blockers"][number] | "no_known_origin" | "target_engaged")[];
+  ifLost: { cooldownMs: number; moraleMs: number };
+}
+
+export interface BattleResult {
+  outcome: "attacker_wins" | "defender_wins";
+  resolvedAt: number;
+  randFactor: number;
+  attackerPower: number;
+  defenderPower: number;
+  spoils: Stock;
+  influenceDamage: number;
+  /** The defences the battle was fought against, as they stood at launch; null for battles without that record. */
+  atLaunch: { defenceLevel: number; improvements: { type: string; level: number }[] } | null;
+  ownerChanged: false;
+  log: string[];
+}
+
+export type NextAction =
+  | { id: "rebuild"; parcelId: string; options: FortifyOption[] }
+  | { id: "raid_again" | "strike_back"; parcelId: string; plotId: number; readyAt: number | null; blockers: Readiness["blockers"] };
+
+export interface BattleBriefing {
+  contract: string;
+  serverTime: number;
+  battleId: string;
+  side: Side;
+  phase: BattlePhase;
+  startTs: number;
+  resolveTs: number;
+  plot: { parcelId: string; plotId: number; biome: string };
+  origin: { parcelId: string; plotId: number } | null;
+  attacker: { id: string; name: string; isAI: boolean; power: number };
+  defender: { id: string | null; name: string; isAI: boolean; power: number };
+  committed: { troops: number; iron: number; fuel: number; crystal: number };
+  /** Recorded facts only, oldest first. A rival's collected stores are told to their owner alone. */
+  events: BattleEvent[];
+  orders: DefenderOrders | null;
+  result: BattleResult | null;
+  next: NextAction[];
 }

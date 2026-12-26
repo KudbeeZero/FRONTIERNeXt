@@ -45,6 +45,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { readDraft, writeDraft, clearDraft } from "@/hooks/usePlannerDraft";
 import { showsPlotSurface } from "@/lib/plotSurfaces";
 import { weaponHitNotice } from "@/lib/weaponHitNotice";
+import { IncomingRaidBanner } from "./IncomingRaidBanner";
 import { TEST_GLOBE } from "@/lib/testMode";
 import { useBlockchainActions } from "@/hooks/useBlockchainActions";
 import { useGameSocket, useLiveWorldEvents } from "@/hooks/useGameSocket";
@@ -1636,6 +1637,8 @@ export function GameLayout() {
         <OrbitalEventToast events={impactEvents} className={dashboardOn ? "" : "md:top-44 md:right-[15.75rem] lg:right-[18.75rem]"} />
       )}
 
+
+      {gameState && <IncomingRaidBanner state={gameState} playerId={player?.id} />}
 
       {/* Morale debuff warning badge */}
       {player?.moraleDebuffUntil && player.moraleDebuffUntil > serverNow() && (

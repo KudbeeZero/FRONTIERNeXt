@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { GameState, LandParcel, Player } from "@shared/schema";
 import { WORLD_FIELDS, packParcels, type Delta, type Snapshot, type SyncStamp, type World } from "@shared/stateSync";
-import { redactParcelResources, redactPlayerEconomics, scopeGameStateFor } from "./stateScope";
+import { redactParcelResources, redactPlayerEconomics, scopeEvents, scopeGameStateFor } from "./stateScope";
 
 interface Tracked<T> {
   value: T;
@@ -173,7 +173,7 @@ export class StateFeed {
     }
     const sections: Record<string, unknown> = { lastUpdateTs: state.lastUpdateTs };
     for (const [name, s] of Array.from(this.sections.entries())) {
-      if (s.at > from) sections[name] = state[name as keyof GameState];
+      if (s.at > from) sections[name] = name === "events" ? scopeEvents(state, viewer) : state[name as keyof GameState];
     }
     return {
       kind: "delta",
