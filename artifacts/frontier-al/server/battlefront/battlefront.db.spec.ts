@@ -175,6 +175,21 @@ describe.skipIf(!BASE)("the Battlefront, for each side of a real battle", () => 
     expect((await storage.getPlayer(a)).iron).toBe(1000 - 120 + 150);
   });
 
+  it("promises for each special strike exactly the defence storage leaves, and storage takes the ASCEND named", async () => {
+    const officer = { id: "o", tier: "reaper", name: "Reaper", attackBonus: 25, defenseBonus: 0, specialAbility: "", mintedAt: 0, totalKills: 0 };
+    for (const level of [1, 2, 3, 6, 10]) {
+      for (const type of ["orbital_strike", "emp_blast", "siege_barrage", "sabotage"]) {
+        const a = await player("Alice", { commanders: [officer], ascendBalanceMicro: 100_000_000 });
+        const target = await land(await player("Bravo"), { defenseLevel: level });
+        const told = (await ask<TargetBriefing>(a, `/targets/${target}`)).body.strikes.find((x) => x.type === type)!;
+        expect(told.blockers).toEqual([]);
+        await storage.executeSpecialAttack({ playerId: a, targetParcelId: target, attackType: type });
+        expect((await storage.getParcel(target)).defenseLevel, `${type} at ${level}`).toBe(told.defenceAfter);
+        expect((await storage.getPlayer(a)).ascend).toBeCloseTo(100 - told.costAscend, 5);
+      }
+    }
+  });
+
   it("lists the player's own battles with what the launch would refuse now", async () => {
     const { a, home, target } = await scene();
     const { id } = await raid(a, target, home);
