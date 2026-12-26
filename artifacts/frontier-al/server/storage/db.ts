@@ -67,6 +67,7 @@ import { resolveBattle, resolveBattleFromPowers } from "../engine/battle/resolve
 import { buildLaunchProfile } from "../engine/battle/profileAdapter.js";
 import { serializeBattleSnapshotForStorage } from "../engine/battle/snapshotReplay.js";
 import { buildReplayLog } from "../engine/battle/replayLog.js";
+import type { BattleSnapshot } from "@shared/combatProfile";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { CRYSTAL_POWER_FACTOR } from "../engine/battle/tuning.js";
@@ -2369,11 +2370,12 @@ export class DbStorage implements IStorage {
           }
         } catch { /* non-blocking */ }
 
+        const [defender] = battleRow.defenderId
+          ? await tx.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, battleRow.defenderId)) : [];
+
         // ── Narrative commentary (logging only) ──────────────────────────
         try {
-          const defName = battleRow.defenderId
-            ? (allAiPlayers.find((p: any) => p.id === battleRow.defenderId)?.name ?? "Defender")
-            : "Unowned";
+          const defName = battleRow.defenderId ? (defender?.name ?? "Defender") : "Unowned";
           const narrativeText = buildNarrative({
             type: attackerWins ? "battle_won" : "battle_lost",
             actorName: attackerRow.name,
@@ -2387,12 +2389,12 @@ export class DbStorage implements IStorage {
 
         // ── Save replay to Redis (fire-and-forget, 24-hour TTL) ──────────
         const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillaged;
+        // The power was worked out from the defences at launch; a turret built since did not take part.
+        const atLaunch = (battleRow.battleSnapshot as BattleSnapshot | null)?.profile?.targetDefense;
         const replayRecord: BattleReplayRecord = {
           battleId:       battleRow.id,
           attackerName:   attackerRow.name,
-          defenderName:   battleRow.defenderId
-            ? (allAiPlayers.find((p: any) => p.id === battleRow.defenderId)?.name ?? "Defender")
-            : "Unclaimed",
+          defenderName:   battleRow.defenderId ? (defender?.name ?? "Defender") : "Unclaimed",
           attackerPower:  battleResult.attackerPower,
           defenderPower:  battleResult.defenderPower,
           randFactor,
@@ -2415,9 +2417,9 @@ export class DbStorage implements IStorage {
             hasCommander:          !!battleRow.commanderId,
             attackerPowerSnapshot: battleRow.attackerPower,
             defenderPower:         battleRow.defenderPower,
-            defenseLevel:          targetRow.defenseLevel,
+            defenseLevel:          atLaunch?.defenseLevel ?? targetRow.defenseLevel,
             biome:                 targetRow.biome,
-            improvements:          (targetRow.improvements ?? []) as { type: string; level: number }[],
+            improvements:          (atLaunch?.improvements ?? targetRow.improvements ?? []) as { type: string; level: number }[],
             plotId:                targetRow.plotId,
             attackerWins,
             pillagedIron,
