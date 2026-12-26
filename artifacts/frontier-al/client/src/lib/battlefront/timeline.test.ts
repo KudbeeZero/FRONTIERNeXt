@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Battle } from "@shared/schema";
 import { debriefFor, pendingState } from "./timeline";
+import { nextActions } from "./timeline";
 
 const battle = { id: "b", attackerId: "a", defenderId: "d", startTs: 1_000, resolveTs: 601_000, status: "pending", attackerPower: 50, defenderPower: 40, troopsCommitted: 3, resourcesBurned: { iron: 90, fuel: 60 } } as Battle;
 
@@ -30,5 +31,21 @@ describe("the debrief", () => {
     expect(d.lines).toEqual(["Ada committed 3 troops"]);
     expect(d.influenceDamage).toBeNull();
     expect(debriefFor(replay, { ...battle, influenceDamage: 12 }, "a").influenceDamage).toBe(12);
+  });
+});
+
+describe("what can be done after a battle", () => {
+  const plotOf = { id: "t", plotId: 7 };
+  it("offers a defender who lost the ground to rebuild it", () => {
+    expect(nextActions({ side: "defender", won: false, target: plotOf, commanderBackAt: null }).map((a) => a.kind)).toEqual(["rebuild", "planet"]);
+  });
+  it("offers the attacker the plot again, with when the commander returns", () => {
+    const actions = nextActions({ side: "attacker", won: true, target: plotOf, commanderBackAt: 99_000 });
+    expect(actions.map((a) => a.kind)).toEqual(["again", "planet"]);
+    expect(actions[0]).toMatchObject({ availableAt: 99_000 });
+  });
+  it("offers only the way back to everyone else", () => {
+    expect(nextActions({ side: null, won: null, target: plotOf, commanderBackAt: null }).map((a) => a.kind)).toEqual(["planet"]);
+    expect(nextActions({ side: "defender", won: true, target: plotOf, commanderBackAt: null }).map((a) => a.kind)).toEqual(["planet"]);
   });
 });

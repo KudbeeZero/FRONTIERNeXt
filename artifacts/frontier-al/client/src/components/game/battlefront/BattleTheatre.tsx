@@ -4,7 +4,8 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FastForward, Pause, Play, RotateCcw, X } from "lucide-react";
+import { FastForward, Pause, Play, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
+import { navigate } from "wouter/use-browser-location";
 import { apiRequest } from "@/lib/queryClient";
 import { serverNow } from "@/lib/serverClock";
 import { useToast } from "@/hooks/use-toast";
@@ -13,8 +14,15 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { buildSequenceFromReplay, fortificationLevel, type ReplayRecordLike } from "@/lib/battle/sequenceFromReplay";
 import { defenderOptions, haulText, plunder, withIntel } from "@/lib/battlefront/situation";
 import { sideColors } from "@/lib/battlefront/sideColors";
+import { cameraDirectorAt } from "@/lib/battle/cameraDirector";
+import { beatSound } from "@/lib/battle/beatSound";
+import { playBeatSpec } from "@/lib/battle/battleSoundPlayer";
+import { useVisualPrefs } from "@/hooks/useVisualPrefs";
+import { setVisualPref } from "@/lib/globe/visualPrefs";
+import { readDraft, writeDraft } from "@/hooks/usePlannerDraft";
+import { attackReadiness, usePersonalCommander } from "@/lib/personalCommander";
 import { useTargetIntel } from "@/lib/battlefront/useTargetIntel";
-import { debriefFor, pendingState, sideOf, type ReplayFacts } from "@/lib/battlefront/timeline";
+import { debriefFor, nextActions, pendingState, sideOf, type NextAction, type ReplayFacts } from "@/lib/battlefront/timeline";
 import { Button } from "@/components/ui/button";
 import type { Battle, LandParcel, Player } from "@shared/schema";
 import { formatCountdown } from "../commander/shared";
@@ -72,6 +80,25 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
   const live = pendingState(battle, clock);
   const travel = beat && transit ? (at - transit.startMs) / transit.durationMs : live.progress;
 
+  const sound = useVisualPrefs().battleSound;
+  useEffect(() => {
+    const cue = sound && playing && !over && beat ? beatSound(beat.kind) : null;
+    if (cue) playBeatSpec(cue);
+  }, [beat?.kind, sound]);
+
+  // When the commander who led this raid can lead again, if the game says they are still away.
+  const personal = usePersonalCommander(viewer.id).data?.commander ?? null;
+  const officerBack = viewer.commanders?.find((c) => c.id === battle.commanderId)?.lockedUntil ?? null;
+  const own = attackReadiness({ officerCount: viewer.commanders?.length ?? 0, personalCommander: personal, playerId: viewer.id, battles: [battle], now: clock });
+  const personalBack = own.kind === "personal" && own.lead.state === "locked" ? clock + own.lead.lockRemainingMs : null;
+  const backAt = officerBack && officerBack > clock ? officerBack : personalBack;
+  const act = (action: NextAction) => {
+    if (action.kind === "again") return onCounter(action.plot);
+    // GameLayout restores the selected plot from this draft.
+    if (action.kind === "rebuild") writeDraft({ selectedParcelId: action.plot, plannerSourceParcelId: readDraft()?.plannerSourceParcelId ?? null });
+    navigate("/game");
+  };
+
   const collect = useCollectAll();
   const { toast } = useToast();
   const debrief = replay.data && over ? debriefFor(replay.data, battle, viewer.id) : null;
@@ -93,10 +120,12 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
           attacker={{ name: attackerName, color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
           defender={{ name: defenderName, color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
           travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(target?.improvements)} outcome={sequence?.outcome ?? null}
+          biome={target?.biome} improvements={target?.improvements} troops={battle.troopsCommitted}
+          beatAge={beat ? at - beat.startMs : 0} camera={sequence ? cameraDirectorAt(sequence, at) : null}
         />
       </div>
 
-      <div className="max-h-[46%] shrink-0 overflow-y-auto border-t border-border/40 p-4 text-xs">
+      <div className="max-h-[46%] shrink-0 overflow-y-auto border-t border-border/40 p-4 text-xs min-[2200px]:text-base">
         {!resolved && (
           <div className="grid grid-cols-2 gap-6" data-testid="battle-live">
             <div className="space-y-1">
@@ -138,10 +167,19 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
             <Button size="sm" variant="outline" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}>{speed}×</Button>
             <Button size="sm" variant="outline" disabled={over} onClick={() => setElapsed(length)} data-testid="battle-skip"><FastForward className="mr-1 h-3 w-3" />Skip</Button>
             <Button size="sm" variant="outline" disabled={still} onClick={() => { setElapsed(0); setPlaying(true); }}><RotateCcw className="mr-1 h-3 w-3" />Replay</Button>
+            <Button size="sm" variant="outline" aria-pressed={sound} onClick={() => setVisualPref("battleSound", !sound)} data-testid="battle-sound">{sound ? <Volume2 className="mr-1 h-3 w-3" /> : <VolumeX className="mr-1 h-3 w-3" />}Sound {sound ? "on" : "off"}</Button>
           </div>
         )}
         {debrief && (
           <div className="grid grid-cols-2 gap-6" data-testid="battle-debrief">
+            <div className="col-span-2 flex flex-wrap items-center gap-2" data-testid="battle-next">
+              <span className="font-display uppercase tracking-wide text-muted-foreground">Next</span>
+              {nextActions({ side, won: debrief.won, target, commanderBackAt: backAt }).map((a) => (
+                <Button key={a.kind} size="sm" variant={a.kind === "planet" ? "outline" : "default"} onClick={() => act(a)}>
+                  {a.label}{a.kind === "again" && a.availableAt ? ` · commander back in ${formatCountdown(a.availableAt - clock)}` : ""}
+                </Button>
+              ))}
+            </div>
             <div>
               <p className={`font-display text-2xl uppercase tracking-widest ${debrief.won === false ? "text-red-300" : "text-emerald-300"}`}>{debrief.title}</p>
               <Row label={`Attack power after the ${replay.data!.randFactor >= 0 ? "+" : ""}${replay.data!.randFactor}% roll`} value={replay.data!.attackerPower.toFixed(2)} />

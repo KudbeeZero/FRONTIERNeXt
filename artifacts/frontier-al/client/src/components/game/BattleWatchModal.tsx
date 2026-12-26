@@ -219,6 +219,7 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
                   attacker={{ name: attackerName, color: colors.attacker, power: battle.attackerPower }}
                   defender={{ name: defenderName, color: colors.defender, power: battle.defenderPower }}
                   travel={progress / 100} beat={null} fortLevels={fortificationLevel(targetParcel?.improvements)} outcome={null}
+                  biome={targetParcel?.biome} improvements={targetParcel?.improvements} troops={battle.troopsCommitted}
                 />
               </div>
               <p className="text-xs text-muted-foreground">

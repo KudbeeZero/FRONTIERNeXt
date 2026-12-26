@@ -8,6 +8,7 @@ import { buildForecastRequest, forecastFactors, forecastSummary, serverErrorText
 import { computeAttackCost, evaluateCommanders, formatDistanceLabel, isAffordable, isLaunchEnabled, LAUNCH_STATE_LABEL, maxTroopsFor, resolveLaunchState, sphereDistance } from "@/lib/battlePlanner";
 import { attackReadiness, requestCommanderNaming, usePersonalCommander } from "@/lib/personalCommander";
 import { commanderRestNotice } from "@/lib/commanderRest";
+import { findForce, type Order } from "@/lib/battlefront/presets";
 import { consequences, fortLevels, haulText, withIntel } from "@/lib/battlefront/situation";
 import { useTargetIntel } from "@/lib/battlefront/useTargetIntel";
 import { pendingState } from "@/lib/battlefront/timeline";
@@ -39,11 +40,11 @@ export interface CommandTableProps {
   onOpenBattle: (id: string) => void;
 }
 
-const Head = ({ children }: { children: React.ReactNode }) => <h3 className="font-display text-[11px] uppercase tracking-[0.2em] text-cyan-300/80">{children}</h3>;
+const Head = ({ children }: { children: React.ReactNode }) => <h3 className="font-display text-[11px] uppercase tracking-[0.2em] text-cyan-300/80 min-[2200px]:text-sm">{children}</h3>;
 const Fact = ({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) => (
   <div className="flex items-baseline justify-between gap-3 border-b border-border/30 py-1"><span className="text-muted-foreground">{label}</span><span className={cn("text-right font-mono", tone)}>{value}</span></div>
 );
-const panel = "min-h-0 overflow-y-auto bg-slate-950/80 p-4 space-y-4 text-xs";
+const panel = "min-h-0 overflow-y-auto bg-slate-950/80 p-4 space-y-4 text-xs min-[2200px]:p-6 min-[2200px]:text-base";
 
 export function CommandTable({ player, allParcels, ownedParcels, selectedParcel, battles, onSelectTarget, sourceParcelId, onSourceParcelChange, troops, onTroopsChange, extras, onExtrasChange, onAttack, isAttacking, theatre, onOpenBattle }: CommandTableProps) {
   const [clock, setClock] = useState(() => serverNow());
@@ -97,6 +98,25 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
   const known = target ? withIntel(target, player.id, intel) : null;
   const outcome = known ? consequences(known, allParcels) : null;
 
+  // Presets ask the server's forecast and set only troops and extra stores.
+  const [preset, setPreset] = useState<{ busy: boolean; note: string }>({ busy: false, note: "" });
+  useEffect(() => setPreset({ busy: false, note: "" }), [target?.id]);
+  const applyPreset = async (wins: number) => {
+    if (!target) return;
+    setPreset({ busy: true, note: "Asking the server…" });
+    const ask = async (o: Order) => (await apiRequest("POST", "/api/battle/forecast", buildForecastRequest({
+      attackerId: player.id, targetParcelId: target.id, troops: o.troops, cost: computeAttackCost(o.troops, o.iron, o.fuel, 0), commanderId: officer?.commander.id, sourceParcelId: sourceParcelId ?? undefined,
+    }))).json() as Promise<BattleForecast>;
+    try {
+      const base = computeAttackCost(maxTroops, 0, 0, 0);
+      const order = await findForce(ask, { maxTroops, spareIron: Math.floor(player.iron - base.iron), spareFuel: Math.floor(player.fuel - base.fuel) }, wins);
+      if (order) { onTroopsChange(order.troops); onExtrasChange({ iron: order.iron, fuel: order.fuel, crystal: 0 }); }
+      setPreset({ busy: false, note: order ? "Order set from the server's forecast." : "What you hold is not enough for that." });
+    } catch (error) {
+      setPreset({ busy: false, note: serverErrorText(error) });
+    }
+  };
+
   const pick = (p: LandParcel) => (p.ownerId === player.id ? onSourceParcelChange(p.id) : onSelectTarget(p.id));
   const countdown = useLaunchCountdown(() => {});
   const extraSlider = (name: "iron" | "fuel" | "crystal", max: number, step: number) => (
@@ -107,7 +127,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
   );
 
   return (
-    <div className="relative grid h-full min-h-0 grid-cols-[18rem_minmax(0,1fr)_22rem] grid-rows-[minmax(0,1fr)_auto] gap-px bg-border/40" data-testid="command-table">
+    <div className="relative grid h-full min-h-0 grid-cols-[18rem_minmax(0,1fr)_22rem] min-[2200px]:grid-cols-[26rem_minmax(0,1fr)_32rem] grid-rows-[minmax(0,1fr)_auto] gap-px bg-border/40" data-testid="command-table">
       <aside className={panel} aria-label="Intelligence">
         {incoming.length > 0 && (
           <section className="space-y-1 rounded border border-red-500/60 bg-red-500/10 p-2" data-testid="command-incoming">
@@ -175,6 +195,14 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
                 <span className="w-6 text-center font-mono text-lg" data-testid="command-troops">{troops}</span>
                 <Button size="icon" variant="outline" className="h-7 w-7" aria-label="More troops" disabled={troops >= maxTroops} onClick={() => onTroopsChange(troops + 1)}><Plus className="h-3 w-3" /></Button>
               </span>
+            </div>
+            <div className="space-y-1" data-testid="command-presets">
+              <span className="text-muted-foreground">Approach</span>
+              <div className="grid grid-cols-2 gap-1">
+                <Button size="sm" variant="outline" className="h-auto whitespace-normal py-1" disabled={!target || preset.busy} onClick={() => applyPreset(21)}>Smallest sure win</Button>
+                <Button size="sm" variant="outline" className="h-auto whitespace-normal py-1" disabled={!target || preset.busy} onClick={() => applyPreset(11)}>Better than even</Button>
+              </div>
+              {preset.note && <p className="text-muted-foreground" aria-live="polite">{preset.note}</p>}
             </div>
             {extraSlider("iron", player.iron - (cost.iron - extras.iron), 10)}
             {extraSlider("fuel", player.fuel - (cost.fuel - extras.fuel), 10)}

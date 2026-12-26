@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import { CommandTable } from "@/components/game/battlefront/CommandTable";
 import { BattleTheatre } from "@/components/game/battlefront/BattleTheatre";
+import { battleAddress, battleFromSearch } from "@/lib/battlefront/address";
 import { useMediaQuery } from "@/lib/battlefront/useMediaQuery";
 import { BattlePlanner } from "@/components/game/BattlePlanner";
 import { useGameState, useAttack, useCurrentPlayer } from "@/hooks/useGameState";
@@ -29,7 +30,9 @@ export default function BattlePlannerPage() {
   const [extraFuel, setExtraFuel] = useState(0);
   const [extraCrystal, setExtraCrystal] = useState(0);
   const [isAttacking, setIsAttacking] = useState(false);
-  const [watching, setWatching] = useState<string | null>(null);
+  const [watching, setWatching] = useState<string | null>(() => (typeof window === "undefined" ? null : battleFromSearch(window.location.search)));
+  // Replaced, not pushed: Back still leaves the page, as before.
+  useEffect(() => { window.history.replaceState(window.history.state, "", battleAddress(watching)); }, [watching]);
   const desktop = useMediaQuery("(min-width: 1024px)");
 
   const allParcels: LandParcel[] = gameState?.parcels ?? [];
@@ -108,7 +111,8 @@ export default function BattlePlannerPage() {
       {
         onSuccess: (data: any) => {
           if (data?.battle?.id) setWatching(data.battle.id);
-          toast({ title: "Attack Deployed", description: "Battle will resolve in 10 minutes." });
+          // On desktop the running battle opens in place; a toast would only cover the launch button.
+          if (!desktop) toast({ title: "Attack Deployed", description: "Battle will resolve in 10 minutes." });
           clearDraft();
         },
         onError: (error: any) => {

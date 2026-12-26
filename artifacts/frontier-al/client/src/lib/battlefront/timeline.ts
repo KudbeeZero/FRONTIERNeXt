@@ -29,3 +29,17 @@ export function debriefFor(replay: ReplayFacts, battle: Battle, viewerId: string
     lines: replay.log.map((e) => e.message),
   };
 }
+
+export type NextAction =
+  | { kind: "rebuild"; label: string; plot: string }
+  | { kind: "again"; label: string; plot: string; availableAt: number | null }
+  | { kind: "planet"; label: string };
+
+/** Only moves the game really has. `commanderBackAt` is when the committed commander can lead again. */
+export function nextActions(input: { side: "attacker" | "defender" | "observer" | null; won: boolean | null; target: { id: string; plotId: number } | undefined; commanderBackAt: number | null }): NextAction[] {
+  const { side, won, target, commanderBackAt } = input;
+  const actions: NextAction[] = [];
+  if (target && side === "defender" && won === false) actions.push({ kind: "rebuild", label: `Build up plot #${target.plotId}'s defences`, plot: target.id });
+  if (target && side === "attacker") actions.push({ kind: "again", label: `Target plot #${target.plotId} again`, plot: target.id, availableAt: commanderBackAt });
+  return [...actions, { kind: "planet", label: "Back to the planet" }];
+}
