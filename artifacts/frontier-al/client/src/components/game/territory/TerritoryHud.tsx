@@ -2,7 +2,7 @@
  * The buttons that open the territory, commander and development windows, and
  * the one place a commander's suggested action turns into a game request.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { Factory, TerminalSquare, Wrench, Zap } from "lucide-react";
 import type { CommanderAction } from "@shared/commander";
@@ -17,6 +17,9 @@ import { QuickCommand } from "../commander/QuickCommand";
 import { WelcomeBackBriefing } from "../commander/WelcomeBackBriefing";
 import { DevPanel, useDevTools } from "../dev/DevPanel";
 import { TerritoryPanel } from "./TerritoryPanel";
+
+// Developer inspector: only in a build made with the flag. A server without the observer answers 404 and it stays hidden.
+const ContinuumInspector = import.meta.env.VITE_CONTINUUM_INSPECTOR === "true" ? lazy(() => import("../inspector/ContinuumInspector")) : null;
 
 interface Props {
   playerId: string | undefined;
@@ -171,6 +174,11 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
       />
       <WelcomeBackBriefing playerId={playerId} onAction={(action) => void onCommanderAction(action)} />
       {ui.dev && dev.data && <DevPanel playerId={playerId} />}
+      {ContinuumInspector && (
+        <Suspense fallback={null}>
+          <ContinuumInspector overview={overview} selectedParcelId={ui.base?.parcelId ?? selected?.id ?? null} />
+        </Suspense>
+      )}
     </>
   );
 }
