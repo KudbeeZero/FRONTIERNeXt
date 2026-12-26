@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { factionColor } from "@/lib/battle/factionColor";
 import { hitTest, panBy, project, zoomBy, type MapView, type Size } from "@/lib/battlefront/projection";
-import { bakeTerritory, renderPlanet, type Texture } from "@/lib/battlefront/terrain";
+import { bakeTerritory, planetPainter, type Texture } from "@/lib/battlefront/terrain";
 import type { Battle, LandParcel } from "@shared/schema";
 
 export interface TacticalMapProps {
@@ -18,16 +18,18 @@ export interface TacticalMapProps {
 /** White: no faction uses it. */
 const MINE = "#f8fafc";
 const colorOf = (p: LandParcel, playerId: string) => (p.ownerId === playerId ? MINE : p.ownerId ? factionColor(p.effectiveFaction) : "rgba(148,163,184,0.28)");
-/** The planet's surface for one view: only re-made when the view or the holdings change. */
-function paintPlanet(texture: Texture, view: MapView, size: Size, scale: number, exact: boolean): HTMLCanvasElement {
+/** The planet's surface for one view, being painted: call `step` until it is true, then take `finish()`. */
+function planetLayer(texture: Texture, view: MapView, size: Size, scale: number, exact: boolean) {
   const w = Math.ceil(size.w * scale), h = Math.ceil(size.h * scale);
   const layer = document.createElement("canvas");
   layer.width = w; layer.height = h;
   const ctx = layer.getContext("2d")!, image = ctx.createImageData(w, h);
-  renderPlanet(texture, { ...view, radius: view.radius * scale }, { w, h }, exact, image.data);
-  ctx.putImageData(image, 0, 0);
-  return layer;
+  const step = planetPainter(texture, { ...view, radius: view.radius * scale }, { w, h }, exact, image.data);
+  return { step, finish: () => { ctx.putImageData(image, 0, 0); return layer; } };
 }
+
+/** Painting longer than this in one go would be felt as a stall. */
+const SLICE_MS = 12;
 
 /** A raised arc from one plot to another, bowed to the left of travel; returns the point a fraction of the way along. */
 function strikeArc(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }) {
@@ -52,11 +54,29 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
   // The painting depends on who holds what, not on every refresh of the game state.
   const holdings = parcels.map((p) => p.ownerId ?? "").join();
   const texture = useMemo(() => bakeTerritory(parcels, playerId), [holdings, parcels.length, playerId]);
-  // Coarse while the view is moving, sharp once it has rested.
-  const [rested, setRested] = useState<MapView | null>(null);
-  useEffect(() => { const t = setTimeout(() => setRested(view), 160); return () => clearTimeout(t); }, [view]);
-  const sharp = rested === view;
-  const planet = useMemo(() => (size.w ? paintPlanet(texture, view, size, sharp ? 1 : 1 / 3, sharp) : null), [texture, view, size, sharp]);
+  // Coarse at once, so the map follows the hand. Once the view has rested, the exact picture is painted
+  // in slices and swapped in whole; moving again drops it.
+  const coarse = useMemo(() => {
+    if (!size.w) return null;
+    const paint = planetLayer(texture, view, size, 1 / 3, false);
+    while (!paint.step());
+    return paint.finish();
+  }, [texture, view, size]);
+  const [sharp, setSharp] = useState<{ layer: HTMLCanvasElement; texture: Texture; view: MapView; size: Size } | null>(null);
+  useEffect(() => {
+    if (!size.w) return;
+    let timer = setTimeout(() => {
+      const paint = planetLayer(texture, view, size, 1, true);
+      const slice = () => {
+        const until = performance.now() + SLICE_MS;
+        while (performance.now() < until) if (paint.step()) { setSharp({ layer: paint.finish(), texture, view, size }); return; }
+        timer = setTimeout(slice);
+      };
+      slice();
+    }, 160);
+    return () => clearTimeout(timer);
+  }, [texture, view, size]);
+  const planet = sharp && sharp.texture === texture && sharp.view === view && sharp.size === size ? sharp.layer : coarse;
 
   // A target chosen elsewhere is brought into view.
   useEffect(() => { if (target) setView((v) => ({ ...v, lat: target.lat, lng: target.lng })); }, [targetId]);

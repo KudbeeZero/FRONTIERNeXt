@@ -136,7 +136,16 @@ export function bakeTerritory(parcels: readonly LandParcel[], playerId: string, 
  * Moving: the baked picture, sampled. At rest: each pixel is given to its own nearest plot, so coasts and borders
  * are exact at any zoom, and a holding's border is a line `line` pixels wide.
  */
-export function renderPlanet(texture: Texture, view: MapView, { w, h }: Size, exact: boolean, out: Uint8ClampedArray, line = 2): void {
+export function renderPlanet(texture: Texture, view: MapView, size: Size, exact: boolean, out: Uint8ClampedArray, line = 2): void {
+  const step = planetPainter(texture, view, size, exact, out, line);
+  while (!step());
+}
+
+/** Rows done per step: small enough that one step is a few milliseconds. */
+const BAND = 8;
+
+/** The same picture a band of rows at a time: call until it returns true. */
+export function planetPainter(texture: Texture, view: MapView, { w, h }: Size, exact: boolean, out: Uint8ClampedArray, line = 2): () => boolean {
   const { data: src, plot, lit, xyz, base, tint, held, w: tw, h: th } = texture;
   const radius = view.radius, sin0 = Math.sin(view.lat * RAD), cos0 = Math.cos(view.lat * RAD);
   const perX = tw / (2 * Math.PI), perY = th / Math.PI, turn = (view.lng + 180) * RAD;
@@ -145,7 +154,7 @@ export function renderPlanet(texture: Texture, view: MapView, { w, h }: Size, ex
   // A pixel's direction from the planet's centre is c·front + a·east + b·north: no further trigonometry.
   const sinL = Math.sin(view.lng * RAD), cosL = Math.cos(view.lng * RAD);
   const fx0 = cos0 * cosL, fy0 = cos0 * sinL, nx = -sin0 * cosL, ny = -sin0 * sinL;
-  for (let y = 0; y < h; y++) {
+  const fill = (from: number, to_: number) => { for (let y = from; y < to_; y++) {
     const b = (h / 2 - y - 0.5) / radius;
     for (let x = 0; x < w; x++) {
       const a = (x + 0.5 - w / 2) / radius, r2 = a * a + b * b;
@@ -160,8 +169,8 @@ export function renderPlanet(texture: Texture, view: MapView, { w, h }: Size, ex
       if (!exact) {
         let tx = u | 0;
         if (tx >= tw) tx -= tw; else if (tx < 0) tx += tw;
-        const from = (Math.min(th - 1, v | 0) * tw + tx) * 4;
-        out[to] = src[from] * light; out[to + 1] = src[from + 1] * light; out[to + 2] = src[from + 2] * light;
+        const at_ = (Math.min(th - 1, v | 0) * tw + tx) * 4;
+        out[to] = src[at_] * light; out[to + 1] = src[at_ + 1] * light; out[to + 2] = src[at_ + 2] * light;
         continue;
       }
       const x0 = Math.floor(u - 0.5), y0 = Math.floor(v - 0.5), fx = u - 0.5 - x0, fy = v - 0.5 - y0;
@@ -185,9 +194,8 @@ export function renderPlanet(texture: Texture, view: MapView, { w, h }: Size, ex
       for (let n = 0; n < 3; n++) out[to + n] = (base[i * 3 + n] * shade * (1 - k) + tint[i * 4 + n] * k) * light;
       under![at] = i; owner![at] = held[i]; fall![at] = light;
     }
-  }
-  if (!exact) return;
-  for (let y = 0; y < h; y++) {
+  } };
+  const borders = (from: number, to: number) => { for (let y = from; y < to; y++) {
     for (let x = 0; x < w; x++) {
       const at = y * w + x, i = under![at];
       if (i < 0 || !owner![at]) continue;
@@ -198,5 +206,14 @@ export function renderPlanet(texture: Texture, view: MapView, { w, h }: Size, ex
         || (y >= line && under![at - line * w] >= 0 && owner![at - line * w] !== mine);
       if (edge) for (let n = 0; n < 3; n++) out[at * 4 + n] = tint[i * 4 + n] * fall![at];
     }
-  }
+  } };
+  // Borders read their neighbours, so they follow once every row is filled.
+  let row = 0;
+  const end = exact ? 2 * h : h;
+  return () => {
+    if (row < h) fill(row, Math.min(h, row + BAND));
+    else if (row < end) borders(row - h, Math.min(h, row - h + BAND));
+    row = row < h ? Math.min(h, row + BAND) : row + BAND;
+    return row >= end;
+  };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LandParcel } from "@shared/schema";
 import { project } from "./projection";
-import { MINE_RGB, bakeTerritory, renderPlanet, toned, unproject } from "./terrain";
+import { MINE_RGB, bakeTerritory, planetPainter, renderPlanet, toned, unproject } from "./terrain";
 
 const plot = (id: string, lat: number, lng: number, over: Partial<LandParcel> = {}) => ({ id, lat, lng, biome: "forest", ownerId: null, effectiveFaction: null, ...over }) as LandParcel;
 
@@ -56,5 +56,19 @@ describe("the resting view", () => {
   it("never gives rival-coloured ground to volcanic rock", () => {
     const [r, g, b] = toned("volcanic");
     expect(r - Math.max(g, b)).toBeLessThanOrEqual(0);
+  });
+});
+
+describe("painting in steps", () => {
+  it("takes several steps and ends with the same picture", () => {
+    const texture = bakeTerritory([plot("a", 0, -1.7, { ownerId: "me" }), plot("b", 0, 2.3)], "me", 72, 36);
+    const view = { lat: 0, lng: 0, radius: 2_000 }, size = { w: 60, h: 40 };
+    const whole = new Uint8ClampedArray(60 * 40 * 4), sliced = new Uint8ClampedArray(60 * 40 * 4);
+    renderPlanet(texture, view, size, true, whole);
+    const step = planetPainter(texture, view, size, true, sliced);
+    let steps = 1;
+    while (!step()) steps++;
+    expect(steps).toBeGreaterThan(1);
+    expect(sliced).toEqual(whole);
   });
 });
