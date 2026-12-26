@@ -21,6 +21,7 @@ const WRITERS = [
 ];
 /** Matches the search but is not a game event. */
 const NOT_GAME_EVENTS: Record<string, string> = {
+  "server/continuumLab/observedTerritory.ts": "the developer observer's own list of what it saw, in memory only",
   "shared/orbitalEngine.ts": "builds cosmetic orbital events (their own table), not game_events rows",
 };
 
