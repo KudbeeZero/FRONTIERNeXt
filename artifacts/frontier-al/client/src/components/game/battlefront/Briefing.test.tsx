@@ -9,15 +9,24 @@ const button = (node: React.ReactElement, label: RegExp) => renderToStaticMarkup
 
 describe("special strikes", () => {
   const strikes: StrikeOption[] = [
-    { type: "emp_blast", name: "EMP Blast", costAscend: 40, effect: "Disables shields", readyAt: null, blockers: [] },
-    { type: "orbital_strike", name: "Orbital Strike", costAscend: 120, effect: "Cuts defence", readyAt: null, blockers: ["insufficient_ascend"] },
+    { type: "emp_blast", name: "EMP Blast", costAscend: 40, effect: "Disables shields", defenceAfter: 2, readyAt: null, blockers: [] },
+    { type: "orbital_strike", name: "Orbital Strike", costAscend: 120, effect: "Cuts defence", defenceAfter: 2, readyAt: null, blockers: ["insufficient_ascend"] },
   ];
-  const list = <StrikeList strikes={strikes} now={0} busy={false} onStrike={none} />;
+  const list = <StrikeList strikes={strikes} defence={4} now={0} busy={false} onStrike={none} />;
   it("shows each cost and why one cannot be used", () => {
     expect(text(list)).toContain("40 ASCEND");
     expect(text(list)).toContain("not enough ASCEND");
     expect(button(list, /Orbital/)).toContain("disabled");
     expect(button(list, /EMP/)).not.toContain('disabled=""');
+  });
+});
+
+describe("a strike that would not lower this plot's defence", () => {
+  const strike: StrikeOption = { type: "emp_blast", name: "EMP Blast", costAscend: 25, effect: "Defence stays at 1", defenceAfter: 1, readyAt: null, blockers: [] };
+  const effect = (s: StrikeOption) => renderToStaticMarkup(<StrikeList strikes={[s]} defence={1} now={0} busy={false} onStrike={none} />).match(/<p class="([^"]*)">Defence stays at 1</)?.[1] ?? "";
+  it("says so in amber, and only then", () => {
+    expect(effect(strike)).toContain("text-amber-300");
+    expect(effect({ ...strike, defenceAfter: 0 })).not.toContain("text-amber-300");
   });
 });
 

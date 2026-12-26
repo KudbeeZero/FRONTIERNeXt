@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LandParcel } from "@shared/schema";
 import { project } from "./projection";
-import { MINE_RGB, bakeTerritory, toned, unproject } from "./terrain";
+import { MINE_RGB, bakeTerritory, renderPlanet, toned, unproject } from "./terrain";
 
 const plot = (id: string, lat: number, lng: number, over: Partial<LandParcel> = {}) => ({ id, lat, lng, biome: "forest", ownerId: null, effectiveFaction: null, ...over }) as LandParcel;
 
@@ -36,5 +36,25 @@ describe("painting the planet by plot", () => {
     expect(texel(t, 0, -90)[2]).toBeGreaterThan(toned("forest")[2] * 1.3);
     const row = Array.from({ length: 72 }, (_, x) => texel(t, 0, -180 + x * 5 + 1));
     expect(row).toContainEqual(MINE_RGB);
+  });
+});
+
+describe("the resting view", () => {
+  const view = { lat: 0, lng: 0, radius: 2_000 }, size = { w: 200, h: 100 };
+  const paint = (parcels: LandParcel[]) => {
+    const out = new Uint8ClampedArray(size.w * size.h * 4);
+    renderPlanet(bakeTerritory(parcels, "me", 72, 36), view, size, true, out);
+    return Array.from({ length: size.w }, (_, x) => [...out.slice((50 * size.w + x) * 4, (50 * size.w + x) * 4 + 3)]);
+  };
+  it("draws a border where it really is, two pixels wide, not in texel steps", () => {
+    // The two plots meet on the meridian 0.3 degrees east: between texel edges, 10.5 px right of centre.
+    const row = paint([plot("a", 0, -1.7, { ownerId: "me" }), plot("b", 0, 2.3)]);
+    const line = row.flatMap((rgb, x) => (rgb.every((c, n) => Math.abs(c - MINE_RGB[n]) <= 2) ? [x] : []));
+    expect(line).toHaveLength(2);
+    expect(Math.abs(line[1] - 110)).toBeLessThanOrEqual(1);
+  });
+  it("never gives rival-coloured ground to volcanic rock", () => {
+    const [r, g, b] = toned("volcanic");
+    expect(r - Math.max(g, b)).toBeLessThanOrEqual(0);
   });
 });

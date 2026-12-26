@@ -111,12 +111,12 @@ function Base({ live, color, turrets, shields, walls }: { live: Live; color: str
   const height = 3 + Math.min(walls, 6) * 0.45;
   return (
     <group position={[BASE_X, 0, 0]}>
-      <mesh position={[0, 0.15, 0]} receiveShadow><cylinderGeometry args={[11, 12, 0.3, 24]} /><meshStandardMaterial color="#1e293b" roughness={0.9} /></mesh>
+      <mesh position={[0, 0.15, 0]} receiveShadow><cylinderGeometry args={[11, 12, 0.3, 24]} /><meshStandardMaterial color="#2c3a52" roughness={0.9} /></mesh>
       <group ref={keep}>
-        <Block at={[0, 2.3, 0]} size={[6, 4.4, 6]} />
-        <Block at={[0, 5.6, 0]} size={[3.6, 2.4, 3.6]} color="#475569" />
-        <Block at={[3.6, 1.3, 3.4]} size={[3, 2.4, 2.6]} color="#3b4658" />
-        <Block at={[-3.2, 1, -3.8]} size={[2.6, 1.8, 3]} color="#2b3648" />
+        <Block at={[0, 2.3, 0]} size={[6, 4.4, 6]} color="#51627c" />
+        <Block at={[0, 5.6, 0]} size={[3.6, 2.4, 3.6]} color="#687a94" />
+        <Block at={[3.6, 1.3, 3.4]} size={[3, 2.4, 2.6]} color="#5a6b85" />
+        <Block at={[-3.2, 1, -3.8]} size={[2.6, 1.8, 3]} color="#47566e" />
         <mesh position={[0, 8.8, 0]}><cylinderGeometry args={[0.08, 0.12, 4, 6]} /><meshStandardMaterial color="#cbd5e1" /></mesh>
         <Block at={[1, 10, 0]} size={[1.9, 1.1, 0.08]} color={color} glow={color} />
         <group ref={lights}>
@@ -150,7 +150,13 @@ function Staging({ color }: { color: string }) {
       <Block at={[-5, 1.8, -4]} size={[3, 3.4, 3]} />
       <Block at={[-5, 4.2, -4]} size={[1.6, 1.4, 1.6]} color="#475569" />
       <Block at={[-3.4, 4.3, -4]} size={[0.12, 0.4, 1]} color={color} glow={color} />
-      {[-4, 0, 4].map((z) => <Block key={z} at={[1, 0.36, z]} size={[3, 0.12, 2.4]} color={color} glow={color} />)}
+      {[-4, 0, 4].map((z) => (
+        <group key={z} position={[1, 0.36, z]}>
+          <Block at={[0, 0, 0]} size={[3, 0.12, 2.4]} color="#334155" />
+          {[-1.14, 1.14].map((dz) => <Block key={dz} at={[0, 0.09, dz]} size={[3, 0.06, 0.1]} color={color} glow={color} />)}
+          <Block at={[0, 0.09, 0]} size={[0.7, 0.04, 0.7]} color="#64748b" turn={Math.PI / 4} />
+        </group>
+      ))}
     </group>
   );
 }
@@ -186,8 +192,15 @@ function Craft({ live, color, troops }: { live: Live; color: string; troops: num
       {Array.from({ length: count }, (_, i) => (
         <group key={i} ref={(g) => (craft.current[i] = g)}>
           <mesh rotation={[Math.PI / 2, 0, 0]} castShadow><coneGeometry args={[0.45, 2.4, 6]} /><meshStandardMaterial color="#cbd5e1" metalness={0.7} roughness={0.3} /></mesh>
-          <Block at={[0, 0, -0.45]} size={[2.6, 0.1, 0.8]} color={color} glow={color} />
-          <Block at={[0, 0.35, -0.8]} size={[0.1, 0.6, 0.6]} color={color} />
+          {[-1, 1].map((side) => (
+            <group key={side} position={[side * 0.75, 0, -0.55]} rotation={[0, side * 0.35, 0]}>
+              <Block at={[0, 0, 0]} size={[1.25, 0.09, 0.7]} color="#475569" />
+              <Block at={[0, 0.01, 0.36]} size={[1.25, 0.07, 0.07]} color={color} glow={color} />
+              <Block at={[side * 0.2, 0.06, -0.05]} size={[0.5, 0.03, 0.4]} color="#1e293b" />
+              <Block at={[side * 0.66, 0, -0.05]} size={[0.14, 0.2, 0.8]} color="#64748b" />
+            </group>
+          ))}
+          <Block at={[0, 0.35, -0.8]} size={[0.08, 0.55, 0.55]} color="#64748b" />
           <mesh position={[0, 0, -3.4]} rotation={[-Math.PI / 2, 0, 0]}>
             <coneGeometry args={[0.28, 4.4, 8, 1, true]} />
             <meshBasicMaterial color={color} transparent opacity={0.35} blending={THREE.AdditiveBlending} depthWrite={false} />
@@ -199,10 +212,13 @@ function Craft({ live, color, troops }: { live: Live; color: string; troops: num
 }
 
 const HIT: [number, number, number] = [BASE_X - 6, 4, 0];
+/** Where a fallen base burns: at the keep's foot and on its outbuildings. */
+const FIRES: [number, number, number][] = [[-3.4, 0.3, 2.6], [-2.6, 0.3, -3.4], [3.6, 2.5, 3.4], [-3.2, 1.9, -3.8], [1.2, 6.8, -0.8], [-6.5, 0.3, 0.6], [2.4, 0.3, -5.5]];
 
-/** Fireball, debris and the light they throw on the ground; smoke over a base that fell. */
+/** Fireball, shock ring, shards and the light they throw on the ground; fire and smoke over a base that fell. */
 function Effects({ live }: { live: Live }) {
-  const light = useRef<THREE.PointLight>(null), ball = useRef<THREE.Mesh>(null), debris = useRef<THREE.InstancedMesh>(null), smoke = useRef<THREE.InstancedMesh>(null);
+  const light = useRef<THREE.PointLight>(null), ball = useRef<THREE.Mesh>(null), core = useRef<THREE.Mesh>(null), ring = useRef<THREE.Mesh>(null), sparks = useRef<THREE.InstancedMesh>(null);
+  const flames = useRef<THREE.InstancedMesh>(null), fire = useRef<THREE.PointLight>(null), debris = useRef<THREE.InstancedMesh>(null), smoke = useRef<THREE.InstancedMesh>(null);
   const m = useMemo(() => new THREE.Object3D(), []);
   useFrame(({ clock }) => {
     const { beat, beatAge = 0, lost } = live.current;
@@ -215,7 +231,40 @@ function Effects({ live }: { live: Live }) {
     if (ball.current) {
       ball.current.visible = p < 1;
       ball.current.position.set(...at); ball.current.scale.setScalar((first ? 6 : 2.2) * (0.25 + p));
-      (ball.current.material as THREE.MeshBasicMaterial).opacity = 0.65 * (1 - p);
+      (ball.current.material as THREE.MeshBasicMaterial).opacity = 0.45 * (1 - p);
+    }
+    if (core.current) {
+      core.current.visible = p < 0.6;
+      core.current.position.set(...at); core.current.scale.setScalar((first ? 3 : 1.1) * (0.4 + p));
+      (core.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - p / 0.6);
+    }
+    if (ring.current) {
+      ring.current.visible = first && age < 1.2;
+      ring.current.position.set(HIT[0], 0.6, HIT[2]); ring.current.scale.setScalar(2 + age * 18);
+      (ring.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.7 * (1 - age / 1.2));
+    }
+    const k = sparks.current;
+    if (k) {
+      k.visible = first && age < 1.6;
+      for (let i = 0; k.visible && i < k.count; i++) {
+        const a = seeded(i + 71) * Math.PI * 2, rise = seeded(i + 73) * 1.2, speed = 9 + seeded(i + 79) * 16;
+        m.position.set(HIT[0] + Math.cos(a) * speed * age, Math.max(0.2, HIT[1] + speed * rise * age - 9 * age * age), HIT[2] + Math.sin(a) * speed * age);
+        m.lookAt(HIT[0], HIT[1], HIT[2]);
+        m.scale.set(0.06, 0.06, 0.9 * (1 - age / 1.6)); m.updateMatrix(); k.setMatrixAt(i, m.matrix);
+      }
+      k.instanceMatrix.needsUpdate = true;
+    }
+    if (fire.current) fire.current.intensity = lost ? 260 + Math.sin(t * 11) * 50 + Math.sin(t * 23) * 30 : 0;
+    const f = flames.current;
+    if (f) {
+      f.visible = lost;
+      for (let i = 0; f.visible && i < f.count; i++) {
+        const [x, y, z] = FIRES[i % FIRES.length], tongue = Math.floor(i / FIRES.length);
+        const lick = 0.65 + 0.35 * Math.sin(t * (7 + seeded(i) * 6) + i * 2.3), size = (1.5 - tongue * 0.35) * (0.8 + seeded(i + 31) * 0.5);
+        m.position.set(BASE_X + x + (seeded(i + 33) - 0.5) * tongue * 1.4, y + size * lick, z + (seeded(i + 37) - 0.5) * tongue * 1.4);
+        m.rotation.set(Math.sin(t * 3 + i) * 0.12, 0, 0.16); m.scale.set(size * 0.7, size * 2 * lick, size * 0.7); m.updateMatrix(); f.setMatrixAt(i, m.matrix);
+      }
+      f.instanceMatrix.needsUpdate = true;
     }
     const d = debris.current;
     if (d) {
@@ -223,7 +272,10 @@ function Effects({ live }: { live: Live }) {
       for (let i = 0; d.visible && i < d.count; i++) {
         const a = seeded(i) * Math.PI * 2, up = 4 + seeded(i + 5) * 14, out = 4 + seeded(i + 9) * 10;
         m.position.set(HIT[0] + Math.cos(a) * out * age, Math.max(0.2, HIT[1] + up * age - 9 * age * age), HIT[2] + Math.sin(a) * out * age);
-        m.rotation.set(age * 6 * seeded(i + 1), age * 5, 0); m.scale.setScalar(0.25 + seeded(i + 2) * 0.55); m.updateMatrix(); d.setMatrixAt(i, m.matrix);
+        m.rotation.set(age * 6 * seeded(i + 1), age * 5, i);
+        // Thin shards of different shapes, shrinking as they fall.
+        const bit = (0.2 + seeded(i + 2) * 0.45) * (1 - age / 3);
+        m.scale.set(bit * (1 + seeded(i + 15) * 1.6), bit * 0.35, bit); m.updateMatrix(); d.setMatrixAt(i, m.matrix);
       }
       d.instanceMatrix.needsUpdate = true;
     }
@@ -233,7 +285,7 @@ function Effects({ live }: { live: Live }) {
       for (let i = 0; s.visible && i < s.count; i++) {
         const k = (seeded(i + 3) + t * 0.09) % 1;
         m.position.set(BASE_X - 3 + seeded(i + 13) * 7 + k * 7, 3 + k * 24, seeded(i + 23) * 8 - 4);
-        m.rotation.set(0, 0, 0); m.scale.setScalar((0.7 + k * 3) * (k > 0.85 ? (1 - k) / 0.15 : 1)); m.updateMatrix(); s.setMatrixAt(i, m.matrix);
+        m.rotation.set(0, 0, 0); m.scale.setScalar((0.5 + k * 2.6) * (k > 0.85 ? (1 - k) / 0.15 : 1)); m.updateMatrix(); s.setMatrixAt(i, m.matrix);
       }
       s.instanceMatrix.needsUpdate = true;
     }
@@ -242,8 +294,13 @@ function Effects({ live }: { live: Live }) {
     <>
       <pointLight ref={light} color="#ffb04a" intensity={0} distance={70} decay={2} />
       <mesh ref={ball} visible={false}><sphereGeometry args={[1, 20, 16]} /><meshBasicMaterial color="#ffcf6b" transparent blending={THREE.AdditiveBlending} depthWrite={false} /></mesh>
-      <instancedMesh ref={debris} args={[undefined, undefined, 70]} visible={false} castShadow frustumCulled={false}><boxGeometry args={[1, 0.6, 0.8]} /><meshStandardMaterial color="#64748b" emissive="#7c2d12" emissiveIntensity={0.8} /></instancedMesh>
-      <instancedMesh ref={smoke} args={[undefined, undefined, 26]} visible={false} frustumCulled={false}><icosahedronGeometry args={[1, 1]} /><meshStandardMaterial color="#3f4654" transparent opacity={0.45} depthWrite={false} flatShading /></instancedMesh>
+      <instancedMesh ref={debris} args={[undefined, undefined, 110]} visible={false} castShadow frustumCulled={false}><tetrahedronGeometry args={[1, 0]} /><meshStandardMaterial color="#64748b" emissive="#c2410c" emissiveIntensity={0.7} flatShading /></instancedMesh>
+      <mesh ref={core} visible={false}><sphereGeometry args={[1, 16, 12]} /><meshBasicMaterial color="#fff6d6" transparent blending={THREE.AdditiveBlending} depthWrite={false} /></mesh>
+      <mesh ref={ring} visible={false} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.88, 1, 48]} /><meshBasicMaterial color="#ffd9a0" transparent blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} /></mesh>
+      <instancedMesh ref={sparks} args={[undefined, undefined, 90]} visible={false} frustumCulled={false}><boxGeometry args={[1, 1, 1]} /><meshBasicMaterial color="#ffd27a" transparent blending={THREE.AdditiveBlending} depthWrite={false} /></instancedMesh>
+      <pointLight ref={fire} position={[BASE_X - 7, 6, 3]} color="#ff7a2f" intensity={0} distance={55} decay={2} />
+      <instancedMesh ref={flames} args={[undefined, undefined, FIRES.length * 3]} visible={false} frustumCulled={false}><coneGeometry args={[0.6, 1, 7]} /><meshBasicMaterial color="#ff8a2a" transparent opacity={0.75} blending={THREE.AdditiveBlending} depthWrite={false} /></instancedMesh>
+      <instancedMesh ref={smoke} args={[undefined, undefined, 26]} visible={false} frustumCulled={false}><icosahedronGeometry args={[1, 1]} /><meshStandardMaterial color="#3f4654" transparent opacity={0.28} depthWrite={false} flatShading /></instancedMesh>
     </>
   );
 }
@@ -285,7 +342,8 @@ export default function BattleScene3D(props: BattleStageProps) {
       <fog attach="fog" args={[haze, 55, 190]} />
       <hemisphereLight args={["#9db4ff", `#${rgb(ground, 0.5).getHexString()}`, 0.9]} />
       <directionalLight position={[-40, 22, 30]} color="#ffd29a" intensity={2.4} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-55} shadow-camera-right={55} shadow-camera-top={40} shadow-camera-bottom={-40} shadow-camera-far={140} shadow-bias={-0.0004} />
-      <directionalLight position={[30, 18, 40]} color="#8fb0ff" intensity={0.9} />
+      <directionalLight position={[30, 18, 40]} color="#8fb0ff" intensity={1.1} />
+      <directionalLight position={[50, 30, -35]} color="#ff9d6e" intensity={1.8} />
       <Terrain biome={biome} />
       <Scatter biome={biome} />
       <Staging color={attacker.color} />

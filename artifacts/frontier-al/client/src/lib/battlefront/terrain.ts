@@ -12,9 +12,12 @@ export const MINE_RGB: RGB = [248, 250, 252];
 const OTHER_PLAYER: RGB = [103, 232, 249];
 const RAD = Math.PI / 180;
 
+/** Where the map departs from the scene's colours: red ground reads as a rival's land. */
+const MAP_RGB: Record<string, RGB> = { volcanic: [70, 66, 74] };
+
 /** The terrain colour as the map shows it: dimmed and cooled, so holdings and threats read first. */
 export function toned(biome: string): RGB {
-  const [r, g, b] = BIOME_RGB[biome] ?? BIOME_RGB.plains;
+  const [r, g, b] = MAP_RGB[biome] ?? BIOME_RGB[biome] ?? BIOME_RGB.plains;
   return [Math.round(r * 0.6 + 4), Math.round(g * 0.6 + 8), Math.round(b * 0.6 + 16)];
 }
 
@@ -43,7 +46,19 @@ export function unproject(x: number, y: number, view: MapView, { w, h }: Size): 
   return { lat, lng: ((((lng + 180) % 360) + 360) % 360) - 180 };
 }
 
-export interface Texture { w: number; h: number; data: Uint8ClampedArray }
+export interface Texture {
+  w: number;
+  h: number;
+  data: Uint8ClampedArray;
+  /** Which plot each texel belongs to, and how the light falls on it (1 is level ground, stored ×100). */
+  plot: Int32Array;
+  lit: Uint8Array;
+  /** Per plot: unit position, terrain colour, holder's colour and how strongly it tints, and who holds it (0 nobody). */
+  xyz: Float64Array;
+  base: Float32Array;
+  tint: Float32Array;
+  held: Int32Array;
+}
 
 const hex = (s: string): RGB => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)) as RGB;
 
@@ -81,27 +96,107 @@ export function bakeTerritory(parcels: readonly LandParcel[], playerId: string, 
     }
   }
 
-  const holder = parcels.map((p) => (p.ownerId ?? ""));
-  const tint = parcels.map((p): RGB | null => (p.ownerId === playerId ? MINE_RGB : p.ownerId ? (p.effectiveFaction ? hex(factionColor(p.effectiveFaction)) : OTHER_PLAYER) : null));
-  const data = new Uint8ClampedArray(w * h * 4);
+  const n = parcels.length;
+  const flat = new Float64Array(n * 3), base = new Float32Array(n * 3), tint = new Float32Array(n * 4), held = new Int32Array(n);
+  const holders = new Map<string, number>();
+  parcels.forEach((p, i) => {
+    flat.set(xyz[i], i * 3);
+    base.set(toned(p.biome), i * 3);
+    if (!p.ownerId) return;
+    if (!holders.has(p.ownerId)) holders.set(p.ownerId, holders.size + 1);
+    held[i] = holders.get(p.ownerId)!;
+    const mine = p.ownerId === playerId;
+    tint.set([...(mine ? MINE_RGB : p.effectiveFaction ? hex(factionColor(p.effectiveFaction)) : OTHER_PLAYER), mine ? 0.55 : 0.45], i * 4);
+  });
+  const data = new Uint8ClampedArray(w * h * 4), shade = new Uint8Array(w * h);
   for (let ty = 0; ty < h; ty++) {
     for (let tx = 0; tx < w; tx++) {
       const t = ty * w + tx, i = nearest[t];
       if (i < 0) continue;
-      const biome = parcels[i].biome, over = tint[i], u = tx / w, v = ty / h;
+      const u = tx / w, v = ty / h;
       // Lit from the north-west: the slope towards the light is brighter than the one away from it.
-      const lit = Math.max(0.75, Math.min(1.25, 1 + (height(u, v) - height(u - 0.004, v - 0.008)) * (ROUGH[biome] ?? 0.1) * 6));
-      const base = toned(biome).map((c) => c * lit) as RGB;
-      let rgb = base;
-      if (over) {
+      const lit = Math.max(0.75, Math.min(1.25, 1 + (height(u, v) - height(u - 0.004, v - 0.008)) * (ROUGH[parcels[i].biome] ?? 0.1) * 6));
+      shade[t] = Math.round(lit * 100);
+      let edge = false;
+      if (held[i]) {
         const right = nearest[ty * w + ((tx + 1) % w)], down = ty + 1 < h ? nearest[t + w] : i;
         const left = nearest[ty * w + ((tx + w - 1) % w)], up = ty > 0 ? nearest[t - w] : i;
-        const edge = [right, down, left, up].some((n) => n >= 0 && holder[n] !== holder[i]);
-        const k = parcels[i].ownerId === playerId ? 0.55 : 0.45;
-        rgb = edge ? over : (base.map((c, n) => Math.round(c * (1 - k) + over[n] * k)) as RGB);
+        edge = [right, down, left, up].some((o) => o >= 0 && held[o] !== held[i]);
       }
-      data.set([rgb[0], rgb[1], rgb[2], 255], t * 4);
+      const k = edge ? 1 : tint[i * 4 + 3];
+      for (let c = 0; c < 3; c++) data[t * 4 + c] = base[i * 3 + c] * lit * (1 - k) + tint[i * 4 + c] * k;
+      data[t * 4 + 3] = 255;
     }
   }
-  return { w, h, data };
+  return { w, h, data, plot: nearest, lit: shade, xyz: flat, base, tint, held };
+}
+
+/**
+ * The planet for one view, one value per output pixel (the inverse of `unproject`, written flat for speed).
+ * Moving: the baked picture, sampled. At rest: each pixel is given to its own nearest plot, so coasts and borders
+ * are exact at any zoom, and a holding's border is a line `line` pixels wide.
+ */
+export function renderPlanet(texture: Texture, view: MapView, { w, h }: Size, exact: boolean, out: Uint8ClampedArray, line = 2): void {
+  const { data: src, plot, lit, xyz, base, tint, held, w: tw, h: th } = texture;
+  const radius = view.radius, sin0 = Math.sin(view.lat * RAD), cos0 = Math.cos(view.lat * RAD);
+  const perX = tw / (2 * Math.PI), perY = th / Math.PI, turn = (view.lng + 180) * RAD;
+  const owner = exact ? new Int32Array(w * h) : null, under = exact ? new Int32Array(w * h).fill(-1) : null;
+  const fall = exact ? new Float32Array(w * h) : null;
+  // A pixel's direction from the planet's centre is c·front + a·east + b·north: no further trigonometry.
+  const sinL = Math.sin(view.lng * RAD), cosL = Math.cos(view.lng * RAD);
+  const fx0 = cos0 * cosL, fy0 = cos0 * sinL, nx = -sin0 * cosL, ny = -sin0 * sinL;
+  for (let y = 0; y < h; y++) {
+    const b = (h / 2 - y - 0.5) / radius;
+    for (let x = 0; x < w; x++) {
+      const a = (x + 0.5 - w / 2) / radius, r2 = a * a + b * b;
+      if (r2 >= 1) continue;
+      const c = Math.sqrt(1 - r2);
+      const lat = Math.asin(c * sin0 + b * cos0), lng = turn + Math.atan2(a, c * cos0 - b * sin0);
+      const at = y * w + x, to = at * 4;
+      // Light falls off towards the limb so the disc reads as a globe.
+      const light = 1 - 0.55 * r2 * Math.sqrt(r2);
+      const u = lng * perX, v = (Math.PI / 2 - lat) * perY;
+      out[to + 3] = 255;
+      if (!exact) {
+        let tx = u | 0;
+        if (tx >= tw) tx -= tw; else if (tx < 0) tx += tw;
+        const from = (Math.min(th - 1, v | 0) * tw + tx) * 4;
+        out[to] = src[from] * light; out[to + 1] = src[from + 1] * light; out[to + 2] = src[from + 2] * light;
+        continue;
+      }
+      const x0 = Math.floor(u - 0.5), y0 = Math.floor(v - 0.5), fx = u - 0.5 - x0, fy = v - 0.5 - y0;
+      const xa = ((x0 % tw) + tw) % tw, xb = (xa + 1) % tw, ya = Math.max(0, Math.min(th - 1, y0)) * tw, yb = Math.max(0, Math.min(th - 1, y0 + 1)) * tw;
+      const p = ya + xa, q = ya + xb, r = yb + xa, s = yb + xb;
+      let i = plot[p];
+      // Only where the surrounding texels disagree is there anything to decide.
+      if (plot[q] !== i || plot[r] !== i || plot[s] !== i) {
+        const px = c * fx0 - a * sinL + b * nx, py = c * fy0 + a * cosL + b * ny, pz = c * sin0 + b * cos0;
+        let best = -2;
+        for (let n = 0; n < 4; n++) {
+          const j = plot[n === 0 ? p : n === 1 ? q : n === 2 ? r : s];
+          if (j < 0) continue;
+          const d = px * xyz[j * 3] + py * xyz[j * 3 + 1] + pz * xyz[j * 3 + 2];
+          if (d > best) { best = d; i = j; }
+        }
+      }
+      if (i < 0) continue;
+      const shade = ((lit[p] * (1 - fx) + lit[q] * fx) * (1 - fy) + (lit[r] * (1 - fx) + lit[s] * fx) * fy) / 100;
+      const k = tint[i * 4 + 3];
+      for (let n = 0; n < 3; n++) out[to + n] = (base[i * 3 + n] * shade * (1 - k) + tint[i * 4 + n] * k) * light;
+      under![at] = i; owner![at] = held[i]; fall![at] = light;
+    }
+  }
+  if (!exact) return;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const at = y * w + x, i = under![at];
+      if (i < 0 || !owner![at]) continue;
+      const mine = owner![at];
+      const edge = (x + line < w && under![at + line] >= 0 && owner![at + line] !== mine)
+        || (x >= line && under![at - line] >= 0 && owner![at - line] !== mine)
+        || (y + line < h && under![at + line * w] >= 0 && owner![at + line * w] !== mine)
+        || (y >= line && under![at - line * w] >= 0 && owner![at - line * w] !== mine);
+      if (edge) for (let n = 0; n < 3; n++) out[at * 4 + n] = tint[i * 4 + n] * fall![at];
+    }
+  }
 }

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { factionColor } from "@/lib/battle/factionColor";
 import { hitTest, panBy, project, zoomBy, type MapView, type Size } from "@/lib/battlefront/projection";
-import { bakeTerritory, type Texture } from "@/lib/battlefront/terrain";
+import { bakeTerritory, renderPlanet, type Texture } from "@/lib/battlefront/terrain";
 import type { Battle, LandParcel } from "@shared/schema";
 
 export interface TacticalMapProps {
@@ -19,43 +19,12 @@ export interface TacticalMapProps {
 const MINE = "#f8fafc";
 const colorOf = (p: LandParcel, playerId: string) => (p.ownerId === playerId ? MINE : p.ownerId ? factionColor(p.effectiveFaction) : "rgba(148,163,184,0.28)");
 /** The planet's surface for one view: only re-made when the view or the holdings change. */
-function paintPlanet(texture: Texture, view: MapView, size: Size, scale: number, smooth: boolean): HTMLCanvasElement {
-  const w = Math.ceil(size.w * scale), h = Math.ceil(size.h * scale), radius = view.radius * scale;
+function paintPlanet(texture: Texture, view: MapView, size: Size, scale: number, exact: boolean): HTMLCanvasElement {
+  const w = Math.ceil(size.w * scale), h = Math.ceil(size.h * scale);
   const layer = document.createElement("canvas");
   layer.width = w; layer.height = h;
-  const ctx = layer.getContext("2d")!, image = ctx.createImageData(w, h), out = image.data;
-  const RAD = Math.PI / 180, sin0 = Math.sin(view.lat * RAD), cos0 = Math.cos(view.lat * RAD);
-  const perX = texture.w / (2 * Math.PI), perY = texture.h / Math.PI, turn = (view.lng + 180) * RAD;
-  // The inverse projection of lib/battlefront/terrain.ts unproject, written flat: it runs per pixel.
-  for (let y = 0; y < h; y++) {
-    const b = (h / 2 - y - 0.5) / radius;
-    for (let x = 0; x < w; x++) {
-      const a = (x + 0.5 - w / 2) / radius, r2 = a * a + b * b;
-      if (r2 >= 1) continue;
-      const c = Math.sqrt(1 - r2);
-      const lat = Math.asin(c * sin0 + b * cos0), lng = turn + Math.atan2(a, c * cos0 - b * sin0);
-      const to = (y * w + x) * 4;
-      // Light falls off towards the limb so the disc reads as a globe.
-      const light = 1 - 0.55 * r2 * Math.sqrt(r2);
-      const u = lng * perX, v = (Math.PI / 2 - lat) * perY, src = texture.data, tw = texture.w, th = texture.h;
-      if (!smooth) {
-        let tx = u | 0;
-        if (tx >= tw) tx -= tw; else if (tx < 0) tx += tw;
-        const from = (Math.min(th - 1, v | 0) * tw + tx) * 4;
-        out[to] = src[from] * light; out[to + 1] = src[from + 1] * light; out[to + 2] = src[from + 2] * light;
-      } else {
-        // Blend the four texels around the point, so borders come out as lines, not steps.
-        const x0 = Math.floor(u - 0.5), y0 = Math.floor(v - 0.5), fx = u - 0.5 - x0, fy = v - 0.5 - y0;
-        const xa = ((x0 % tw) + tw) % tw, xb = (xa + 1) % tw, ya = Math.max(0, Math.min(th - 1, y0)) * tw, yb = Math.max(0, Math.min(th - 1, y0 + 1)) * tw;
-        const p = (ya + xa) * 4, q = (ya + xb) * 4, r = (yb + xa) * 4, s = (yb + xb) * 4;
-        const wp = (1 - fx) * (1 - fy) * light, wq = fx * (1 - fy) * light, wr = (1 - fx) * fy * light, ws = fx * fy * light;
-        out[to] = src[p] * wp + src[q] * wq + src[r] * wr + src[s] * ws;
-        out[to + 1] = src[p + 1] * wp + src[q + 1] * wq + src[r + 1] * wr + src[s + 1] * ws;
-        out[to + 2] = src[p + 2] * wp + src[q + 2] * wq + src[r + 2] * wr + src[s + 2] * ws;
-      }
-      out[to + 3] = 255;
-    }
-  }
+  const ctx = layer.getContext("2d")!, image = ctx.createImageData(w, h);
+  renderPlanet(texture, { ...view, radius: view.radius * scale }, { w, h }, exact, image.data);
   ctx.putImageData(image, 0, 0);
   return layer;
 }
@@ -213,7 +182,7 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
           <li key={label} className="flex items-center gap-1"><span className="h-2 w-2" style={{ background: color }} />{label}</li>
         ))}
       </ul>
-      <p className="pointer-events-none absolute left-3 top-3 font-mono text-[10px] uppercase tracking-widest text-cyan-200/60">Drag to pan · scroll to zoom · red plot to attack · your plot to launch from</p>
+      <p className="pointer-events-none absolute left-3 top-3 font-mono text-[10px] uppercase tracking-widest text-cyan-200/60">Drag to pan · scroll to zoom · rival plot to attack · your plot to launch from</p>
     </div>
   );
 }

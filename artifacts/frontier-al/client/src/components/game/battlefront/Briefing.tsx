@@ -35,7 +35,7 @@ export function ReadinessNotice({ readiness, now }: { readiness: Readiness; now:
 }
 
 /** Special strikes cost ASCEND, so each one asks once more before it is sent. */
-export function StrikeList({ strikes, now, busy, onStrike }: { strikes: StrikeOption[]; now: number; busy: boolean; onStrike: (type: string) => void }) {
+export function StrikeList({ strikes, defence, now, busy, onStrike }: { strikes: StrikeOption[]; defence: number; now: number; busy: boolean; onStrike: (type: string) => void }) {
   const [asking, setAsking] = useState<string | null>(null);
   return (
     <ul className="space-y-1">
@@ -52,7 +52,7 @@ export function StrikeList({ strikes, now, busy, onStrike }: { strikes: StrikeOp
               <Button size="sm" variant="outline" disabled={busy || s.blockers.length > 0} onClick={() => setAsking(s.type)} aria-label={`Use ${s.name}`}>Use {s.name}</Button>
             )}
           </div>
-          <p className="text-muted-foreground">{s.effect}</p>
+          <p className={s.defenceAfter === defence ? "text-amber-300" : "text-muted-foreground"}>{s.effect}</p>
           {s.blockers.length > 0 && <p className="text-amber-300">{why(s.blockers)}{s.readyAt && s.readyAt > now ? ` · ready in ${span(s.readyAt - now)}` : ""}</p>}
         </li>
       ))}

@@ -46,8 +46,9 @@ export interface CommandTableProps {
 }
 
 const Head = ({ children }: { children: React.ReactNode }) => <h3 className="font-display text-[11px] uppercase tracking-[0.2em] text-cyan-300/80 min-[2200px]:text-sm">{children}</h3>;
-const Fact = ({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) => (
-  <div className="flex items-baseline justify-between gap-3 border-b border-border/30 py-1"><span className="text-muted-foreground">{label}</span><span className={cn("text-right font-mono", tone)}>{value}</span></div>
+/** `stack` puts a long value, a list of resources, on its own line under the label. */
+const Fact = ({ label, value, tone, stack }: { label: string; value: React.ReactNode; tone?: string; stack?: boolean }) => (
+  <div className={cn("flex border-b border-border/30 py-1", stack ? "flex-col" : "items-baseline justify-between gap-3")}><span className="text-muted-foreground">{label}</span><span className={cn("font-mono", !stack && "text-right", tone)}>{value}</span></div>
 );
 /** The query key also carries what the target looked like; the request does not. */
 const forecastBody = (key: string) => { const { seenDefence: _, ...body } = JSON.parse(key); return body; };
@@ -167,7 +168,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
               <Fact label="Defence level" value={target.defenseLevel ?? "unknown"} />
               <Fact label="Fortification levels" value={fortLevels(target) ?? "unknown"} />
               <Fact label="Influence" value={target.influence ?? "unknown"} />
-              <Fact label="Stored there now" value={haulText(known?.ironStored == null ? null : { iron: Math.floor(known.ironStored), fuel: Math.floor(known.fuelStored), crystal: Math.floor(known.crystalStored) }) || "nothing"} />
+              <Fact stack label="Stored there now" value={haulText(known?.ironStored == null ? null : { iron: Math.floor(known.ironStored), fuel: Math.floor(known.fuelStored), crystal: Math.floor(known.crystalStored) }) || "nothing"} />
               {told && <Fact label="Terrain defence" value={`×${told.terrainDefence}`} />}
               {told?.radar && <Fact label="Radar" value="present" tone="text-amber-300" />}
               {origin && <Fact label="Distance" value={formatDistanceLabel(sphereDistance(origin.lat, origin.lng, target.lat, target.lng))} />}
@@ -228,7 +229,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
             {extraSlider("fuel", player.fuel - (cost.fuel - extras.fuel), 10)}
             {extraSlider("crystal", Math.floor(player.crystal), 1)}
             <Fact label="Spent at launch" value={`${cost.iron} iron · ${cost.fuel} fuel${cost.crystal ? ` · ${cost.crystal} crystal` : ""}`} tone={isAffordable(player, cost) ? undefined : "text-red-300"} />
-            <Fact label="You hold" value={`${Math.floor(player.iron)} iron · ${Math.floor(player.fuel)} fuel · ${Math.floor(player.crystal)} crystal`} />
+            <Fact stack label="You hold" value={`${Math.floor(player.iron)} iron · ${Math.floor(player.fuel)} fuel · ${Math.floor(player.crystal)} crystal`} />
           </section>
 
           <section data-testid="command-forecast">
@@ -246,18 +247,18 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
             )}
           </section>
 
-          {told && told.strikes.length > 0 && (
-            <section data-testid="command-strikes">
-              <Head>Soften first</Head>
-              <p className="my-1 text-muted-foreground">Special strikes really lower the defence before a raid. They cost ASCEND and are separate from it.</p>
-              <StrikeList strikes={told.strikes} now={clock} busy={strike.isPending} onStrike={sendStrike} />
+          {told && ([["Soften first", told.strikes.filter((o) => o.type !== "sabotage")], ["Disrupt", told.strikes.filter((o) => o.type === "sabotage")]] as const).map(([title, list]) => list.length > 0 && (
+            <section key={title} data-testid={title === "Disrupt" ? "command-disrupt" : "command-strikes"}>
+              <Head>{title}</Head>
+              {title === "Soften first" && <p className="my-1 text-muted-foreground">Special strikes cost ASCEND and are separate from the raid.</p>}
+              <StrikeList strikes={list} defence={target!.defenseLevel} now={clock} busy={strike.isPending} onStrike={sendStrike} />
             </section>
-          )}
+          ))}
 
           {outcome && (
             <section data-testid="command-consequences">
               <Head>If the raid succeeds</Head>
-              <Fact label="You take (30% of stores)" value={haulText(outcome.haul) || "nothing as stored now"} tone="text-emerald-300" />
+              <Fact stack label="You take (30% of stores)" value={haulText(outcome.haul) || "nothing as stored now"} tone="text-emerald-300" />
               <Fact label="Their defence" value={outcome.defenseAfter === null ? "unknown" : `${target!.defenseLevel} → ${outcome.defenseAfter}`} />
               <Fact label="Their influence" value={outcome.influenceAfter === null ? "unknown" : `${target!.influence} → ${outcome.influenceAfter}`} />
               {outcome.neighboursHit.length > 0 && <Fact label="Nearby plots, defence −1" value={outcome.neighboursHit.map((n) => `#${n}`).join(" ")} />}
