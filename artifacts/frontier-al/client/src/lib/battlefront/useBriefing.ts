@@ -16,5 +16,8 @@ function useRead<T>(path: string | null, everyMs: number) {
 
 export const useReadiness = () => useRead<{ readiness: Readiness }>("/api/battlefront", 15_000).data?.readiness ?? null;
 export const useTargetBriefing = (parcelId: string | null) => useRead<TargetBriefing>(parcelId && `/api/battlefront/targets/${parcelId}`, 15_000).data ?? null;
-export const useBattleBriefing = (battleId: string, live: boolean) => useRead<BattleBriefing>(`/api/battlefront/battles/${battleId}`, live ? 4_000 : 30_000).data ?? null;
+export function useBattleBriefing(battleId: string, live: boolean) {
+  const { data, isError } = useRead<BattleBriefing>(`/api/battlefront/battles/${battleId}`, live ? 4_000 : 30_000);
+  return { data: data ?? null, isError };
+}
 export const refreshBriefings = () => queryClient.invalidateQueries({ queryKey: ["battlefront"] });

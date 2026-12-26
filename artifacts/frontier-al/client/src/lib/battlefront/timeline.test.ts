@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Battle } from "@shared/schema";
-import { debriefFor, pendingState } from "./timeline";
+import { debriefFor, pendingState, placeEvents } from "./timeline";
 
 const battle = { id: "b", attackerId: "a", defenderId: "d", startTs: 1_000, resolveTs: 601_000, status: "pending", attackerPower: 50, defenderPower: 40, troopsCommitted: 3, resourcesBurned: { iron: 90, fuel: 60 } } as Battle;
 
@@ -30,5 +30,14 @@ describe("the debrief", () => {
     expect(d.lines).toEqual(["Ada committed 3 troops"]);
     expect(d.influenceDamage).toBeNull();
     expect(debriefFor(replay, { ...battle, influenceDamage: 12 }, "a").influenceDamage).toBe(12);
+  });
+});
+
+describe("recorded events on the playback", () => {
+  const beats = [{ kind: "launch", startMs: 1_000 }, { kind: "impact", startMs: 9_000 }];
+  const event = (at: number, kind: "built" | "launched" | "resolved" = "built") => ({ at, kind, by: "defender" as const, text: kind + at });
+  it("places each between launch and impact by when it really happened", () => {
+    const placed = placeEvents([event(150), event(100, "launched"), event(300, "resolved"), event(250)], 100, 300, beats);
+    expect(placed.map((e) => [e.text, e.playAt])).toEqual([["built150", 3_000], ["built250", 7_000]]);
   });
 });

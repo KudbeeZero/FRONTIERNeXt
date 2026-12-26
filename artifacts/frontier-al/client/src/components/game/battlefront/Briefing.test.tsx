@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BattleEvent, DefenderOrders, NextAction, Readiness, StrikeOption } from "@shared/battlefront";
-import { DefenderOrdersView, NextMovesView, ReadinessNotice, StrikeList, Timeline } from "./Briefing";
+import { DebriefCard, DefenderOrdersView, NextMovesView, ReadinessNotice, StrikeList, Timeline } from "./Briefing";
 
 const none = () => {};
 const text = (node: React.ReactElement) => renderToStaticMarkup(node).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -81,5 +81,20 @@ describe("the live timeline", () => {
   });
   it("is quiet when nothing was recorded", () => {
     expect(text(<Timeline events={[]} startTs={0} />)).toContain("Nothing recorded yet");
+  });
+});
+
+describe("a strike that lowers the defence", () => {
+  it("shows the level before and after", () => {
+    const strike: StrikeOption = { type: "emp_blast", name: "EMP Blast", costAscend: 40, effect: "Cuts defence", defenceAfter: 2, readyAt: null, blockers: [] };
+    expect(text(<StrikeList strikes={[strike]} defence={4} now={0} busy={false} onStrike={none} />)).toContain("Defence 4 → 2");
+  });
+});
+
+describe("the debrief at a glance", () => {
+  const card = <DebriefCard title="Raid successful" won facts={[["Taken", "27 iron"], ["Influence damage", "15"]]} record={<p>randFactor=-3</p>}><button>Raid again</button></DebriefCard>;
+  it("shows outcome, what was taken, damage and the next move, with the record closed", () => {
+    for (const part of ["Raid successful", "27 iron", "15", "Raid again", "Full record"]) expect(text(card)).toContain(part);
+    expect(text(card)).not.toContain("randFactor");
   });
 });

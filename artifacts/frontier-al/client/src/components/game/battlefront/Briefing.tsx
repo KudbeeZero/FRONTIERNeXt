@@ -52,7 +52,10 @@ export function StrikeList({ strikes, defence, now, busy, onStrike }: { strikes:
               <Button size="sm" variant="outline" disabled={busy || s.blockers.length > 0} onClick={() => setAsking(s.type)} aria-label={`Use ${s.name}`}>Use {s.name}</Button>
             )}
           </div>
-          <p className={s.defenceAfter === defence ? "text-amber-300" : "text-muted-foreground"}>{s.effect}</p>
+          {/* The words are spelled out only when the strike would not lower this defence; otherwise the figures say it. */}
+          {s.defenceAfter === defence
+            ? <p className="text-amber-300">{s.effect}</p>
+            : <p className="font-mono text-muted-foreground" title={s.effect}>Defence {defence} → {s.defenceAfter}</p>}
           {s.blockers.length > 0 && <p className="text-amber-300">{why(s.blockers)}{s.readyAt && s.readyAt > now ? ` · ready in ${span(s.readyAt - now)}` : ""}</p>}
         </li>
       ))}
@@ -72,7 +75,7 @@ const BuildButtons = ({ options, busy, onBuild }: { options: FortifyOption[]; bu
 
 export function DefenderOrdersView({ orders, now, busy, onBuild, onCollect, onCounter }: { orders: DefenderOrders; now: number; busy: boolean; onBuild: (type: Fortification) => void; onCollect: () => void; onCounter: (parcelId: string) => void }) {
   return (
-    <div className="space-y-2" data-testid="battle-orders">
+    <div className="grid grid-cols-3 gap-2" data-testid="battle-orders">
       <div className="rounded border border-border/60 p-2">
         <p className="font-display uppercase tracking-wide">Evacuate the stores</p>
         <p className="text-muted-foreground">At stake: {haul(orders.collect.atStake)}. Collecting empties all your plots' stores: {haul(orders.collect.total)} here.</p>
@@ -119,5 +122,23 @@ export function Timeline({ events, startTs }: { events: BattleEvent[]; startTs: 
         <li key={i} className="flex gap-2"><span className="shrink-0 font-mono text-muted-foreground">{span(e.at - startTs)}</span><span>{e.text}</span></li>
       ))}
     </ol>
+  );
+}
+
+/** The result in one look: what happened, what it cost the plot, and what to do next. The log opens on request. */
+export function DebriefCard({ title, won, facts, record, children }: { title: string; won: boolean | null; facts: [string, React.ReactNode][]; record: React.ReactNode; children?: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="pointer-events-auto flex max-h-full min-h-0 flex-col gap-2 rounded-lg border border-border bg-slate-950/90 p-3" data-testid="battle-debrief">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+        <p className={`font-display text-2xl uppercase tracking-widest ${won === false ? "text-red-300" : "text-emerald-300"}`}>{title}</p>
+        {facts.map(([label, value]) => (
+          <p key={label} className="flex flex-col"><span className="text-muted-foreground">{label}</span><span className="font-mono text-base">{value}</span></p>
+        ))}
+        <Button size="sm" variant="ghost" className="ml-auto" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="battle-record">{open ? "Close record" : "Full record"}</Button>
+      </div>
+      {children}
+      {open && <div className="min-h-0 overflow-y-auto border-t border-border/40 pt-2">{record}</div>}
+    </div>
   );
 }

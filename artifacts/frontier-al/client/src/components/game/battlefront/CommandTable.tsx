@@ -136,6 +136,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
     }
   };
 
+  const [fine, setFine] = useState(false);
   const pick = (p: LandParcel) => (p.ownerId === player.id ? onSourceParcelChange(p.id) : onSelectTarget(p.id));
   const countdown = useLaunchCountdown(() => {});
   const extraSlider = (name: "iron" | "fuel" | "crystal", max: number, step: number) => (
@@ -146,7 +147,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
   );
 
   return (
-    <div className="relative grid h-full min-h-0 grid-cols-[18rem_minmax(0,1fr)_22rem] min-[2200px]:grid-cols-[26rem_minmax(0,1fr)_32rem] grid-rows-[minmax(0,1fr)_auto] gap-px bg-border/40" data-testid="command-table">
+    <div className={cn("relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-px bg-border/40", theatre ? "grid-cols-[18rem_minmax(0,1fr)] min-[2200px]:grid-cols-[26rem_minmax(0,1fr)]" : "grid-cols-[18rem_minmax(0,1fr)_22rem] min-[2200px]:grid-cols-[26rem_minmax(0,1fr)_32rem]")} data-testid="command-table">
       <aside className={panel} aria-label="Intelligence">
         {incoming.length > 0 && (
           <section className="space-y-1 rounded border border-red-500/60 bg-red-500/10 p-2" data-testid="command-incoming">
@@ -195,10 +196,10 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
         {theatre ?? <TacticalMap parcels={allParcels} playerId={player.id} targetId={target?.id ?? null} originId={origin?.id ?? null} battles={battles} now={serverNow} onPick={pick} />}
       </div>
 
-      <aside className="flex min-h-0 flex-col bg-slate-950/80" aria-label="Orders">
+      {!theatre && <aside className="flex min-h-0 flex-col bg-slate-950/80" aria-label="Orders">
         <div className={cn(panel, "flex-1 bg-transparent")}>
           <section className="space-y-2">
-            <Head>{theatre ? `Next strike${target ? ` · plot #${target.plotId}` : ""}` : "Force"}</Head>
+            <Head>Force</Head>
             <Fact label="Launch from" value={origin ? `#${origin.plotId}` : "choose one of your plots"} />
             {officers.length > 0 ? officers.map((o) => (
               <button key={o.commander.id} type="button" onClick={() => setOfficerId(o.commander.id)} aria-pressed={o.commander.id === officer?.commander.id} className={cn("flex w-full justify-between rounded border px-2 py-1.5", o.commander.id === officer?.commander.id ? "border-cyan-400 bg-cyan-500/10" : "border-border/50")}>
@@ -225,9 +226,14 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
               </div>
               {preset.note && <p className="text-muted-foreground" aria-live="polite">{preset.note}</p>}
             </div>
-            {extraSlider("iron", player.iron - (cost.iron - extras.iron), 10)}
-            {extraSlider("fuel", player.fuel - (cost.fuel - extras.fuel), 10)}
-            {extraSlider("crystal", Math.floor(player.crystal), 1)}
+            <button type="button" className="flex w-full justify-between rounded border border-border/50 px-2 py-1 hover:border-cyan-400" aria-expanded={fine} onClick={() => setFine((f) => !f)} data-testid="command-finetune">
+              <span>Fine-tune</span><span className="font-mono text-muted-foreground">{extras.iron || extras.fuel || extras.crystal ? `+${extras.iron} iron · +${extras.fuel} fuel · +${extras.crystal} crystal` : "no extras"}</span>
+            </button>
+            {fine && <>
+              {extraSlider("iron", player.iron - (cost.iron - extras.iron), 10)}
+              {extraSlider("fuel", player.fuel - (cost.fuel - extras.fuel), 10)}
+              {extraSlider("crystal", Math.floor(player.crystal), 1)}
+            </>}
             <Fact label="Spent at launch" value={`${cost.iron} iron · ${cost.fuel} fuel${cost.crystal ? ` · ${cost.crystal} crystal` : ""}`} tone={isAffordable(player, cost) ? undefined : "text-red-300"} />
             <Fact stack label="You hold" value={`${Math.floor(player.iron)} iron · ${Math.floor(player.fuel)} fuel · ${Math.floor(player.crystal)} crystal`} />
           </section>
@@ -247,6 +253,16 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
             )}
           </section>
 
+          {outcome && (
+            <section data-testid="command-consequences">
+              <Head>If the raid succeeds</Head>
+              <Fact stack label="You take (30% of stores)" value={haulText(outcome.haul) || "nothing as stored now"} tone="text-emerald-300" />
+              <Fact label="Their defence" value={outcome.defenseAfter === null ? "unknown" : `${target!.defenseLevel} → ${outcome.defenseAfter}`} />
+              <Fact label="Their influence" value={outcome.influenceAfter === null ? "unknown" : `${target!.influence} → ${outcome.influenceAfter}`} />
+              {outcome.neighboursHit.length > 0 && <Fact label="Nearby plots, defence −1" value={outcome.neighboursHit.map((n) => `#${n}`).join(" ")} />}
+              <p className="mt-1 text-muted-foreground">The plot stays theirs. Stores are counted when the battle ends.</p>
+            </section>
+          )}
           {told && ([["Soften first", told.strikes.filter((o) => o.type !== "sabotage")], ["Disrupt", told.strikes.filter((o) => o.type === "sabotage")]] as const).map(([title, list]) => list.length > 0 && (
             <section key={title} data-testid={title === "Disrupt" ? "command-disrupt" : "command-strikes"}>
               <Head>{title}</Head>
@@ -255,17 +271,6 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
             </section>
           ))}
 
-          {outcome && (
-            <section data-testid="command-consequences">
-              <Head>If the raid succeeds</Head>
-              <Fact stack label="You take (30% of stores)" value={haulText(outcome.haul) || "nothing as stored now"} tone="text-emerald-300" />
-              <Fact label="Their defence" value={outcome.defenseAfter === null ? "unknown" : `${target!.defenseLevel} → ${outcome.defenseAfter}`} />
-              <Fact label="Their influence" value={outcome.influenceAfter === null ? "unknown" : `${target!.influence} → ${outcome.influenceAfter}`} />
-              {outcome.neighboursHit.length > 0 && <Fact label="Nearby plots, defence −1" value={outcome.neighboursHit.map((n) => `#${n}`).join(" ")} />}
-              <p className="mt-1 text-muted-foreground">The plot stays theirs. Stores are counted when the battle resolves, so they can still be collected first.</p>
-              <p className="mt-1 text-amber-300">Win or lose, what you commit is spent and your commander is away for 12 hours.</p>
-            </section>
-          )}
         </div>
         <div className="border-t border-border p-3">
           {readinessNow && <div className="mb-2 text-xs"><ReadinessNotice readiness={readinessNow} now={clock} /></div>}
@@ -276,13 +281,14 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
           >
             <Swords className="mr-2 h-5 w-5" />{!target ? "Choose an objective" : LAUNCH_STATE_LABEL[state]}
           </Button>
-          <p className="mt-1 text-center text-[10px] text-muted-foreground">Resolves in {Math.round(BATTLE_DURATION_MS / 60_000)} minutes. The result is fixed at launch.</p>
+          <p className="mt-1 text-center text-[10px] text-amber-300">Win or lose, what you commit is spent and your commander is away for 12 hours.</p>
+          <p className="text-center text-[10px] text-muted-foreground">Resolves in {Math.round(BATTLE_DURATION_MS / 60_000)} minutes. The result is fixed at launch.</p>
         </div>
-      </aside>
+      </aside>}
 
       {countdown.remaining !== null && <LaunchCountdown remaining={countdown.remaining} plotId={target?.plotId} onAbort={countdown.abort} />}
 
-      <div className="col-span-3 flex gap-2 overflow-x-auto bg-slate-950 p-2" data-testid="command-fronts">
+      <div className={cn(theatre ? "col-span-2" : "col-span-3", "flex gap-2 overflow-x-auto bg-slate-950 p-2")} data-testid="command-fronts">
         {[...incoming, ...outgoing].map((b) => {
           const p = byId.get(b.targetParcelId), s = pendingState(b, clock), defending = b.defenderId === player.id;
           return (

@@ -29,3 +29,15 @@ export function debriefFor(replay: ReplayFacts, battle: Battle, viewerId: string
     lines: replay.log.map((e) => e.message),
   };
 }
+
+/**
+ * Where each recorded event falls on the playback: between the launch and the impact, in proportion to when it
+ * really happened. The launch and the result are beats of their own, so they are not repeated.
+ */
+export function placeEvents<E extends { at: number; kind: string }>(events: readonly E[], startTs: number, resolveTs: number, beats: readonly { kind: string; startMs: number }[]): (E & { playAt: number })[] {
+  const from = beats.find((b) => b.kind === "launch")?.startMs ?? 0, to = beats.find((b) => b.kind === "impact")?.startMs ?? from;
+  const length = Math.max(1, resolveTs - startTs);
+  return events.filter((e) => e.kind !== "launched" && e.kind !== "resolved")
+    .map((e) => ({ ...e, playAt: Math.round(from + (to - from) * Math.min(1, Math.max(0, (e.at - startTs) / length))) }))
+    .sort((a, b) => a.playAt - b.playAt);
+}

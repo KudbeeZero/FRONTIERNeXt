@@ -3,15 +3,13 @@
  * After the server resolves it: the recorded sequence, then the debrief. Nothing here decides or predicts a result.
  */
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { FastForward, Pause, Play, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
-import { apiRequest } from "@/lib/queryClient";
 import { serverNow } from "@/lib/serverClock";
 import { useToast } from "@/hooks/use-toast";
 import { useBuild, useCollectAll } from "@/hooks/useGameState";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-import { buildSequenceFromReplay, fortificationLevel, type ReplayRecordLike } from "@/lib/battle/sequenceFromReplay";
+import { fortificationLevel } from "@/lib/battle/sequenceFromReplay";
 import { haulText, plunder, withIntel } from "@/lib/battlefront/situation";
 import { sideColors } from "@/lib/battlefront/sideColors";
 import { cameraDirectorAt } from "@/lib/battle/cameraDirector";
@@ -20,10 +18,10 @@ import { playBeatSpec } from "@/lib/battle/battleSoundPlayer";
 import { useVisualPrefs } from "@/hooks/useVisualPrefs";
 import { setVisualPref } from "@/lib/globe/visualPrefs";
 import { readDraft, writeDraft } from "@/hooks/usePlannerDraft";
-import { DefenderOrdersView, NextMovesView, Timeline } from "./Briefing";
+import { DebriefCard, DefenderOrdersView, NextMovesView, Timeline, span } from "./Briefing";
 import { refreshBriefings, useBattleBriefing } from "@/lib/battlefront/useBriefing";
 import { useTargetIntel } from "@/lib/battlefront/useTargetIntel";
-import { debriefFor, pendingState, sideOf, type ReplayFacts } from "@/lib/battlefront/timeline";
+import { debriefFor, pendingState, placeEvents, sideOf } from "@/lib/battlefront/timeline";
 import { Button } from "@/components/ui/button";
 import type { Battle, LandParcel, Player } from "@shared/schema";
 import { formatCountdown } from "../commander/shared";
@@ -51,16 +49,12 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
   const [clock, setClock] = useState(() => serverNow());
   useEffect(() => { if (resolved) return; const t = setInterval(() => setClock(serverNow()), 1_000); return () => clearInterval(t); }, [resolved]);
 
-  const replay = useQuery<ReplayRecordLike & ReplayFacts>({
-    queryKey: ["/api/battle/replay", battle.id],
-    enabled: resolved,
-    retry: 3,
-    queryFn: async () => (await apiRequest("GET", `/api/battle/replay/${battle.id}`)).json(),
-  });
-  const sequence = useMemo(() => replay.data && buildSequenceFromReplay(replay.data, {
-    troopsCommitted: battle.troopsCommitted, hasCommander: !!battle.commanderId, improvements: target?.improvements,
-    source: source && { lat: source.lat, lng: source.lng }, target: target && { lat: target.lat, lng: target.lng },
-  }), [replay.data, battle.id]);
+  const { data: briefing, isError: noBriefing } = useBattleBriefing(battle.id, !resolved);
+  // The briefing read while the battle ran has no result yet: ask again the moment it ends.
+  useEffect(() => { if (resolved) refreshBriefings(); }, [resolved, battle.id]);
+  // The server's record and the beats it built from it. Nothing about the result is worked out here.
+  const result = briefing?.battleId === battle.id ? briefing.result : null;
+  const sequence = result?.sequence;
 
   const still = usePrefersReducedMotion();
   const [elapsed, setElapsed] = useState(0);
@@ -87,54 +81,59 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
     if (cue) playBeatSpec(cue);
   }, [beat?.kind, sound]);
 
-  const briefing = useBattleBriefing(battle.id, !resolved);
   const build = useBuild();
   const toPlanet = () => navigate("/game");
 
   const collect = useCollectAll();
   const { toast } = useToast();
-  const debrief = replay.data && over ? debriefFor(replay.data, battle, viewer.id) : null;
+  const debrief = result && over ? debriefFor({ outcome: result.outcome, pillagedIron: result.spoils.iron, pillagedFuel: result.spoils.fuel, pillagedCrystal: result.spoils.crystal, log: result.log.map((message) => ({ phase: "", message })) }, battle, viewer.id) : null;
+  const recordedEvents = useMemo(() => (briefing && sequence ? placeEvents(briefing.events, briefing.startTs, briefing.resolveTs, sequence.beats) : []), [briefing?.events, sequence]);
+  const shown = recordedEvents.filter((e) => at >= e.playAt);
   const intel = useTargetIntel();
   const sendBuild = (parcelId: string, improvementType: "turret" | "shield_gen" | "fortress") => build.mutate({ playerId: viewer.id, parcelId, improvementType }, {
     onSuccess: () => { refreshBriefings(); },
     onError: (err) => toast({ title: "Not built", description: err.message, variant: "destructive" }),
   });
   // The works as they stood when the battle was fought, when the server kept them.
-  const works = briefing?.result?.atLaunch?.improvements ?? target?.improvements;
+  const works = result?.atLaunch?.improvements ?? target?.improvements;
   const stored = target ? plunder(withIntel(target, viewer.id, intel)) : null;
   const factionOf = (id: string | null | undefined, plot: LandParcel | undefined) => plot?.effectiveFaction ?? players.find((p) => p.id === id)?.playerFactionId ?? nameOf(id);
   const colors = sideColors(factionOf(battle.attackerId, source), factionOf(battle.defenderId, target));
   // Until the playback ends the stage shows the powers stored at launch; after it, the recorded ones, roll included.
-  const recorded = over ? replay.data : undefined;
+  const recorded = over ? result : null;
+  const committed = `${battle.troopsCommitted} troops · ${battle.resourcesBurned.iron} iron · ${battle.resourcesBurned.fuel} fuel${battle.crystalBurned ? ` · ${battle.crystalBurned} crystal` : ""}`;
 
+  const card = "pointer-events-auto rounded-lg border border-border/70 bg-slate-950/85 p-3";
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#030712]" data-testid="battle-theatre">
-      <div className="flex items-center justify-between gap-3 border-b border-border/40 px-4 py-2">
-        <p className="font-display text-sm uppercase tracking-[0.2em]">Plot #{target?.plotId ?? "?"} · {side === "defender" ? "You are under attack" : side === "attacker" ? "Your raid" : "Battle"}</p>
+    <div className="flex h-full min-h-0 flex-col bg-[#030712] text-xs min-[2200px]:text-base" data-testid="battle-theatre">
+      <div className="flex items-center justify-between gap-3 border-b border-border/40 px-4 py-1">
+        <p className="font-display text-sm uppercase tracking-[0.2em]">Plot #{target?.plotId ?? "?"} · {side === "defender" ? (resolved ? "Your defence" : "You are under attack") : side === "attacker" ? "Your raid" : "Battle"}</p>
         <Button size="sm" variant="outline" onClick={onClose} data-testid="battle-theatre-close"><X className="mr-1 h-3 w-3" />Back to map</Button>
       </div>
-      <div className="min-h-0 flex-1 p-3">
-        <BattleView
-          attacker={{ name: attackerName, color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
-          defender={{ name: defenderName, color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
-          travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(works as LandParcel["improvements"])} outcome={sequence?.outcome ?? null}
-          biome={target?.biome} improvements={works} troops={battle.troopsCommitted}
-          beatAge={beat ? at - beat.startMs : 0} camera={sequence ? cameraDirectorAt(sequence, at) : null}
-        />
-      </div>
 
-      <div className="max-h-[46%] shrink-0 overflow-y-auto border-t border-border/40 p-4 text-xs min-[2200px]:text-base">
+      <div className="relative min-h-0 flex-1">
+        <div className="absolute inset-1">
+          <BattleView
+            attacker={{ name: attackerName, color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
+            defender={{ name: defenderName, color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
+            travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(works as LandParcel["improvements"])} outcome={sequence?.outcome ?? null}
+            biome={target?.biome} improvements={works} troops={battle.troopsCommitted}
+            beatAge={beat ? at - beat.startMs : 0} camera={sequence ? cameraDirectorAt(sequence, at) : null}
+          />
+        </div>
+
         {!resolved && (
-          <div className="grid grid-cols-2 gap-6" data-testid="battle-live">
-            <div className="space-y-1">
-              <p className="font-display text-4xl text-red-300" data-testid="battle-countdown">{live.awaiting ? "Awaiting the result" : formatCountdown(live.remainingMs)}</p>
-              <div className="h-2 overflow-hidden rounded bg-muted"><div className="h-full bg-red-400" style={{ width: `${live.progress * 100}%` }} /></div>
-              <Row label="Troops committed" value={battle.troopsCommitted} />
-              <Row label="Spent" value={`${battle.resourcesBurned.iron} iron · ${battle.resourcesBurned.fuel} fuel${battle.crystalBurned ? ` · ${battle.crystalBurned} crystal` : ""}`} />
-              <p className="text-muted-foreground">The powers were fixed at launch. The server reveals the result when the clock runs out.</p>
+          <div className="pointer-events-none absolute inset-0" data-testid="battle-live">
+            <div className={`${card} absolute left-1/2 top-3 w-72 -translate-x-1/2 text-center`}>
+              <p className="font-display text-3xl text-red-300" data-testid="battle-countdown">{live.awaiting ? "Awaiting the result" : formatCountdown(live.remainingMs)}</p>
+              <div className="my-1 h-1.5 overflow-hidden rounded bg-muted"><div className="h-full bg-red-400" style={{ width: `${live.progress * 100}%` }} /></div>
+              <p className="text-muted-foreground">Result fixed at launch, revealed when the clock runs out.</p>
+            </div>
+            <div className={`${card} absolute left-3 top-20 max-h-[40%] w-64 overflow-y-auto`}>
+              <Row label="Committed" value={committed} />
               {briefing && <><p className="pt-2 font-display uppercase tracking-wide text-muted-foreground">As it happens</p><Timeline events={briefing.events} startTs={briefing.startTs} /></>}
             </div>
-            <div className="space-y-2">
+            <div className={`${card} absolute inset-x-3 bottom-3 max-h-[45%] overflow-y-auto`}>
               {briefing?.orders && target ? (
                 <DefenderOrdersView
                   orders={briefing.orders} now={clock} busy={collect.isPending || build.isPending}
@@ -147,47 +146,66 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
               ) : side === "defender" ? <p className="text-muted-foreground">Fetching your orders…</p> : (
                 <>
                   <Row label="Stored at the target now" value={haulText(stored) || "nothing to take"} />
-                  <p className="text-muted-foreground">If the raid succeeds you take 30% (rounded down) of what is stored when it ends. The defender can still collect first.</p>
+                  <p className="pt-1 text-muted-foreground">A successful raid takes 30% of what is stored when it ends. The defender can still collect first.</p>
                 </>
               )}
             </div>
           </div>
         )}
 
-        {resolved && replay.isLoading && <p className="text-muted-foreground">Fetching the record…</p>}
-        {resolved && replay.isError && <p className="text-amber-300">The record of this battle is not available. {battle.outcome === "attacker_wins" ? "The attacker won." : battle.outcome === "defender_wins" ? "The defender held." : ""}</p>}
-        {sequence && !over && beat && <p className="text-center font-display text-base uppercase tracking-[0.2em]" aria-live="polite">{beat.caption}</p>}
         {sequence && (
-          <div className="my-2 flex items-center justify-center gap-2" data-testid="battle-controls">
+          <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded border border-border/70 bg-slate-950/85 px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-slate-300" hidden={!!debrief} data-testid="battle-recorded">Recorded battle</p>
+        )}
+        {!debrief && shown.length > 0 && (
+          <ul className="pointer-events-none absolute bottom-10 left-3 max-w-xs space-y-1" aria-live="polite" data-testid="battle-recorded-events">
+            {shown.slice(-4).map((e, i) => (
+              <li key={`${e.at}:${i}`} className="rounded border-l-4 border-amber-400 bg-slate-950/85 px-2 py-1 motion-safe:animate-in motion-safe:slide-in-from-left-4">
+                <span className="font-mono text-muted-foreground">Recorded at {span(e.at - briefing!.startTs)}</span> {e.text}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {debrief && (
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 top-24 flex flex-col justify-end">
+            <DebriefCard
+              title={debrief.title} won={debrief.won}
+              facts={[["Taken", haulText(debrief.spoils) || "nothing"], ...(debrief.influenceDamage === null ? [] : [["Influence damage", debrief.influenceDamage] as [string, React.ReactNode]])]}
+              record={(
+                <div className="grid grid-cols-2 gap-6">
+                  <div>
+                    <Row label={`Attack power after the ${result!.randFactor >= 0 ? "+" : ""}${result!.randFactor}% roll`} value={result!.attackerPower.toFixed(2)} />
+                    <Row label="Defence power" value={result!.defenderPower.toFixed(2)} />
+                    <Row label="Committed by the attacker" value={committed} />
+                    {result!.outcome === "attacker_wins" && <p className="mt-1 text-muted-foreground">The plot keeps its owner. Its defence level was halved, never below 1, and the owner's plots within about 5 degrees lose 1 defence.</p>}
+                    <p className="mt-1 text-muted-foreground">These rules have no casualties or experience points.</p>
+                  </div>
+                  <div>
+                    {briefing && briefing.events.length > 0 && <div className="mb-2"><Timeline events={briefing.events} startTs={briefing.startTs} /></div>}
+                    <ol className="space-y-1">{debrief.lines.map((l, i) => <li key={i} className="font-mono">{l}</li>)}</ol>
+                  </div>
+                </div>
+              )}
+            >
+              {side === "defender" && (viewer.attackCooldownUntil ?? 0) > clock && <p className="text-amber-300">Your attack cooldown: {formatCountdown(viewer.attackCooldownUntil! - clock)}</p>}
+              {side === "defender" && (viewer.moraleDebuffUntil ?? 0) > clock && <p className="text-amber-300">Your morale penalty: {formatCountdown(viewer.moraleDebuffUntil! - clock)}</p>}
+              <NextMovesView next={briefing?.next ?? []} now={clock} busy={build.isPending} onBuild={sendBuild} onTarget={onCounter} onPlanet={toPlanet} />
+            </DebriefCard>
+          </div>
+        )}
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-border/40 px-3 py-1.5">
+        {resolved && !result && <p className={noBriefing ? "text-amber-300" : "text-muted-foreground"}>{noBriefing ? `The record of this battle is not available. ${battle.outcome === "attacker_wins" ? "The attacker won." : battle.outcome === "defender_wins" ? "The defender held." : ""}` : "Fetching the record…"}</p>}
+        {!resolved && <p className="text-muted-foreground">Battle underway. The stage shows only the clock.</p>}
+        {sequence && beat && <p className="font-display text-sm uppercase tracking-[0.15em]" aria-live="polite">{beat.caption}</p>}
+        {sequence && (
+          <div className="flex items-center gap-2" data-testid="battle-controls">
             <Button size="sm" variant="outline" aria-label={playing ? "Pause" : "Play"} disabled={over} onClick={() => setPlaying((p) => !p)}>{playing && !over ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}</Button>
             <Button size="sm" variant="outline" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}>{speed}×</Button>
             <Button size="sm" variant="outline" disabled={over} onClick={() => setElapsed(length)} data-testid="battle-skip"><FastForward className="mr-1 h-3 w-3" />Skip</Button>
             <Button size="sm" variant="outline" disabled={still} onClick={() => { setElapsed(0); setPlaying(true); }}><RotateCcw className="mr-1 h-3 w-3" />Replay</Button>
             <Button size="sm" variant="outline" aria-pressed={sound} onClick={() => setVisualPref("battleSound", !sound)} data-testid="battle-sound">{sound ? <Volume2 className="mr-1 h-3 w-3" /> : <VolumeX className="mr-1 h-3 w-3" />}Sound {sound ? "on" : "off"}</Button>
-          </div>
-        )}
-        {debrief && (
-          <div className="grid grid-cols-2 gap-6" data-testid="battle-debrief">
-            <div className="col-span-2">
-              <NextMovesView next={briefing?.next ?? []} now={clock} busy={build.isPending} onBuild={sendBuild} onTarget={onCounter} onPlanet={toPlanet} />
-            </div>
-            <div>
-              <p className={`font-display text-2xl uppercase tracking-widest ${debrief.won === false ? "text-red-300" : "text-emerald-300"}`}>{debrief.title}</p>
-              <Row label={`Attack power after the ${replay.data!.randFactor >= 0 ? "+" : ""}${replay.data!.randFactor}% roll`} value={replay.data!.attackerPower.toFixed(2)} />
-              <Row label="Defence power" value={replay.data!.defenderPower.toFixed(2)} />
-              <Row label="Committed by the attacker" value={`${battle.troopsCommitted} troops · ${battle.resourcesBurned.iron} iron · ${battle.resourcesBurned.fuel} fuel${battle.crystalBurned ? ` · ${battle.crystalBurned} crystal` : ""}`} />
-              <Row label="Taken from the plot" value={haulText(debrief.spoils) || "nothing"} />
-              {debrief.influenceDamage !== null && <Row label="Influence damage" value={debrief.influenceDamage} />}
-              {replay.data!.outcome === "attacker_wins" && <p className="mt-1 text-muted-foreground">The plot keeps its owner. Its defence level was halved, never below 1, and the owner's plots within about 5 degrees lose 1 defence.</p>}
-              {side === "defender" && (viewer.attackCooldownUntil ?? 0) > clock && <p className="text-amber-300">Current attack cooldown: {formatCountdown(viewer.attackCooldownUntil! - clock)}</p>}
-              {side === "defender" && (viewer.moraleDebuffUntil ?? 0) > clock && <p className="text-amber-300">Current morale penalty: {formatCountdown(viewer.moraleDebuffUntil! - clock)}</p>}
-            </div>
-            <div>
-              {briefing && briefing.events.length > 0 && <div className="mb-3"><p className="font-display uppercase tracking-wide text-muted-foreground">What happened</p><Timeline events={briefing.events} startTs={briefing.startTs} /></div>}
-              <p className="font-display uppercase tracking-wide text-muted-foreground">Server battle log</p>
-              <ol className="space-y-1">{debrief.lines.map((l, i) => <li key={i} className="font-mono">{l}</li>)}</ol>
-              <p className="mt-2 text-muted-foreground">These rules have no casualties or experience points.</p>
-            </div>
           </div>
         )}
       </div>
