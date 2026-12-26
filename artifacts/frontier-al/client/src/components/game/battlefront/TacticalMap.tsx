@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { factionColor } from "@/lib/battle/factionColor";
 import { hitTest, panBy, project, zoomBy, type MapView, type Size } from "@/lib/battlefront/projection";
-import { bakeTerritory, planetPainter, type Texture } from "@/lib/battlefront/terrain";
+import { planetPainter, territoryBaker, type Texture } from "@/lib/battlefront/terrain";
 import type { Battle, LandParcel } from "@shared/schema";
 
 export interface TacticalMapProps {
@@ -31,6 +31,33 @@ function planetLayer(texture: Texture, view: MapView, size: Size, scale: number,
 /** Painting longer than this in one go would be felt as a stall. */
 const SLICE_MS = 12;
 
+/** The last chart made: coming back to the map, or a refresh with the same holdings, costs nothing. */
+let charted: { key: string; texture: Texture } | null = null;
+
+/** The planet's texture, baked in slices. The old one stays on screen until the new one is ready. */
+function useChart(parcels: LandParcel[], playerId: string): Texture | null {
+  const key = useMemo(() => `${playerId}|${parcels.length}|${parcels.map((p) => `${p.ownerId ?? ""}${p.ownerId ? p.effectiveFaction : ""}${p.biome[0]}`).join()}`, [parcels, playerId]);
+  const [texture, setTexture] = useState<Texture | null>(() => (charted?.key === key ? charted.texture : null));
+  useEffect(() => {
+    if (charted?.key === key) { setTexture(charted.texture); return; }
+    if (!parcels.length) return;
+    let timer = setTimeout(() => {
+      const bake = territoryBaker(parcels, playerId);
+      const slice = () => {
+        const until = performance.now() + SLICE_MS;
+        while (performance.now() < until) {
+          const done = bake();
+          if (done) { charted = { key, texture: done }; setTexture(done); return; }
+        }
+        timer = setTimeout(slice);
+      };
+      slice();
+    });
+    return () => clearTimeout(timer);
+  }, [key]);
+  return texture;
+}
+
 /** A raised arc from one plot to another, bowed to the left of travel; returns the point a fraction of the way along. */
 function strikeArc(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }) {
   const bow = Math.min(90, Math.hypot(b.x - a.x, b.y - a.y) * 0.25), len = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
@@ -51,20 +78,18 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
   const [hover, setHover] = useState<{ x: number; y: number; parcel: LandParcel } | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
 
-  // The painting depends on who holds what, not on every refresh of the game state.
-  const holdings = parcels.map((p) => p.ownerId ?? "").join();
-  const texture = useMemo(() => bakeTerritory(parcels, playerId), [holdings, parcels.length, playerId]);
+  const texture = useChart(parcels, playerId);
   // Coarse at once, so the map follows the hand. Once the view has rested, the exact picture is painted
   // in slices and swapped in whole; moving again drops it.
   const coarse = useMemo(() => {
-    if (!size.w) return null;
+    if (!size.w || !texture) return null;
     const paint = planetLayer(texture, view, size, 1 / 3, false);
     while (!paint.step());
     return paint.finish();
   }, [texture, view, size]);
   const [sharp, setSharp] = useState<{ layer: HTMLCanvasElement; texture: Texture; view: MapView; size: Size } | null>(null);
   useEffect(() => {
-    if (!size.w) return;
+    if (!size.w || !texture) return;
     let timer = setTimeout(() => {
       const paint = planetLayer(texture, view, size, 1, true);
       const slice = () => {
@@ -93,7 +118,7 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
 
   useEffect(() => {
     const el = canvas.current, ctx = el?.getContext("2d");
-    if (!el || !ctx || !size.w || !planet) return;
+    if (!el || !ctx || !size.w) return;
     const ratio = window.devicePixelRatio || 1;
     el.width = size.w * ratio; el.height = size.h * ratio;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -103,7 +128,7 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
     const draw = () => {
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.fillStyle = "#030712"; ctx.fillRect(0, 0, size.w, size.h);
-      ctx.drawImage(planet, 0, 0, size.w, size.h);
+      if (planet) ctx.drawImage(planet, 0, 0, size.w, size.h);
       ctx.strokeStyle = "rgba(103,232,249,0.35)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(size.w / 2, size.h / 2, view.radius, 0, Math.PI * 2); ctx.stroke();
 
@@ -187,6 +212,7 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
         }}
         onPointerLeave={() => setHover(null)}
       />
+      {!texture && <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center font-display uppercase tracking-[0.2em] text-cyan-200/80" role="status" data-testid="map-charting">Charting the planet…</p>}
       {hover && (
         <div className="pointer-events-none absolute whitespace-nowrap rounded border border-cyan-500/40 bg-slate-950/95 px-2 py-1 font-mono text-[11px]" style={{ left: Math.min(hover.x + 14, size.w - 220), top: hover.y + 14 }}>
           {describe(hover.parcel, playerId)}

@@ -40,3 +40,8 @@ export function shotFor(beat: BattleBeatKind | null, beatAgeMs: number, travel: 
       return { position: [-6, 24, 52], look: [-2, 5, 0] };
   }
 }
+
+/** How far through its blast the fireball is, or null. Only the recorded impact explodes: an exchange of fire has no record of its own. */
+export function blastAt(beat: BattleBeatKind | null, beatAgeMs: number): number | null {
+  return beat === "impact" && beatAgeMs < 1_100 ? Math.max(0, beatAgeMs / 1_100) : null;
+}

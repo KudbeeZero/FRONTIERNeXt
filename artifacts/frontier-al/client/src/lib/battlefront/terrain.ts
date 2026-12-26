@@ -24,14 +24,24 @@ export function toned(biome: string): RGB {
 /** How rough each terrain's surface looks. */
 const ROUGH: Record<string, number> = { mountain: 0.3, volcanic: 0.26, tundra: 0.14, desert: 0.12, forest: 0.16, swamp: 0.1, plains: 0.08, water: 0.04 };
 
+/** Random values on the noise lattice, made once: the sines were most of the cost of a bake. */
+function lattice(n: number) {
+  const rows = n / 2 + 8, table = new Float32Array(n * rows);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) { const s = Math.sin(x * 127.1 + (y - 4) * 311.7) * 43758.5453; table[y * n + x] = s - Math.floor(s); }
+  return { n, table };
+}
+let lattices: ReturnType<typeof lattice>[] | null = null;
+
 /** Smooth noise over the planet, the same every time and seamless across the date line. */
 function height(u: number, v: number): number {
-  const at = (x: number, y: number, n: number) => { const s = Math.sin((((x % n) + n) % n) * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  lattices ??= [lattice(96), lattice(288)];
   let sum = 0;
-  for (const [n, k] of [[96, 0.65], [288, 0.35]]) {
+  for (let o = 0; o < 2; o++) {
+    const { n, table } = lattices[o];
     const x = u * n, y = (v * n) / 2, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-    const top = at(x0, y0, n) * (1 - fx) + at(x0 + 1, y0, n) * fx, bottom = at(x0, y0 + 1, n) * (1 - fx) + at(x0 + 1, y0 + 1, n) * fx;
-    sum += k * (top * (1 - fy) + bottom * fy);
+    const xa = ((x0 % n) + n) % n, xb = (xa + 1) % n, row = (y0 + 4) * n;
+    const top = table[row + xa] * (1 - fx) + table[row + xb] * fx, bottom = table[row + n + xa] * (1 - fx) + table[row + n + xb] * fx;
+    sum += (o ? 0.35 : 0.65) * (top * (1 - fy) + bottom * fy);
   }
   return sum;
 }
@@ -62,45 +72,82 @@ export interface Texture {
 
 const hex = (s: string): RGB => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)) as RGB;
 
-/** An equirectangular picture of the planet: terrain, holders tinted over it, borders between holdings. */
-export function bakeTerritory(parcels: readonly LandParcel[], playerId: string, w = 2160, h = 1080): Texture {
-  // Plots bucketed by position, so each texel only compares its neighbourhood.
-  const cell = 4, cols = 360 / cell, rows = 180 / cell;
-  const buckets: number[][] = Array.from({ length: cols * rows }, () => []);
-  const xyz = parcels.map((p) => [Math.cos(p.lat * RAD) * Math.cos(p.lng * RAD), Math.cos(p.lat * RAD) * Math.sin(p.lng * RAD), Math.sin(p.lat * RAD)]);
-  parcels.forEach((p, i) => buckets[Math.min(rows - 1, Math.floor((p.lat + 90) / cell)) * cols + (Math.floor((p.lng + 180) / cell) % cols)].push(i));
+/** What depends only on where the plots are and what they are made of: kept, so a new holder only recolours. */
+interface Ground { key: string; plot: Int32Array; lit: Uint8Array; xyz: Float64Array }
+let kept: Ground | null = null;
 
-  const nearest = new Int32Array(w * h).fill(-1);
-  for (let ty = 0; ty < h; ty++) {
-    const lat = 90 - ((ty + 0.5) / h) * 180, cl = Math.cos(lat * RAD), z = Math.sin(lat * RAD);
-    const row = Math.min(rows - 1, Math.floor((lat + 90) / cell));
-    for (let tx = 0; tx < w; tx++) {
-      const lng = ((tx + 0.5) / w) * 360 - 180, qx = cl * Math.cos(lng * RAD), qy = cl * Math.sin(lng * RAD);
-      const col = Math.floor((lng + 180) / cell);
-      // Meridians close up towards the poles, so look further along the row there.
-      let best = -1, bestDot = -2;
-      for (let reach = 1; best < 0 && reach <= cols; reach *= 2) {
-        const wide = Math.min(cols / 2, Math.ceil(reach / Math.max(0.05, cl)));
-        for (let dy = -reach; dy <= reach; dy++) {
-          const r = row + dy;
-          if (r < 0 || r >= rows) continue;
-          for (let dx = -wide; dx <= wide; dx++) {
-            for (const i of buckets[r * cols + ((col + dx + cols) % cols)]) {
-              const d = qx * xyz[i][0] + qy * xyz[i][1] + z * xyz[i][2];
-              if (d > bestDot) { bestDot = d; best = i; }
+function groundKey(parcels: readonly LandParcel[], w: number, h: number): string {
+  let hash = 2166136261;
+  for (const p of parcels) hash = Math.imul(hash ^ Math.round(p.lat * 1e4) ^ Math.imul(Math.round(p.lng * 1e4), 31) ^ p.biome.charCodeAt(0) ^ (p.biome.charCodeAt(1) << 8), 16777619);
+  return `${w}x${h}:${parcels.length}:${hash >>> 0}`;
+}
+
+/** Lays the ground a band of rows at a time: call until it returns it. */
+function groundLayer(parcels: readonly LandParcel[], key: string, w: number, h: number): () => Ground | null {
+  // Plots bucketed by position, about one and a half spacings to a cell, so each texel compares only a handful.
+  const rows = Math.max(6, Math.min(90, Math.round(180 / (1.4 * Math.sqrt(41_253 / Math.max(1, parcels.length)))))), cols = rows * 2, cell = 180 / rows;
+  const buckets: number[][] = Array.from({ length: cols * rows }, () => []);
+  const xyz = new Float64Array(parcels.length * 3);
+  parcels.forEach((p, i) => {
+    xyz.set([Math.cos(p.lat * RAD) * Math.cos(p.lng * RAD), Math.cos(p.lat * RAD) * Math.sin(p.lng * RAD), Math.sin(p.lat * RAD)], i * 3);
+    buckets[Math.min(rows - 1, Math.floor((p.lat + 90) / cell)) * cols + (Math.floor((p.lng + 180) / cell) % cols)].push(i);
+  });
+  const rough = parcels.map((p) => ROUGH[p.biome] ?? 0.1);
+  const nearest = new Int32Array(w * h).fill(-1), shade = new Uint8Array(w * h);
+  const cos = Float64Array.from({ length: w }, (_, tx) => Math.cos((((tx + 0.5) / w) * 360 - 180) * RAD));
+  const sin = Float64Array.from({ length: w }, (_, tx) => Math.sin((((tx + 0.5) / w) * 360 - 180) * RAD));
+  let ty = 0;
+  return () => {
+    for (const end = Math.min(h, ty + BAND); ty < end; ty++) {
+      const lat = 90 - ((ty + 0.5) / h) * 180, cl = Math.cos(lat * RAD), z = Math.sin(lat * RAD), v = ty / h;
+      const row = Math.min(rows - 1, Math.floor((lat + 90) / cell));
+      for (let tx = 0; tx < w; tx++) {
+        const qx = cl * cos[tx], qy = cl * sin[tx], col = Math.floor((((tx + 0.5) / w) * 360) / cell);
+        // Meridians close up towards the poles, so look further along the row there.
+        let best = -1, bestDot = -2;
+        for (let reach = 1; best < 0 && reach <= cols; reach *= 2) {
+          const wide = Math.min(cols / 2, Math.ceil(reach / Math.max(0.05, cl)));
+          for (let dy = -reach; dy <= reach; dy++) {
+            const r = row + dy;
+            if (r < 0 || r >= rows) continue;
+            for (let dx = -wide; dx <= wide; dx++) {
+              const bucket = buckets[r * cols + ((col + dx + cols) % cols)];
+              for (let n = 0; n < bucket.length; n++) {
+                const i = bucket[n], d = qx * xyz[i * 3] + qy * xyz[i * 3 + 1] + z * xyz[i * 3 + 2];
+                if (d > bestDot) { bestDot = d; best = i; }
+              }
             }
           }
         }
+        nearest[ty * w + tx] = best;
+        if (best < 0) continue;
+        const u = tx / w;
+        // Lit from the north-west: the slope towards the light is brighter than the one away from it.
+        shade[ty * w + tx] = Math.round(Math.max(0.75, Math.min(1.25, 1 + (height(u, v) - height(u - 0.004, v - 0.008)) * rough[best] * 6)) * 100);
       }
-      nearest[ty * w + tx] = best;
     }
-  }
+    return ty < h ? null : { key, plot: nearest, lit: shade, xyz };
+  };
+}
+
+/** An equirectangular picture of the planet: terrain, holders tinted over it, borders between holdings. */
+export function bakeTerritory(parcels: readonly LandParcel[], playerId: string, w = 2160, h = 1080): Texture {
+  const step = territoryBaker(parcels, playerId, w, h);
+  let texture = step();
+  while (!texture) texture = step();
+  return texture;
+}
+
+/** The same picture a band at a time: call until it returns the texture. */
+export function territoryBaker(parcels: readonly LandParcel[], playerId: string, w = 2160, h = 1080): () => Texture | null {
+  const key = groundKey(parcels, w, h);
+  let ground = kept?.key === key ? kept : null;
+  const lay = ground ? null : groundLayer(parcels, key, w, h);
 
   const n = parcels.length;
-  const flat = new Float64Array(n * 3), base = new Float32Array(n * 3), tint = new Float32Array(n * 4), held = new Int32Array(n);
+  const base = new Float32Array(n * 3), tint = new Float32Array(n * 4), held = new Int32Array(n);
   const holders = new Map<string, number>();
   parcels.forEach((p, i) => {
-    flat.set(xyz[i], i * 3);
     base.set(toned(p.biome), i * 3);
     if (!p.ownerId) return;
     if (!holders.has(p.ownerId)) holders.set(p.ownerId, holders.size + 1);
@@ -108,27 +155,33 @@ export function bakeTerritory(parcels: readonly LandParcel[], playerId: string, 
     const mine = p.ownerId === playerId;
     tint.set([...(mine ? MINE_RGB : p.effectiveFaction ? hex(factionColor(p.effectiveFaction)) : OTHER_PLAYER), mine ? 0.55 : 0.45], i * 4);
   });
-  const data = new Uint8ClampedArray(w * h * 4), shade = new Uint8Array(w * h);
-  for (let ty = 0; ty < h; ty++) {
-    for (let tx = 0; tx < w; tx++) {
-      const t = ty * w + tx, i = nearest[t];
-      if (i < 0) continue;
-      const u = tx / w, v = ty / h;
-      // Lit from the north-west: the slope towards the light is brighter than the one away from it.
-      const lit = Math.max(0.75, Math.min(1.25, 1 + (height(u, v) - height(u - 0.004, v - 0.008)) * (ROUGH[parcels[i].biome] ?? 0.1) * 6));
-      shade[t] = Math.round(lit * 100);
-      let edge = false;
-      if (held[i]) {
-        const right = nearest[ty * w + ((tx + 1) % w)], down = ty + 1 < h ? nearest[t + w] : i;
-        const left = nearest[ty * w + ((tx + w - 1) % w)], up = ty > 0 ? nearest[t - w] : i;
-        edge = [right, down, left, up].some((o) => o >= 0 && held[o] !== held[i]);
-      }
-      const k = edge ? 1 : tint[i * 4 + 3];
-      for (let c = 0; c < 3; c++) data[t * 4 + c] = base[i * 3 + c] * lit * (1 - k) + tint[i * 4 + c] * k;
-      data[t * 4 + 3] = 255;
+  const data = new Uint8ClampedArray(w * h * 4);
+  let ty = 0;
+  return () => {
+    if (!ground) {
+      ground = lay!();
+      if (ground) kept = ground;
+      return null;
     }
-  }
-  return { w, h, data, plot: nearest, lit: shade, xyz: flat, base, tint, held };
+    const { plot: nearest, lit: shade, xyz } = ground;
+    for (const end = Math.min(h, ty + BAND * 2); ty < end; ty++) {
+      for (let tx = 0; tx < w; tx++) {
+        const t = ty * w + tx, i = nearest[t];
+        if (i < 0) continue;
+        let edge = false;
+        if (held[i]) {
+          const mine = held[i];
+          const right = nearest[ty * w + ((tx + 1) % w)], left = nearest[ty * w + ((tx + w - 1) % w)];
+          const down = ty + 1 < h ? nearest[t + w] : i, up = ty > 0 ? nearest[t - w] : i;
+          edge = (right >= 0 && held[right] !== mine) || (left >= 0 && held[left] !== mine) || (down >= 0 && held[down] !== mine) || (up >= 0 && held[up] !== mine);
+        }
+        const k = edge ? 1 : tint[i * 4 + 3], lit = shade[t] / 100;
+        for (let c = 0; c < 3; c++) data[t * 4 + c] = base[i * 3 + c] * lit * (1 - k) + tint[i * 4 + c] * k;
+        data[t * 4 + 3] = 255;
+      }
+    }
+    return ty < h ? null : { w, h, data, plot: nearest, lit: shade, xyz, base, tint, held };
+  };
 }
 
 /**

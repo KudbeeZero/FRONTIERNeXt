@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { BASE_X, STAGING_X, craftPosition, shotFor } from "@/lib/battlefront/shots";
+import { BASE_X, STAGING_X, blastAt, craftPosition, shotFor } from "@/lib/battlefront/shots";
 import { BIOME_RGB } from "@/lib/battlefront/terrain";
 import type { BattleStageProps } from "./BattleStage";
 
@@ -218,24 +218,29 @@ const FIRES: [number, number, number][] = [[-3.4, 0.3, 2.6], [-2.6, 0.3, -3.4], 
 /** Fireball, shock ring, shards and the light they throw on the ground; fire and smoke over a base that fell. */
 function Effects({ live }: { live: Live }) {
   const light = useRef<THREE.PointLight>(null), ball = useRef<THREE.Mesh>(null), core = useRef<THREE.Mesh>(null), ring = useRef<THREE.Mesh>(null), sparks = useRef<THREE.InstancedMesh>(null);
+  const ours = useRef<THREE.PointLight>(null), theirs = useRef<THREE.PointLight>(null);
   const flames = useRef<THREE.InstancedMesh>(null), fire = useRef<THREE.PointLight>(null), debris = useRef<THREE.InstancedMesh>(null), smoke = useRef<THREE.InstancedMesh>(null);
   const m = useMemo(() => new THREE.Object3D(), []);
   useFrame(({ clock }) => {
     const { beat, beatAge = 0, lost } = live.current;
     const age = beatAge / 1000, t = clock.elapsedTime;
     const first = beat === "impact", fighting = beat === "clash" || beat === "swing";
-    const p = first ? Math.min(1, age / 1.1) : fighting ? (age * 1.5) % 1 : 1;
-    const burst = Math.floor(age * 1.5);
-    const at: [number, number, number] = first ? HIT : [BASE_X - 14 + seeded(burst + 40) * 16, 2 + seeded(burst + 50) * 6, seeded(burst + 60) * 14 - 7];
-    if (light.current) { light.current.position.set(at[0], at[1] + 2, at[2]); light.current.intensity = p < 1 ? (first ? 900 : 260) * (1 - p) : 0; }
+    const p = blastAt(beat, beatAge) ?? 1, at = HIT;
+    if (light.current) { light.current.position.set(at[0], at[1] + 2, at[2]); light.current.intensity = p < 1 ? 900 * (1 - p) : 0; }
+    // While the sides are weighed, each side's colour stands on the field. No shot, hit or loss is shown.
+    if (ours.current && theirs.current) {
+      const pulse = 0.75 + 0.25 * Math.sin(t * 3);
+      ours.current.color.set(live.current.attacker.color); theirs.current.color.set(live.current.defender.color);
+      ours.current.intensity = fighting ? 420 * pulse : 0; theirs.current.intensity = fighting ? 420 * (1.5 - pulse) : 0;
+    }
     if (ball.current) {
       ball.current.visible = p < 1;
-      ball.current.position.set(...at); ball.current.scale.setScalar((first ? 6 : 2.2) * (0.25 + p));
+      ball.current.position.set(...at); ball.current.scale.setScalar(6 * (0.25 + p));
       (ball.current.material as THREE.MeshBasicMaterial).opacity = 0.45 * (1 - p);
     }
     if (core.current) {
       core.current.visible = p < 0.6;
-      core.current.position.set(...at); core.current.scale.setScalar((first ? 3 : 1.1) * (0.4 + p));
+      core.current.position.set(...at); core.current.scale.setScalar(3 * (0.4 + p));
       (core.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - p / 0.6);
     }
     if (ring.current) {
@@ -292,6 +297,8 @@ function Effects({ live }: { live: Live }) {
   });
   return (
     <>
+      <pointLight ref={ours} position={[BASE_X - 17, 5, 0]} intensity={0} distance={45} decay={2} />
+      <pointLight ref={theirs} position={[BASE_X + 1, 9, 7]} intensity={0} distance={45} decay={2} />
       <pointLight ref={light} color="#ffb04a" intensity={0} distance={70} decay={2} />
       <mesh ref={ball} visible={false}><sphereGeometry args={[1, 20, 16]} /><meshBasicMaterial color="#ffcf6b" transparent blending={THREE.AdditiveBlending} depthWrite={false} /></mesh>
       <instancedMesh ref={debris} args={[undefined, undefined, 110]} visible={false} castShadow frustumCulled={false}><tetrahedronGeometry args={[1, 0]} /><meshStandardMaterial color="#64748b" emissive="#c2410c" emissiveIntensity={0.7} flatShading /></instancedMesh>

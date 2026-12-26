@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_X, STAGING_X, craftPosition, shotFor } from "./shots";
+import { BASE_X, STAGING_X, craftPosition, shotFor, blastAt } from "./shots";
 
 describe("the strike's path", () => {
   it("leaves the staging ground and ends over the base, above ground all the way", () => {
@@ -21,5 +21,13 @@ describe("a camera shot for each recorded beat", () => {
   });
   it("orbits slowly in the aftermath", () => {
     expect(shotFor("aftermath", 0, 1).position).not.toEqual(shotFor("aftermath", 3_000, 1).position);
+  });
+});
+
+describe("explosions", () => {
+  it("only for the recorded impact: an exchange of fire has none of its own", () => {
+    expect(blastAt("impact", 500)).toBeGreaterThan(0);
+    for (const beat of ["transit", "brace", "clash", "swing", "resolve", "aftermath"] as const) expect(blastAt(beat, 500)).toBeNull();
+    expect(blastAt("impact", 5_000)).toBeNull();
   });
 });

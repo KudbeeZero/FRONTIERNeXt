@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LandParcel } from "@shared/schema";
 import { project } from "./projection";
-import { MINE_RGB, bakeTerritory, planetPainter, renderPlanet, toned, unproject } from "./terrain";
+import { MINE_RGB, bakeTerritory, planetPainter, territoryBaker, renderPlanet, toned, unproject } from "./terrain";
 
 const plot = (id: string, lat: number, lng: number, over: Partial<LandParcel> = {}) => ({ id, lat, lng, biome: "forest", ownerId: null, effectiveFaction: null, ...over }) as LandParcel;
 
@@ -70,5 +70,22 @@ describe("painting in steps", () => {
     while (!step()) steps++;
     expect(steps).toBeGreaterThan(1);
     expect(sliced).toEqual(whole);
+  });
+});
+
+describe("baking without stalling", () => {
+  const plots = [plot("a", 0, -90, { ownerId: "me" }), plot("b", 0, 90)];
+  it("bakes a band at a time to the same picture", () => {
+    const whole = bakeTerritory(plots, "me", 144, 72), step = territoryBaker(plots, "me", 144, 72);
+    let steps = 1, baked = step();
+    while (!baked) { steps++; baked = step(); }
+    expect(steps).toBeGreaterThan(1);
+    expect(baked.data).toEqual(whole.data);
+  });
+  it("does not work the ground out again when only the holder changes", () => {
+    const before = bakeTerritory(plots, "me", 72, 36), after = bakeTerritory([plots[0], { ...plots[1], ownerId: "me" }], "me", 72, 36);
+    expect(after.plot).toBe(before.plot);
+    expect(after.data).not.toEqual(before.data);
+    expect(bakeTerritory([plots[0], { ...plots[1], lat: 40 }], "me", 72, 36).plot).not.toBe(before.plot);
   });
 });

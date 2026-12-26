@@ -9,8 +9,8 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { BIOME_RGB } from "@/lib/battlefront/terrain";
 
 export interface BattleStageProps {
-  attacker: { name: string; color: string; power: number };
-  defender: { name: string; color: string; power: number };
+  attacker: { name: string; color: string; power: number; role?: string };
+  defender: { name: string; color: string; power: number; role?: string };
   /** 0 to 1 along the way from the attacker to the defender. */
   travel: number;
   /** Null while the battle is still running: nothing after transit has happened yet. */
@@ -144,12 +144,11 @@ export function BattleStage({ attacker, defender, travel, beat, fortLevels, outc
       }
 
       // Blast and exchange of fire.
-      if (beat === "impact" || beat === "clash" || beat === "swing") {
-        const bursts = beat === "impact" ? 1 : 4;
-        for (let i = 0; i < bursts; i++) {
-          const p = still ? 0.5 : beat === "impact" ? Math.min(1, age / 0.9) : (age * 1.6 + i * 0.29) % 1;
-          const x = beat === "impact" ? TO - 90 : TO - 280 + seeded(i + 40) * 340, y = GROUND - 60 - (beat === "impact" ? 40 : seeded(i + 50) * 120);
-          const r = (beat === "impact" ? 210 : 70) * (0.25 + p);
+      // Only the recorded impact explodes; an exchange of fire has no record of its own.
+      if (beat === "impact") {
+        {
+          const i = 0, p = still ? 0.5 : Math.min(1, age / 0.9), x = TO - 90, y = GROUND - 100;
+          const r = 210 * (0.25 + p);
           const fire = ctx.createRadialGradient(x, y, 0, x, y, r);
           fire.addColorStop(0, `rgba(254,243,199,${1 - p})`); fire.addColorStop(0.45, `rgba(249,115,22,${0.8 * (1 - p)})`); fire.addColorStop(1, "rgba(127,29,29,0)");
           ctx.fillStyle = fire; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
@@ -185,6 +184,7 @@ export function StageLabels({ attacker, defender, fortLevels, biome = "plains", 
   const done = beat === "resolve" || beat === "aftermath";
   const plate = (side: BattleStageProps["attacker"], faded: boolean) => (
     <div className={`rounded border-l-4 bg-slate-950/80 px-3 py-1 ${faded ? "opacity-50" : ""}`} style={{ borderColor: side.color }}>
+      {side.role && <p className="font-mono text-[10px] uppercase tracking-widest text-slate-300">{side.role}</p>}
       <p className="font-display text-sm uppercase tracking-wider">{side.name}</p>
       <p className="font-mono text-2xl" style={{ color: side.color }}>{side.power.toFixed(1)}</p>
     </div>

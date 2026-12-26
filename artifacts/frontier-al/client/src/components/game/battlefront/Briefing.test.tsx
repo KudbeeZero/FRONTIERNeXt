@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BattleEvent, DefenderOrders, NextAction, Readiness, StrikeOption } from "@shared/battlefront";
+import { StageLabels } from "./BattleStage";
 import { DebriefCard, DefenderOrdersView, NextMovesView, ReadinessNotice, StrikeList, Timeline } from "./Briefing";
 
 const none = () => {};
@@ -96,5 +97,14 @@ describe("the debrief at a glance", () => {
   it("shows outcome, what was taken, damage and the next move, with the record closed", () => {
     for (const part of ["Raid successful", "27 iron", "15", "Raid again", "Full record"]) expect(text(card)).toContain(part);
     expect(text(card)).not.toContain("randFactor");
+  });
+});
+
+describe("who is who on the stage", () => {
+  it("tags the attacker, the defender and the viewer", () => {
+    const side = (name: string, role: string) => ({ name, role, color: "#fff", power: 1 });
+    const html = text(<StageLabels attacker={side("Alice", "Attacker · you")} defender={side("Bo", "Defender")} fortLevels={0} beat={null} outcome={null} />);
+    expect(html).toContain("Attacker · you Alice");
+    expect(html).toContain("Defender Bo");
   });
 });

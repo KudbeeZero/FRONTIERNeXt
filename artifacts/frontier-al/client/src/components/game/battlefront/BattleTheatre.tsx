@@ -114,8 +114,8 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-1">
           <BattleView
-            attacker={{ name: attackerName, color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
-            defender={{ name: defenderName, color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
+            attacker={{ name: attackerName, role: side === "attacker" ? "Attacker · you" : "Attacker", color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
+            defender={{ name: defenderName, role: side === "defender" ? "Defender · you" : "Defender", color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
             travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(works as LandParcel["improvements"])} outcome={sequence?.outcome ?? null}
             biome={target?.biome} improvements={works} troops={battle.troopsCommitted}
             beatAge={beat ? at - beat.startMs : 0} camera={sequence ? cameraDirectorAt(sequence, at) : null}
