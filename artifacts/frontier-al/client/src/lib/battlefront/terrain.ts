@@ -94,11 +94,11 @@ function groundLayer(parcels: readonly LandParcel[], key: string, w: number, h: 
   });
   /** The plots that can be nearest to a point of one cell: looked up once per cell, not once per texel. */
   const around = (row: number, col: number): Int32Array => {
-    // Meridians close up towards the poles, so look further along the row there: as far as its narrowest edge needs.
-    const narrow = Math.max(0.05, Math.cos(Math.max(Math.abs(row * cell - 90), Math.abs((row + 1) * cell - 90)) * RAD));
     const found: number[] = [];
     for (let reach = 1; !found.length && reach <= cols; reach *= 2) {
-      const wide = Math.min(cols / 2, Math.ceil(reach / narrow));
+      // Meridians close up towards the poles, so look further along the row there: all the way round next to a pole.
+      const edge = Math.max(Math.abs((row - reach) * cell - 90), Math.abs((row + 1 + reach) * cell - 90));
+      const wide = edge >= 90 ? cols / 2 : Math.min(cols / 2, Math.ceil(reach / Math.cos(edge * RAD)));
       for (let r = Math.max(0, row - reach); r <= Math.min(rows - 1, row + reach); r++) {
         for (let dx = -wide; dx <= (wide * 2 >= cols ? wide - 1 : wide); dx++) for (const i of buckets[r * cols + ((col + dx + cols) % cols)]) found.push(i);
       }
