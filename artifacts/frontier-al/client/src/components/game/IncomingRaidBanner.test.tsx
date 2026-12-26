@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Router } from "wouter";
 import type { Battle } from "@shared/schema";
 import { IncomingRaidBanner, incomingRaids } from "./IncomingRaidBanner";
 
@@ -16,7 +17,8 @@ describe("incoming raids", () => {
   });
 
   it("names the attacker, the plot and the time left, and leads to that battle", () => {
-    const html = renderToStaticMarkup(<IncomingRaidBanner state={state([battle("b/1"), battle("b2", { resolveTs: NOW + 200_000 })])} playerId="bravo" now={() => NOW} />);
+    const html = renderToStaticMarkup(
+      <Router ssrPath="/"><IncomingRaidBanner state={state([battle("b/1"), battle("b2", { resolveTs: NOW + 200_000 })])} playerId="bravo" now={() => NOW} /></Router>);
     expect(html).toContain("Alice is raiding plot #7");
     expect(html).toContain("1:30");
     expect(html).toContain("1 more");
