@@ -5,6 +5,7 @@ import { CommandTable } from "@/components/game/battlefront/CommandTable";
 import { BattleTheatre } from "@/components/game/battlefront/BattleTheatre";
 import { battleAddress, battleFromSearch } from "@/lib/battlefront/address";
 import { useMediaQuery } from "@/lib/battlefront/useMediaQuery";
+import { markRaidsSeen } from "@/components/game/IncomingRaidBanner";
 import { BattlePlanner } from "@/components/game/BattlePlanner";
 import { useGameState, useAttack, useCurrentPlayer } from "@/hooks/useGameState";
 import { useWallet } from "@/hooks/useWallet";
@@ -41,6 +42,12 @@ export default function BattlePlannerPage() {
     [allParcels, player?.id],
   );
   const battles: Battle[] = gameState?.battles ?? [];
+
+  // A defender who has the battle open needs no second notice that it ended.
+  useEffect(() => {
+    const ended = battles.find((b) => b.id === watching && b.status === "resolved" && b.defenderId === player?.id);
+    if (ended) markRaidsSeen(player!.id, ended.resolveTs);
+  }, [battles, watching, player?.id]);
 
   // Escape steps back: out of a watched battle, then out of the Battlefront. The launch countdown and dialogs keep their own.
   useEffect(() => {

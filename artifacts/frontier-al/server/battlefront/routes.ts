@@ -2,6 +2,7 @@
 import type { Express, Request, Response } from "express";
 import { and, asc, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { BATTLEFRONT_CONTRACT, type BattleResult } from "@shared/battlefront";
+import { buildBattleSequence } from "@shared/battle-sequence";
 import type { BattleSnapshot } from "@shared/combatProfile";
 import type { GameEvent, LandParcel } from "@shared/schema";
 import { getAuth } from "../auth";
@@ -9,7 +10,7 @@ import { db } from "../db";
 import { battles, gameEvents, parcels } from "../db-schema";
 import { storage } from "../storage";
 import { rowToBattle, rowToEvent, rowToParcel } from "../storage/game-rules";
-import { battleBriefing, readiness, targetBriefing } from "./view";
+import { battleBriefing, fortificationSum, readiness, targetBriefing } from "./view";
 
 const LISTED = 50;
 
@@ -58,10 +59,17 @@ async function battleFor(viewerId: string, battleId: string, now: number) {
     )),
   )).orderBy(asc(gameEvents.ts)).limit(100);
   const launch = (row.battleSnapshot as BattleSnapshot | null)?.profile?.targetDefense;
+  const spoils = replay && { iron: replay.pillagedIron, fuel: replay.pillagedFuel, crystal: replay.pillagedCrystal };
   const result: BattleResult | null = replay && {
     outcome: replay.outcome, resolvedAt: replay.resolvedAt, randFactor: replay.randFactor, attackerPower: replay.attackerPower, defenderPower: replay.defenderPower,
-    spoils: { iron: replay.pillagedIron, fuel: replay.pillagedFuel, crystal: replay.pillagedCrystal }, influenceDamage: battle.influenceDamage ?? 0,
+    spoils: spoils!, influenceDamage: battle.influenceDamage ?? 0,
     atLaunch: launch ? { defenceLevel: launch.defenseLevel, improvements: launch.improvements } : null, ownerChanged: false, log: replay.log.map((l) => l.message),
+    sequence: buildBattleSequence({
+      battleId, plotId: replay.plotId, biome: replay.biome, source: origin ?? target, target, attackerName: replay.attackerName, defenderName: replay.defenderName,
+      attackerPower: replay.attackerPower, defenderPower: replay.defenderPower, randFactor: replay.randFactor, outcome: replay.outcome,
+      troopsCommitted: battle.troopsCommitted, hasCommander: !!battle.commanderId, fortificationLevel: fortificationSum(launch?.improvements),
+      pillagedIron: replay.pillagedIron, pillagedFuel: replay.pillagedFuel, pillagedCrystal: replay.pillagedCrystal,
+    }),
   };
   return battleBriefing({
     battle, viewer: me.player, attacker, defender: defender ?? null, target, origin: origin ?? null, ownPlots: own.map(rowToParcel) as LandParcel[],

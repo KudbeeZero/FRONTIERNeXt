@@ -5,6 +5,7 @@
  * The WINNER is fixed at launch: both powers are stored then, and the roll comes from the battle's id and
  * start time. Everything here is about the damage, which is worked out when the battle ends.
  */
+import type { BattleSequence } from "./battle-sequence";
 import { ATTACK_COOLDOWN_PER_LOSS_MS, MORALE_DEBUFF_BASE_MS, PILLAGE_RATE } from "./schema";
 
 export const BATTLEFRONT_CONTRACT = "battlefront/2";
@@ -184,6 +185,8 @@ export interface BattleResult {
   atLaunch: { defenceLevel: number; improvements: { type: string; level: number }[] } | null;
   ownerChanged: false;
   log: string[];
+  /** The recorded battle as timed beats for the scene, built by the server from this record alone. */
+  sequence: BattleSequence;
 }
 
 export type NextAction =

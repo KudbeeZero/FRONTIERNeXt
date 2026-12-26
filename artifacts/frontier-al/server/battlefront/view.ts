@@ -23,6 +23,10 @@ const later = (t: number | null | undefined, now: number) => (t && t > now ? t :
 const storeOf = (p: LandParcel): Stock => ({ iron: p.ironStored, fuel: p.fuelStored, crystal: p.crystalStored });
 const levels = (p: LandParcel) => (p.improvements ?? []).map((i) => ({ type: i.type as string, level: i.level ?? 1 }));
 
+/** Levels of the works that defend a plot. Works not on record count as none. */
+export const fortificationSum = (works: readonly { type: string; level: number }[] = []) =>
+  works.reduce((sum, w) => sum + ((FORTIFICATIONS as string[]).includes(w.type) ? w.level : 0), 0);
+
 /** One attack per Commander tier, as deployAttack counts it: the highest Officer decides, one without Officers. */
 export function maxAttacks(player: Player): number {
   const top = Math.max(0, ...(player.commanders ?? []).map((c) => TIERS.indexOf(c.tier)));

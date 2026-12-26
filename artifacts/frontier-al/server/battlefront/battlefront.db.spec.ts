@@ -138,6 +138,13 @@ describe.skipIf(!BASE)("the Battlefront, for each side of a real battle", () => 
     expect(mine.phase).toBe("resolved");
     expect(mine.result).toMatchObject({ outcome: "attacker_wins", spoils: { iron: 150, fuel: 90, crystal: 30 }, influenceDamage: 14, ownerChanged: false, atLaunch: { defenceLevel: 1, improvements: [] } });
     expect(theirs.result).toEqual(mine.result);
+    // The scene plays the record: no fortress, which was built after the launch, and no change of owner.
+    const caption = Object.fromEntries(mine.result!.sequence.beats.map((x) => [x.kind, x.caption]));
+    expect(caption).toMatchObject({
+      muster: "Alice musters 4 troops", brace: "Bravo brace for impact",
+      resolve: "BREAKTHROUGH — Alice raids plot #" + mine.plot.plotId, aftermath: "Alice pillages 150 iron, 90 fuel, 30 crystal",
+    });
+    expect(mine.result!.sequence).toMatchObject({ outcome: "attacker_wins", randFactor: mine.result!.randFactor, defender: { name: "Bravo", power: 16.5 } });
     expect(mine.result!.log.join("\n")).toContain("defense L1, no fortifications → defender power 16.50");
     expect(mine.next.map((n) => n.id)).toEqual(["raid_again"]);
     expect(mine.next[0]).toMatchObject({ blockers: ["commander_locked"] });

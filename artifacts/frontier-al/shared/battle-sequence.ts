@@ -141,7 +141,7 @@ export interface BattleSequence {
   defender: Combatant;
 
   outcome: BattleOutcome;
-  /** Attacker took the plot (outcome === "attacker_wins"). */
+  /** The attacker broke through (outcome === "attacker_wins"). A main plot keeps its owner all the same. */
   captured: boolean;
   /** randFactor that decided the clash, -RAND_FACTOR_MAX…+RAND_FACTOR_MAX. */
   randFactor: number;
@@ -321,7 +321,7 @@ export function buildBattleSequence(input: BattleSequenceInput): BattleSequence 
         : `Fortune swings ${randFactor > 0 ? "+" : ""}${randFactor}` +
           (swingDecided ? " — it flips the battle!" : ""),
     resolve: captured
-      ? `VICTORY — ${input.attackerName} takes plot #${input.plotId}`
+      ? `BREAKTHROUGH — ${input.attackerName} raids plot #${input.plotId}`
       : `DEFENSE HELD at plot #${input.plotId}`,
     aftermath: captured
       ? buildSpoilsCaption(input.attackerName, spoils)

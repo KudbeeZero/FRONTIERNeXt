@@ -7,6 +7,7 @@ import {
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { battleAddress } from "@/lib/battlefront/address";
 
 interface BattleRecord {
   id: string;
@@ -376,11 +377,13 @@ export default function BattlesPage() {
                               ? "text-primary border-primary/30 bg-primary/10"
                               : "text-blue-400 border-blue-500/30 bg-blue-500/10",
                           )}>
-                            {attackerWon ? "CONQUERED" : "REPELLED"}
+                            {attackerWon ? "RAIDED" : "REPELLED"}
                           </div>
                           <div className="text-[10px] font-mono text-muted-foreground">
                             {timeAgo(b.resolvedAt)}
                           </div>
+                          {/* The recorded battle opens on the desktop Battlefront only. */}
+                          <Link href={battleAddress(b.id)} className="hidden lg:inline-block mt-1 text-xs text-cyan-300 hover:underline" data-testid={`battle-watch-${b.id}`}>Watch</Link>
                         </div>
                       </div>
 

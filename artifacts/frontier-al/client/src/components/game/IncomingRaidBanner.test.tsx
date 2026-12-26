@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
 import type { Battle } from "@shared/schema";
-import { IncomingRaidBanner, incomingRaids } from "./IncomingRaidBanner";
+import { IncomingRaidBanner, endedRaids, incomingRaids } from "./IncomingRaidBanner";
 
 const NOW = 1_000_000;
 const battle = (id: string, extra: Partial<Battle> = {}) =>
@@ -23,6 +23,22 @@ describe("incoming raids", () => {
     expect(html).toContain("1:30");
     expect(html).toContain("1 more");
     expect(html).toContain('href="/battle-planner?battle=b%2F1"');
+  });
+
+  it("reports the raids that ended since the defender last looked, the newest first, and only their own", () => {
+    const done = (id: string, extra: Partial<Battle> = {}) => battle(id, { status: "resolved", outcome: "defender_wins", resolveTs: NOW - 5_000, ...extra });
+    const list = [done("old", { resolveTs: NOW - 90_000 }), done("new"), done("not mine", { defenderId: "cole" }), battle("running")];
+    expect(endedRaids(list, "bravo", 0).map((b) => b.id)).toEqual(["new", "old"]);
+    expect(endedRaids(list, "bravo", NOW - 60_000).map((b) => b.id)).toEqual(["new"]);
+    expect(endedRaids(list, undefined, 0)).toEqual([]);
+  });
+
+  it("says how the last raid ended, that the plot is kept, and opens its report", () => {
+    const at = (outcome: "attacker_wins" | "defender_wins") => renderToStaticMarkup(
+      <Router ssrPath="/"><IncomingRaidBanner state={state([battle("b1", { status: "resolved", outcome, resolveTs: NOW - 5_000 })])} playerId="bravo" now={() => NOW} seenUpTo={0} /></Router>);
+    expect(at("defender_wins")).toContain("Plot #7 held against Alice");
+    expect(at("attacker_wins")).toContain("Alice raided plot #7. It is still yours.");
+    expect(at("attacker_wins")).toContain('href="/battle-planner?battle=b1"');
   });
 
   it("shows nothing to the attacker or in peace", () => {
