@@ -44,7 +44,7 @@ import type {
   OpenLootBoxResult,
   LootBoxReward,
 } from "@shared/schema";
-import { defenceAfterStrike, defenderPenalty, pillageOf } from "@shared/battlefront";
+import { defenderPenalty, pillageOf } from "@shared/battlefront";
 import {
   biomeBonuses,
   MINE_COOLDOWN_MS,
@@ -1140,14 +1140,14 @@ export class MemStorage implements IStorage {
 
     if (action.attackType === "orbital_strike") {
       const defReduction = Math.floor(targetParcel.defenseLevel * 0.5);
-      targetParcel.defenseLevel = defenceAfterStrike(action.attackType, targetParcel.defenseLevel);
+      targetParcel.defenseLevel = Math.max(1, targetParcel.defenseLevel - defReduction);
       baseDamage += defReduction * 5;
       effectDescription = `Orbital Strike reduced defense by ${defReduction}`;
     } else if (action.attackType === "emp_blast") {
-      targetParcel.defenseLevel = defenceAfterStrike(action.attackType, targetParcel.defenseLevel);
+      targetParcel.defenseLevel = Math.max(1, targetParcel.defenseLevel - 2);
       effectDescription = "EMP disabled turrets and shields, defense reduced by 2";
     } else if (action.attackType === "siege_barrage") {
-      targetParcel.defenseLevel = defenceAfterStrike(action.attackType, targetParcel.defenseLevel);
+      targetParcel.defenseLevel = Math.max(1, targetParcel.defenseLevel - 1);
       const nearby = this.findNearbyParcels(targetParcel, 0.04);
       let splashCount = 0;
       for (const np of nearby) {
