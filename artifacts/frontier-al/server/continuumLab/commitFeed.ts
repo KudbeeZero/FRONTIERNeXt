@@ -3,8 +3,8 @@
  * depends on. The reports leave the database only when the game's transaction commits, in commit order; a rolled-back
  * transaction reports nothing.
  *
- * The feed uses a connection of its own. It creates two reporting triggers whose functions live in that connection's temporary
- * schema, so PostgreSQL removes both when the connection ends, and then makes itself read-only. The triggers read rows and
+ * The feed uses a connection of its own. It creates three reporting triggers whose functions live in that connection's temporary
+ * schema, so PostgreSQL removes them when the connection ends, and then makes itself read-only. The triggers read rows and
  * send a message; an error inside them is swallowed there, so it cannot fail the game's transaction.
  */
 import { Client } from "pg";
@@ -55,11 +55,13 @@ const INSTALL = (name: string) => [
   SELECT ${BASE("t")} INTO a FROM public.territory_bases t WHERE t.parcel_id = pid;
   IF a IS NULL THEN RETURN NULL; END IF;
   b := a; pb := ${PLOT("OLD")}; pa := ${PLOT("NEW")}; ${SEND}`,
+  `CREATE FUNCTION pg_temp.continuum_emptied() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_notify(TG_ARGV[0], json_build_object('x', pg_current_xact_id()::text, 'emptied', true)::text); RETURN NULL; EXCEPTION WHEN OTHERS THEN RETURN NULL; END $f$`,
+  `CREATE TRIGGER ${name}_all AFTER TRUNCATE ON public.territory_bases FOR EACH STATEMENT EXECUTE FUNCTION pg_temp.continuum_emptied('${name}')`,
   `CREATE TRIGGER ${name} AFTER INSERT OR UPDATE OR DELETE ON public.territory_bases FOR EACH ROW EXECUTE FUNCTION pg_temp.continuum_base('${name}')`,
   `CREATE TRIGGER ${name} AFTER UPDATE ON public.parcels FOR EACH ROW WHEN ((OLD.biome, OLD.richness, OLD.yield_multiplier, OLD.owner_id) IS DISTINCT FROM (NEW.biome, NEW.richness, NEW.yield_multiplier, NEW.owner_id)) EXECUTE FUNCTION pg_temp.continuum_plot('${name}')`,
 ];
 /** Left behind only if the database itself was killed while watched: their connection is gone but its clean-up never ran. */
-const STALE = `SELECT tgname, tgrelid::regclass::text AS tab FROM pg_trigger WHERE tgname ~ '^continuum_observe_[0-9]+$' AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = substring(tgname FROM '[0-9]+$')::int)`;
+const STALE = `SELECT tgname, tgrelid::regclass::text AS tab FROM pg_trigger WHERE tgname ~ '^continuum_observe_[0-9]+(_all)?$' AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = substring(tgname FROM '[0-9]+')::int)`;
 const RETRY_MS = [250, 1_000, 2_000, 5_000];
 
 /** `xmin:xmax:running,...`: was transaction `x` finished when the snapshot was taken? */
@@ -68,7 +70,7 @@ export function inSnapshot(x: string, snapshot: string): boolean {
   return n < BigInt(low) || (n < BigInt(high) && !running.split(",").includes(x));
 }
 
-type Message = { x: string; at: string; id: string; b: ObservedBase | null; a: ObservedBase | null; pb: ObservedPlot; pa: ObservedPlot; lost?: string };
+type Message = { x: string; at: string; id: string; b: ObservedBase | null; a: ObservedBase | null; pb: ObservedPlot; pa: ObservedPlot; lost?: string; emptied?: boolean };
 
 export function createCommitFeed(databaseUrl: string): CommitFeed {
   const state: ObserveHealth["feed"] = { state: "connecting", reason: null, commitTimes: false, reconnects: 0, clockSkewMs: null, queries: 0 };
@@ -106,8 +108,8 @@ export function createCommitFeed(databaseUrl: string): CommitFeed {
       state.clockSkewMs = rows[0].clock - (sent + Date.now()) / 2;
       const times = new Map<string, string | null>(rows.map((r) => [r.x, r.at])), ready = held.filter((m) => known.has(m.x)), receivedAt = Date.now();
       held = held.filter((m) => !known.has(m.x));
-      const failed = ready.find((m) => m.lost);
-      if (failed) { await readAll(c, `the database could not report a change (${failed.lost})`); continue; }
+      const failed = ready.find((m) => m.lost), emptied = ready.some((m) => m.emptied);
+      if (failed || emptied) { await readAll(c, failed ? `the database could not report a change (${failed.lost})` : "the world was reset"); continue; }
       // One change per transaction and territory, in commit order: from the first `before` to the last `after`.
       const merged = new Map<string, CommittedChange>();
       for (const m of ready) {
@@ -164,7 +166,7 @@ export function createCommitFeed(databaseUrl: string): CommitFeed {
       await busy;
       if (!c) return;
       await c.query("SET default_transaction_read_only = off").catch(() => undefined);
-      for (const table of ["territory_bases", "parcels"]) await c.query(`DROP TRIGGER IF EXISTS ${name} ON public.${table}`).catch(() => undefined);
+      for (const [trigger, table] of [[name, "territory_bases"], [`${name}_all`, "territory_bases"], [name, "parcels"]]) await c.query(`DROP TRIGGER IF EXISTS ${trigger} ON public.${table}`).catch(() => undefined);
       await c.end().catch(() => undefined);
     },
   };

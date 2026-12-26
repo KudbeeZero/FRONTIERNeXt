@@ -3,8 +3,6 @@
  * without an observer, to show that watching changes nothing.
  */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client, Pool } from "pg";
 import type { ObserveHistory, ObserveView } from "@shared/continuumObserve";
@@ -244,10 +242,10 @@ describe.skipIf(!BASE)("the observer on the real game code", () => {
   it("starts again and says so after its connection was lost; the game goes on, and nothing is left behind", async () => {
     expect(await triggers()).toBe(0);
     const p = await territory(), o = await watch();
-    expect(await triggers()).toBe(2);
+    expect(await triggers()).toBe(3);
     await pool.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'continuum-observer'");
     await vi.waitFor(() => expect(o.health().feed.reconnects).toBe(1), { timeout: 5_000 });
-    expect(await triggers()).toBe(2);
+    expect(await triggers()).toBe(3);
     now = T0 + 5 * MIN;
     await collect(o.store, p.player, p.parcel, now, () => 1);
     await o.seen(1);
@@ -259,12 +257,23 @@ describe.skipIf(!BASE)("the observer on the real game code", () => {
     expect(await triggers()).toBe(0);
   });
 
-  it("cannot write: its own connection is read-only once the reports are installed", async () => {
-    const o = await watch(), { rows } = await pool.query("SELECT query FROM pg_stat_activity WHERE application_name = 'continuum-observer'");
-    expect(rows).toHaveLength(1);
-    const source = readFileSync(join(__dirname, "commitFeed.ts"), "utf8");
-    expect(source.match(/\b(INSERT INTO|DELETE FROM|TRUNCATE|UPDATE \w+ SET)\b/g)).toBeNull();
-    expect(source.indexOf("SET default_transaction_read_only = on")).toBeLessThan(source.indexOf("await readAll(c, why);\n      if (why)"));
+  it("forgets every territory when the developer tools empty the world", async () => {
+    const p = await territory(), o = await watch();
+    await pool.query("TRUNCATE territory_bases");
+    await vi.waitFor(async () => { await o.idle(); await expect(o.view(p)).rejects.toThrow(/not watched/); }, { timeout: 2_000 });
+    await o.stop();
+  });
+
+  it("cannot write: the database refuses it on the observer's own connection", async () => {
+    const p = await territory(), used = new Set<Client>(), query = Client.prototype.query;
+    const spy = vi.spyOn(Client.prototype, "query").mockImplementation(function (this: Client, ...a: unknown[]) { used.add(this); return (query as (...x: unknown[]) => unknown).apply(this, a) as never; } as never);
+    const o = await watch();
+    spy.mockRestore();
+    const own: Client[] = [];
+    for (const c of used) if ((await c.query("SHOW application_name")).rows[0].application_name === "continuum-observer") own.push(c);
+    expect(own).toHaveLength(1);
+    for (const write of ["UPDATE territory_bases SET stock = '{}'", "UPDATE players SET iron = 0", "DELETE FROM parcels", "INSERT INTO schema_migrations (name) VALUES ('x')"]) await expect(own[0].query(write), write).rejects.toThrow(/read-only transaction/);
+    expect(await purse(p.player)).toMatchObject({ iron: 1000 });
     await o.stop();
   });
 });

@@ -53,7 +53,7 @@ export interface ObserveEvent {
   atMs: string;
   /** Where that instant comes from: written by the game itself, the database's commit time, a statement's time, or the observer. */
   atSource: "game" | "commit" | "statement" | "observer";
-  /** When the database committed it, in microseconds, and how long after that the observer had it. Null when no commit caused it. */
+  /** When the database committed it, in microseconds, and how long after that the observer had it (by two clocks, so it can be slightly negative; see `clockSkewMs`). Null when no commit caused it. */
   committedAtUs: string | null;
   lagMs: number | null;
   kind: ObserveKind;

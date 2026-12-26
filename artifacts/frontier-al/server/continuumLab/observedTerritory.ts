@@ -226,7 +226,7 @@ export class ObservedTerritory {
       action: o && { kind: o.kind, moved: o.moved, rolls: o.rolls },
     });
     if (this.commits.length > MAX_HISTORY) { this.commits.shift(); this.complete = false; }
-    const cause: Cause = { id: c.transaction, atSource: c.atSource, committedAtUs: c.atUs, lagMs: Math.max(0, c.receivedAt - Number(c.atUs) / 1000), cost: { gameMs: o?.gameMs ?? null, hookMs: o?.hookMs ?? null } };
+    const cause: Cause = { id: c.transaction, atSource: c.atSource, committedAtUs: c.atUs, lagMs: c.receivedAt - Number(c.atUs) / 1000, cost: { gameMs: o?.gameMs ?? null, hookMs: o?.hookMs ?? null } };
     const a = this.base, b = stateOf(after), next = terrainFor(c.plot.after), out: Question[] = [];
     this.plot = c.plot.after;
     if (!sameState(a, b)) out.push(...this.baseChanged(a, b, o, wall, cause, !sameTerrain(this.terrain, next)));
