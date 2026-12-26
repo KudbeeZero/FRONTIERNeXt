@@ -1,0 +1,38 @@
+/** An orthographic view of the planet for the 2D tactical map. Pure. */
+export interface MapView { lat: number; lng: number; /** Planet radius on screen, px. */ radius: number }
+export interface Size { w: number; h: number }
+
+const RAD = Math.PI / 180;
+export const MIN_RADIUS = 260;
+export const MAX_RADIUS = 6_000;
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+const wrap = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
+
+export const clampView = (v: MapView): MapView => ({ lat: clamp(v.lat, -85, 85), lng: wrap(v.lng), radius: clamp(v.radius, MIN_RADIUS, MAX_RADIUS) });
+
+/** Screen position, or null on the far side. */
+export function project(lat: number, lng: number, view: MapView, { w, h }: Size): { x: number; y: number } | null {
+  const phi = lat * RAD, phi0 = view.lat * RAD, d = (lng - view.lng) * RAD;
+  const cos = Math.cos(phi), cosD = Math.cos(d);
+  if (Math.sin(phi0) * Math.sin(phi) + Math.cos(phi0) * cos * cosD <= 0) return null;
+  return { x: w / 2 + view.radius * cos * Math.sin(d), y: h / 2 - view.radius * (Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * cos * cosD) };
+}
+
+/** Drag by screen pixels: the ground follows the pointer. */
+export function panBy(view: MapView, dx: number, dy: number): MapView {
+  const perPx = 1 / view.radius / RAD;
+  return clampView({ ...view, lat: view.lat + dy * perPx, lng: view.lng - (dx * perPx) / Math.cos(view.lat * RAD) });
+}
+
+export const zoomBy = (view: MapView, factor: number): MapView => clampView({ ...view, radius: view.radius * factor });
+
+export function hitTest<T extends { lat: number; lng: number }>(plots: readonly T[], view: MapView, size: Size, x: number, y: number, reach: number): T | null {
+  let best: T | null = null, bestD = reach * reach;
+  for (const plot of plots) {
+    const p = project(plot.lat, plot.lng, view, size);
+    if (!p) continue;
+    const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+    if (d <= bestD) { best = plot; bestD = d; }
+  }
+  return best;
+}

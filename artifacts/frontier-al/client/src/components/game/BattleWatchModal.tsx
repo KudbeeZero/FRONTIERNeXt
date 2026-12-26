@@ -1,6 +1,6 @@
 import { resolveApiUrl } from "@/lib/queryClient";
-import { useState, useEffect, useRef, useMemo } from "react";
-import { Swords, Shield, Zap, Skull, Crosshair, Target, Clock, Trophy, X } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { Swords, Shield, Zap, Skull, Clock, Trophy, X } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -9,27 +9,12 @@ import { cn } from "@/lib/utils";
 import type { Battle, Player, CommanderAvatar, LandParcel } from "@shared/schema";
 import { COMMANDER_INFO } from "@shared/schema";
 import { BattleSequenceTimeline } from "./BattleSequenceTimeline";
-import { buildSequenceFromReplay } from "@/lib/battle/sequenceFromReplay";
+import { buildSequenceFromReplay, fortificationLevel } from "@/lib/battle/sequenceFromReplay";
+import { factionColor } from "@/lib/battle/factionColor";
+import { BattleStage } from "./battlefront/BattleStage";
 import { shouldPlayBattleCinematics } from "@/lib/battle/cinematicsEnabled";
 import { useVisualPrefs } from "@/hooks/useVisualPrefs";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-
-// ── Deterministic seeded event generation ─────────────────────────────────
-
-function hashCode(str: string): number {
-  let h = 0;
-  for (let i = 0; i < str.length; i++) {
-    h = Math.imul(31, h) + str.charCodeAt(i) | 0;
-  }
-  return Math.abs(h);
-}
-
-interface BattleEvent {
-  id: number;
-  ts: number;
-  text: string;
-  side: "attacker" | "defender" | "neutral";
-}
 
 interface ReplayLog {
   phase: string;
@@ -52,155 +37,6 @@ interface BattleReplay {
   log: ReplayLog[];
 }
 
-function generateEvents(
-  battle: Battle,
-  attackerName: string,
-  defenderName: string,
-  commanderTier?: string,
-  parcel?: LandParcel | null,
-): BattleEvent[] {
-  const attackerAhead = battle.attackerPower > battle.defenderPower;
-  const duration = battle.resolveTs - battle.startTs;
-
-  // Commander-flavored openers
-  const commanderLine: Record<string, string> = {
-    sentinel: `${attackerName}'s Sentinel establishes a fortified advance line`,
-    phantom: `${attackerName}'s Phantom activates cloaking field — forces vanish from radar`,
-    reaper: `${attackerName}'s Reaper triggers Annihilate protocol — all cannons open fire`,
-  };
-
-  // ── Parcel-aware improvement lines ───────────────────────────────────────
-  const improvements = parcel?.improvements ?? [];
-  const turret   = improvements.find(i => i.type === "turret");
-  const shield   = improvements.find(i => i.type === "shield_gen");
-  const fortress = improvements.find(i => i.type === "fortress");
-  const radar    = improvements.find(i => i.type === "radar");
-  const biome    = parcel?.biome ?? "plains";
-
-  const BIOME_TERRAIN: Record<string, string[]> = {
-    mountain: ["High-altitude winds disrupt drone guidance systems", "Rocky terrain slows the armored advance", "Elevation advantage held by the defender — suppression fire rains down"],
-    volcanic: ["Thermal vents destabilize sensor arrays on both sides", "Lava field forces attackers to reroute through the north pass", "Ash cloud reduces visibility — forces engage at close range"],
-    forest:   ["Dense canopy neutralizes orbital targeting", "Ambush squads emerge from the tree line", "Fallen timber creates natural barricades along the perimeter"],
-    desert:   ["Heat shimmer causes missile guidance errors", "Sandstorm reduces visibility to zero — both sides go dark", "Mirage decoys draw the first salvo wide"],
-    tundra:   ["Sub-zero temperatures freeze hydraulic systems on both sides", "Blizzard grounds air support — infantry only", "Ice sheet collapses under the armored column"],
-    water:    ["Amphibious assault divides the defensive line", "Coastal artillery opens up from the eastern headland", "Tidal surge disrupts the beachhead landing"],
-    swamp:    ["Bog slows the armored column to a crawl", "Methane pockets ignite under artillery fire", "Aerial recon lost — swamp fog blocks all sensors"],
-    plains:   ["Open ground gives attacker full line of sight", "Flanking maneuver executed across the flat terrain", "Speed advantage used — mobile column punches through"],
-  };
-
-  const terrainLines = BIOME_TERRAIN[biome] ?? BIOME_TERRAIN.plains;
-
-  const defenderImprovementLines: string[] = [];
-  if (turret) {
-    const lvl = turret.level;
-    defenderImprovementLines.push(
-      lvl >= 3
-        ? `${defenderName}'s Lv3 turret grid opens up — sustained fire pins the assault`
-        : lvl === 2
-        ? `${defenderName}'s Lv2 turrets track and engage — armor taking hits`
-        : `${defenderName}'s turret activates — incoming forces take casualties`
-    );
-  }
-  if (shield) {
-    const lvl = shield.level;
-    defenderImprovementLines.push(
-      lvl >= 2
-        ? `${defenderName}'s Lv2 shield generator absorbs the opening barrage — zero penetration`
-        : `${defenderName}'s shield generator flares — energy barrier holds`
-    );
-  }
-  if (fortress) {
-    defenderImprovementLines.push(`${defenderName}'s Fortress goes to full lockdown — all gates sealed`);
-    defenderImprovementLines.push(`Fortress walls deflect the first artillery volley — structure holds`);
-  }
-  if (radar) {
-    defenderImprovementLines.push(`Radar Array detects the flanking column — ambush positioned and waiting`);
-    defenderImprovementLines.push(`${defenderName}'s radar cuts incoming attacker power — targeting solution degraded`);
-  }
-
-  const attackerPool = [
-    commanderTier ? commanderLine[commanderTier] : null,
-    `${attackerName} launches a strike at the outer perimeter`,
-    `Armored column punches through the defensive line`,
-    `Strike team advances under cover of suppression fire`,
-    `${attackerName} cuts the supply corridor — defender resupply blocked`,
-    `Forward base established inside the exclusion zone`,
-    `Iron stockpile targeted by precision strike`,
-    `Assault drones breach the sensor net`,
-    `${attackerName} calls in orbital targeting coordinates`,
-    ...(radar    ? [`${attackerName} deploys electronic countermeasures — radar feed corrupted`] : []),
-    ...(fortress ? [`${attackerName} brings up siege breakers — fortress walls under sustained fire`] : []),
-  ].filter(Boolean) as string[];
-
-  const defenderPool = [
-    `Emergency protocols activated — perimeter reinforced`,
-    `Counter-strike repels the advance — attackers pushed back`,
-    `Reinforcements lock down the breach — defensive line holds`,
-    `${defenderName} seals the gap under fire`,
-    `Anti-air battery engages the drone swarm`,
-    ...defenderImprovementLines,
-    ...terrainLines.slice(0, 2),
-  ];
-
-  const neutralPool = [
-    `Artillery exchange — heavy losses reported on both sides`,
-    `Communication blackout — both commanders go dark`,
-    `Smoke screen deployed — ground forces repositioning`,
-    `Supply convoy ambushed — both sides short on fuel`,
-    `Recon drone spotted — electronic warfare engaged`,
-    terrainLines[terrainLines.length - 1] ?? `Satellite feed disrupted — commanders flying blind`,
-  ];
-
-  const events: BattleEvent[] = [];
-  let rng = hashCode(battle.id);
-
-  const next = (): number => {
-    rng = (rng * 1664525 + 1013904223) >>> 0;
-    return rng;
-  };
-
-  const NUM_EVENTS = 8;
-  for (let i = 0; i < NUM_EVENTS; i++) {
-    const r1 = next();
-    const r2 = next();
-    const r3 = next();
-    const timeOffset = (duration / (NUM_EVENTS + 1)) * (i + 1);
-    const ts = battle.startTs + timeOffset;
-
-    const rand = r1 % 100;
-    let side: BattleEvent["side"];
-    let text: string;
-
-    if (attackerAhead) {
-      if (rand < 52) {
-        side = "attacker";
-        text = attackerPool[r2 % attackerPool.length];
-      } else if (rand < 82) {
-        side = "defender";
-        text = defenderPool[r2 % defenderPool.length];
-      } else {
-        side = "neutral";
-        text = neutralPool[r3 % neutralPool.length];
-      }
-    } else {
-      if (rand < 52) {
-        side = "defender";
-        text = defenderPool[r2 % defenderPool.length];
-      } else if (rand < 82) {
-        side = "attacker";
-        text = attackerPool[r2 % attackerPool.length];
-      } else {
-        side = "neutral";
-        text = neutralPool[r3 % neutralPool.length];
-      }
-    }
-
-    events.push({ id: i, ts, text, side });
-  }
-
-  return events;
-}
-
 // ── Component ──────────────────────────────────────────────────────────────
 
 interface BattleWatchModalProps {
@@ -214,7 +50,6 @@ interface BattleWatchModalProps {
 
 export function BattleWatchModal({ open, onOpenChange, battle, players, targetParcel, sourceParcel }: BattleWatchModalProps) {
   const [now, setNow] = useState(() => Date.now());
-  const feedRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -295,13 +130,6 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
   const usedCommander: CommanderAvatar | undefined = battle.commanderId
     ? attacker?.commanders?.find((c) => c.id === battle.commanderId)
     : undefined;
-  const commanderTier = usedCommander?.tier;
-
-  // Mock narrative feed — only for LIVE battles (no real outcome yet to play).
-  const events = isResolved
-    ? []
-    : generateEvents(battle, attackerName, defenderName, commanderTier, targetParcel);
-  const visibleEvents = events.filter((e) => now >= e.ts);
 
   const elapsed = now - battle.startTs;
   const totalDuration = battle.resolveTs - battle.startTs;
@@ -350,7 +178,7 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
             <div className="flex flex-col items-center gap-1">
               <Swords className="w-8 h-8 text-destructive" />
               <span className="font-display text-xs text-muted-foreground">VS</span>
-              <span className="font-display text-[10px] uppercase text-muted-foreground">Plot #{battle.targetParcelId.slice(0, 4)}</span>
+              <span className="font-display text-[10px] uppercase text-muted-foreground">Plot #{targetParcel?.plotId ?? "?"}</span>
             </div>
 
             <div className="text-center space-y-1 min-w-0">
@@ -379,56 +207,46 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
             />
           </div>
 
-          {/* Battle Feed */}
-          <div className="border border-border rounded-md overflow-hidden flex-1 min-h-[200px]">
-            <div className="px-3 py-2 border-b border-border bg-muted/30">
-              <p className="text-[10px] font-display uppercase tracking-wide text-muted-foreground">
-                {isResolved && sequence ? "Battle Sequence" : "Battle Log"}
+          {/* Running: only what the server has said. Nothing happens on screen that it did not report. */}
+          {!isResolved && (
+            <div className="space-y-2" data-testid="battle-watch-live">
+              <div className="h-56">
+                <BattleStage
+                  attacker={{ name: attackerName, color: factionColor(attackerName), power: battle.attackerPower }}
+                  defender={{ name: defenderName, color: factionColor(defenderName), power: battle.defenderPower }}
+                  travel={progress / 100} beat={null} fortLevels={fortificationLevel(targetParcel?.improvements)} outcome={null}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {battle.troopsCommitted} troops committed · {battle.resourcesBurned.iron} iron · {battle.resourcesBurned.fuel} fuel{battle.crystalBurned ? ` · ${battle.crystalBurned} crystal` : ""}.
+                The powers were fixed at launch. The server reveals the result when the clock runs out.
               </p>
             </div>
-            <div ref={feedRef} className="p-3 space-y-2 max-h-48 sm:max-h-64 min-h-[140px] overflow-y-auto">
-              {isResolved && sequence && cinematicsOn && <BattleSequenceTimeline seq={sequence} />}
-              {isResolved && sequence && !cinematicsOn && (
-                <div className="space-y-1.5" data-testid="battle-sequence-static">
-                  {sequence.beats.map((b) => (
-                    <div key={b.kind} className="text-xs text-muted-foreground leading-snug">• {b.caption}</div>
-                  ))}
-                </div>
-              )}
-              {isResolved && !sequence && (
-                <p className="text-xs text-muted-foreground text-center py-6 italic">
-                  {replayLoading ? "Loading battle sequence…" : "Sequence unavailable (replay expired)"}
-                </p>
-              )}
-              {!isResolved && visibleEvents.length === 0 && (
-                <p className="text-xs text-muted-foreground text-center py-6 italic">
-                  Forces advancing... battle commencing
-                </p>
-              )}
-              {[...visibleEvents].reverse().map((event, idx) => (
-                <div
-                  key={event.id}
-                  className={cn(
-                    "flex items-start gap-2 p-2.5 rounded-md text-xs border transition-all",
-                    idx === 0 && "ring-1 ring-offset-1",
-                    event.side === "attacker" && "bg-primary/5 border-primary/20",
-                    event.side === "attacker" && idx === 0 && "ring-primary/30",
-                    event.side === "defender" && "bg-destructive/5 border-destructive/20",
-                    event.side === "defender" && idx === 0 && "ring-destructive/30",
-                    event.side === "neutral" && "bg-muted/20 border-border",
-                    event.side === "neutral" && idx === 0 && "ring-border",
-                  )}
-                >
-                  <div className="mt-0.5 shrink-0">
-                    {event.side === "attacker" && <Crosshair className="w-3 h-3 text-primary" />}
-                    {event.side === "defender" && <Shield className="w-3 h-3 text-destructive" />}
-                    {event.side === "neutral" && <Target className="w-3 h-3 text-muted-foreground" />}
+          )}
+
+          {/* Resolved: the sequence built from the server's record. */}
+          {isResolved && (
+            <div className="border border-border rounded-md overflow-hidden min-h-[140px]">
+              <div className="px-3 py-2 border-b border-border bg-muted/30">
+                <p className="text-[10px] font-display uppercase tracking-wide text-muted-foreground">Battle Sequence</p>
+              </div>
+              <div className="p-3 space-y-2 max-h-48 sm:max-h-64 overflow-y-auto">
+                {sequence && cinematicsOn && <BattleSequenceTimeline seq={sequence} />}
+                {sequence && !cinematicsOn && (
+                  <div className="space-y-1.5" data-testid="battle-sequence-static">
+                    {sequence.beats.map((b) => (
+                      <div key={b.kind} className="text-xs text-muted-foreground leading-snug">• {b.caption}</div>
+                    ))}
                   </div>
-                  <p className="leading-snug">{event.text}</p>
-                </div>
-              ))}
+                )}
+                {!sequence && (
+                  <p className="text-xs text-muted-foreground text-center py-6 italic">
+                    {replayLoading ? "Loading battle sequence…" : "The record of this battle is not available"}
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Real replay log — shown when Redis replay is available */}
           {battle.status === "resolved" && (
@@ -452,7 +270,7 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
               )}
               {!replayLoading && !replay && battle.status === "resolved" && (
                 <p className="text-xs text-muted-foreground italic">
-                  Replay expired or unavailable (replays are stored for 24 hours)
+                  The record of this battle is not available
                 </p>
               )}
             </div>
@@ -469,7 +287,7 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
               <div className="flex items-center justify-center gap-2">
                 <Trophy className={cn("w-5 h-5 sm:w-6 sm:h-6", attackerWins ? "text-primary" : "text-destructive")} />
                 <p className={cn("font-display text-xl sm:text-2xl uppercase tracking-widest", attackerWins ? "text-primary" : "text-destructive")}>
-                  {attackerWins ? "Victory" : "Defeat"}
+                  {attackerWins ? "Attack succeeded" : "Defence held"}
                 </p>
               </div>
               <p className="text-sm text-muted-foreground">

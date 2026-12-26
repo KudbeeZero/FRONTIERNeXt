@@ -1,4 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { Link, useLocation } from "wouter";
+import { CommandTable } from "@/components/game/battlefront/CommandTable";
+import { BattleTheatre } from "@/components/game/battlefront/BattleTheatre";
+import { useMediaQuery } from "@/lib/battlefront/useMediaQuery";
 import { BattlePlanner } from "@/components/game/BattlePlanner";
 import { useGameState, useAttack, useCurrentPlayer } from "@/hooks/useGameState";
 import { useWallet } from "@/hooks/useWallet";
@@ -24,6 +28,8 @@ export default function BattlePlannerPage() {
   const [extraFuel, setExtraFuel] = useState(0);
   const [extraCrystal, setExtraCrystal] = useState(0);
   const [isAttacking, setIsAttacking] = useState(false);
+  const [watching, setWatching] = useState<string | null>(null);
+  const desktop = useMediaQuery("(min-width: 1024px)");
 
   const allParcels: LandParcel[] = gameState?.parcels ?? [];
   const ownedParcels: LandParcel[] = useMemo(
@@ -31,6 +37,19 @@ export default function BattlePlannerPage() {
     [allParcels, player?.id],
   );
   const battles: Battle[] = gameState?.battles ?? [];
+
+  // Escape steps back: out of a watched battle, then out of the Battlefront. The launch countdown and dialogs keep their own.
+  const [, navigate] = useLocation();
+  useEffect(() => {
+    if (!desktop) return;
+    const back = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (watching) setWatching(null);
+      else navigate("/game");
+    };
+    window.addEventListener("keydown", back);
+    return () => window.removeEventListener("keydown", back);
+  }, [desktop, watching, navigate]);
 
   // Hydrate once from the saved draft (origin + target), then never overwrite user input.
   useEffect(() => {
@@ -87,7 +106,8 @@ export default function BattlePlannerPage() {
         idempotencyKey,
       }),
       {
-        onSuccess: () => {
+        onSuccess: (data: any) => {
+          if (data?.battle?.id) setWatching(data.battle.id);
           toast({ title: "Attack Deployed", description: "Battle will resolve in 10 minutes." });
           clearDraft();
         },
@@ -104,10 +124,53 @@ export default function BattlePlannerPage() {
     persist({});
   };
 
+  const chooseTarget = (id: string) => {
+    if (!player || !resolveTarget(allParcels, id, player.id)) return;
+    setTargetParcelId(id);
+    setWatching(null);
+    persist({ target: id });
+  };
+  const chooseSource = (id: string) => {
+    setSourceParcelId(id);
+    persist({ source: id });
+  };
+
   if (gameLoading || !player) {
     return (
       <div className="flex items-center justify-center min-h-[400px] text-slate-400 text-xs">
         {gameLoading ? "Loading battle planner…" : "Connect your wallet to access the battle planner."}
+      </div>
+    );
+  }
+
+  const battle = battles.find((b) => b.id === watching);
+  if (desktop) {
+    return (
+      <div className="flex h-[100dvh] flex-col overflow-hidden bg-slate-950 text-foreground" data-testid="battlefront-desktop">
+        <header className="flex items-center justify-between border-b border-red-500/30 bg-gradient-to-r from-red-950/60 via-slate-950 to-slate-950 px-5 py-2">
+          <h1 className="font-display text-base uppercase tracking-[0.3em] text-red-300">Battlefront</h1>
+          <Link href="/game" className="rounded border border-border px-3 py-1 font-display text-[11px] uppercase tracking-wider hover:border-cyan-400" data-testid="battlefront-back">Back to the planet</Link>
+        </header>
+        <div className="min-h-0 flex-1">
+          <CommandTable
+            player={player}
+            allParcels={allParcels}
+            ownedParcels={ownedParcels}
+            selectedParcel={selectedParcel}
+            battles={battles}
+            onSelectTarget={chooseTarget}
+            sourceParcelId={sourceParcelId}
+            onSourceParcelChange={chooseSource}
+            troops={troops}
+            onTroopsChange={handleTroopsChange}
+            extras={{ iron: extraIron, fuel: extraFuel, crystal: extraCrystal }}
+            onExtrasChange={(e) => { setExtraIron(e.iron); setExtraFuel(e.fuel); setExtraCrystal(e.crystal); }}
+            onAttack={handleAttack}
+            isAttacking={isAttacking}
+            onOpenBattle={setWatching}
+            theatre={battle && <BattleTheatre key={battle.id} battle={battle} viewer={player} players={gameState!.players} parcels={allParcels} onClose={() => setWatching(null)} onCounter={chooseTarget} />}
+          />
+        </div>
       </div>
     );
   }
@@ -119,16 +182,9 @@ export default function BattlePlannerPage() {
         allParcels={allParcels}
         ownedParcels={ownedParcels}
         selectedParcel={selectedParcel}
-        onSelectTarget={(id) => {
-          if (!resolveTarget(allParcels, id, player.id)) return;
-          setTargetParcelId(id);
-          persist({ target: id });
-        }}
+        onSelectTarget={chooseTarget}
         sourceParcelId={sourceParcelId}
-        onSourceParcelChange={(id) => {
-          setSourceParcelId(id);
-          persist({ source: id });
-        }}
+        onSourceParcelChange={chooseSource}
         troops={troops}
         onTroopsChange={handleTroopsChange}
         extraIron={extraIron}
