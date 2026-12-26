@@ -9,7 +9,9 @@ import { cn } from "@/lib/utils";
 import type { Battle, Player, CommanderAvatar, LandParcel } from "@shared/schema";
 import { COMMANDER_INFO } from "@shared/schema";
 import { BattleSequenceTimeline } from "./BattleSequenceTimeline";
-import { buildSequenceFromReplay, fortificationLevel } from "@/lib/battle/sequenceFromReplay";
+import { fortificationLevel } from "@/lib/battle/sequenceFromReplay";
+import { resolvedSequence, type StoredReplay } from "@/lib/battlefront/resolvedSequence";
+import { useBattleBriefing } from "@/lib/battlefront/useBriefing";
 import { sideColors } from "@/lib/battlefront/sideColors";
 import { BattleView } from "./battlefront/BattleView";
 import { shouldPlayBattleCinematics } from "@/lib/battle/cinematicsEnabled";
@@ -21,18 +23,7 @@ interface ReplayLog {
   message: string;
 }
 
-interface BattleReplay {
-  attackerName?: string;
-  defenderName?: string;
-  plotId?: number;
-  biome?: string;
-  attackerPower: number;
-  defenderPower: number;
-  randFactor: number;
-  outcome: "attacker_wins" | "defender_wins";
-  pillagedIron: number;
-  pillagedFuel: number;
-  pillagedCrystal: number;
+interface BattleReplay extends StoredReplay {
   resolvedAt: number;
   log: ReplayLog[];
 }
@@ -78,42 +69,21 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
   // a hook after an early return crashes the tree → black screen).
   const isResolved = battle?.status === "resolved";
 
-  // Resolved battles play the REAL deterministic sequence (engine-derived).
+  // The server's recorded sequence, or the stored replay if this viewer may not read it or none was kept.
   // Memoised so the 1s `now` tick doesn't reset the timeline's playhead.
   // Hoisted ABOVE the `!battle` guard; bails internally when data is absent.
+  const briefing = useBattleBriefing(open && battle && isResolved ? battle.id : null, false);
+  const result = briefing.data && briefing.data.battleId === battle?.id ? briefing.data.result : null;
+  const asking = !briefing.data && !briefing.isError;
   const sequence = useMemo(() => {
-    if (!battle || !isResolved || !replay) return null;
-    const atkName = players.find((p) => p.id === battle.attackerId)?.name ?? "Attacker";
-    const defName = players.find((p) => p.id === battle.defenderId)?.name ?? "Defender";
-    return buildSequenceFromReplay(
-      {
-        battleId: battle.id,
-        attackerName: replay.attackerName ?? atkName,
-        defenderName: replay.defenderName ?? defName,
-        attackerPower: replay.attackerPower,
-        defenderPower: replay.defenderPower,
-        randFactor: replay.randFactor,
-        outcome: replay.outcome,
-        plotId: replay.plotId,
-        biome: replay.biome ?? targetParcel?.biome,
-        pillagedIron: replay.pillagedIron,
-        pillagedFuel: replay.pillagedFuel,
-        pillagedCrystal: replay.pillagedCrystal,
-      },
-      {
-        troopsCommitted: battle.troopsCommitted,
-        hasCommander: !!battle.commanderId,
-        improvements: targetParcel?.improvements,
-        source: sourceParcel
-          ? { lat: sourceParcel.lat, lng: sourceParcel.lng }
-          : undefined,
-        target: targetParcel
-          ? { lat: targetParcel.lat, lng: targetParcel.lng }
-          : undefined,
-      },
-    );
+    if (!battle || !isResolved || asking) return null;
+    const names = {
+      attacker: players.find((p) => p.id === battle.attackerId)?.name ?? "Attacker",
+      defender: players.find((p) => p.id === battle.defenderId)?.name ?? "Defender",
+    };
+    return resolvedSequence(battle, replay, result, names, targetParcel, sourceParcel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isResolved, replay, battle?.id, sourceParcel, targetParcel]);
+  }, [isResolved, asking, replay, result, battle?.id, sourceParcel, targetParcel]);
 
   // Respect the cinematics toggle + OS reduced-motion: animate the timeline only
   // when allowed; otherwise show the beats as a static list (no playhead motion).
@@ -246,7 +216,7 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
                 )}
                 {!sequence && (
                   <p className="text-xs text-muted-foreground text-center py-6 italic">
-                    {replayLoading ? "Loading battle sequence…" : "The record of this battle is not available"}
+                    {replayLoading || asking ? "Loading battle sequence…" : "The record of this battle is not available"}
                   </p>
                 )}
               </div>

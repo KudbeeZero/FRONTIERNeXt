@@ -9,6 +9,9 @@ vi.mock("@/components/ui/dialog", () => {
   return { Dialog: Pass, DialogContent: Pass, DialogHeader: Pass, DialogTitle: Pass };
 });
 
+// The server read is not under test here.
+vi.mock("@/lib/battlefront/useBriefing", () => ({ useBattleBriefing: () => ({ data: null, isError: false }) }));
+
 // Most of the way through a running battle, when the old feed had printed several invented lines.
 const battle = {
   id: "battle-1", attackerId: "a", defenderId: "d", targetParcelId: "plot-uuid", status: "pending",

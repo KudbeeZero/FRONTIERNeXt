@@ -95,7 +95,8 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
     onError: (err) => toast({ title: "Not built", description: err.message, variant: "destructive" }),
   });
   // The works as they stood when the battle was fought, when the server kept them.
-  const works = result?.atLaunch?.improvements ?? target?.improvements;
+  // A finished battle shows what stood at launch, or nothing: never the plot's present works.
+  const works = battle.status === "resolved" ? result?.atLaunch?.improvements : target?.improvements;
   const stored = target ? plunder(withIntel(target, viewer.id, intel)) : null;
   const factionOf = (id: string | null | undefined, plot: LandParcel | undefined) => plot?.effectiveFaction ?? players.find((p) => p.id === id)?.playerFactionId ?? nameOf(id);
   const colors = sideColors(factionOf(battle.attackerId, source), factionOf(battle.defenderId, target));
