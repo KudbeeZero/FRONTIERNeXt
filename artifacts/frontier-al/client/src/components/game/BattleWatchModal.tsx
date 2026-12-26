@@ -11,7 +11,7 @@ import { COMMANDER_INFO } from "@shared/schema";
 import { BattleSequenceTimeline } from "./BattleSequenceTimeline";
 import { buildSequenceFromReplay, fortificationLevel } from "@/lib/battle/sequenceFromReplay";
 import { sideColors } from "@/lib/battlefront/sideColors";
-import { BattleStage } from "./battlefront/BattleStage";
+import { BattleView } from "./battlefront/BattleView";
 import { shouldPlayBattleCinematics } from "@/lib/battle/cinematicsEnabled";
 import { useVisualPrefs } from "@/hooks/useVisualPrefs";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -215,7 +215,7 @@ export function BattleWatchModal({ open, onOpenChange, battle, players, targetPa
           {!isResolved && (
             <div className="space-y-2" data-testid="battle-watch-live">
               <div className="h-56">
-                <BattleStage
+                <BattleView
                   attacker={{ name: attackerName, color: colors.attacker, power: battle.attackerPower }}
                   defender={{ name: defenderName, color: colors.defender, power: battle.defenderPower }}
                   travel={progress / 100} beat={null} fortLevels={fortificationLevel(targetParcel?.improvements)} outcome={null}

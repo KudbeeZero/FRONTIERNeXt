@@ -26,7 +26,7 @@ import { debriefFor, nextActions, pendingState, sideOf, type NextAction, type Re
 import { Button } from "@/components/ui/button";
 import type { Battle, LandParcel, Player } from "@shared/schema";
 import { formatCountdown } from "../commander/shared";
-import { BattleStage } from "./BattleStage";
+import { BattleView } from "./BattleView";
 
 export interface BattleTheatreProps {
   battle: Battle;
@@ -116,7 +116,7 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
         <Button size="sm" variant="outline" onClick={onClose} data-testid="battle-theatre-close"><X className="mr-1 h-3 w-3" />Back to map</Button>
       </div>
       <div className="min-h-0 flex-1 p-3">
-        <BattleStage
+        <BattleView
           attacker={{ name: attackerName, color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
           defender={{ name: defenderName, color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
           travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(target?.improvements)} outcome={sequence?.outcome ?? null}
