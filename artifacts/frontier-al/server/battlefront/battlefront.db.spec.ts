@@ -92,7 +92,18 @@ describe.skipIf(!BASE)("the Battlefront, for each side of a real battle", () => 
     expect((await ask<TargetBriefing>(a, `/targets/${target}`)).body.stores).toEqual({ known: false });
     expect((await ask<TargetBriefing>(b, `/targets/${target}`)).body.stores).toMatchObject({ known: true, iron: 500 });
     expect((await view(a, battle.id)).orders).toBeNull();
-    expect(JSON.stringify(await view(a, battle.id))).not.toMatch(/500|150/);
+    // Whole numbers, in values and in sentences: random ids may contain the same digits.
+    const amounts = (v: unknown): number[] => {
+      const found: number[] = [];
+      JSON.stringify(v, (key, x) => {
+        if (typeof x === "number") found.push(x);
+        else if (typeof x === "string" && !/id$/i.test(key)) found.push(...(x.match(/\d+/g) ?? []).map(Number));
+        return x;
+      });
+      return found;
+    };
+    expect(amounts(await view(b, battle.id))).toEqual(expect.arrayContaining([500, 150]));
+    expect(amounts(await view(a, battle.id)).filter((n) => [500, 300, 101, 150].includes(n))).toEqual([]);
   });
 
   it("says nothing about the result while the battle runs, to anyone", async () => {
