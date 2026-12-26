@@ -37,6 +37,26 @@ describe("the observer section", () => {
     ]) expect(html(s)).not.toMatch(green);
     expect(html(ok(observeView({ stale: true, missingReason: "the engine did not answer in time" })))).toContain("the engine did not answer in time");
   });
+  it("ends a server reason with one full stop", () => {
+    const reason = "The engine stopped.";
+    const h = html(ok(observeView({ stale: true, missingReason: reason, engine: { connected: false, sha: null, reason } })));
+    expect(h).toContain("Stale: The engine stopped. Showing");
+    expect(h).not.toContain("..");
+  });
+  it("keeps the event's own verdict and says when the step since the event before cannot be compared", () => {
+    const unknown = observeRow("iron", rat(125n), null, BOUND, rat(0n));
+    const h = html(ok(observeView({ events: [observeEvent({ verdict: "rounding", gained: [unknown] })] })));
+    const event = h.slice(h.indexOf("Observed events"), h.indexOf('data-testid="health"'));
+    expect(event).toContain('data-verdict="rounding"');
+    expect(event).toContain("this step cannot be compared: the event before had no answer");
+    expect(event).not.toContain("engine none");
+  });
+  it("does not add that sentence to an event that itself had no answer", () => {
+    const unknown = observeRow("iron", rat(125n), null, BOUND, rat(0n));
+    const h = html(ok(observeView({ events: [observeEvent({ verdict: "missing", missingReason: "The engine stopped.", gained: [unknown] })] })));
+    expect(h).toContain("No answer: The engine stopped.");
+    expect(h).not.toContain("the event before had no answer");
+  });
   it("never shows a pending comparison as agreement", () => {
     const h = html(ok(observeView({ events: [observeEvent({ verdict: "pending", gained: [] })] })));
     expect(h).toContain('data-verdict="pending"');
