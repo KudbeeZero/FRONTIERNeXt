@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { rat } from "@shared/continuumShadow";
+import { rat, row } from "@shared/continuumShadow";
 import { testView } from "@/lib/continuumLab/sandbox/testFixture";
 import { Compare } from "./Compare";
 import { Tour, TOUR } from "./Tour";
@@ -132,6 +132,24 @@ describe("why the two sides disagree", () => {
   });
 });
 
+describe("after a collection", () => {
+  const collected = (withCollect: boolean) => {
+    const v = testView();
+    v.collected = v.collected.map((r) => (r.name === "iron" ? row("iron", rat(25n), rat(0n), rat(0n)) : r));
+    v.verdict = "different";
+    if (withCollect) v.steps = [...v.steps, { ...v.steps[1], seq: 3, action: { kind: "collect" }, label: "Collect", interval: { ...v.steps[1].interval!, gained: [] } }];
+    return section(html(ready(v)), "agreement");
+  };
+  it("points to the earlier step whose extra amount was then collected, without claiming it explains everything", () => {
+    for (const text of ["iron, collected", "collected after", "Yield upgrade", "cannot say whether anything else"]) expect(collected(true), text).toContain(text);
+  });
+  it("names nothing when no collection followed", () => expect(collected(false)).toContain("cause is not identified"));
+  it("shows the explanation before the territory, where a phone reaches it first", () => {
+    const h = html(ready());
+    expect(h.indexOf('data-testid="agreement"')).toBeLessThan(h.indexOf('data-testid="territory-scene"'));
+  });
+});
+
 describe("limits", () => {
   it("says power is short, a store is full and when construction ends", () => {
     const v = testView();
@@ -157,7 +175,7 @@ describe("the guided tour and the comparison", () => {
   it("offers a 20 minute jump", () => expect(html(ready())).toContain('data-testid="jump-20m"'));
   it("shows a territory not played yet as not recorded, and lists what was not measured", () => {
     const h = renderToStaticMarkup(createElement(Compare, { seen: { quiet: testView() } }));
-    expect(h).toContain("Not played yet");
+    expect(h).toContain("Not played since this page was loaded");
     expect(h).toContain("Not measured");
     expect(h.indexOf("Correctness")).toBeLessThan(h.indexOf("Speed"));
   });

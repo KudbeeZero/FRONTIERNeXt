@@ -15,7 +15,7 @@ export function Compare({ seen }: { seen: Partial<Record<ShadowScenario, ShadowV
         return (
           <div key={s} className="rounded border border-border/60 p-2">
             <p className="font-bold">{NAME[s]}</p>
-            {!v ? <p className="text-muted-foreground">Not played yet.</p> : kind === "correct" ? (
+            {!v ? <p className="text-muted-foreground">Not played since this page was loaded.</p> : kind === "correct" ? (
               <>
                 <p><Badge verdict={shownVerdict(v)} /></p>
                 <p>{v.steps.filter((x) => !x.refused).length} events over {elapsed(Number(v.nowMs) - Number(v.startedAtMs)).slice(1)}</p>
@@ -23,7 +23,7 @@ export function Compare({ seen }: { seen: Partial<Record<ShadowScenario, ShadowV
                 <p>iron lost to a full store: {v.ledger.find((l) => l.resource === "iron")?.overflow.text ?? "no ledger"}</p>
               </>
             ) : cost ? (
-              <p className="font-mono">Frontier {cost.gameMs.toFixed(1)} ms · {cost.engine ? `engine compute ${cost.engine.computeMs.toFixed(1)} ms for ${cost.engine.events} events` : "engine not measured"}</p>
+              <p className="font-mono">Frontier {cost.gameMs.toFixed(1)} ms · {cost.engine ? `engine compute ${cost.engine.computeMs.toFixed(1)} ms for ${cost.engine.events} event${cost.engine.events === 1 ? "" : "s"}` : "engine not measured"}</p>
             ) : <p className="text-muted-foreground">Not measured.</p>}
           </div>
         );

@@ -63,6 +63,7 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
         {JUMPS.map(([label, minutes]) => button(`jump-${label}`, `+${label}`, () => onAct({ kind: "wait", ms: minutes * 60_000 })))}
       </div>
       {message && <p role="alert" className="text-sm text-amber-300">{message}</p>}
+      <Agreement view={view} />
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="space-y-3">
           <TerritoryScene view={view} />
@@ -89,7 +90,6 @@ export function SandboxView({ state, onAct, onReset, onReplay, onRestartEngine }
             {!view.engine.connected && <p className="text-xs text-amber-300">Engine not connected: {view.engine.reason ?? "no reason given"}.</p>}
             <p className="break-all text-[10px] text-muted-foreground">Engine {view.engine.sha ?? "unknown"} · {SHADOW_SCHEMA}</p>
             {view.checks.filter((c) => !c.ok).map((c) => <p key={c.name} className="text-xs text-red-300">Check failed, {c.name}: {c.detail}</p>)}
-            <Agreement view={view} />
             <Rows title="Stored now" rows={view.stored} fixture={isFixture(view)} />
             <Rows title="Collected since the start" rows={view.collected} fixture={isFixture(view)} />
             <p className="mt-2 text-xs uppercase tracking-wide text-muted-foreground">Engine ledger: produced, lost to full stores</p>

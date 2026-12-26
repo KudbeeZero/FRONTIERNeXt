@@ -40,7 +40,7 @@ export function Sandbox() {
   });
   const reset = (scenario: ShadowScenario) => run(() => apply(client.reset(scenario)));
   const restart = () => run(() => apply(client.restartEngine()));
-  const guided = (t: TourRun) => (t.kind === "reset" ? reset(t.scenario) : t.kind === "act" ? run(() => apply(client.act(t.action))) : t.kind === "replay" ? replay() : t.kind === "look" ? document.querySelector('[data-testid="agreement"]')?.scrollIntoView({ behavior: "smooth" }) : restart());
+  const guided = (t: TourRun) => (t.kind === "reset" ? reset(t.scenario) : t.kind === "act" ? run(() => apply(client.act(t.action))) : t.kind === "replay" ? replay() : t.kind === "look" ? document.querySelector('[data-testid="verdict"]')?.scrollIntoView({ behavior: "smooth" }) : restart());
 
   return (
     <Frame view="sandbox">
