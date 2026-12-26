@@ -108,6 +108,33 @@ describe.skipIf(!BASE)("the observer on the real game code", () => {
     now = T0; await o.stop();
   });
 
+  const broken: [string, ShadowEngine["ask"]][] = [
+    ["answers", (i) => engine.ask(i)],
+    ["is missing", async () => ({ ok: false, reason: "No engine." })],
+    ["never answers", () => new Promise(() => undefined)],
+    ["answers late", async (i) => { await new Promise((ok) => setTimeout(ok, 60)); return engine.ask(i); }],
+    ["throws", async () => { throw new Error("engine bug"); }],
+    ["answers nonsense", async () => ({ ok: true, output: { processed: true } }) as never],
+  ];
+  it.each(broken)("leaves a watched territory exactly like its unwatched twin when the engine %s", async (_what, ask) => {
+    const [a, b] = [await territory(), await territory()], o = await watch({ engine: { ...engine, ask }, limits: { engineTimeoutMs: 30, answerMs: 50 } });
+    const play = async (store: DbTerritoryStore, p: typeof a) => {
+      now = T0 + 11 * MIN; await collect(store, p.player, p.parcel, now, () => 1);
+      await build(store, p.player, p.parcel, "power_plant", 1, now);
+      now += 3 * MIN; await storage.upgradeBase({ playerId: p.player, parcelId: p.parcel, upgradeType: "yield" } as never);
+      now += 45_001; await build(store, p.player, p.parcel, "warehouse", 1, now);
+      now += 90 * MIN; await collect(store, p.player, p.parcel, now, () => 1);
+    };
+    await play(o.store, a); await play(plain, b);
+    expect(await row(a.parcel)).toEqual(await row(b.parcel));
+    expect(await purse(a.player)).toEqual(await purse(b.player));
+    expect((await pool.query("SELECT yield_multiplier FROM parcels WHERE id = ANY($1)", [[a.parcel, b.parcel]])).rows.map((r) => r.yield_multiplier)).toEqual([1.2, 1.2]);
+    await o.seen(10); // both are followed by the database's reports; only the unwatched one has no action report
+    const h = await o.history(a);
+    expect(h.commits.map((c) => c.action?.kind ?? "terms")).toEqual(["collect", "build", "terms", "build", "collect"]);
+    now = T0; await o.stop();
+  });
+
   it("starts from what is already stored", async () => {
     const p = await territory({ headquarters: 1, mine: 1 }, { iron: 10.123456789 }), o = await watch();
     now = T0 + 3 * MIN;

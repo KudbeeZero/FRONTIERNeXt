@@ -175,7 +175,9 @@ export function startObserver(deps: ObserverDeps): Observer {
     const after = Number(req.query.after ?? 0);
     if (!Number.isSafeInteger(after) || after < 0) return void res.status(400).json({ error: "Invalid request" });
     if (!own(req, res)) return;
-    void look(req.query.parcelId as string).then(() => {
+    const id = req.query.parcelId as string, version = () => watched.get(id)?.version, first = version();
+    // A change that arrived meanwhile makes the answer old at once: ask once more.
+    void look(id).then(() => (version() === first ? undefined : look(id))).then(() => {
       const t = own(req, res);
       if (!t) return;
       const shown = t.shown(after), top = head();
