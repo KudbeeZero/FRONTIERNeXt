@@ -10,6 +10,8 @@ export function pendingState(battle: Battle, now: number) {
 export interface ReplayFacts {
   outcome: "attacker_wins" | "defender_wins";
   pillagedIron: number; pillagedFuel: number; pillagedCrystal: number;
+  /** From the server's record of the finished battle; the copy in the game state may still date from the battle itself. */
+  influenceDamage: number;
   log: { phase: string; message: string }[];
 }
 export type Side = "attacker" | "defender" | "observer";
@@ -25,7 +27,7 @@ export function debriefFor(replay: ReplayFacts, battle: Battle, viewerId: string
   return {
     side, won, title,
     spoils: { iron: replay.pillagedIron, fuel: replay.pillagedFuel, crystal: replay.pillagedCrystal },
-    influenceDamage: attackerWon ? battle.influenceDamage ?? null : null,
+    influenceDamage: attackerWon ? replay.influenceDamage : null,
     lines: replay.log.map((e) => e.message),
   };
 }

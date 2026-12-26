@@ -86,7 +86,7 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
 
   const collect = useCollectAll();
   const { toast } = useToast();
-  const debrief = result && over ? debriefFor({ outcome: result.outcome, pillagedIron: result.spoils.iron, pillagedFuel: result.spoils.fuel, pillagedCrystal: result.spoils.crystal, log: result.log.map((message) => ({ phase: "", message })) }, battle, viewer.id) : null;
+  const debrief = result && over ? debriefFor({ outcome: result.outcome, pillagedIron: result.spoils.iron, pillagedFuel: result.spoils.fuel, pillagedCrystal: result.spoils.crystal, influenceDamage: result.influenceDamage, log: result.log.map((message) => ({ phase: "", message })) }, battle, viewer.id) : null;
   const recordedEvents = useMemo(() => (briefing && sequence ? placeEvents(briefing.events, briefing.startTs, briefing.resolveTs, sequence.beats) : []), [briefing?.events, sequence]);
   const shown = recordedEvents.filter((e) => at >= e.playAt);
   const intel = useTargetIntel();

@@ -205,4 +205,21 @@ describe.skipIf(!BASE)("the Battlefront, for each side of a real battle", () => 
     expect(body.readiness).toMatchObject({ activeAttacks: 1, maxAttacks: 1, blockers: ["commander_locked", "attack_limit"] });
     await expect(raid(a, await land(await player("Cole")), home)).rejects.toThrow(/limit/i);
   });
+
+  it("lets the dev clock end a Commander's rest, for the personal one and for officers", async () => {
+    const { advanceCommanderRest } = await import("../dev/commanderRest");
+    const { a, target, home } = await scene();
+    const officer = { id: "o", tier: "reaper", name: "Reaper", attackBonus: 25, defenseBonus: 0, specialAbility: "", mintedAt: 0, totalKills: 0, lockedUntil: Date.now() + 12 * 3_600_000 };
+    const led = await player("Dora", { commanders: [officer] });
+    await settle((await raid(a, target, home)).id);
+    const blockers = async (who: string) => (await ask<any>(who, "")).body.readiness.blockers;
+    expect(await blockers(a)).toEqual(["commander_locked"]);
+    await db.transaction((tx: any) => advanceCommanderRest(tx, 60 * 60_000));
+    expect(await blockers(a)).toEqual(["commander_locked"]);
+    await db.transaction((tx: any) => advanceCommanderRest(tx, 12 * 60 * 60_000));
+    expect(await blockers(a)).toEqual([]);
+    const [after] = (await storage.getPlayer(led)).commanders;
+    expect(after).toMatchObject({ id: "o", name: "Reaper" });
+    expect(after.lockedUntil).toBeLessThan(Date.now());
+  });
 });

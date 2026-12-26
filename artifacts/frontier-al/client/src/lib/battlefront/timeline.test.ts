@@ -15,7 +15,7 @@ describe("a battle in progress", () => {
   });
 });
 
-const replay = { attackerName: "Ada", defenderName: "Bo", plotId: 7, attackerPower: 52, defenderPower: 40, randFactor: 4, outcome: "attacker_wins" as const, pillagedIron: 30, pillagedFuel: 2, pillagedCrystal: 0, log: [{ phase: "power_calc", message: "Ada committed 3 troops" }] };
+const replay = { attackerName: "Ada", defenderName: "Bo", plotId: 7, attackerPower: 52, defenderPower: 40, randFactor: 4, outcome: "attacker_wins" as const, pillagedIron: 30, pillagedFuel: 2, pillagedCrystal: 0, influenceDamage: 15, log: [{ phase: "power_calc", message: "Ada committed 3 troops" }] };
 
 describe("the debrief", () => {
   it("reads the same record from each side", () => {
@@ -24,12 +24,13 @@ describe("the debrief", () => {
     expect(debriefFor({ ...replay, outcome: "defender_wins" }, battle, "d")).toMatchObject({ won: true, title: "Defence held" });
     expect(debriefFor(replay, battle, "z")).toMatchObject({ side: "observer", won: null });
   });
-  it("lists the recorded figures and lines, and influence damage only when the row has it", () => {
+  it("lists the recorded figures and lines; influence damage is the record's, never the copy taken while the battle ran", () => {
     const d = debriefFor(replay, battle, "a");
     expect(d.spoils).toEqual({ iron: 30, fuel: 2, crystal: 0 });
     expect(d.lines).toEqual(["Ada committed 3 troops"]);
-    expect(d.influenceDamage).toBeNull();
-    expect(debriefFor(replay, { ...battle, influenceDamage: 12 }, "a").influenceDamage).toBe(12);
+    // The game state may still hold the running battle, which carries 0.
+    expect(debriefFor(replay, { ...battle, influenceDamage: 0 }, "a").influenceDamage).toBe(15);
+    expect(debriefFor({ ...replay, outcome: "defender_wins" }, battle, "a").influenceDamage).toBeNull();
   });
 });
 
