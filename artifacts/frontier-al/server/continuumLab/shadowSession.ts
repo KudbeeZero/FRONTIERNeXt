@@ -222,8 +222,10 @@ export class ShadowSession {
         await deps.storage.resolveOrbitalEvent(id);
       },
     };
+    const chosen = Object.hasOwn(run, action.kind) ? run[action.kind] : undefined;
+    if (typeof chosen !== "function") throw new ShadowRefusal("Unknown action");
     let cost: Omit<ShadowCost, "engine">;
-    try { cost = await this.play(run[action.kind]); } catch (error) {
+    try { cost = await this.play(chosen); } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       this.game = await this.read();
       if (this.game.raw !== before.raw) this.inventoryOk = false;
