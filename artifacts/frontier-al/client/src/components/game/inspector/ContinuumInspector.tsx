@@ -13,7 +13,7 @@ import { resolveApiUrl } from "@/lib/queryClient";
 import type { ObserveEvent, ObserveView } from "@shared/continuumObserve";
 import type { TerritoryOverview } from "@shared/territory";
 import { HudButton } from "../territory/HudButton";
-import { InspectorPanel } from "./InspectorPanel";
+import { InspectorPanel, inspected } from "./InspectorPanel";
 import type { ObserverState } from "./ObserverSection";
 
 const storage = (() => { try { return window.sessionStorage; } catch { return undefined; } })();
@@ -44,7 +44,7 @@ export default function ContinuumInspector({ overview, selectedParcelId, slot }:
     return () => clearInterval(timer);
   }, [open]);
 
-  const territory = overview?.territories.find((t) => t.parcelId === selectedParcelId) ?? overview?.territories[0] ?? null;
+  const { territory, selectedElsewhere } = inspected(overview?.territories ?? [], selectedParcelId);
   const parcelId = territory?.parcelId ?? null;
   // One request in flight at a time, the next one scheduled after it ends; none while the panel is closed.
   useEffect(() => {
@@ -83,6 +83,7 @@ export default function ContinuumInspector({ overview, selectedParcelId, slot }:
         entries={entries.filter((e) => e.parcelId === territory?.parcelId)}
         segments={territory ? journal.segments(territory.parcelId) : []}
         observer={state}
+        selectedElsewhere={selectedElsewhere}
         onClose={() => setOpen(false)}
       />,
       document.body,

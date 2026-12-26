@@ -12,22 +12,32 @@ export interface InspectorPanelProps {
   onClose: () => void;
   /** Absent until the observer has been asked. */
   observer?: ObserverState | null;
+  /** The plot selected in the game is not the player's, so this is another one. */
+  selectedElsewhere?: boolean;
+}
+
+/** The selected territory; failing that the player's first, and whether that is a substitute. */
+export function inspected(territories: TerritoryView[], selectedParcelId: string | null) {
+  const selected = territories.find((t) => t.parcelId === selectedParcelId);
+  const territory = selected ?? territories[0] ?? null;
+  return { territory, selectedElsewhere: !!territory && !!selectedParcelId && !selected };
 }
 const STALE_MS = 15_000;
 const time = (ms: number) => new Date(ms).toLocaleTimeString();
 const lasted = (ms: number) => (ms < 90_000 ? `${Math.round(ms / 1000)}s` : ms < 5_400_000 ? `${Math.round(ms / 60_000)} min` : `${(ms / 3_600_000).toFixed(1)} h`);
 const num = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(2));
 
-export function InspectorPanel({ territory: t, serverNow, receivedAgoMs, entries, segments, onClose, observer }: InspectorPanelProps) {
+export function InspectorPanel({ territory: t, serverNow, receivedAgoMs, entries, segments, onClose, observer, selectedElsewhere }: InspectorPanelProps) {
   const c = t?.base.construction;
   const shown = TERRITORY_RESOURCES.filter((r) => t && (t.rates[r] || t.base.stock[r]));
   return (
     <aside data-testid="inspector" aria-label="Continuum Inspector" className="fixed inset-x-0 bottom-0 z-[60] max-h-[70vh] space-y-3 overflow-y-auto border border-border bg-card/95 p-3 text-xs shadow-2xl md:inset-x-auto md:bottom-4 md:left-4 md:top-16 md:max-h-none md:w-96 md:rounded-lg">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-display uppercase tracking-wider">Continuum Inspector</p>
+        <p className="font-display uppercase tracking-wider">Continuum Inspector{t && <span className="block text-primary">Plot #{t.plotId}</span>}</p>
         <button type="button" data-testid="inspector-close" onClick={onClose} className="rounded border border-border px-2 py-0.5">Close</button>
       </div>
       <p className="text-muted-foreground">Local development only. Evidence: live local game, as seen by this browser. It sends nothing and changes nothing.</p>
+      {t && selectedElsewhere && <p className="text-amber-300">The selected plot is not one of your territories. This is your Plot #{t.plotId}.</p>}
       {observer ? <ObserverSection state={observer} /> : <p className="rounded border border-amber-500/60 p-2 text-amber-200">Observer not connected: there is no Continuum result, no difference and no stored settlement time. Nothing is being compared.</p>}
       {!t || serverNow === null ? <p className="text-muted-foreground">No territory to show yet.</p> : (
         <>

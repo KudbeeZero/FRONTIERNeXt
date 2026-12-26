@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TerritoryView } from "@shared/territory";
-import { InspectorPanel, type InspectorPanelProps } from "./InspectorPanel";
+import { InspectorPanel, inspected, type InspectorPanelProps } from "./InspectorPanel";
 
 const stock = (iron: number) => ({ iron, fuel: 0, crystal: 0, food: 0, research: 0 });
 const territory = {
@@ -20,6 +20,22 @@ describe("the Continuum Inspector panel", () => {
   it("shows Frontier's own state and what this browser saw", () => {
     const h = html();
     for (const text of ["Plot #7", "300 of 300", "6.4/min", "Mine level 1", "30s left", "Collected 42 iron", "live local game"]) expect(h, text).toContain(text);
+  });
+  it("names the plot next to the title, before any result", () => {
+    const h = html();
+    expect(h.indexOf("Plot #7")).toBeGreaterThan(-1);
+    expect(h.indexOf("Plot #7")).toBeLessThan(h.indexOf("Observer not connected"));
+  });
+  it("says so when the selected plot is not one it can show", () => {
+    expect(html()).not.toContain("not one of your territories");
+    expect(html({ selectedElsewhere: true })).toContain("The selected plot is not one of your territories. This is your Plot #7.");
+  });
+  it("shows the selected territory, and another one only when the selection is not the player's", () => {
+    const a = { ...territory, parcelId: "a" }, b = { ...territory, parcelId: "b" };
+    expect(inspected([a, b], "b")).toEqual({ territory: b, selectedElsewhere: false });
+    expect(inspected([a, b], null)).toEqual({ territory: a, selectedElsewhere: false });
+    expect(inspected([a, b], "for-sale")).toEqual({ territory: a, selectedElsewhere: true });
+    expect(inspected([], "for-sale")).toEqual({ territory: null, selectedElsewhere: false });
   });
   it("never shows a comparison, a verdict or a Continuum number without an observer", () => {
     const h = html();
