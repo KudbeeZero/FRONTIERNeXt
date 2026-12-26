@@ -40,6 +40,14 @@ export function defenderPenalty(previousLosses: number): { consecutiveLosses: nu
   };
 }
 
+/** The target's defence level right after a special strike. Never below 1, so a level-1 plot loses nothing. */
+export function defenceAfterStrike(type: string, level: number): number {
+  if (type === "orbital_strike") return Math.max(1, level - Math.floor(level * 0.5));
+  if (type === "emp_blast") return Math.max(1, level - 2);
+  if (type === "siege_barrage") return Math.max(1, level - 1);
+  return level;
+}
+
 export type DefenderChoiceId = "collect" | "fortify" | "counterattack";
 
 export interface DefenderChoice {
@@ -108,7 +116,10 @@ export interface StrikeOption {
   type: string;
   name: string;
   costAscend: number;
+  /** What it would really do to this target now, in words. */
   effect: string;
+  /** The target's defence level right after it; equal to today's when the strike would not lower it. */
+  defenceAfter: number;
   readyAt: number | null;
   /** Empty: can be used now, through POST /api/actions/special-attack. */
   blockers: ("no_officer" | "officer_tier" | "insufficient_ascend" | "cooldown" | "own_territory")[];

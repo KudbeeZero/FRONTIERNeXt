@@ -5,7 +5,7 @@
  * say in advance what storage would refuse.
  */
 import {
-  BATTLEFRONT_CONTRACT, defenderPenalty, influenceDamage, pillageOf,
+  BATTLEFRONT_CONTRACT, defenceAfterStrike, defenderPenalty, influenceDamage, pillageOf,
   type BattleBriefing, type BattleEvent, type BattleResult, type FortifyOption, type Fortification, type Leader,
   type NextAction, type Readiness, type Side, type Stock, type Stores, type StrikeOption, type TargetBriefing,
 } from "@shared/battlefront";
@@ -53,17 +53,26 @@ export function readiness(player: Player, personal: PersonalCommander | null, ac
   };
 }
 
+/** The catalogue's short text promises more than the rules do on some targets, so each target gets its own. */
+function strikeEffect(type: SpecialAttackType, before: number, after: number): string {
+  if (type === "sabotage") return "Halves this plot's yield for 30 minutes. Does not lower its defence.";
+  const main = after < before ? `Defence level ${before} → ${after}.` : "Would not lower this plot's defence: it is already at the lowest level.";
+  if (type === "emp_blast") return `${main} After about 10 minutes the plot gains 2 levels.`;
+  return type === "siege_barrage" ? `${main} Rival plots very close to it, up to 3, also lose 1 level.` : main;
+}
+
 function strikes(player: Player, target: LandParcel, now: number): StrikeOption[] {
   return (Object.keys(SPECIAL_ATTACK_INFO) as SpecialAttackType[]).map((type) => {
     const info = SPECIAL_ATTACK_INFO[type], used = player.specialAttacks?.find((s) => s.type === type);
     const readyAt = used ? later(used.lastUsedTs + info.cooldownMs, now) : null;
+    const defenceAfter = defenceAfterStrike(type, target.defenseLevel);
     const blockers: StrikeOption["blockers"] = [];
     if (target.ownerId === player.id) blockers.push("own_territory");
     if (!player.commander) blockers.push("no_officer");
     else if (!info.requiredTier.includes(player.commander.tier)) blockers.push("officer_tier");
     if (player.ascend < info.costAscend) blockers.push("insufficient_ascend");
     if (readyAt) blockers.push("cooldown");
-    return { type, name: info.name, costAscend: info.costAscend, effect: info.effect, readyAt, blockers };
+    return { type, name: info.name, costAscend: info.costAscend, effect: strikeEffect(type, target.defenseLevel, defenceAfter), defenceAfter, readyAt, blockers };
   });
 }
 

@@ -8,6 +8,20 @@ const officer = (tier: string, over = {}) => ({ id: tier, tier, name: tier, atta
 const plot = (over: Partial<LandParcel> = {}) => ({ id: "t", plotId: 7, biome: "mountain", ownerId: "foe", defenseLevel: 6, influence: 90, improvements: [], ironStored: 100, fuelStored: 0, crystalStored: 0, activeBattleId: null, ...over }) as unknown as LandParcel;
 const free = { id: "c", name: "Prime", createdAt: 0, renamedAt: null, archetype: null, lockedUntil: null };
 
+describe("special strikes, as they would work on this target", () => {
+  const on = (defenseLevel: number) => targetBriefing({ viewer: player(), target: plot({ defenseLevel }), holder: null, intel: null, now: NOW }).strikes;
+  it("names the real defence after each one", () => {
+    expect(on(6).map((s) => [s.type, s.defenceAfter])).toEqual([["orbital_strike", 3], ["emp_blast", 4], ["siege_barrage", 5], ["sabotage", 6]]);
+    expect(on(6)[0].effect).toBe("Defence level 6 → 3.");
+  });
+  it("says so when the ASCEND would buy no weaker defence", () => {
+    for (const s of on(1)) {
+      expect(s.defenceAfter).toBe(1);
+      expect(s.effect).toMatch(/not lower/);
+    }
+  });
+});
+
 describe("readiness", () => {
   it("is ready with the free Commander, and says when a rest and a cooldown both end", () => {
     expect(readiness(player(), free, 0, NOW)).toMatchObject({ blockers: [], readyAt: null, maxAttacks: 1, leaders: [{ kind: "personal", attackBonus: 0 }] });
