@@ -1,11 +1,13 @@
 /** The server's battlefront/2 reads. Signed out or unavailable simply means there is no briefing. */
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { getAuthToken } from "@/lib/authToken";
 import type { BattleBriefing, Readiness, TargetBriefing } from "@shared/battlefront";
 
 function useRead<T>(path: string | null, everyMs: number) {
   return useQuery<T>({
-    queryKey: ["battlefront", path],
+    // Answers are per viewer, so the viewer is part of the key: another session never reads this entry, even for one frame.
+    queryKey: ["battlefront", getAuthToken(), path],
     enabled: !!path,
     retry: false,
     staleTime: 3_000,
