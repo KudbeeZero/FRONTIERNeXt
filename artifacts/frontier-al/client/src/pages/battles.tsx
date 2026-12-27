@@ -1,5 +1,6 @@
 import { resolveApiUrl } from "@/lib/queryClient";
 import { useState, useEffect, useCallback } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Swords, Shield, TrendingUp, Clock, ChevronRight,
   ArrowLeft, Loader2, Trophy, Zap, BarChart3, Search,
@@ -61,6 +62,19 @@ const BIOME_COLOR: Record<string, string> = {
   water:    "text-cyan-400",
 };
 
+const PAGE_SIZE = 20;
+
+/** One page of history. Throws a sentence the player can read. */
+async function loadHistory(query: string, signal: AbortSignal): Promise<HistoryResponse> {
+  const res = await fetch(resolveApiUrl(`/api/battles/history?${query}`), { signal }).catch(() => {
+    throw new Error("Could not reach the server.");
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(typeof body?.error === "string" ? body.error : `The server answered ${res.status}.`);
+  if (!Array.isArray(body?.battles) || !Number.isFinite(body.total)) throw new Error("The server's answer could not be read.");
+  return body;
+}
+
 function timeAgo(ts: number): string {
   const secs = Math.floor((Date.now() - ts) / 1000);
   if (secs < 60)  return `${secs}s ago`;
@@ -92,9 +106,6 @@ function WinChance({ attacker, defender }: { attacker: number; defender: number 
 }
 
 export default function BattlesPage() {
-  const [battles, setBattles]       = useState<BattleRecord[]>([]);
-  const [total, setTotal]           = useState(0);
-  const [loading, setLoading]       = useState(true);
   const [tab, setTab]               = useState<"history" | "leaderboard" | "live">("history");
   const [outcomeFilter, setOutcomeFilter] = useState<"all" | "attacker_wins" | "defender_wins">("all");
   const [search, setSearch]         = useState("");
@@ -103,25 +114,22 @@ export default function BattlesPage() {
   const [live, setLive]             = useState<LiveBattle[]>([]);
   const [, setTick]                 = useState(0);
 
-  const PAGE_SIZE = 20;
-
-  const fetchHistory = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        limit: String(PAGE_SIZE),
-        offset: String(page * PAGE_SIZE),
-      });
-      if (outcomeFilter !== "all") params.set("outcome", outcomeFilter);
-      if (search.trim()) params.set("player", search.trim());
-      const res = await fetch(resolveApiUrl(`/api/battles/history?${params}`));
-      if (!res.ok) throw new Error("non-200");
-      const data: HistoryResponse = await res.json();
-      setBattles(data.battles);
-      setTotal(data.total);
-    } catch { /* silent */ }
-    finally { setLoading(false); }
-  }, [page, outcomeFilter, search]);
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE) });
+  if (outcomeFilter !== "all") params.set("outcome", outcomeFilter);
+  if (search.trim()) params.set("player", search.trim());
+  const query = params.toString();
+  // Keyed by the whole query, so a slow answer for old filters can never replace a newer one.
+  const history = useQuery({
+    queryKey: ["/api/battles/history", "log", query],
+    queryFn: ({ signal }) => loadHistory(query, signal),
+    placeholderData: keepPreviousData, // keeps the pager in place while the next page loads
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const failed  = history.isError && !history.isFetching;
+  const loading = !failed && (history.isFetching || history.isPlaceholderData);
+  const battles = history.data?.battles ?? [];
+  const total   = history.data?.total;
 
   const fetchLive = useCallback(async () => {
     try {
@@ -140,14 +148,19 @@ export default function BattlesPage() {
     } catch { /* silent */ }
   }, []);
 
-  useEffect(() => { fetchHistory(); }, [fetchHistory]);
   useEffect(() => { fetchLive(); fetchLeaders(); }, [fetchLive, fetchLeaders]);
   useEffect(() => {
     const t = setInterval(() => { setTick(n => n + 1); fetchLive(); }, 5000);
     return () => clearInterval(t);
   }, [fetchLive]);
 
-  const pages = Math.ceil(total / PAGE_SIZE);
+  const pages = Math.ceil((total ?? 0) / PAGE_SIZE);
+  // The list can shrink under the reader; go back to a page that exists.
+  useEffect(() => {
+    if (total === undefined || history.isPlaceholderData) return;
+    const lastPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
+    if (page > lastPage) setPage(lastPage);
+  }, [total, page, history.isPlaceholderData]);
 
   return (
     <div className="min-h-screen bg-background text-foreground font-sans">
@@ -278,7 +291,7 @@ export default function BattlesPage() {
             {/* Battle count */}
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-mono text-muted-foreground">
-                {total.toLocaleString()} total battles
+                {total === undefined ? "" : `${total.toLocaleString()} total battles`}
               </span>
               {pages > 1 && (
                 <div className="flex items-center gap-1">
@@ -307,6 +320,14 @@ export default function BattlesPage() {
               <div className="flex items-center justify-center py-16 gap-2 text-muted-foreground">
                 <Loader2 className="w-5 h-5 animate-spin" />
                 <span className="font-display uppercase tracking-wider text-sm">Loading…</span>
+              </div>
+            ) : failed ? (
+              <div className="py-16 text-center" role="alert">
+                <p className="font-display uppercase tracking-wider text-sm mb-1">Battle history could not be loaded</p>
+                <p className="text-sm text-muted-foreground mb-4">{history.error?.message}</p>
+                <Button variant="outline" size="sm" className="font-display uppercase tracking-wider text-xs" onClick={() => history.refetch()}>
+                  Try again
+                </Button>
               </div>
             ) : battles.length === 0 ? (
               <div className="py-16 text-center text-muted-foreground">
