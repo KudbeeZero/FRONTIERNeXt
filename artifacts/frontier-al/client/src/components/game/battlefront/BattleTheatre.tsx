@@ -74,7 +74,6 @@ function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: Battl
   const [speed, setSpeed] = useState(1);
   // Held until the stage has a picture; the timeout keeps a scene that never reports from holding it for good.
   const [drawn, setDrawn] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setDrawn(true), 8_000); return () => clearTimeout(t); }, []);
   const length = sequence?.durationMs ?? 0;
   const at = still ? length : Math.min(elapsed, length);
   const over = !!sequence && at >= length;
@@ -115,12 +114,19 @@ function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: Battl
     onSuccess: () => { refreshBriefings(); },
     onError: (err) => toast({ title: "Not built", description: err.message, variant: "destructive" }),
   });
-  // The works as they stood when the battle was fought, when the server kept them.
-  // A finished battle shows what stood at launch, or nothing: never the plot's present works.
-  const works = battle.status === "resolved" ? result?.atLaunch?.improvements : target?.improvements;
-  // The same for the ground, which terraforming can change: the sequence carries the terrain the server recorded.
-  const biome = resolved ? sequence?.biome ?? "unrecorded" : target?.biome;
-  const missing = !resolved || (!briefing && !noBriefing) ? null : !sequence ? "Terrain and buildings" : !result?.atLaunch ? "Buildings" : null;
+  // A finished battle stands on what the server recorded, never on the plot as it is now; terraforming and building change it.
+  // "Answered" is the server's word on the finished battle: the briefing fetched while it ran does not count.
+  const answered = noBriefing || (briefing?.battleId === battle.id && (briefing.result !== null || briefing.phase === "resolved"));
+  const shownWhileRunning = useRef<{ biome?: string; works?: LandParcel["improvements"] } | null>(null);
+  if (!resolved) shownWhileRunning.current = { biome: target?.biome, works: target?.improvements };
+  // Waiting for that answer, a watched battle keeps its picture; one opened after it ended has none to show yet.
+  const scene = !resolved ? shownWhileRunning.current : !answered ? shownWhileRunning.current
+    : { biome: sequence?.biome ?? "unrecorded", works: result?.atLaunch?.improvements as LandParcel["improvements"] | undefined };
+  const biome = scene?.biome, works = scene?.works;
+  const missing = !resolved || !answered ? null : !sequence ? "Terrain and buildings" : !result?.atLaunch ? "Buildings" : null;
+  const staged = !!scene;
+  // The backstop counts from the moment there is a scene to draw, not from the wait for the record.
+  useEffect(() => { if (!staged) return; const t = setTimeout(() => setDrawn(true), 8_000); return () => clearTimeout(t); }, [staged]);
   const stored = target ? plunder(withIntel(target, viewer.id, intel)) : null;
   const factionOf = (id: string | null | undefined, plot: LandParcel | undefined) => plot?.effectiveFaction ?? players.find((p) => p.id === id)?.playerFactionId ?? nameOf(id);
   const colors = sideColors(factionOf(battle.attackerId, source), factionOf(battle.defenderId, target));
@@ -138,6 +144,7 @@ function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: Battl
 
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-1">
+          {!staged ? <p className="absolute inset-0 flex items-center justify-center font-display uppercase tracking-[0.2em] text-slate-300 motion-safe:animate-pulse" role="status" data-testid="battle-loading">Loading the battlefield…</p> : (
           <BattleView
             onReady={() => setDrawn(true)}
             attacker={{ name: attackerName, role: side === "attacker" ? "Attacker · you" : "Attacker", color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
@@ -146,6 +153,7 @@ function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: Battl
             biome={biome} improvements={works} troops={battle.troopsCommitted}
             beatAge={beat ? at - beat.startMs : 0} camera={sequence ? cameraDirectorAt(sequence, at) : null}
           />
+          )}
         </div>
 
         {still && sequence && (

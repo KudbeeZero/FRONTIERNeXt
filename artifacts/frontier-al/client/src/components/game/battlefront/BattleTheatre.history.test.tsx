@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import TestRenderer, { act } from "react-test-renderer";
 import { BattleTheatre, type BattleTheatreProps } from "./BattleTheatre";
 
-const h = vi.hoisted(() => ({ stage: null as null | { biome?: string; improvements?: unknown }, briefing: {} as { data?: unknown; isError?: boolean } }));
+const h = vi.hoisted(() => ({ stage: null as null | { biome?: string; improvements?: unknown }, briefing: {} as { data?: unknown; isError?: boolean }, still: true }));
 vi.mock("./BattleView", () => ({ BattleView: (p: typeof h.stage) => { h.stage = p; return null; } }));
 vi.mock("./Briefing", () => ({ DebriefCard: () => null, DefenderOrdersView: () => null, NextMovesView: () => null, Timeline: () => null, span: () => "" }));
 vi.mock("@/lib/battlefront/useBriefing", () => ({ useBattleBriefing: () => h.briefing, refreshBriefings: () => {} }));
 vi.mock("@/lib/battlefront/useTargetIntel", () => ({ useTargetIntel: () => [] }));
 vi.mock("@/hooks/useGameState", () => ({ useBuild: () => ({ mutate: () => {} }), useCollectAll: () => ({ mutate: () => {} }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: () => {} }) }));
-vi.mock("@/hooks/usePrefersReducedMotion", () => ({ usePrefersReducedMotion: () => true }));
+vi.mock("@/hooks/usePrefersReducedMotion", () => ({ usePrefersReducedMotion: () => h.still }));
 vi.mock("@/hooks/useVisualPrefs", () => ({ useVisualPrefs: () => ({ battleSound: false }) }));
 vi.mock("wouter/use-browser-location", () => ({ navigate: () => {} }));
 
@@ -26,7 +26,7 @@ const render = async (over: Partial<typeof battle> = {}) => {
 };
 const note = (r: TestRenderer.ReactTestRenderer) => r.root.findAll((n) => typeof n.type === "string" && n.props["data-testid"] === "battle-unrecorded").map((n) => n.children.join("")).join("");
 
-afterEach(() => { h.stage = null; h.briefing = {}; });
+afterEach(() => { h.stage = null; h.briefing = {}; h.still = true; vi.useRealTimers(); });
 vi.stubGlobal("document", { activeElement: null });
 
 describe("a finished battle's picture", () => {
@@ -64,5 +64,47 @@ describe("focus when the playback ends", () => {
     const props = { battle, viewer: { id: "a" }, players: [], parcels: [today], onClose: () => {}, onCounter: () => {} } as unknown as BattleTheatreProps;
     await act(async () => { TestRenderer.create(<BattleTheatre {...props} />, { createNodeMock: () => ({ focus }) }); });
     expect(focus.mock.calls.length).toBeGreaterThan(1);
+  });
+});
+
+describe("while the record of a finished battle is on its way", () => {
+  const underway = { battleId: "b1", events: [], next: [], startTs: 0, resolveTs: 1, phase: "underway", result: null };
+  const element = (status: string) => <BattleTheatre {...({ battle: { ...battle, status, resolveTs: Date.now() + 60_000 }, viewer: { id: "a" }, players: [], parcels: [today], onClose: () => {}, onCounter: () => {} } as unknown as BattleTheatreProps)} />;
+  const count = (r: TestRenderer.ReactTestRenderer, id: string) => r.root.findAll((n) => typeof n.type === "string" && n.props["data-testid"] === id).length;
+
+  it("keeps the ground a watched battle was showing, and calls nothing unrecorded", async () => {
+    h.briefing = { data: underway };
+    const root = await render({ status: "pending", resolveTs: Date.now() + 60_000 });
+    await act(async () => { root.update(element("resolved")); });
+    expect(h.stage).toMatchObject({ biome: "desert", improvements: today.improvements });
+    expect(note(root)).toBe("");
+    h.briefing = { data: recorded({ defenceLevel: 2, improvements: [] }) };
+    await act(async () => { root.update(element("resolved")); });
+    expect(h.stage).toMatchObject({ biome: "forest", improvements: [] });
+  });
+  it("builds no scene on a guess for a battle opened after it ended", async () => {
+    const root = await render();
+    expect(h.stage).toBeNull();
+    expect(count(root, "battle-loading")).toBe(1);
+    expect(note(root)).toBe("");
+  });
+  it("calls it unrecorded once the server has answered for the finished battle without one", async () => {
+    h.briefing = { data: { ...underway, phase: "resolved" } };
+    const root = await render();
+    expect(h.stage).toMatchObject({ biome: "unrecorded" });
+    expect(note(root)).toBe("Terrain and buildings at the time of this battle were not recorded.");
+  });
+  it("still waits for the picture before playing, however long the record took", async () => {
+    vi.useFakeTimers();
+    h.still = false;
+    const frame = vi.fn(() => 1);
+    vi.stubGlobal("requestAnimationFrame", frame);
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const root = await render();
+    await act(async () => { vi.advanceTimersByTime(9_000); });
+    h.briefing = { data: recorded(null) };
+    await act(async () => { root.update(element("resolved")); });
+    expect(h.stage).not.toBeNull();
+    expect(frame).not.toHaveBeenCalled();
   });
 });
