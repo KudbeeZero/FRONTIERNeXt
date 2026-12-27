@@ -52,6 +52,9 @@ describe("the defender's orders", () => {
     ifLost: { cooldownMs: 120_000, moraleMs: 300_000 },
   };
   const view = <DefenderOrdersView orders={orders} now={0} busy={false} onBuild={none} onCollect={none} onCounter={none} />;
+  it("says nothing here changes who wins", () => {
+    expect(text(view)).toContain("do not change who wins");
+  });
   it("offers a build per fortification with its cost, and what is at stake", () => {
     expect(text(view)).toContain("80 iron · 40 fuel");
     expect(text(view)).toContain("30 iron, 2 fuel");
@@ -61,7 +64,7 @@ describe("the defender's orders", () => {
   });
   it("says why it cannot strike back, and never speaks of winning", () => {
     expect(text(view)).toContain("origin of this raid is not known");
-    expect(text(view)).not.toMatch(/win|chance|odds/i);
+    expect(text(view)).not.toMatch(/you (can|will) win|chance|odds/i);
   });
 });
 
