@@ -22,13 +22,15 @@ export function resetStateSync(): void {
 const ANSWER_MS = 8_000, DOWNLOAD_MS = 45_000;
 
 /** GET that ends when the caller leaves, or when the server hangs: a page can then offer a retry instead of loading for ever. */
-async function getJson<T>(url: string, caller?: AbortSignal): Promise<T> {
+async function getJson<T>(url: string, until: number, caller?: AbortSignal): Promise<T> {
+  const late = "The game took too long to load.", left = until - Date.now();
+  if (left <= 0) throw new Error(late);
   const request = new AbortController();
   const leave = () => request.abort(caller!.reason);
   const giveUp = (ms: number, why: string) => setTimeout(() => request.abort(new Error(why)), ms);
   if (caller?.aborted) leave();
   caller?.addEventListener("abort", leave);
-  const total = giveUp(DOWNLOAD_MS, "The game took too long to load.");
+  const total = giveUp(left, late);
   const answer = giveUp(ANSWER_MS, "The game server did not answer.");
   try {
     const res = await apiRequest("GET", url, undefined, { signal: request.signal });
@@ -41,8 +43,8 @@ async function getJson<T>(url: string, caller?: AbortSignal): Promise<T> {
   }
 }
 
-async function loadWorld(hash: string, signal?: AbortSignal): Promise<World> {
-  if (world?.hash !== hash) world = await getJson<World>(`/api/game/world?v=${hash}`, signal);
+async function loadWorld(hash: string, until: number, signal?: AbortSignal): Promise<World> {
+  if (world?.hash !== hash) world = await getJson<World>(`/api/game/world?v=${hash}`, until, signal);
   return world!;
 }
 
@@ -58,9 +60,12 @@ function extends_(delta: Delta): boolean {
     && delta.from <= mirror.sync.version;
 }
 
-export async function fetchGameState(query?: { signal?: AbortSignal }): Promise<GameState> {
+/** One limit covers the whole load, however often it has to start over. */
+export const fetchGameState = (query?: { signal?: AbortSignal }): Promise<GameState> => load(Date.now() + DOWNLOAD_MS, query?.signal);
+
+async function load(until: number, signal?: AbortSignal): Promise<GameState> {
   const since = mirror ? `&since=${encodeURIComponent(formatSince(mirror.sync))}` : "";
-  const body = await getJson<Snapshot | Delta | GameState>(`/api/game/state?format=sync${since}`, query?.signal);
+  const body = await getJson<Snapshot | Delta | GameState>(`/api/game/state?format=sync${since}`, until, signal);
 
   // A server without sync support answers with the whole state.
   if (!("kind" in body)) {
@@ -71,10 +76,10 @@ export async function fetchGameState(query?: { signal?: AbortSignal }): Promise<
     if (extends_(body)) return body.sync.version >= mirror!.sync.version ? take(body) : mirror!.state;
     // Our copy was replaced while this was in flight: start again from a snapshot.
     mirror = null;
-    return fetchGameState(query);
+    return load(until, signal);
   }
-  const fixed = await loadWorld(body.world, query?.signal);
-  if (fixed.hash !== body.world) return fetchGameState(query);
+  const fixed = await loadWorld(body.world, until, signal);
+  if (fixed.hash !== body.world) return load(until, signal);
   mirror = { sync: body.sync, state: { ...body.rest, parcels: unpackParcels(fixed, body.parcels) } };
   return mirror.state;
 }

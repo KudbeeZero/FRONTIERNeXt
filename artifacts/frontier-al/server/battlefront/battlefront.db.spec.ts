@@ -62,6 +62,20 @@ describe.skipIf(!BASE)("the Battlefront, for each side of a real battle", () => 
     const r = await fetch(origin + path, { headers: viewer ? { authorization: `Bearer ${sign({ address: viewer, playerId: viewer })}` } : {} });
     return { status: r.status, body: (await r.json()) as T };
   };
+  it("lists a player only plots they could raid, never their own", async () => {
+    const [a, b] = [await player("Lister"), await player("Listed")];
+    const [mine, theirs] = [await land(a, { ironStored: 900 }), await land(b, { ironStored: 800 })];
+    const list = async (viewer: string | null) => {
+      const r = await fetch(origin.replace("/api/battlefront", "/api/parcels/attackable"), { headers: viewer ? { authorization: `Bearer ${sign({ address: viewer, playerId: viewer })}` } : {} });
+      return ((await r.json()) as { parcels: { id: string }[] }).parcels.map((p) => p.id);
+    };
+    const seen = await list(a);
+    expect(seen).toContain(theirs);
+    expect(seen).not.toContain(mine);
+    // Signed out there is no own plot to leave out.
+    expect(await list(null)).toEqual(expect.arrayContaining([mine, theirs]));
+    await pool.query("DELETE FROM parcels WHERE id = ANY($1)", [[mine, theirs]]);
+  }, 60_000);
   const view = async (viewer: string, battleId: string) => (await ask<BattleBriefing>(viewer, `/battles/${battleId}`)).body;
   const raid = (attackerId: string, targetParcelId: string, sourceParcelId: string, troops = 4) =>
     storage.deployAttack({ attackerId, targetParcelId, sourceParcelId, troopsCommitted: troops, resourcesBurned: { iron: 30 * troops, fuel: 20 * troops } });
