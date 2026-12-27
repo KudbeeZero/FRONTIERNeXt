@@ -1,19 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import TestRenderer, { act } from "react-test-renderer";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SubParcelUpgradePanel } from "./SubParcelUpgradePanel";
 
-const api = vi.hoisted(() => ({ request: vi.fn() }));
-vi.mock("@/lib/queryClient", () => ({ apiRequest: api.request, queryClient: { invalidateQueries: () => {} }, resolveApiUrl: (u: string) => u }));
+const api = vi.hoisted(() => ({ request: vi.fn(), invalidate: vi.fn() }));
+vi.mock("@/lib/queryClient", () => ({ apiRequest: api.request, queryClient: { invalidateQueries: api.invalidate }, resolveApiUrl: (u: string) => u }));
 
 const sp = { id: "sp1", parentPlotId: 7, subIndex: 0, ownerId: "me", archetype: null, archetypeLevel: 0, energyAlignment: null, improvements: [] };
 const player = { id: "me", ascend: 1000, iron: 1000, fuel: 1000, playerFactionId: "NEXUS-7" };
+let listings: object[] = [];
 const element = (over: object = {}) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { queryFn: async () => ({ listings: [] }), retry: false }, mutations: { retry: false } } })}>
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { queryFn: async () => ({ listings }), retry: false }, mutations: { retry: false } } })}>
     <SubParcelUpgradePanel {...({ sp: { ...sp, ...over }, player, parentPlotId: 7, biome: "plains", onClose: () => {} } as unknown as React.ComponentProps<typeof SubParcelUpgradePanel>)} />
   </QueryClientProvider>
 );
-const render = async () => { let root!: TestRenderer.ReactTestRenderer; await act(async () => { root = TestRenderer.create(element()); }); return root; };
+const render = async () => {
+  let root!: TestRenderer.ReactTestRenderer;
+  await act(async () => { root = TestRenderer.create(element()); });
+  await act(async () => { await new Promise((f) => setTimeout(f, 0)); }); // the listings have loaded
+  return root;
+};
 const text = (n: TestRenderer.ReactTestInstance): string => n.children.map((c) => (typeof c === "string" ? c : text(c))).join("");
 const buttons = (r: TestRenderer.ReactTestRenderer) => r.root.findAll((n) => n.type === "button");
 const press = async (r: TestRenderer.ReactTestRenderer, label: RegExp) => {
@@ -25,7 +31,7 @@ const press = async (r: TestRenderer.ReactTestRenderer, label: RegExp) => {
 const all = (r: TestRenderer.ReactTestRenderer) => text(r.root);
 const refuse = (status: number, error: string) => api.request.mockRejectedValue(new Error(`${status}: ${JSON.stringify({ error })}`));
 
-beforeEach(() => { api.request.mockReset(); });
+beforeEach(() => { api.request.mockReset(); api.invalidate.mockReset(); listings = []; });
 
 describe("assigning a subplot's archetype", () => {
   it("sends only the values the server accepts", async () => {
@@ -68,5 +74,69 @@ describe("a refused construction", () => {
     await press(root, /Turret/);
     expect(all(root)).toContain("Sub-parcel is under attack");
     expect(all(root)).not.toContain('{"error"');
+  });
+});
+
+describe("listing a subplot for sale", () => {
+  const price = (r: TestRenderer.ReactTestRenderer) => r.root.findByType("input");
+  const enter = async (r: TestRenderer.ReactTestRenderer, value: string) => { await act(async () => { price(r).props.onChange({ target: { value } }); }); };
+  const button = (r: TestRenderer.ReactTestRenderer, label: string) => buttons(r).find((b) => text(b) === label)!;
+  const open = { id: "l1", subParcelId: "sp1", status: "open", askPriceAscend: 25 };
+
+  it("gives the server's reason for a refused listing, keeps the price and claims no listing", async () => {
+    refuse(400, "Sub-parcel is already listed for sale");
+    const root = await render();
+    await enter(root, "25");
+    await press(root, /^List for Sale$/);
+    expect(all(root)).toContain("Sub-parcel is already listed for sale");
+    expect(all(root)).not.toContain('{"error"');
+    expect(all(root)).not.toContain("Listed:");
+    expect(price(root).props.value).toBe("25");
+    expect(button(root, "List for Sale").props.disabled).toBe(false);
+  });
+
+  it("gives the server's reason for a refused cancellation and still shows the listing", async () => {
+    listings = [open];
+    refuse(401, "Authentication required");
+    const root = await render();
+    await press(root, /^Cancel Listing$/);
+    expect(all(root)).toContain("Authentication required");
+    expect(all(root)).toContain("Listed: 25 ASCEND");
+    expect(button(root, "Cancel Listing").props.disabled).toBe(false);
+    // The listing may have been sold or cancelled elsewhere: ask the server again.
+    expect(api.invalidate).toHaveBeenCalledWith({ queryKey: ["/api/sub-parcels/listings"] });
+  });
+
+  it("reports at once that an offline request did not reach the server, so nothing is sent later", async () => {
+    api.request.mockRejectedValue(new TypeError("Failed to fetch"));
+    onlineManager.setOnline(false);
+    try {
+      const root = await render();
+      await enter(root, "25");
+      await press(root, /^List for Sale$/);
+      expect(all(root)).toContain("Could not reach the server");
+      expect(api.request).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("cannot be sent twice while the first request is waiting", async () => {
+    api.request.mockReturnValue(new Promise(() => {}));
+    const root = await render();
+    await enter(root, "25");
+    await press(root, /^List for Sale$/);
+    expect(button(root, "List for Sale").props.disabled).toBe(true);
+    await enter(root, "30");
+    expect(button(root, "List for Sale").props.disabled).toBe(true);
+  });
+
+  it("drops the old reason when the price is changed", async () => {
+    refuse(400, "Sub-parcel is already listed for sale");
+    const root = await render();
+    await enter(root, "25");
+    await press(root, /^List for Sale$/);
+    await enter(root, "30");
+    expect(all(root)).not.toContain("already listed");
   });
 });
