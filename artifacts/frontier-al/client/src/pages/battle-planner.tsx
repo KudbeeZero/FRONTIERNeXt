@@ -9,6 +9,7 @@ import { markRaidsSeen } from "@/components/game/IncomingRaidBanner";
 import { BattlePlanner } from "@/components/game/BattlePlanner";
 import { useGameState, useAttack, useCurrentPlayer } from "@/hooks/useGameState";
 import { useWallet } from "@/hooks/useWallet";
+import { useGameSocket } from "@/hooks/useGameSocket";
 import { useToast } from "@/hooks/use-toast";
 import { readDraft, writeDraft, clearDraft } from "@/hooks/usePlannerDraft";
 import { serverNow } from "@/lib/serverClock";
@@ -18,7 +19,9 @@ import type { Player, LandParcel, Battle } from "@shared/schema";
 
 export default function BattlePlannerPage() {
   const { data: gameState, isLoading: gameLoading, isError: gameFailed, refetch } = useGameState();
-  const { isConnected, address } = useWallet();
+  const { isConnected, address, authVersion, onSessionRejected } = useWallet();
+  // Raids, orders and results arrive as they happen, as in /game, not with the next half-minute poll.
+  useGameSocket(authVersion, onSessionRejected);
   const player = useCurrentPlayer(address);
   const attackMutation = useAttack();
   const { toast } = useToast();
