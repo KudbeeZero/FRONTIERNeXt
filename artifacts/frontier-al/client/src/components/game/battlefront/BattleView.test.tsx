@@ -3,7 +3,8 @@ import TestRenderer, { act } from "react-test-renderer";
 import { BattleView } from "./BattleView";
 
 let drawn: () => void = () => {};
-vi.mock("./BattleScene3D", () => ({ default: (props: { onDrawn: () => void }) => { drawn = props.onDrawn; return null; } }));
+let broken = false;
+vi.mock("./BattleScene3D", () => ({ default: (props: { onDrawn: () => void }) => { if (broken) throw new Error("no context"); drawn = props.onDrawn; return null; } }));
 vi.mock("@/hooks/usePrefersReducedMotion", () => ({ usePrefersReducedMotion: () => false }));
 
 const side = { name: "Ada", color: "#22d3ee", power: 62 };
@@ -17,7 +18,8 @@ const render = async (onReady: () => void) => {
 const loading = (root: TestRenderer.ReactTestRenderer) => root.root.findAll((n) => n.props["data-testid"] === "battle-loading").length;
 const withWebgl = () => vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ getExtension: () => null }) }) });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); broken = false; });
+const note = (root: TestRenderer.ReactTestRenderer) => root.root.findAll((n) => n.props["data-testid"] === "battle-flat-note").map((n) => n.children.join(""));
 
 describe("the battlefield before its first frame", () => {
   it("says it is loading, and is not ready until the 3D scene has drawn", async () => {
@@ -34,5 +36,24 @@ describe("the battlefield before its first frame", () => {
     const onReady = vi.fn();
     await render(onReady);
     expect(onReady).toHaveBeenCalled();
+  });
+});
+
+describe("a 3D scene that is slow or fails", () => {
+  it("gives way to the flat scene, saying so, and lets playback start", async () => {
+    withWebgl(); vi.useFakeTimers();
+    const onReady = vi.fn(), root = await render(onReady);
+    await act(async () => { vi.advanceTimersByTime(6_100); });
+    expect(loading(root)).toBe(0);
+    expect(note(root)[0]).toMatch(/slow/i);
+    expect(onReady).toHaveBeenCalled();
+  });
+  it("falls back when it throws", async () => {
+    withWebgl(); broken = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onReady = vi.fn(), root = await render(onReady);
+    expect(note(root)[0]).toMatch(/could not/i);
+    expect(onReady).toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

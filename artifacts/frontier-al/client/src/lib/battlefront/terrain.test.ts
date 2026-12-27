@@ -101,3 +101,20 @@ describe("baking without stalling", () => {
     expect(bakeTerritory([plots[0], { ...plots[1], lat: 40 }], "me", 72, 36).plot).not.toBe(before.plot);
   });
 });
+
+describe("telling one unclaimed plot from the next", () => {
+  const size = { w: 200, h: 100 };
+  const row = (radius: number, gap: number) => {
+    const out = new Uint8ClampedArray(size.w * size.h * 4);
+    renderPlanet(bakeTerritory([plot("a", 0, -gap), plot("b", 0, gap)], "me", 720, 360), { lat: 0, lng: 0, radius }, size, true, out);
+    return Array.from({ length: size.w }, (_, x) => out[(50 * size.w + x) * 4 + 1]);
+  };
+  // How far the middle of the row, where the two meet, departs from the ground either side of it.
+  const seam = (g: number[]) => Math.max(...g.slice(97, 103).map((v) => v - (g[90] + g[110]) / 2));
+  it("draws a faint edge between them once plots are big enough to see", () => {
+    expect(seam(row(2_000, 0.7))).toBeGreaterThan(12);
+  });
+  it("leaves the far view clean", () => {
+    expect(seam(row(500, 3))).toBeLessThan(12);
+  });
+});

@@ -76,6 +76,7 @@ const BuildButtons = ({ options, busy, onBuild }: { options: FortifyOption[]; bu
 export function DefenderOrdersView({ orders, now, busy, onBuild, onCollect, onCounter }: { orders: DefenderOrders; now: number; busy: boolean; onBuild: (type: Fortification) => void; onCollect: () => void; onCounter: (parcelId: string) => void }) {
   return (
     <div className="grid grid-cols-3 gap-2" data-testid="battle-orders">
+      <p className="col-span-3 text-amber-200">The result was fixed at launch. These orders do not change who wins; collecting and building can change what you lose.</p>
       <div className="rounded border border-border/60 p-2">
         <p className="font-display uppercase tracking-wide">Evacuate the stores</p>
         <p className="text-muted-foreground">At stake: {haul(orders.collect.atStake)}. Collecting empties all your plots' stores: {haul(orders.collect.total)} here.</p>

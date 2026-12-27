@@ -2,7 +2,7 @@
  * One battle, from either side. While it runs: the clock, what was committed, and what a defender can still do.
  * After the server resolves it: the recorded sequence, then the debrief. Nothing here decides or predicts a result.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { FastForward, Pause, Play, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import { serverNow } from "@/lib/serverClock";
@@ -47,6 +47,12 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
   const side = sideOf(battle, viewer.id);
   const resolved = battle.status === "resolved";
   const [clock, setClock] = useState(() => serverNow());
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
+    root.current?.focus({ preventScroll: true });
+    return () => { if (from?.isConnected) from.focus({ preventScroll: true }); };
+  }, []);
   useEffect(() => { if (resolved) return; const t = setInterval(() => setClock(serverNow()), 1_000); return () => clearInterval(t); }, [resolved]);
 
   const { data: briefing, isError: noBriefing } = useBattleBriefing(battle.id, !resolved);
@@ -62,7 +68,7 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
   const [speed, setSpeed] = useState(1);
   // Held until the stage has a picture; the timeout keeps a scene that never reports from holding it for good.
   const [drawn, setDrawn] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setDrawn(true), 5_000); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => setDrawn(true), 8_000); return () => clearTimeout(t); }, []);
   const length = sequence?.durationMs ?? 0;
   const at = still ? length : Math.min(elapsed, length);
   const over = !!sequence && at >= length;
@@ -109,7 +115,7 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
 
   const card = "pointer-events-auto rounded-lg border border-border/70 bg-slate-950/85 p-3";
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#030712] text-xs min-[2200px]:text-base" data-testid="battle-theatre">
+    <div ref={root} tabIndex={-1} aria-label="Battle" className="flex h-full min-h-0 flex-col bg-[#030712] text-xs outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500 min-[2200px]:text-base" data-testid="battle-theatre">
       <div className="flex items-center justify-between gap-3 border-b border-border/40 px-4 py-1">
         <p className="font-display text-sm uppercase tracking-[0.2em]">Plot #{target?.plotId ?? "?"} · {side === "defender" ? (resolved ? "Your defence" : "You are under attack") : side === "attacker" ? "Your raid" : "Battle"}</p>
         <Button size="sm" variant="outline" onClick={onClose} data-testid="battle-theatre-close"><X className="mr-1 h-3 w-3" />Back to map</Button>
@@ -127,6 +133,11 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
           />
         </div>
 
+        {still && sequence && (
+          <ol className={`${card} absolute left-3 top-28 max-h-[40%] w-72 list-decimal space-y-1 overflow-y-auto pl-7`} aria-label="What happened, in order" data-testid="battle-beats">
+            {sequence.beats.map((b) => <li key={b.kind}>{b.caption}</li>)}
+          </ol>
+        )}
         {!resolved && (
           <div className="pointer-events-none absolute inset-0" data-testid="battle-live">
             <div className={`${card} absolute left-1/2 top-3 w-72 -translate-x-1/2 text-center`}>
