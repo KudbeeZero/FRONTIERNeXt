@@ -7,15 +7,23 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { Player, ImprovementType, DefenseImprovementType, FacilityType, SubParcel, BiomeType, SubParcelArchetype, EnergyAlignment } from "@shared/schema";
 import { biomeColors, DEFENSE_IMPROVEMENT_INFO, FACILITY_INFO, IMPROVEMENT_INFO, SUB_PARCEL_FACILITY_COSTS, SUB_PARCEL_DEFENSE_COSTS, getBiomeUpgradeMultiplier, ARCHETYPE_FACTION_BONUSES, isImprovementAllowedForArchetype } from "@shared/schema";
+import { serverErrorText } from "@/lib/battleForecast";
 import { ARCHETYPE_LABELS, ARCHETYPE_DESCS, FORTRESS_TIERS, ENERGY_ALIGNMENTS } from "./constants";
 
-export function SubParcelUpgradePanel({ sp, player, parentPlotId, biome, onClose }: {
+interface Props {
   sp: SubParcel;
   player: Player;
   parentPlotId: number;
   biome: BiomeType;
   onClose: () => void;
-}) {
+}
+
+/** Keyed here: a choice, a price or a refusal made for one subplot never carries to the next. */
+export function SubParcelUpgradePanel(props: Props) {
+  return <Panel key={props.sp.id} {...props} />;
+}
+
+function Panel({ sp, player, parentPlotId, biome, onClose }: Props) {
   const [listPrice, setListPrice] = useState("");
   const [pendingArchetype, setPendingArchetype] = useState<SubParcelArchetype | null>(null);
   const [pendingLevel, setPendingLevel] = useState<number>(1);
@@ -107,7 +115,7 @@ export function SubParcelUpgradePanel({ sp, player, parentPlotId, biome, onClose
             return (
               <button
                 key={type}
-                onClick={() => setPendingArchetype(isPending ? null : type)}
+                onClick={() => { archetypeMutation.reset(); setPendingArchetype(isPending ? null : type); }}
                 disabled={isActive || archetypeMutation.isPending}
                 className={cn(
                   "flex flex-col items-start px-2 py-1.5 rounded border text-left transition-colors",
@@ -170,7 +178,7 @@ export function SubParcelUpgradePanel({ sp, player, parentPlotId, biome, onClose
           </button>
         )}
         {archetypeMutation.isError && (
-          <p className="text-[8px] text-destructive mt-0.5">{String((archetypeMutation.error as any)?.message ?? "Failed")}</p>
+          <p className="text-[8px] text-destructive mt-0.5">{serverErrorText(archetypeMutation.error)}</p>
         )}
       </div>
 
@@ -302,7 +310,7 @@ export function SubParcelUpgradePanel({ sp, player, parentPlotId, biome, onClose
       </div>
 
       {buildMutation.isError && (
-        <p className="text-[9px] text-destructive">{String((buildMutation.error as any)?.message ?? "Build failed")}</p>
+        <p className="text-[9px] text-destructive">{serverErrorText(buildMutation.error)}</p>
       )}
     </div>
   );
