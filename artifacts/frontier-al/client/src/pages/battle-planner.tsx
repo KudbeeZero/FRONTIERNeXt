@@ -138,6 +138,8 @@ export default function BattlePlannerPage() {
     persist({});
   };
 
+  const clearTarget = () => { setTargetParcelId(null); persist({ target: null }); };
+
   const chooseTarget = (id: string) => {
     if (!player || !resolveTarget(allParcels, id, player.id)) return;
     setTargetParcelId(id);
@@ -183,6 +185,7 @@ export default function BattlePlannerPage() {
             selectedParcel={selectedParcel}
             battles={battles}
             onSelectTarget={chooseTarget}
+            onClearTarget={clearTarget}
             sourceParcelId={sourceParcelId}
             onSourceParcelChange={chooseSource}
             troops={troops}

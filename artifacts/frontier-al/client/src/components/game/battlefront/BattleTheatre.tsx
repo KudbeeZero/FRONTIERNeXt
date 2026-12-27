@@ -40,7 +40,12 @@ export interface BattleTheatreProps {
 const Row = ({ label, value }: { label: string; value: React.ReactNode }) => <div className="flex justify-between gap-4 border-b border-border/30 py-1"><span className="text-muted-foreground">{label}</span><span className="text-right font-mono">{value}</span></div>;
 const SPEEDS = [1, 2, 4];
 
-export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCounter }: BattleTheatreProps) {
+/** Keyed here: another battle gets a fresh theatre, with its own wait for a first picture and its own playback. */
+export function BattleTheatre(props: BattleTheatreProps) {
+  return <Theatre key={props.battle.id} {...props} />;
+}
+
+function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: BattleTheatreProps) {
   const target = parcels.find((p) => p.id === battle.targetParcelId), source = parcels.find((p) => p.id === battle.sourceParcelId);
   const nameOf = (id: string | null | undefined) => players.find((p) => p.id === id)?.name;
   const attackerName = nameOf(battle.attackerId) ?? "Attacker", defenderName = nameOf(battle.defenderId) ?? "Garrison";
@@ -72,7 +77,6 @@ export function BattleTheatre({ battle, viewer, players, parcels, onClose, onCou
   const length = sequence?.durationMs ?? 0;
   const at = still ? length : Math.min(elapsed, length);
   const over = !!sequence && at >= length;
-  useEffect(() => { setElapsed(0); setPlaying(true); }, [battle.id]);
   useEffect(() => {
     if (!sequence || !playing || over || !drawn) return;
     let last = performance.now(), frame = requestAnimationFrame(function step(now) { setElapsed((e) => e + (now - last) * speed); last = now; frame = requestAnimationFrame(step); });

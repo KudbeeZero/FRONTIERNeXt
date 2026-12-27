@@ -97,3 +97,25 @@ export function cardLeft(x: number, gap: number, width: number, { w }: Size, avo
   if (avoidX !== null && avoidX >= x) return left >= 0 ? left : right;
   return right + width <= w ? right : left;
 }
+
+/** A label's box, by its centre. */
+export interface Box extends Point { w: number; h: number }
+export const boxAt = ({ x, y }: Point, w: number, h: number): Box => ({ x, y, w, h });
+
+/** Where a plot's LAUNCH or TARGET label goes: the preferred side (-1 above, 1 below), else the first place that covers no other label. */
+export function chipSpot(at: Point, reach: number, width: number, prefer: -1 | 1, taken: readonly Box[]): Point {
+  const up = { x: at.x, y: at.y - reach - 12 }, down = { x: at.x, y: at.y + reach + 14 };
+  const beside = reach + width / 2 + 10;
+  const spots = [...(prefer < 0 ? [up, down] : [down, up]), { x: at.x + beside, y: at.y }, { x: at.x - beside, y: at.y }];
+  const free = (p: Point) => taken.every((b) => Math.abs(p.x - b.x) * 2 >= width + b.w || Math.abs(p.y - b.y) * 2 >= 18 + b.h);
+  return spots.find(free) ?? spots[0];
+}
+
+const HOVER_W = 260, HOVER_H = 24;
+/** Where the label under the pointer goes: below right, else below left, never off the map and never on the orders card. */
+export function hoverSpot(p: Point, { w }: Size, card: { left: number; top: number; w: number; h: number } | null): { left: number; top: number } | null {
+  const top = p.y + 14;
+  const free = (left: number) => left >= 0 && left + HOVER_W <= w && (!card || left + HOVER_W <= card.left || left >= card.left + card.w || top + HOVER_H <= card.top || top >= card.top + card.h);
+  const left = [p.x + 14, p.x - 14 - HOVER_W].find(free);
+  return left === undefined ? null : { left, top };
+}

@@ -1,7 +1,7 @@
 /** The command table's map: the real plots, seen from above. Drag to pan, wheel to zoom, click to select. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { factionColor } from "@/lib/battle/factionColor";
-import { cardLeft, cellOutline, hitTest, homeRadius, keyAction, needsRecentre, panBy, plotPx, project, reachFor, zoomAt, zoomBy, type MapView, type Size } from "@/lib/battlefront/projection";
+import { boxAt, cardLeft, cellOutline, chipSpot, hitTest, homeRadius, hoverSpot, keyAction, needsRecentre, panBy, plotPx, project, reachFor, zoomAt, zoomBy, type MapView, type Size } from "@/lib/battlefront/projection";
 import { planetPainter, territoryBaker, type Texture } from "@/lib/battlefront/terrain";
 import type { Battle, LandParcel } from "@shared/schema";
 
@@ -14,7 +14,7 @@ export interface TacticalMapProps {
   now: () => number;
   onPick: (parcel: LandParcel) => void;
   /** Orders that belong to one plot, shown beside it. */
-  callout?: { parcelId: string; node: React.ReactNode } | null;
+  callout?: { parcelId: string; node: React.ReactNode; /** An orders card: given the map's full height. */ tall?: boolean } | null;
 }
 
 /** Sides are told apart by letter as well as colour. */
@@ -198,6 +198,8 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
     ctx.beginPath(); ctx.arc(size.w / 2, size.h / 2, view.radius, 0, Math.PI * 2); ctx.stroke();
     // Plot sites, once there is room to tell them apart; held ones are marked at any zoom.
     const dot = Math.min(6, Math.max(2, view.radius / 500));
+    // Numbers are painted last, over tiles and labels, so a neighbour never hides one.
+    const numbers: { x: number; y: number; text: string }[] = [], badges: { x: number; y: number; r: number }[] = [];
     for (const parcel of parcels) {
       if (!parcel.ownerId && view.radius < 900) continue;
       const p = project(parcel.lat, parcel.lng, view, size);
@@ -208,18 +210,15 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
         ctx.fillStyle = "rgba(2,6,23,0.88)"; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = color; ctx.font = `bold ${Math.round(r * 1.35)}px ui-monospace, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText(markOf(parcel, playerId), p.x, p.y + 0.5);
-        if (plotPx(view.radius) >= 44) {
-          ctx.font = "11px ui-monospace, monospace";
-          ctx.strokeStyle = "rgba(2,6,23,0.9)"; ctx.lineWidth = 3; ctx.strokeText(`#${parcel.plotId}`, p.x, p.y + r + 8);
-          ctx.fillStyle = "#e2e8f0"; ctx.fillText(`#${parcel.plotId}`, p.x, p.y + r + 8);
-        }
+        badges.push({ x: p.x, y: p.y, r });
+        if (plotPx(view.radius) >= 44) numbers.push({ x: p.x, y: p.y + r + 8, text: `#${parcel.plotId}` });
         continue;
       }
       const side = parcel.ownerId ? dot * 1.6 : dot * 0.7;
       ctx.fillStyle = color;
       ctx.fillRect(p.x - side / 2, p.y - side / 2, side, side);
     }
-    return { layer };
+    return { layer, numbers, badges };
   }, [parcels, playerId, view, size, planet, ratio]);
 
   useEffect(() => {
@@ -263,16 +262,25 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
       const origin = originId ? byId.get(originId) : undefined;
       const o = origin && project(origin.lat, origin.lng, view, size), a = target && project(target.lat, target.lng, view, size);
       if (o && a) { ctx.setLineDash([3, 7]); ctx.strokeStyle = "rgba(34,211,238,0.7)"; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(a.x, a.y); ctx.stroke(); ctx.setLineDash([]); }
-      // The chosen plots are ringed at their own size and named.
+      // The chosen plots are ringed at their own size and named; a label steps aside from numbers and badges.
+      const taken = [...ground.numbers.map((n) => boxAt(n, n.text.length * 7 + 4, 13)), ...ground.badges.map((b) => boxAt(b, b.r * 2, b.r * 2))];
+      const label = (at: { x: number; y: number }, reach: number, text: string, color: string, prefer: -1 | 1) => {
+        const width = text.length * 7 + 14, spot = chipSpot(at, reach, width, prefer, taken);
+        taken.push(boxAt(spot, width, 18));
+        chip(ctx, spot.x, spot.y, text, color);
+      };
       const r = Math.max(16, plotPx(view.radius) * 0.55);
-      if (o) { if (tiles.origin) trace(ctx, tiles.origin, MINE, 2.5); else ring(ctx, o.x, o.y, r, MINE, 2.5); chip(ctx, o.x, o.y - r - 12, "LAUNCH", MINE); }
+      if (o) { if (tiles.origin) trace(ctx, tiles.origin, MINE, 2.5); else ring(ctx, o.x, o.y, r, MINE, 2.5); label(o, r, "LAUNCH", MINE, -1); }
       if (a) {
         if (tiles.target) trace(ctx, tiles.target, "#f87171", 3.5); else ring(ctx, a.x, a.y, r, "#f87171", 3.5);
         ctx.strokeStyle = "#f87171"; ctx.lineWidth = 3; ctx.beginPath();
         for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(a.x + x * (r - 5), a.y + y * (r - 5)); ctx.lineTo(a.x + x * (r + 8), a.y + y * (r + 8)); }
         ctx.stroke();
-        chip(ctx, a.x, a.y + r + 14, "TARGET", "#fca5a5");
+        label(a, r, "TARGET", "#fca5a5", 1);
       }
+      ctx.font = "11px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.strokeStyle = "rgba(2,6,23,0.95)"; ctx.lineWidth = 3; ctx.fillStyle = "#e2e8f0"; ctx.lineJoin = "round";
+      for (const n of ground.numbers) { ctx.strokeText(n.text, n.x, n.y); ctx.fillText(n.text, n.x, n.y); }
       // What the pointer is over, and the middle of the view when the keyboard is in use.
       const h = hover && project(hover.parcel.lat, hover.parcel.lng, view, size);
       if (h) { if (tiles.hover) trace(ctx, tiles.hover, "#f8fafc", 1.5); else ring(ctx, h.x, h.y, 12, "#f8fafc", 1.5); }
@@ -320,14 +328,22 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
   const anchor = anchored ? project(anchored.lat, anchored.lng, view, size) : null;
   const beside = anchor && anchor.x > 0 && anchor.x < size.w && anchor.y > 0 && anchor.y < size.h ? anchor : null;
   const reach = Math.max(16, plotPx(view.radius) * 0.55) + 16;
-  const wide = typeof window !== "undefined" && window.innerWidth >= 2200 ? 320 : 256;
+  const wide = typeof window !== "undefined" && window.innerWidth >= 2200
+    ? (callout?.tall ? 448 : 320) : (callout?.tall ? 352 : 256);
 
   const launchPlot = parcels.find((p) => p.id === originId && p.id !== callout?.parcelId);
   const launchAt = launchPlot ? project(launchPlot.lat, launchPlot.lng, view, size) : null;
 
+  const place = beside && { left: cardLeft(beside.x, reach, wide, size, launchAt?.x ?? null), ...(callout!.tall ? { top: 36, maxHeight: size.h - 80 } : { top: Math.min(Math.max(beside.y - 90, 36), Math.max(36, size.h - 250)) }) };
+  const cardRef = useRef<HTMLDivElement>(null);
+  // The plot with the open card needs no second label.
+  const label = hover && hover.parcel.id !== callout?.parcelId
+    ? hoverSpot(hover, size, place && { left: place.left, top: place.top, w: wide, h: cardRef.current?.offsetHeight ?? size.h })
+    : null;
+
   const at = (e: React.PointerEvent) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   return (
-    <div className="relative h-full w-full overflow-hidden" data-testid="tactical-map" data-view={`${view.lat},${view.lng},${view.radius}`} data-target-x={beside?.x} data-target-y={beside?.y}>
+    <div className="relative h-full w-full overflow-hidden" data-testid="tactical-map" data-detail={!texture ? undefined : texture.w > 720 && planet === sharp?.layer ? "full" : "coarse"} data-view={`${view.lat},${view.lng},${view.radius}`} data-target-x={beside?.x} data-target-y={beside?.y}>
       <canvas
         ref={canvas}
         aria-label="Tactical map. Drag or use the arrow keys to pan, scroll or plus and minus to zoom, click or press Enter to select a plot."
@@ -355,13 +371,13 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
       />
       {!texture && <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center font-display uppercase tracking-[0.2em] text-cyan-200/80" role="status" data-testid="map-charting">Charting the planet…</p>}
       {note && <p className="pointer-events-none absolute left-1/2 top-10 -translate-x-1/2 rounded border border-border bg-slate-950/95 px-3 py-1 text-xs" role="status" data-testid="map-note">{note}</p>}
-      {beside && (
-        <div className="absolute" style={{ left: cardLeft(beside.x, reach, wide, size, launchAt?.x ?? null), top: Math.min(Math.max(beside.y - 90, 36), Math.max(36, size.h - 250)) }}>
+      {place && (
+        <div ref={cardRef} className="absolute flex flex-col" style={place}>
           {callout!.node}
         </div>
       )}
-      {hover && (
-        <div className="pointer-events-none absolute whitespace-nowrap rounded border border-cyan-500/40 bg-slate-950/95 px-2 py-1 font-mono text-[11px]" style={{ left: Math.min(hover.x + 14, size.w - 220), top: hover.y + 14 }}>
+      {hover && label && (
+        <div data-testid="map-hover" className="pointer-events-none absolute whitespace-nowrap rounded border border-cyan-500/40 bg-slate-950/95 px-2 py-1 font-mono text-[11px]" style={label}>
           {describe(hover.parcel, playerId)}
         </div>
       )}
