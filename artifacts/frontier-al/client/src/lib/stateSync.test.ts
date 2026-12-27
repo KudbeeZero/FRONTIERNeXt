@@ -1,11 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Delta, Snapshot } from "@shared/stateSync";
 
 const responses: unknown[] = [];
 const asked: string[] = [];
+let tookMs = 0;
 vi.mock("./queryClient", () => ({
   apiRequest: async (_method: string, url: string) => {
     asked.push(url);
+    if (tookMs) vi.setSystemTime(Date.now() + tookMs);
     const body = responses.shift();
     return { json: async () => body };
   },
@@ -28,6 +30,16 @@ const delta = (from: number, version: number, ownerId = "alice"): Delta => ({
 
 describe("client state sync", () => {
   beforeEach(() => { resetStateSync(); responses.length = 0; asked.length = 0; });
+  afterEach(() => { tookMs = 0; vi.useRealTimers(); });
+
+  it("starting over does not start the clock again: the whole load ends within its limit", async () => {
+    vi.useFakeTimers();
+    tookMs = 5_000;
+    // A server whose world never matches its snapshot, as when each answer comes from a different version.
+    for (let i = 0; i < 40; i++) responses.push(snapshot, { ...fixed, hash: "other" });
+    await expect(fetchGameState()).rejects.toThrow("The game took too long to load.");
+    expect(asked.length).toBeLessThanOrEqual(10);
+  });
 
   it("loads the snapshot once, then asks only for changes", async () => {
     responses.push(snapshot, fixed, delta(3, 4));

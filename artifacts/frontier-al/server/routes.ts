@@ -54,7 +54,7 @@ import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAl
 import { reconcileStaleCommanderMint } from "./services/chain/commanderAsaLookup";
 import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plotMintStatus";
 import { registerTerritoryRoutes } from "./territory/routes";
-import { attackableParcels, registerBattlefrontRoutes } from "./battlefront/routes";
+import { registerBattlefrontRoutes } from "./battlefront/routes";
 import { battleHistory } from "./battlefront/history";
 import { registerCommanderGenesisRoutes } from "./commander/genesisRoutes";
 import { registerDevRoutes } from "./dev/routes";
@@ -3024,22 +3024,6 @@ export async function registerRoutes(
       markDirty();
     } catch (error) {
       sendActionError(res, error, "Satellite deployment failed");
-    }
-  });
-
-  // ── GET /api/parcels/attackable ─────────────────────────────────────────────
-  // Returns up to 50 parcels owned by other players, not under active battle,
-  // sorted by total stored resources descending.
-  // Optional query param: ?biome=forest
-  app.get("/api/parcels/attackable", async (req, res) => {
-    try {
-      const biomeFilter = req.query.biome as string | undefined;
-      const rows = await withDbRetry(() => attackableParcels("", biomeFilter), "getAttackableParcels");
-
-      res.json({ parcels: rows });
-    } catch (err) {
-      console.error("[/api/parcels/attackable]", err);
-      res.status(500).json({ error: "Failed to fetch attackable parcels" });
     }
   });
 

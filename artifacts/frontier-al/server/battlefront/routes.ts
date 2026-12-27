@@ -6,7 +6,7 @@ import { buildBattleSequence } from "@shared/battle-sequence";
 import type { BattleSnapshot } from "@shared/combatProfile";
 import type { GameEvent, LandParcel } from "@shared/schema";
 import { getAuth } from "../auth";
-import { db } from "../db";
+import { db, withDbRetry } from "../db";
 import { battles, gameEvents, parcels } from "../db-schema";
 import { storage } from "../storage";
 import { rowToBattle, rowToEvent, rowToParcel } from "../storage/game-rules";
@@ -15,7 +15,7 @@ import { battleBriefing, fortificationSum, readiness, targetBriefing } from "./v
 const LISTED = 50;
 
 /** The target list the game shares: rivals' plots not in battle, richest first. Also the only source of a rival's stores. */
-export function attackableParcels(viewerId: string, biome?: string) {
+function attackableParcels(viewerId: string, biome?: string) {
   return db.select({
     id: parcels.id, plotId: parcels.plotId, biome: parcels.biome, ownerId: parcels.ownerId, defenseLevel: parcels.defenseLevel, lat: parcels.lat, lng: parcels.lng,
     ironStored: parcels.ironStored, fuelStored: parcels.fuelStored, crystalStored: parcels.crystalStored, activeBattleId: parcels.activeBattleId,
@@ -112,4 +112,15 @@ export function registerBattlefrontRoutes(app: Express): void {
   }));
 
   app.get("/api/battlefront/battles/:battleId", as((viewerId, req, now) => battleFor(viewerId, String(req.params.battleId), now)));
+
+  // The War Room's list, and the map's before a briefing arrives. ?biome=forest narrows it. The caller's own plots are left out.
+  app.get("/api/parcels/attackable", async (req, res) => {
+    try {
+      const biome = typeof req.query.biome === "string" ? req.query.biome : undefined;
+      res.json({ parcels: await withDbRetry(() => attackableParcels(getAuth(req)?.playerId ?? "", biome), "getAttackableParcels") });
+    } catch (error) {
+      console.error("[/api/parcels/attackable]", error);
+      res.status(500).json({ error: "Failed to fetch attackable parcels" });
+    }
+  });
 }
