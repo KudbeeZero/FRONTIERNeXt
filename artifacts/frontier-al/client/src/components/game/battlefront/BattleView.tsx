@@ -57,7 +57,7 @@ export function BattleView({ onReady, ...props }: BattleStageProps & { onReady?:
   return (
     <Fallback onFail={() => setGaveUp("failed")}>
       <Suspense fallback={waiting}>
-        <div className="relative h-full w-full overflow-hidden rounded" role="img" aria-label={`${props.attacker.name} against ${props.defender.name}`} data-testid="battle-stage" data-beat={props.beat ?? "underway"}>
+        <div className="relative h-full w-full overflow-hidden rounded" role="img" aria-label={`${props.attacker.name} against ${props.defender.name}`} data-testid="battle-stage" data-beat={props.beat ?? "underway"} data-ready={drawn || undefined}>
           <BattleScene3D {...props} onDrawn={() => { setDrawn(true); onReady?.(); }} />
           <StageLabels {...props} />
           {!drawn && line}

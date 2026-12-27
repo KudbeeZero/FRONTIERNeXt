@@ -74,7 +74,8 @@ const hex = (s: string): RGB => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2),
 
 /** What depends only on where the plots are and what they are made of: kept, so a new holder only recolours. */
 interface Ground { key: string; plot: Int32Array; lit: Uint8Array; xyz: Float64Array }
-let kept: Ground | null = null;
+/** One per size: the small first picture and the full one. */
+const kept = new Map<string, Ground>();
 
 function groundKey(parcels: readonly LandParcel[], w: number, h: number): string {
   let hash = 2166136261;
@@ -146,7 +147,8 @@ export function bakeTerritory(parcels: readonly LandParcel[], playerId: string, 
 /** The same picture a band at a time: call until it returns the texture. */
 export function territoryBaker(parcels: readonly LandParcel[], playerId: string, w = 2160, h = 1080): () => Texture | null {
   const key = groundKey(parcels, w, h);
-  let ground = kept?.key === key ? kept : null;
+  const size = `${w}x${h}`;
+  let ground = kept.get(size)?.key === key ? kept.get(size)! : null;
   const lay = ground ? null : groundLayer(parcels, key, w, h);
 
   const n = parcels.length;
@@ -165,7 +167,7 @@ export function territoryBaker(parcels: readonly LandParcel[], playerId: string,
   return () => {
     if (!ground) {
       ground = lay!();
-      if (ground) kept = ground;
+      if (ground) kept.set(size, ground);
       return null;
     }
     const { plot: nearest, lit: shade, xyz } = ground;

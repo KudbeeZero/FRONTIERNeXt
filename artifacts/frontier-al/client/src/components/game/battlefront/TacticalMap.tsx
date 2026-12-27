@@ -74,18 +74,22 @@ function useChart(parcels: LandParcel[], playerId: string): Texture | null {
   useEffect(() => {
     if (charted?.key === key) { setTexture(charted.texture); return; }
     if (!parcels.length) return;
-    let timer = setTimeout(() => {
-      const bake = territoryBaker(parcels, playerId);
+    let timer: ReturnType<typeof setTimeout>;
+    /** Bakes a slice at a time, then hands the picture on. */
+    const run = (bake: () => Texture | null, done: (t: Texture) => void) => {
       const slice = () => {
         const until = performance.now() + SLICE_MS;
         while (performance.now() < until) {
-          const done = bake();
-          if (done) { charted = { key, texture: done }; setTexture(done); return; }
+          const t = bake();
+          if (t) { done(t); return; }
         }
         timer = setTimeout(slice);
       };
       slice();
-    });
+    };
+    const full = () => run(territoryBaker(parcels, playerId), (t) => { charted = { key, texture: t }; setTexture(t); });
+    // With nothing on screen yet, a ninth of the texels first: the map is there, and can be picked, far sooner.
+    timer = setTimeout(() => (texture ? full() : run(territoryBaker(parcels, playerId, 720, 360), (t) => { setTexture(t); timer = setTimeout(full); })));
     return () => clearTimeout(timer);
   }, [key]);
   return texture;

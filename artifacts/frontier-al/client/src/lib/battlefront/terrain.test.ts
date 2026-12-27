@@ -118,3 +118,12 @@ describe("telling one unclaimed plot from the next", () => {
     expect(seam(row(500, 3))).toBeLessThan(12);
   });
 });
+
+describe("a small picture first", () => {
+  it("does not throw away the ground of the full one", () => {
+    const parcels = [plot("a", 0, -90), plot("b", 0, 90)];
+    const full = bakeTerritory(parcels, "me", 144, 72);
+    bakeTerritory(parcels, "me", 72, 36);
+    expect(bakeTerritory(parcels, "me", 144, 72).plot).toBe(full.plot);
+  });
+});
