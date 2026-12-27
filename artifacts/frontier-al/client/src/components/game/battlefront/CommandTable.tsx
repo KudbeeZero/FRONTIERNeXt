@@ -172,7 +172,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
       <div className="flex items-start justify-between gap-2 border-b border-border/40 p-3 pb-2">
         <div className="min-w-0">
           <p className="font-display text-base uppercase text-red-300 min-[2200px]:text-xl">Plot #{target.plotId}</p>
-          <p className="truncate text-slate-300"><span className="capitalize">{target.biome}</span> · defence {target.defenseLevel ?? "unknown"} · {target.effectiveFaction ?? "a commander"}</p>
+          <p className="truncate text-slate-300"><span className="capitalize">{target.biome}</span> · defence {target.defenseLevel ?? "unknown"} · {target.effectiveFaction ?? (target.ownerType === "ai" ? "AI faction" : "a commander")}</p>
         </div>
         <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Close orders" onClick={onClearTarget} data-testid="command-close"><X className="h-4 w-4" /></Button>
       </div>
@@ -290,16 +290,10 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
           <Head>Objective</Head>
           {!target || !outcome ? <p className="mt-2 text-muted-foreground">Select an enemy plot on the map or from the list below.</p> : (
             <div className="mt-2" data-testid="command-intel">
-              <p className="font-display text-xl text-red-300">Plot #{target.plotId}</p>
-              <Fact label="Held by" value={target.effectiveFaction ?? (target.ownerType === "ai" ? "AI faction" : target.ownerId ? "a commander" : "nobody")} />
-              <Fact label="Terrain" value={<span className="capitalize">{target.biome}</span>} />
-              <Fact label="Defence level" value={target.defenseLevel ?? "unknown"} />
               <Fact label="Fortification levels" value={fortLevels(target) ?? "unknown"} />
-              <Fact label="Influence" value={target.influence ?? "unknown"} />
               <Fact stack label="Stored there now" value={haulText(known?.ironStored == null ? null : { iron: Math.floor(known.ironStored), fuel: Math.floor(known.fuelStored), crystal: Math.floor(known.crystalStored) }) || "nothing"} />
               {told && <Fact label="Terrain defence" value={`×${told.terrainDefence}`} />}
               {told?.radar && <Fact label="Radar" value="present" tone="text-amber-300" />}
-              {origin && <Fact label="Distance" value={formatDistanceLabel(sphereDistance(origin.lat, origin.lng, target.lat, target.lng))} />}
               {target.activeBattleId && <p className="mt-2 text-amber-300">A battle is already being fought here.</p>}
             </div>
           )}

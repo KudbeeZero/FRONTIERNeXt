@@ -264,10 +264,13 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
       if (o && a) { ctx.setLineDash([3, 7]); ctx.strokeStyle = "rgba(34,211,238,0.7)"; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(a.x, a.y); ctx.stroke(); ctx.setLineDash([]); }
       // The chosen plots are ringed at their own size and named; a label steps aside from numbers and badges.
       const taken = [...ground.numbers.map((n) => boxAt(n, n.text.length * 7 + 4, 13)), ...ground.badges.map((b) => boxAt(b, b.r * 2, b.r * 2))];
+      // The orders card lies over the map: a label under it would be lost.
+      if (place) { const h = cardRef.current?.offsetHeight ?? 0; taken.push(boxAt({ x: place.left + wide / 2, y: place.top + h / 2 }, wide, h)); }
+      const chips: [number, number, string, string][] = [];
       const label = (at: { x: number; y: number }, reach: number, text: string, color: string, prefer: -1 | 1) => {
         const width = text.length * 7 + 14, spot = chipSpot(at, reach, width, prefer, taken);
         taken.push(boxAt(spot, width, 18));
-        chip(ctx, spot.x, spot.y, text, color);
+        chips.push([spot.x, spot.y, text, color]);
       };
       const r = Math.max(16, plotPx(view.radius) * 0.55);
       if (o) { if (tiles.origin) trace(ctx, tiles.origin, MINE, 2.5); else ring(ctx, o.x, o.y, r, MINE, 2.5); label(o, r, "LAUNCH", MINE, -1); }
@@ -281,6 +284,8 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
       ctx.font = "11px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.strokeStyle = "rgba(2,6,23,0.95)"; ctx.lineWidth = 3; ctx.fillStyle = "#e2e8f0"; ctx.lineJoin = "round";
       for (const n of ground.numbers) { ctx.strokeText(n.text, n.x, n.y); ctx.fillText(n.text, n.x, n.y); }
+      // After every outline, so none runs through a label.
+      for (const c of chips) chip(ctx, ...c);
       // What the pointer is over, and the middle of the view when the keyboard is in use.
       const h = hover && project(hover.parcel.lat, hover.parcel.lng, view, size);
       if (h) { if (tiles.hover) trace(ctx, tiles.hover, "#f8fafc", 1.5); else ring(ctx, h.x, h.y, 12, "#f8fafc", 1.5); }
@@ -295,7 +300,7 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
     // With motion reduced the markers still have to move with the clock.
     const tick = pending.length && still ? setInterval(draw, 5_000) : undefined;
     return () => { cancelAnimationFrame(frame); clearInterval(tick); };
-  }, [parcels, playerId, target, originId, battles, view, size, now, ground, hover, keys, tiles]);
+  }, [parcels, playerId, target, originId, battles, view, size, now, ground, hover, keys, tiles, callout?.parcelId]);
 
   const owed = useRef({ x: 0, y: 0, frame: 0 });
   const pan = (dx: number, dy: number) => {

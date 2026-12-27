@@ -74,3 +74,13 @@ describe("orders given from the map", () => {
     expect(props.onClearTarget).not.toHaveBeenCalled();
   });
 });
+
+describe("the panel beside an open card", () => {
+  it("keeps only what the card does not say", async () => {
+    const { root } = await render();
+    const text = (n: TestRenderer.ReactTestInstance): string => n.children.map((c) => (typeof c === "string" ? c : text(c))).join(" ");
+    const intel = text(all(root, "command-intel")[0]);
+    for (const kept of ["Fortification levels", "Stored there now", "Terrain defence"]) expect(intel).toContain(kept);
+    for (const said of ["Plot #", "Held by", "forest", "Defence level", "Influence", "Distance"]) expect(intel).not.toContain(said);
+  });
+});
