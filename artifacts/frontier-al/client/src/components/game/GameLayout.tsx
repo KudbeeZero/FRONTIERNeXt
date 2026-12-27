@@ -46,6 +46,7 @@ import { readDraft, writeDraft, clearDraft } from "@/hooks/usePlannerDraft";
 import { showsPlotSurface } from "@/lib/plotSurfaces";
 import { weaponHitNotice } from "@/lib/weaponHitNotice";
 import { IncomingRaidBanner } from "./IncomingRaidBanner";
+import { PlanetGuard } from "./PlanetGuard";
 import { TEST_GLOBE } from "@/lib/testMode";
 import { useBlockchainActions } from "@/hooks/useBlockchainActions";
 import { useGameSocket, useLiveWorldEvents } from "@/hooks/useGameSocket";
@@ -1554,6 +1555,7 @@ export function GameLayout() {
       {gameState ? (
         <>
           <div className="absolute inset-0 w-full h-full">
+            <PlanetGuard>
             <PlanetGlobe
               parcels={gameState.parcels}
               players={gameState.players}
@@ -1583,6 +1585,7 @@ export function GameLayout() {
               plannerOriginParcel={plannerOriginParcel}
               plannerTargetParcel={plannerTargetParcel}
             />
+            </PlanetGuard>
           </div>
 
           {/* Brief overlay when transitioning from a panel to the map */}
