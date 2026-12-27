@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampView, hitTest, panBy, project, zoomBy, type MapView, keyAction } from "./projection";
+import { clampView, hitTest, panBy, project, zoomBy, type MapView, keyAction, homeRadius, plotPx, reachFor, zoomAt } from "./projection";
 
 const view: MapView = { lat: 0, lng: 0, radius: 1000 };
 const size = { w: 800, h: 600 };
@@ -43,5 +43,28 @@ describe("the map by keyboard", () => {
     expect(keyAction("Home")).toEqual({ home: true });
     expect(keyAction("Escape")).toBeNull();
     expect(keyAction("a")).toBeNull();
+  });
+});
+
+describe("the map on a big screen", () => {
+  it("starts closer in, so plots are not specks, and never further out than before", () => {
+    expect(homeRadius({ w: 800, h: 800 })).toBe(1_600);
+    expect(homeRadius({ w: 1630, h: 1330 })).toBeGreaterThan(2_500);
+    expect(plotPx(homeRadius({ w: 1630, h: 1330 }))).toBeGreaterThan(60);
+  });
+  it("accepts a click anywhere on a plot, not only near its centre", () => {
+    expect(reachFor(500)).toBe(14);
+    expect(reachFor(2_800)).toBeGreaterThan(30);
+    expect(reachFor(6_000)).toBeLessThanOrEqual(60);
+  });
+  it("zooms about the pointer: the ground under it stays put", () => {
+    const view = { lat: 10, lng: 20, radius: 2_000 }, size = { w: 1_600, h: 1_200 };
+    const before = project(10.6, 21.1, view, size)!;
+    const after = project(10.6, 21.1, zoomAt(view, 1.5, before.x, before.y, size), size)!;
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(2);
+  });
+  it("does not drift when already as close as it goes", () => {
+    const view = { lat: 10, lng: 20, radius: 6_000 };
+    expect(zoomAt(view, 1.5, 0, 0, { w: 800, h: 600 })).toEqual(view);
   });
 });

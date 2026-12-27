@@ -53,3 +53,17 @@ export function keyAction(key: string): KeyAction | null {
     default: return null;
   }
 }
+
+/** Mean spacing of the 21,000 plots, as an angle. */
+const PLOT_ANGLE = Math.sqrt((4 * Math.PI) / 21_000);
+/** How wide a plot is on screen. */
+export const plotPx = (radius: number) => radius * PLOT_ANGLE;
+/** Where the map starts: about two dozen plots across, and never further out than a small screen's view. */
+export const homeRadius = ({ w }: Size) => clamp(Math.round(Math.max(1_600, w / 24 / PLOT_ANGLE)), MIN_RADIUS, MAX_RADIUS);
+/** How far from a plot's centre a click still means that plot. */
+export const reachFor = (radius: number) => clamp(plotPx(radius) * 0.6, 14, 60);
+/** Zoom keeping the ground under (x, y) where it is. */
+export function zoomAt(view: MapView, factor: number, x: number, y: number, { w, h }: Size): MapView {
+  const next = zoomBy(view, factor), k = next.radius / view.radius;
+  return panBy(next, (x - w / 2) * (1 - k), (y - h / 2) * (1 - k));
+}

@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { BATTLE_DURATION_MS, type Battle, type LandParcel, type Player } from "@shared/schema";
 import { formatCountdown } from "../commander/shared";
 import { TacticalMap } from "./TacticalMap";
+import { preloadScene } from "./BattleView";
+import { DefendCallout, TargetCallout } from "./MapCallout";
 import { ReadinessNotice, StrikeList } from "./Briefing";
 import { refreshBriefings, useReadiness, useTargetBriefing } from "@/lib/battlefront/useBriefing";
 import { useSpecialAttack } from "@/hooks/useGameState";
@@ -57,6 +59,8 @@ const panel = "min-h-0 overflow-y-auto bg-slate-950/80 p-4 space-y-4 text-xs min
 export function CommandTable({ player, allParcels, ownedParcels, selectedParcel, battles, onSelectTarget, sourceParcelId, onSourceParcelChange, troops, onTroopsChange, extras, onExtrasChange, onAttack, isAttacking, theatre, onOpenBattle }: CommandTableProps) {
   const [clock, setClock] = useState(() => serverNow());
   useEffect(() => { const t = setInterval(() => setClock(serverNow()), 1_000); return () => clearInterval(t); }, []);
+
+  useEffect(() => { const t = setTimeout(preloadScene, 2_000); return () => clearTimeout(t); }, []);
 
   const target = selectedParcel && selectedParcel.ownerId !== player.id ? selectedParcel : null;
   const origin = ownedParcels.find((p) => p.id === sourceParcelId) ?? null;
@@ -139,6 +143,18 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
   const [fine, setFine] = useState(false);
   const pick = (p: LandParcel) => (p.ownerId === player.id ? onSourceParcelChange(p.id) : onSelectTarget(p.id));
   const countdown = useLaunchCountdown(() => {});
+  const canLaunch = isLaunchEnabled(state) && !!(officer || personalLead) && !!target && countdown.remaining === null;
+  const launch = () => countdown.arm(() => onAttack(troops, cost.iron, cost.fuel, cost.crystal, officer?.commander.id, sourceParcelId ?? undefined));
+  const costLine = `${cost.iron} iron · ${cost.fuel} fuel${cost.crystal ? ` · ${cost.crystal} crystal` : ""}`;
+  // What the map offers beside a plot: the attack being planned, else the defence that is waiting.
+  const attacked = incoming[0] && byId.get(incoming[0].targetParcelId);
+  const callout = target ? {
+    parcelId: target.id,
+    node: <TargetCallout plotId={target.plotId} holder={target.effectiveFaction ?? "a commander"} chance={current ? current.winChance : null} cost={costLine} ready={canLaunch} reason={LAUNCH_STATE_LABEL[state]} onLaunch={launch} />,
+  } : attacked ? {
+    parcelId: attacked.id,
+    node: <DefendCallout plotId={attacked.plotId} left={formatCountdown(pendingState(incoming[0], clock).remainingMs)} onOpen={() => onOpenBattle(incoming[0].id)} />,
+  } : null;
   const extraSlider = (name: "iron" | "fuel" | "crystal", max: number, step: number) => (
     <div className="space-y-2 pb-1">
       <div className="flex justify-between"><span className="capitalize text-muted-foreground">Extra {name}</span><span className="font-mono">{extras[name]}</span></div>
@@ -193,7 +209,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
       </aside>
 
       <div className="min-h-0 min-w-0">
-        {theatre ?? <TacticalMap parcels={allParcels} playerId={player.id} targetId={target?.id ?? null} originId={origin?.id ?? null} battles={battles} now={serverNow} onPick={pick} />}
+        {theatre ?? <TacticalMap parcels={allParcels} playerId={player.id} targetId={target?.id ?? null} originId={origin?.id ?? null} battles={battles} now={serverNow} onPick={pick} callout={callout} />}
       </div>
 
       {!theatre && <aside className="flex min-h-0 flex-col bg-slate-950/80" aria-label="Orders">
@@ -234,7 +250,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
               {extraSlider("fuel", player.fuel - (cost.fuel - extras.fuel), 10)}
               {extraSlider("crystal", Math.floor(player.crystal), 1)}
             </>}
-            <Fact label="Spent at launch" value={`${cost.iron} iron · ${cost.fuel} fuel${cost.crystal ? ` · ${cost.crystal} crystal` : ""}`} tone={isAffordable(player, cost) ? undefined : "text-red-300"} />
+            <Fact label="Spent at launch" value={costLine} tone={isAffordable(player, cost) ? undefined : "text-red-300"} />
             <Fact stack label="You hold" value={`${Math.floor(player.iron)} iron · ${Math.floor(player.fuel)} fuel · ${Math.floor(player.crystal)} crystal`} />
           </section>
 
@@ -276,13 +292,13 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
           {readinessNow && <div className="mb-2 text-xs"><ReadinessNotice readiness={readinessNow} now={clock} /></div>}
           <Button
             className="h-14 w-full whitespace-normal px-2 font-display text-sm uppercase leading-tight tracking-[0.15em]" variant="destructive" data-testid="command-launch"
-            disabled={!isLaunchEnabled(state) || !(officer || personalLead) || !target || countdown.remaining !== null}
-            onClick={() => countdown.arm(() => onAttack(troops, cost.iron, cost.fuel, cost.crystal, officer?.commander.id, sourceParcelId ?? undefined))}
+            disabled={!canLaunch}
+            onClick={launch}
           >
             <Swords className="mr-2 h-5 w-5" />{!target ? "Choose an objective" : LAUNCH_STATE_LABEL[state]}
           </Button>
-          <p className="mt-1 text-center text-[10px] text-amber-300">Win or lose, what you commit is spent and your commander is away for 12 hours.</p>
-          <p className="text-center text-[10px] text-muted-foreground">Resolves in {Math.round(BATTLE_DURATION_MS / 60_000)} minutes. The result is fixed at launch.</p>
+          <p className="mt-1 text-center text-[11px] text-amber-300 min-[2200px]:text-sm">Win or lose, what you commit is spent and your commander is away for 12 hours.</p>
+          <p className="text-center text-[11px] text-muted-foreground min-[2200px]:text-sm">Resolves in {Math.round(BATTLE_DURATION_MS / 60_000)} minutes. The result is fixed at launch.</p>
         </div>
       </aside>}
 
