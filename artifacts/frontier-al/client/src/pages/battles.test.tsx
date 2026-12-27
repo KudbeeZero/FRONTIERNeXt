@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TestRenderer, { act } from "react-test-renderer";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import BattlesPage from "./battles";
 
 vi.mock("@/lib/queryClient", () => ({ resolveApiUrl: (u: string) => u }));
@@ -82,6 +82,19 @@ describe("a failed request", () => {
     expect(shown()).not.toContain("History is unavailable");
   });
 
+  it("reports an offline browser as a failure, not as an empty history", async () => {
+    answer = () => { throw new TypeError("Failed to fetch"); };
+    onlineManager.setOnline(false);
+    try {
+      await render();
+      expect(shown()).not.toContain("No battles found");
+      expect(shown()).toContain("Could not reach the server");
+      expect(button("Try again")).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it.each([
     ["no connection", () => { throw new TypeError("Failed to fetch"); }, "Could not reach the server"],
     ["a gateway page", () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError("<html>"); } }), "The server answered 502"],
@@ -91,6 +104,44 @@ describe("a failed request", () => {
     await render();
     expect(shown()).toContain(message);
     expect(button("Try again")).toBeTruthy();
+  });
+});
+
+const reconnect = async () => {
+  await act(async () => { onlineManager.setOnline(false); onlineManager.setOnline(true); });
+  await settle();
+};
+
+describe("an empty history", () => {
+  it("says there are no battles only when the server said so", async () => {
+    answer = () => reply(page([]));
+    await render();
+    expect(shown()).toContain("No battles found");
+    expect(button("Try again")).toBeUndefined();
+  });
+});
+
+describe("a connection that comes back", () => {
+  it("loads the history without being asked", async () => {
+    answer = () => { throw new TypeError("Failed to fetch"); };
+    onlineManager.setOnline(false);
+    await render();
+    answer = () => reply(page(["Ada"]));
+    await act(async () => { onlineManager.setOnline(true); });
+    await settle();
+    expect(shown()).toContain("Ada");
+  });
+
+  it("keeps the rows already on screen when refreshing them fails, and says so", async () => {
+    await render();
+    answer = () => { throw new TypeError("Failed to fetch"); };
+    await reconnect();
+    expect(shown()).toContain("Ada");
+    expect(shown()).toContain("Could not reach the server");
+    answer = () => reply(page(["Bea"]));
+    await press("Try again");
+    expect(shown()).toContain("Bea");
+    expect(shown()).not.toContain("Could not reach the server");
   });
 });
 

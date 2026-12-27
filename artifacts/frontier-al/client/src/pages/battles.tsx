@@ -125,9 +125,13 @@ export default function BattlesPage() {
     placeholderData: keepPreviousData, // keeps the pager in place while the next page loads
     staleTime: 0,
     gcTime: 0,
+    // Offline, ask anyway and report the failure; a paused request would read as an empty history.
+    networkMode: "always",
+    refetchOnReconnect: true,
   });
   const failed  = history.isError && !history.isFetching;
-  const loading = !failed && (history.isFetching || history.isPlaceholderData);
+  // A refresh of rows already on screen is silent; only a page that has nothing yet shows the spinner.
+  const loading = history.isPending || history.isPlaceholderData;
   const battles = history.data?.battles ?? [];
   const total   = history.data?.total;
 
@@ -316,12 +320,21 @@ export default function BattlesPage() {
               )}
             </div>
 
+            {failed && history.data && (
+              <div className="flex items-center justify-between gap-3 mb-3 border border-amber-500/40 rounded px-3 py-2" role="alert">
+                <p className="text-sm text-amber-300">These results could not be refreshed. {history.error?.message}</p>
+                <Button variant="outline" size="sm" className="font-display uppercase tracking-wider text-xs" onClick={() => history.refetch()}>
+                  Try again
+                </Button>
+              </div>
+            )}
+
             {loading ? (
               <div className="flex items-center justify-center py-16 gap-2 text-muted-foreground">
                 <Loader2 className="w-5 h-5 animate-spin" />
                 <span className="font-display uppercase tracking-wider text-sm">Loading…</span>
               </div>
-            ) : failed ? (
+            ) : failed && !history.data ? (
               <div className="py-16 text-center" role="alert">
                 <p className="font-display uppercase tracking-wider text-sm mb-1">Battle history could not be loaded</p>
                 <p className="text-sm text-muted-foreground mb-4">{history.error?.message}</p>
