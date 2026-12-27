@@ -58,6 +58,7 @@ function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: Battl
     root.current?.focus({ preventScroll: true });
     return () => { if (from?.isConnected) from.focus({ preventScroll: true }); };
   }, []);
+  const finished = useRef(false);
   useEffect(() => { if (resolved) return; const t = setInterval(() => setClock(serverNow()), 1_000); return () => clearInterval(t); }, [resolved]);
 
   const { data: briefing, isError: noBriefing } = useBattleBriefing(battle.id, !resolved);
@@ -82,6 +83,13 @@ function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: Battl
     let last = performance.now(), frame = requestAnimationFrame(function step(now) { setElapsed((e) => e + (now - last) * speed); last = now; frame = requestAnimationFrame(step); });
     return () => cancelAnimationFrame(frame);
   }, [sequence, playing, speed, over, drawn]);
+
+  // At the end Skip and Pause are disabled; the focus they held would be lost with them.
+  useEffect(() => {
+    const now = document.activeElement as HTMLButtonElement | null;
+    if (over && !finished.current && (!now || now === document.body || now.disabled)) root.current?.focus({ preventScroll: true });
+    finished.current = over;
+  }, [over]);
 
   const beat = sequence ? [...sequence.beats].reverse().find((b) => at >= b.startMs) ?? sequence.beats[0] : null;
   const transit = sequence?.beats.find((b) => b.kind === "transit");
@@ -110,6 +118,9 @@ function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: Battl
   // The works as they stood when the battle was fought, when the server kept them.
   // A finished battle shows what stood at launch, or nothing: never the plot's present works.
   const works = battle.status === "resolved" ? result?.atLaunch?.improvements : target?.improvements;
+  // The same for the ground, which terraforming can change: the sequence carries the terrain the server recorded.
+  const biome = resolved ? sequence?.biome ?? "unrecorded" : target?.biome;
+  const missing = !resolved || (!briefing && !noBriefing) ? null : !sequence ? "Terrain and buildings" : !result?.atLaunch ? "Buildings" : null;
   const stored = target ? plunder(withIntel(target, viewer.id, intel)) : null;
   const factionOf = (id: string | null | undefined, plot: LandParcel | undefined) => plot?.effectiveFaction ?? players.find((p) => p.id === id)?.playerFactionId ?? nameOf(id);
   const colors = sideColors(factionOf(battle.attackerId, source), factionOf(battle.defenderId, target));
@@ -132,7 +143,7 @@ function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: Battl
             attacker={{ name: attackerName, role: side === "attacker" ? "Attacker · you" : "Attacker", color: colors.attacker, power: recorded?.attackerPower ?? battle.attackerPower }}
             defender={{ name: defenderName, role: side === "defender" ? "Defender · you" : "Defender", color: colors.defender, power: recorded?.defenderPower ?? battle.defenderPower }}
             travel={travel} beat={sequence ? beat!.kind : null} fortLevels={fortificationLevel(works as LandParcel["improvements"])} outcome={sequence?.outcome ?? null}
-            biome={target?.biome} improvements={works} troops={battle.troopsCommitted}
+            biome={biome} improvements={works} troops={battle.troopsCommitted}
             beatAge={beat ? at - beat.startMs : 0} camera={sequence ? cameraDirectorAt(sequence, at) : null}
           />
         </div>
@@ -217,6 +228,7 @@ function Theatre({ battle, viewer, players, parcels, onClose, onCounter }: Battl
 
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-border/40 px-3 py-1.5">
         {resolved && !result && <p className={noBriefing ? "text-amber-300" : "text-muted-foreground"}>{noBriefing ? `The record of this battle is not available. ${battle.outcome === "attacker_wins" ? "The attacker won." : battle.outcome === "defender_wins" ? "The defender held." : ""}` : "Fetching the record…"}</p>}
+        {missing && <p className="text-amber-200" data-testid="battle-unrecorded">{`${missing} at the time of this battle were not recorded.`}</p>}
         {!resolved && <p className="text-muted-foreground">Battle underway. The stage shows only the clock.</p>}
         {sequence && beat && <p className="font-display text-sm uppercase tracking-[0.15em]" aria-live="polite">{beat.caption}</p>}
         {sequence && (

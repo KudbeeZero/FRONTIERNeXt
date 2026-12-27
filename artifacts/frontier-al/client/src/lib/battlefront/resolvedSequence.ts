@@ -17,7 +17,7 @@ export function resolvedSequence(
   if (result?.sequence) return result.sequence;
   if (!replay) return null;
   return buildSequenceFromReplay(
-    { ...replay, battleId: battle.id, attackerName: replay.attackerName ?? names.attacker, defenderName: replay.defenderName ?? names.defender, biome: replay.biome ?? target?.biome },
+    { ...replay, battleId: battle.id, attackerName: replay.attackerName ?? names.attacker, defenderName: replay.defenderName ?? names.defender, biome: replay.biome ?? "unrecorded" },
     {
       troopsCommitted: battle.troopsCommitted,
       hasCommander: !!battle.commanderId,

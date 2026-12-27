@@ -183,7 +183,7 @@ export function BattleStage({ attacker, defender, travel, beat, fortLevels, outc
 export function StageLabels({ attacker, defender, fortLevels, biome = "plains", beat, outcome }: Pick<BattleStageProps, "attacker" | "defender" | "fortLevels" | "biome" | "beat" | "outcome">) {
   const done = beat === "resolve" || beat === "aftermath";
   const plate = (side: BattleStageProps["attacker"], faded: boolean) => (
-    <div className={`rounded border-l-4 bg-slate-950/80 px-3 py-1 ${faded ? "opacity-50" : ""}`} style={{ borderColor: side.color }}>
+    <div className={`rounded border-l-4 bg-slate-950/80 px-3 py-1 ${faded ? "opacity-75" : ""}`} style={{ borderColor: side.color }}>
       {side.role && <p className="font-mono text-[10px] uppercase tracking-widest text-slate-300">{side.role}</p>}
       <p className="font-display text-sm uppercase tracking-wider">{side.name}</p>
       <p className="font-mono text-2xl" style={{ color: side.color }}>{side.power.toFixed(1)}</p>
@@ -194,7 +194,7 @@ export function StageLabels({ attacker, defender, fortLevels, biome = "plains", 
       <div className="absolute left-3 top-3">{plate(attacker, done && outcome === "defender_wins")}</div>
       <div className="absolute right-3 top-3 text-right">{plate(defender, done && outcome === "attacker_wins")}</div>
       {fortLevels > 0 && <p className="absolute right-3 top-[7.25rem] font-mono text-[11px] text-slate-200" data-testid="battle-stage-forts">fortifications L{fortLevels}</p>}
-      <p className="absolute right-3 top-[6.25rem] font-mono text-[11px] uppercase tracking-widest text-slate-200">{biome}</p>
+      <p className="absolute right-3 top-[6.25rem] font-mono text-[11px] uppercase tracking-widest text-slate-200">{biome === "unrecorded" ? "terrain not recorded" : biome}</p>
       {done && outcome && (
         <p className="absolute inset-x-0 top-20 text-center sm:top-5 font-display text-5xl font-bold tracking-[0.3em] drop-shadow-lg motion-safe:animate-in motion-safe:zoom-in-50" style={{ color: outcome === "attacker_wins" ? attacker.color : defender.color }}>
           {outcome === "attacker_wins" ? "BREAKTHROUGH" : "DEFENCE HELD"}

@@ -80,7 +80,7 @@ export function DefenderOrdersView({ orders, now, busy, onBuild, onCollect, onCo
       <div className="rounded border border-border/60 p-2">
         <p className="font-display uppercase tracking-wide">Evacuate the stores</p>
         <p className="text-muted-foreground">At stake: {haul(orders.collect.atStake)}. Collecting empties all your plots' stores: {haul(orders.collect.total)} here.</p>
-        <Button size="sm" className="mt-1" disabled={busy || !orders.collect.useful} onClick={onCollect} data-testid="battle-collect">Collect all stores</Button>
+        <Button size="sm" className="mt-1 text-slate-950" disabled={busy || !orders.collect.useful} onClick={onCollect} data-testid="battle-collect">Collect all stores</Button>
       </div>
       <div className="rounded border border-border/60 p-2">
         <p className="font-display uppercase tracking-wide">Reinforce the works</p>
@@ -106,7 +106,7 @@ export function NextMovesView({ next, now, busy, onBuild, onTarget, onPlanet }: 
         <BuildButtons key="rebuild" options={a.options} busy={busy} onBuild={(type) => onBuild(a.parcelId, type)} />
       ) : (
         <span key={a.id} className="flex items-center gap-1">
-          <Button size="sm" variant={a.blockers.length ? "outline" : "default"} data-blocked={a.blockers.length ? true : undefined} onClick={() => onTarget(a.parcelId)}>{a.id === "raid_again" ? `Raid plot #${a.plotId} again` : `Strike back at plot #${a.plotId}`}</Button>
+          <Button size="sm" className={a.blockers.length ? undefined : "text-slate-950"} variant={a.blockers.length ? "outline" : "default"} data-blocked={a.blockers.length ? true : undefined} onClick={() => onTarget(a.parcelId)}>{a.id === "raid_again" ? `Raid plot #${a.plotId} again` : `Strike back at plot #${a.plotId}`}</Button>
           {a.blockers.length > 0 && <span className="text-amber-300">{why(a.blockers)}{a.readyAt && a.readyAt > now ? ` · in ${span(a.readyAt - now)}` : ""}</span>}
         </span>
       )))}

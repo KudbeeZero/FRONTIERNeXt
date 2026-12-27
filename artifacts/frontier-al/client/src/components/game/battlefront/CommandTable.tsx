@@ -147,6 +147,11 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
   const countdown = useLaunchCountdown(() => {});
   const canLaunch = isLaunchEnabled(state) && !!(officer || personalLead) && !!target && countdown.remaining === null;
   const launch = () => countdown.arm(() => onAttack(troops, cost.iron, cost.fuel, cost.crystal, officer?.commander.id, sourceParcelId ?? undefined));
+  // The card goes, and with it whatever had the focus: hand it to the map.
+  const closeCard = () => {
+    onClearTarget();
+    document.querySelector<HTMLElement>('[data-testid="tactical-map"] canvas')?.focus({ preventScroll: true });
+  };
   // Escape closes the card first. Heard in the capture phase, so the page's "leave the Battlefront" sees it as taken.
   const open = !!target && !theatre && countdown.remaining === null;
   useEffect(() => {
@@ -154,7 +159,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
     const close = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       e.preventDefault();
-      onClearTarget();
+      closeCard();
     };
     window.addEventListener("keydown", close, true);
     return () => window.removeEventListener("keydown", close, true);
@@ -174,7 +179,7 @@ export function CommandTable({ player, allParcels, ownedParcels, selectedParcel,
           <p className="font-display text-base uppercase text-red-300 min-[2200px]:text-xl">Plot #{target.plotId}</p>
           <p className="truncate text-slate-300"><span className="capitalize">{target.biome}</span> · defence {target.defenseLevel ?? "unknown"} · {target.effectiveFaction ?? (target.ownerType === "ai" ? "AI faction" : "a commander")}</p>
         </div>
-        <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Close orders" onClick={onClearTarget} data-testid="command-close"><X className="h-4 w-4" /></Button>
+        <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Close orders" onClick={closeCard} data-testid="command-close"><X className="h-4 w-4" /></Button>
       </div>
 
       <div className="min-h-0 space-y-2 overflow-y-auto p-3">

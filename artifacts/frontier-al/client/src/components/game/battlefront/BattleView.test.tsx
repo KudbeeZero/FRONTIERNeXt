@@ -3,8 +3,9 @@ import TestRenderer, { act } from "react-test-renderer";
 import { BattleView } from "./BattleView";
 
 let drawn: () => void = () => {};
+let lost: () => void = () => {};
 let broken = false;
-vi.mock("./BattleScene3D", () => ({ default: (props: { onDrawn: () => void }) => { if (broken) throw new Error("no context"); drawn = props.onDrawn; return null; } }));
+vi.mock("./BattleScene3D", () => ({ default: (props: { onDrawn: () => void; onLost: () => void }) => { if (broken) throw new Error("no context"); drawn = props.onDrawn; lost = props.onLost; return null; } }));
 vi.mock("@/hooks/usePrefersReducedMotion", () => ({ usePrefersReducedMotion: () => false }));
 
 const side = { name: "Ada", color: "#22d3ee", power: 62 };
@@ -58,5 +59,15 @@ describe("a 3D scene that is slow or fails", () => {
     expect(note(root)[0]).toMatch(/could not/i);
     expect(onReady).toHaveBeenCalled();
     vi.restoreAllMocks();
+  });
+});
+
+describe("a graphics context lost part way", () => {
+  it("gives way to the flat scene and says so, instead of leaving the stage blank", async () => {
+    withWebgl();
+    const root = await render(() => {});
+    await act(async () => { drawn(); });
+    await act(async () => { lost(); });
+    expect(note(root)).toEqual(["The 3D view stopped: showing the flat one."]);
   });
 });

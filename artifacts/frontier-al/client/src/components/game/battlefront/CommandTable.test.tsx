@@ -84,3 +84,17 @@ describe("the panel beside an open card", () => {
     for (const said of ["Plot #", "Held by", "forest", "Defence level", "Influence", "Distance"]) expect(intel).not.toContain(said);
   });
 });
+
+describe("focus when the card closes", () => {
+  const shut = async (how: "escape" | "button") => {
+    const canvas = { focus: vi.fn() };
+    const { root } = await render();
+    vi.stubGlobal("document", { querySelector: (q: string) => (q.includes("canvas") ? canvas : null) });
+    await act(async () => { if (how === "escape") press(); else root.root.findAll((n) => n.props["data-testid"] === "command-close")[0].props.onClick(); });
+    return canvas;
+  };
+  it("goes back to the map, by Escape or the close button", async () => {
+    expect((await shut("escape")).focus).toHaveBeenCalled();
+    expect((await shut("button")).focus).toHaveBeenCalled();
+  });
+});

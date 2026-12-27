@@ -14,6 +14,11 @@ describe("replaying an old battle", () => {
   it("does not show works built since", () => {
     expect(resolvedSequence(battle, replay, null, names, fortifiedSince)).toEqual(resolvedSequence(battle, replay, null, names, bare));
   });
+  it("says the terrain is unrecorded rather than showing the plot's present one", () => {
+    const sequence = resolvedSequence(battle, replay, null, names, fortifiedSince)!;
+    expect(sequence.biome).toBe("unrecorded");
+    expect(JSON.stringify(sequence.beats)).not.toContain("forest");
+  });
   it("plays the server's recorded sequence when there is one", () => {
     const sequence = { beats: [] };
     expect(resolvedSequence(battle, replay, { sequence } as unknown as BattleResult, names, fortifiedSince)).toBe(sequence);

@@ -36,7 +36,7 @@ export function BattleView({ onReady, ...props }: BattleStageProps & { onReady?:
   const flat = <BattleStage {...props} />;
   const plain = still || !webgl;
   const [drawn, setDrawn] = useState(false);
-  const [gaveUp, setGaveUp] = useState<"slow" | "failed" | null>(null);
+  const [gaveUp, setGaveUp] = useState<"slow" | "failed" | "lost" | null>(null);
   useEffect(() => { if (plain || gaveUp) onReady?.(); }, [plain, gaveUp]);
   useEffect(() => {
     if (plain || drawn) return;
@@ -44,10 +44,10 @@ export function BattleView({ onReady, ...props }: BattleStageProps & { onReady?:
     return () => clearTimeout(t);
   }, [plain, drawn]);
   if (plain) return flat;
-  const instead = (why: "slow" | "failed") => (
+  const instead = (why: "slow" | "failed" | "lost") => (
     <div className="relative h-full w-full">
       {flat}
-      <p className="pointer-events-none absolute inset-x-0 top-1 text-center text-[11px] text-amber-200" role="status" data-testid="battle-flat-note">{why === "slow" ? "The 3D view is slow to load: showing the flat one." : "The 3D view could not start: showing the flat one."}</p>
+      <p className="pointer-events-none absolute inset-x-0 top-1 text-center text-[11px] text-amber-200" role="status" data-testid="battle-flat-note">The 3D view {{ slow: "is slow to load", failed: "could not start", lost: "stopped" }[why]}: showing the flat one.</p>
     </div>
   );
   if (gaveUp) return instead(gaveUp);
@@ -58,7 +58,7 @@ export function BattleView({ onReady, ...props }: BattleStageProps & { onReady?:
     <Fallback onFail={() => setGaveUp("failed")}>
       <Suspense fallback={waiting}>
         <div className="relative h-full w-full overflow-hidden rounded" role="img" aria-label={`${props.attacker.name} against ${props.defender.name}`} data-testid="battle-stage" data-beat={props.beat ?? "underway"} data-ready={drawn || undefined}>
-          <BattleScene3D {...props} onDrawn={() => { setDrawn(true); onReady?.(); }} />
+          <BattleScene3D {...props} onLost={() => setGaveUp("lost")} onDrawn={() => { setDrawn(true); onReady?.(); }} />
           <StageLabels {...props} />
           {!drawn && line}
         </div>

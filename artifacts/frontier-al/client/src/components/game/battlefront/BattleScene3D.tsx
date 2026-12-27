@@ -3,7 +3,7 @@
  * It shows nothing the server did not report: craft are never shot down, because the rules have no losses.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { BASE_X, STAGING_X, blastAt, craftPosition, shotFor } from "@/lib/battlefront/shots";
 import { BIOME_RGB } from "@/lib/battlefront/terrain";
@@ -330,13 +330,20 @@ function Director({ live }: { live: Live }) {
 }
 
 /** Reports once a frame has actually been rendered: the callback of the second frame runs after the first render. */
-function Drawn({ onDrawn }: { onDrawn?: () => void }) {
+function Drawn({ onDrawn, onLost }: { onDrawn?: () => void; onLost?: () => void }) {
   const frames = useRef(0);
+  // A lost graphics context leaves a blank canvas. Unheard once the scene is put away, which loses it on purpose.
+  const canvas = useThree((s) => s.gl.domElement);
+  useEffect(() => {
+    if (!onLost) return;
+    canvas.addEventListener("webglcontextlost", onLost);
+    return () => canvas.removeEventListener("webglcontextlost", onLost);
+  }, [canvas, onLost]);
   useFrame(() => { if (++frames.current === 2) onDrawn?.(); });
   return null;
 }
 
-export default function BattleScene3D(props: BattleStageProps & { onDrawn?: () => void }) {
+export default function BattleScene3D(props: BattleStageProps & { onDrawn?: () => void; onLost?: () => void }) {
   const { attacker, defender, biome = "plains", improvements, troops = 1, outcome, beat } = props;
   const done = beat === "resolve" || beat === "aftermath";
   const live = useRef({ ...props, lost: false, held: false });
@@ -365,7 +372,7 @@ export default function BattleScene3D(props: BattleStageProps & { onDrawn?: () =
       <Craft live={live} color={attacker.color} troops={troops} />
       <Effects live={live} />
       <Director live={live} />
-      <Drawn onDrawn={props.onDrawn} />
+      <Drawn onDrawn={props.onDrawn} onLost={props.onLost} />
     </Canvas>
   );
 }
