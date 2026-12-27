@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampView, hitTest, panBy, project, zoomBy, type MapView, keyAction, homeRadius, plotPx, reachFor, zoomAt } from "./projection";
+import { clampView, hitTest, panBy, project, zoomBy, type MapView, keyAction, homeRadius, plotPx, reachFor, zoomAt, cellOutline, needsRecentre, cardLeft } from "./projection";
 
 const view: MapView = { lat: 0, lng: 0, radius: 1000 };
 const size = { w: 800, h: 600 };
@@ -48,14 +48,13 @@ describe("the map by keyboard", () => {
 
 describe("the map on a big screen", () => {
   it("starts closer in, so plots are not specks, and never further out than before", () => {
-    expect(homeRadius({ w: 800, h: 800 })).toBe(1_600);
-    expect(homeRadius({ w: 1630, h: 1330 })).toBeGreaterThan(2_500);
-    expect(plotPx(homeRadius({ w: 1630, h: 1330 }))).toBeGreaterThan(60);
+    expect(plotPx(homeRadius({ w: 800, h: 794 }))).toBeCloseTo(41, 0);
+    expect(plotPx(homeRadius({ w: 1630, h: 1333 }))).toBeGreaterThan(65);
   });
   it("accepts a click anywhere on a plot, not only near its centre", () => {
     expect(reachFor(500)).toBe(14);
     expect(reachFor(2_800)).toBeGreaterThan(30);
-    expect(reachFor(6_000)).toBeLessThanOrEqual(60);
+    expect(reachFor(6_000)).toBeCloseTo(plotPx(6_000) * 0.62);
   });
   it("zooms about the pointer: the ground under it stays put", () => {
     const view = { lat: 10, lng: 20, radius: 2_000 }, size = { w: 1_600, h: 1_200 };
@@ -66,5 +65,33 @@ describe("the map on a big screen", () => {
   it("does not drift when already as close as it goes", () => {
     const view = { lat: 10, lng: 20, radius: 6_000 };
     expect(zoomAt(view, 1.5, 0, 0, { w: 800, h: 600 })).toEqual(view);
+  });
+});
+
+describe("the chosen plot", () => {
+  it("is outlined as its own tile: the ground nearer to it than to any neighbour", () => {
+    const outline = cellOutline({ x: 100, y: 100 }, [{ x: 140, y: 100 }, { x: 60, y: 100 }, { x: 100, y: 140 }, { x: 100, y: 60 }], 200);
+    expect(outline).toHaveLength(4);
+    for (const p of outline) expect([Math.abs(p.x - 100), Math.abs(p.y - 100)]).toEqual([20, 20]);
+  });
+  it("moves the view only when the plot is off screen or near the edge", () => {
+    const size = { w: 1_000, h: 800 };
+    expect(needsRecentre({ x: 500, y: 400 }, size)).toBe(false);
+    expect(needsRecentre({ x: 200, y: 200 }, size)).toBe(false);
+    expect(needsRecentre({ x: 40, y: 400 }, size)).toBe(true);
+    expect(needsRecentre(null, size)).toBe(true);
+  });
+});
+
+describe("where the card goes", () => {
+  const size = { w: 1_000, h: 800 };
+  it("opens away from the launch plot, so it does not hide it", () => {
+    expect(cardLeft(500, 40, 256, size, 600)).toBe(500 - 40 - 256);
+    expect(cardLeft(500, 40, 256, size, 400)).toBe(540);
+    expect(cardLeft(500, 40, 256, size, null)).toBe(540);
+  });
+  it("stays on the map when the preferred side has no room", () => {
+    expect(cardLeft(100, 40, 256, size, 200)).toBe(140);
+    expect(cardLeft(900, 40, 256, size, 100)).toBe(900 - 40 - 256);
   });
 });

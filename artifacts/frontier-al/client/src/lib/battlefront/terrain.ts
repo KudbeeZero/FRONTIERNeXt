@@ -201,6 +201,8 @@ export function renderPlanet(texture: Texture, view: MapView, size: Size, exact:
 
 /** Rows done per step: small enough that one step is a few milliseconds. */
 const BAND = 8;
+/** From this planet radius on screen, plots are wide enough (about 20 px) for an edge between every pair. */
+const EDGED_RADIUS = 820;
 
 /** The same picture a band of rows at a time: call until it returns true. */
 export function planetPainter(texture: Texture, view: MapView, { w, h }: Size, exact: boolean, out: Uint8ClampedArray, line = 2): () => boolean {
@@ -256,7 +258,12 @@ export function planetPainter(texture: Texture, view: MapView, { w, h }: Size, e
   const borders = (from: number, to: number) => { for (let y = from; y < to; y++) {
     for (let x = 0; x < w; x++) {
       const at = y * w + x, i = under![at];
-      if (i < 0 || !owner![at]) continue;
+      if (i < 0) continue;
+      // A faint line where one tile meets the next, so ground of one kind still reads as separate plots.
+      if (radius >= EDGED_RADIUS && ((x + 1 < w && under![at + 1] >= 0 && under![at + 1] !== i) || (y + 1 < h && under![at + w] >= 0 && under![at + w] !== i))) {
+        for (let n = 0; n < 3; n++) out[at * 4 + n] = out[at * 4 + n] * 0.7 + 90 * fall![at] * 0.3 + 14;
+      }
+      if (!owner![at]) continue;
       const mine = owner![at];
       const edge = (x + line < w && under![at + line] >= 0 && owner![at + line] !== mine)
         || (x >= line && under![at - line] >= 0 && owner![at - line] !== mine)

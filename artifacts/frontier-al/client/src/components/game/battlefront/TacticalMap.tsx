@@ -1,7 +1,7 @@
 /** The command table's map: the real plots, seen from above. Drag to pan, wheel to zoom, click to select. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { factionColor } from "@/lib/battle/factionColor";
-import { hitTest, homeRadius, keyAction, panBy, plotPx, project, reachFor, zoomAt, zoomBy, type MapView, type Size } from "@/lib/battlefront/projection";
+import { cardLeft, cellOutline, hitTest, homeRadius, keyAction, needsRecentre, panBy, plotPx, project, reachFor, zoomAt, zoomBy, type MapView, type Size } from "@/lib/battlefront/projection";
 import { planetPainter, territoryBaker, type Texture } from "@/lib/battlefront/terrain";
 import type { Battle, LandParcel } from "@shared/schema";
 
@@ -23,6 +23,14 @@ export const markOf = (p: LandParcel, playerId: string) => (p.ownerId === player
 /** A ring that reads on any ground: dark underneath, colour on top. */
 function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, width: number) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(2,6,23,0.85)"; ctx.lineWidth = width + 3; ctx.stroke();
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+}
+
+/** A tile's edge that reads on any ground. */
+function trace(ctx: CanvasRenderingContext2D, shape: { x: number; y: number }[], color: string, width: number) {
+  ctx.beginPath(); shape.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+  ctx.lineJoin = "round";
   ctx.strokeStyle = "rgba(2,6,23,0.85)"; ctx.lineWidth = width + 3; ctx.stroke();
   ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
 }
@@ -52,6 +60,9 @@ function planetLayer(texture: Texture, view: MapView, size: Size, scale: number,
 
 /** Painting longer than this in one go would be felt as a stall. */
 const SLICE_MS = 12;
+
+/** Where the player left the map: a battle takes its place, and it comes back as it was. */
+let leftAt: MapView | null = null;
 
 /** The last chart made: coming back to the map, or a refresh with the same holdings, costs nothing. */
 let charted: { key: string; texture: Texture } | null = null;
@@ -96,7 +107,9 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
   const target = parcels.find((p) => p.id === targetId) ?? null;
   const home = target ?? parcels.find((p) => p.ownerId === playerId) ?? parcels[0];
-  const [view, setView] = useState<MapView>({ lat: home?.lat ?? 0, lng: home?.lng ?? 0, radius: 1_600 });
+  const [view, setView] = useState<MapView>(() => leftAt ?? { lat: home?.lat ?? 0, lng: home?.lng ?? 0, radius: 1_600 });
+  useEffect(() => { if (sized.current) leftAt = view; }, [view]);
+  const sized = useRef(leftAt !== null);
   const [hover, setHover] = useState<{ x: number; y: number; parcel: LandParcel } | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [keys, setKeys] = useState(false);
@@ -128,11 +141,12 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
   const planet = sharp && sharp.texture === texture && sharp.view === view && sharp.size === size ? sharp.layer : coarse;
 
   // The starting zoom follows the size of the map, once it is known.
-  const sized = useRef(false);
   useEffect(() => { if (size.w && !sized.current) { sized.current = true; setView((v) => ({ ...v, radius: homeRadius(size) })); } }, [size]);
 
   // A target chosen elsewhere is brought into view.
-  useEffect(() => { if (target) setView((v) => ({ ...v, lat: target.lat, lng: target.lng })); }, [targetId]);
+  useEffect(() => {
+    if (target && size.w && needsRecentre(project(target.lat, target.lng, view, size), size)) setView((v) => ({ ...v, lat: target.lat, lng: target.lng }));
+  }, [targetId, size.w > 0]);
 
   useEffect(() => {
     const el = canvas.current!;
@@ -147,6 +161,23 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
     el.addEventListener("wheel", wheel, { passive: false });
     return () => { observer.disconnect(); el.removeEventListener("wheel", wheel); };
   }, []);
+
+  // The tiles of the plots being talked about, worked out once per view rather than every frame.
+  const tiles = useMemo(() => {
+    const wide = plotPx(view.radius);
+    const tile = (parcel: LandParcel | null | undefined) => {
+      const at = parcel && size.w ? project(parcel.lat, parcel.lng, view, size) : null;
+      if (!at || wide < 14) return null;
+      const near: { x: number; y: number }[] = [];
+      for (const other of parcels) {
+        if (other.id === parcel!.id) continue;
+        const p = project(other.lat, other.lng, view, size);
+        if (p && Math.abs(p.x - at.x) < wide * 2 && Math.abs(p.y - at.y) < wide * 2) near.push(p);
+      }
+      return cellOutline(at, near, wide);
+    };
+    return { target: tile(target), origin: tile(parcels.find((p) => p.id === originId)), hover: tile(hover?.parcel) };
+  }, [parcels, target, originId, hover?.parcel, view, size]);
 
   const still = useMemo(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
   const ratio = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
@@ -173,6 +204,11 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
         ctx.fillStyle = "rgba(2,6,23,0.88)"; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = color; ctx.font = `bold ${Math.round(r * 1.35)}px ui-monospace, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText(markOf(parcel, playerId), p.x, p.y + 0.5);
+        if (plotPx(view.radius) >= 44) {
+          ctx.font = "11px ui-monospace, monospace";
+          ctx.strokeStyle = "rgba(2,6,23,0.9)"; ctx.lineWidth = 3; ctx.strokeText(`#${parcel.plotId}`, p.x, p.y + r + 8);
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(`#${parcel.plotId}`, p.x, p.y + r + 8);
+        }
         continue;
       }
       const side = parcel.ownerId ? dot * 1.6 : dot * 0.7;
@@ -225,9 +261,9 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
       if (o && a) { ctx.setLineDash([3, 7]); ctx.strokeStyle = "rgba(34,211,238,0.7)"; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(a.x, a.y); ctx.stroke(); ctx.setLineDash([]); }
       // The chosen plots are ringed at their own size and named.
       const r = Math.max(16, plotPx(view.radius) * 0.55);
-      if (o) { ring(ctx, o.x, o.y, r, MINE, 2.5); chip(ctx, o.x, o.y - r - 12, "LAUNCH", MINE); }
+      if (o) { if (tiles.origin) trace(ctx, tiles.origin, MINE, 2.5); else ring(ctx, o.x, o.y, r, MINE, 2.5); chip(ctx, o.x, o.y - r - 12, "LAUNCH", MINE); }
       if (a) {
-        ring(ctx, a.x, a.y, r, "#f87171", 3.5);
+        if (tiles.target) trace(ctx, tiles.target, "#f87171", 3.5); else ring(ctx, a.x, a.y, r, "#f87171", 3.5);
         ctx.strokeStyle = "#f87171"; ctx.lineWidth = 3; ctx.beginPath();
         for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(a.x + x * (r - 5), a.y + y * (r - 5)); ctx.lineTo(a.x + x * (r + 8), a.y + y * (r + 8)); }
         ctx.stroke();
@@ -235,7 +271,7 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
       }
       // What the pointer is over, and the middle of the view when the keyboard is in use.
       const h = hover && project(hover.parcel.lat, hover.parcel.lng, view, size);
-      if (h) ring(ctx, h.x, h.y, Math.max(12, plotPx(view.radius) * 0.5), "#f8fafc", 1.5);
+      if (h) { if (tiles.hover) trace(ctx, tiles.hover, "#f8fafc", 1.5); else ring(ctx, h.x, h.y, 12, "#f8fafc", 1.5); }
       if (keys) {
         ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 2; ctx.beginPath();
         for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(size.w / 2 + x * 6, size.h / 2 + y * 6); ctx.lineTo(size.w / 2 + x * 18, size.h / 2 + y * 18); }
@@ -247,7 +283,7 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
     // With motion reduced the markers still have to move with the clock.
     const tick = pending.length && still ? setInterval(draw, 5_000) : undefined;
     return () => { cancelAnimationFrame(frame); clearInterval(tick); };
-  }, [parcels, playerId, target, originId, battles, view, size, now, ground, hover, keys]);
+  }, [parcels, playerId, target, originId, battles, view, size, now, ground, hover, keys, tiles]);
 
   const owed = useRef({ x: 0, y: 0, frame: 0 });
   const pan = (dx: number, dy: number) => {
@@ -282,9 +318,12 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
   const reach = Math.max(16, plotPx(view.radius) * 0.55) + 16;
   const wide = typeof window !== "undefined" && window.innerWidth >= 2200 ? 320 : 256;
 
+  const launchPlot = parcels.find((p) => p.id === originId && p.id !== callout?.parcelId);
+  const launchAt = launchPlot ? project(launchPlot.lat, launchPlot.lng, view, size) : null;
+
   const at = (e: React.PointerEvent) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   return (
-    <div className="relative h-full w-full overflow-hidden" data-testid="tactical-map">
+    <div className="relative h-full w-full overflow-hidden" data-testid="tactical-map" data-view={`${view.lat},${view.lng},${view.radius}`} data-target-x={beside?.x} data-target-y={beside?.y}>
       <canvas
         ref={canvas}
         aria-label="Tactical map. Drag or use the arrow keys to pan, scroll or plus and minus to zoom, click or press Enter to select a plot."
@@ -313,7 +352,7 @@ export function TacticalMap({ parcels, playerId, targetId, originId, battles, no
       {!texture && <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center font-display uppercase tracking-[0.2em] text-cyan-200/80" role="status" data-testid="map-charting">Charting the planet…</p>}
       {note && <p className="pointer-events-none absolute left-1/2 top-10 -translate-x-1/2 rounded border border-border bg-slate-950/95 px-3 py-1 text-xs" role="status" data-testid="map-note">{note}</p>}
       {beside && (
-        <div className="absolute" style={{ left: beside.x + reach + wide > size.w ? beside.x - reach - wide : beside.x + reach, top: Math.min(Math.max(beside.y - 90, 36), Math.max(36, size.h - 250)) }}>
+        <div className="absolute" style={{ left: cardLeft(beside.x, reach, wide, size, launchAt?.x ?? null), top: Math.min(Math.max(beside.y - 90, 36), Math.max(36, size.h - 250)) }}>
           {callout!.node}
         </div>
       )}
