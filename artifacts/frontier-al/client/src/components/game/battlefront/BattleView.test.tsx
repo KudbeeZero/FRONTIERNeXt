@@ -16,6 +16,7 @@ const render = async (onReady: () => void) => {
   return root;
 };
 const loading = (root: TestRenderer.ReactTestRenderer) => root.root.findAll((n) => n.props["data-testid"] === "battle-loading").length;
+const ready = (root: TestRenderer.ReactTestRenderer) => root.root.findAll((n) => typeof n.type === "string" && n.props["data-testid"] === "battle-stage")[0]?.props["data-ready"];
 const withWebgl = () => vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ getExtension: () => null }) }) });
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); broken = false; });
@@ -27,7 +28,9 @@ describe("the battlefield before its first frame", () => {
     const onReady = vi.fn(), root = await render(onReady);
     expect(loading(root)).toBe(1);
     expect(onReady).not.toHaveBeenCalled();
+    expect(ready(root)).toBeUndefined();
     await act(async () => drawn());
+    expect(ready(root)).toBe(true);
     expect(loading(root)).toBe(0);
     expect(onReady).toHaveBeenCalled();
   });
