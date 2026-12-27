@@ -178,6 +178,9 @@ describe.skipIf(!BASE)("the Battlefront, for each side of a real battle", () => 
     expect(mine.phase).toBe("resolved");
     expect(mine.result).toMatchObject({ outcome: "attacker_wins", spoils: { iron: 150, fuel: 90, crystal: 30 }, influenceDamage: 14, ownerChanged: false, atLaunch: { defenceLevel: 1, improvements: [] } });
     expect(theirs.result).toEqual(mine.result);
+    // Anyone signed in may read a finished battle, so it carries neither plot's stores.
+    const bystander = await view(await player("Cole"), id);
+    expect(JSON.stringify([mine, theirs, bystander])).not.toMatch(/ironStored|fuelStored|crystalStored|ascendAccumulated/);
     // The scene plays the record: no fortress, which was built after the launch, and no change of owner.
     const caption = Object.fromEntries(mine.result!.sequence.beats.map((x) => [x.kind, x.caption]));
     expect(caption).toMatchObject({

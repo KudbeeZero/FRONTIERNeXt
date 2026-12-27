@@ -360,8 +360,9 @@ export function buildBattleSequence(input: BattleSequenceInput): BattleSequence 
     battleId: input.battleId,
     durationMs: cursor,
     beats,
-    source: input.source,
-    target: input.target,
+    // Callers pass whole plot records; only the coordinates may leave: a sequence is sent to any viewer.
+    source: { lat: input.source.lat, lng: input.source.lng },
+    target: { lat: input.target.lat, lng: input.target.lng },
     arcRadians,
     plotId: input.plotId,
     biome: input.biome,
