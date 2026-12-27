@@ -73,7 +73,7 @@ import { buildReplayLog } from "../engine/battle/replayLog.js";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { CRYSTAL_POWER_FACTOR } from "../engine/battle/tuning.js";
-import { SUB_PARCEL_FACILITY_COSTS, SUB_PARCEL_DEFENSE_COSTS, getBiomeUpgradeMultiplier, RARE_MINERAL_DROP_RATES, RARE_MINERAL_VAULT_CAP, isImprovementAllowedForArchetype } from "@shared/schema";
+import { SUB_PARCEL_FACILITY_COSTS, SUB_PARCEL_DEFENSE_COSTS, getBiomeUpgradeMultiplier, RARE_MINERAL_DROP_RATES, RARE_MINERAL_VAULT_CAP, isImprovementAllowedForArchetype, assignArchetypeSchema } from "@shared/schema";
 import type { RareMineralType } from "@shared/schema";
 import { resolveParcelFaction, type FactionOwnerLike } from "@shared/factionIdentity";
 import { sphereDistance } from "../sphereUtils";
@@ -2898,6 +2898,10 @@ export class DbStorage implements IStorage {
     energyAlignment?: EnergyAlignment
   ): Promise<{ subParcel: SubParcel; factionBonus: number; error?: string }> {
     await this.initialize();
+    // Only what the game knows may be stored: an unknown value makes later builds on the sub-parcel fail.
+    if (!assignArchetypeSchema.safeParse({ archetype, archetypeLevel, energyAlignment }).success) {
+      return { subParcel: null as any, factionBonus: 0, error: "Unsupported archetype, level (1-3) or energy alignment" };
+    }
     return this.db.transaction(async (tx) => {
       const [[spRow], [playerRow]] = await Promise.all([
         tx.select().from(subParcelsTable).where(eq(subParcelsTable.id, subParcelId)),
