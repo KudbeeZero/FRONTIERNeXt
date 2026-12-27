@@ -6,7 +6,7 @@ import { battleReplays, battles, parcels, players } from "../db-schema";
 export async function battleHistory(input: { limit: number; offset: number; outcome?: string; player?: string }) {
   const { limit, offset, outcome } = input;
   const resolved = await db.select({
-    battle: battles, plotId: parcels.plotId, biome: parcels.biome, attackerName: players.name,
+    battle: battles, plotId: parcels.plotId, biome: battleReplays.biome, biomeNow: parcels.biome, attackerName: players.name,
     iron: battleReplays.pillagedIron, fuel: battleReplays.pillagedFuel, crystal: battleReplays.pillagedCrystal,
   }).from(battles)
     .leftJoin(battleReplays, eq(battleReplays.battleId, battles.id))
@@ -24,7 +24,8 @@ export async function battleHistory(input: { limit: number; offset: number; outc
     attackerName: r.attackerName ?? "Unknown",
     defenderName: (b.defenderId && nameById.get(b.defenderId)) || "Unclaimed",
     plotId: r.plotId ?? 0,
-    biome: r.biome ?? "plains",
+    // Without a lasting record only the plot's present terrain is known.
+    biome: r.biome ?? r.biomeNow ?? "plains",
     outcome: b.outcome,
     attackerPower: b.attackerPower,
     defenderPower: b.defenderPower,

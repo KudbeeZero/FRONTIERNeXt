@@ -62,6 +62,21 @@ describe.skipIf(!BASE)("the Battlefront, for each side of a real battle", () => 
     const r = await fetch(origin + path, { headers: viewer ? { authorization: `Bearer ${sign({ address: viewer, playerId: viewer })}` } : {} });
     return { status: r.status, body: (await r.json()) as T };
   };
+  it("records the ground a battle was fought on, not what the plot became", async () => {
+    const [a, b] = [await player("Grounder"), await player("Shaper")];
+    const [from, target] = [await land(a), await land(b, { ironStored: 500 })];
+    const { battleHistory } = await import("./history");
+    const launched = await storage.deployAttack({ attackerId: a, targetParcelId: target, sourceParcelId: from, troopsCommitted: 4, resourcesBurned: { iron: 120, fuel: 80 } });
+    const become = (biome: string) => pool.query("UPDATE parcels SET biome = $2 WHERE id = $1", [target, biome]);
+    await become("volcanic"); // terraformed while the battle runs
+    await settle(launched.id);
+    await become("desert"); // and again afterwards
+    const seen = (await view(a, launched.id)).result!;
+    expect(seen.sequence!.biome).toBe("forest");
+    expect(seen.log.join(" ")).not.toMatch(/volcanic|desert/i);
+    expect((await battleHistory({ limit: 50, offset: 0 })).battles.find((x) => x.id === launched.id)?.biome).toBe("forest");
+    await pool.query("DELETE FROM parcels WHERE id = ANY($1)", [[from, target]]);
+  }, 60_000);
   it("lists a player only plots they could raid, never their own", async () => {
     const [a, b] = [await player("Lister"), await player("Listed")];
     const [mine, theirs] = [await land(a, { ironStored: 900 }), await land(b, { ironStored: 800 })];

@@ -2389,8 +2389,9 @@ export class DbStorage implements IStorage {
 
         // ── Save replay to Redis (fire-and-forget, 24-hour TTL) ──────────
         const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillaged;
-        // The power was worked out from the defences at launch; a turret built since did not take part.
+        // The power was worked out from the defences and terrain at launch; what was built or terraformed since took no part.
         const atLaunch = (battleRow.battleSnapshot as BattleSnapshot | null)?.profile?.targetDefense;
+        const foughtOn = atLaunch?.biome ?? targetRow.biome;
         const replayRecord: BattleReplayRecord = {
           battleId:       battleRow.id,
           attackerName:   attackerRow.name,
@@ -2400,7 +2401,7 @@ export class DbStorage implements IStorage {
           randFactor,
           outcome:        outcome as "attacker_wins" | "defender_wins",
           plotId:         targetRow.plotId,
-          biome:          targetRow.biome,
+          biome:          foughtOn,
           pillagedIron,
           pillagedFuel,
           pillagedCrystal,
@@ -2418,7 +2419,7 @@ export class DbStorage implements IStorage {
             attackerPowerSnapshot: battleRow.attackerPower,
             defenderPower:         battleRow.defenderPower,
             defenseLevel:          atLaunch?.defenseLevel ?? targetRow.defenseLevel,
-            biome:                 targetRow.biome,
+            biome:                 foughtOn,
             improvements:          (atLaunch?.improvements ?? targetRow.improvements ?? []) as { type: string; level: number }[],
             plotId:                targetRow.plotId,
             attackerWins,
