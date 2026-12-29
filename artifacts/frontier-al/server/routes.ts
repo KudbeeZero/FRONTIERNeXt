@@ -47,6 +47,7 @@ import { recordWaitlistSignup } from "./waitlistStore";
 import { getAscendAsaId, getOrCreateAscendAsa, isAddressOptedIn, setAscendAsaId, batchedTransferAscendAsa, clawbackAscendAsa } from "./services/chain/asa";
 import { enqueueAscendTransfer } from "./services/chain/transferQueue";
 import { getAdminAddress, getAdminBalance, getAlgodClient, lookupAssetParams } from "./services/chain/client";
+import { chainIdentity } from "./services/chain/identity";
 import { mintLandNft, transferLandNft, attemptDelivery } from "./services/chain/land";
 import { enqueuePlotMintRetry } from "./services/chain/mintRetryQueue";
 import { recordUpgradeOnChain } from "./services/chain/upgrades";
@@ -705,6 +706,8 @@ export async function registerRoutes(
         ascendAsaId: asaId,
         adminAddress, // payment target — clients need this; it is public on-chain anyway
         network,
+        // The chain itself. The client signs nothing that is not for this chain (null: not known, so it signs nothing).
+        chain: await chainIdentity(),
         forceNewAsaEnabled: forceNew,
         factionIdentities: factionAsaIds,
         // TestNet testing toggle: when true the client skips the ALGO payment for

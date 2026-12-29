@@ -10,6 +10,7 @@ const dbg = (...args: unknown[]): void => { if (DEBUG) console.log(...args); };
 // Replace with:             network: ALGORAND_NETWORK
 import { resolveApiUrl } from "@/lib/queryClient";
 import { localTestSigner } from "@/lib/devSigner";
+import { assertServerNetwork } from "@/lib/networkGuard";
 import algosdk from "algosdk";
 
 // Override with VITE_ALGOD_URL / VITE_INDEXER_URL at build time to switch networks.
@@ -50,8 +51,17 @@ export function hasRegisteredSigner(): boolean {
   return _registeredSigner !== null;
 }
 
-/** The connected wallet; failing that, the local test player's signer. */
-const currentSigner = (): SignerFn | null => _registeredSigner ?? localTestSigner();
+/**
+ * The connected wallet; failing that, the local test player's signer. The only way to a signature in this
+ * file, so the network check inside it covers every transaction.
+ */
+function currentSigner(): SignerFn | null {
+  const signer = _registeredSigner ?? localTestSigner();
+  return signer && (async (txns) => {
+    await assertServerNetwork(txns);
+    return signer(txns);
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Wallet-sign serialization queue.
