@@ -9,8 +9,8 @@ interface Props {
   onSelect: (selection: Selection) => void;
 }
 
-export function Frame({ children, view = "runs" }: { children: React.ReactNode; view?: "runs" | "performance" }) {
-  const tab = (name: "runs" | "performance", href: string, label: string) => (
+export function Frame({ children, view = "runs" }: { children: React.ReactNode; view?: "runs" | "performance" | "sandbox" }) {
+  const tab = (name: "runs" | "performance" | "sandbox", href: string, label: string) => (
     <a href={href} aria-current={view === name ? "page" : undefined} className={`rounded border px-3 py-1.5 ${view === name ? "border-sky-400 bg-sky-500/20" : "border-border"}`}>{label}</a>
   );
   return (
@@ -21,10 +21,11 @@ export function Frame({ children, view = "runs" }: { children: React.ReactNode; 
       <div className="mx-auto max-w-5xl space-y-3 p-3 sm:p-6">
         <header>
           <h1 className="font-display text-lg uppercase tracking-wide sm:text-2xl">Continuum Lab · Territory</h1>
-          <p className="text-sm text-muted-foreground">Local developer page. It shows recorded comparisons only and starts no computation.</p>
+          <p className="text-sm text-muted-foreground">Local developer page. {view === "sandbox" ? "The sandbox drives a separate local program." : "It shows recorded comparisons only and starts no computation."}</p>
           <nav aria-label="Lab views" className="mt-2 flex gap-2 text-sm">
             {tab("runs", "/lab/continuum", "Correctness runs")}
             {tab("performance", "/lab/continuum?view=performance", "Performance")}
+            {tab("sandbox", "/lab/continuum?view=sandbox", "Sandbox")}
           </nav>
         </header>
         {children}
