@@ -46,7 +46,7 @@ Set as Fly **secrets** (never commit). Full descriptions in
 Required to boot:
 
 ```bash
-fly secrets set -a frontiernext \
+fly secrets set -a frontiernext-kudbee \
   DATABASE_URL="postgres://…?sslmode=require" \
   SESSION_SECRET="$(openssl rand -hex 32)" \
   PUBLIC_BASE_URL="https://api.frontierprotocol.app" \
@@ -57,7 +57,7 @@ fly secrets set -a frontiernext \
 Strongly recommended for production:
 
 ```bash
-fly secrets set -a frontiernext \
+fly secrets set -a frontiernext-kudbee \
   ADMIN_KEY="$(openssl rand -hex 32)" \
   CLIENT_ORIGIN="https://frontierprotocol.app"
   # add UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN ONLY if you run >1 machine
@@ -120,13 +120,13 @@ fly launch --no-deploy --name frontiernext --region ord
 #    (or validate the image only: fly deploy --build-only)
 
 # 2. Set secrets (see above).
-fly secrets set KEY=value -a frontiernext
+fly secrets set KEY=value -a frontiernext-kudbee
 
 # 3. Deploy.
-fly deploy -a frontiernext
+fly deploy -a frontiernext-kudbee
 
 # 4. Issue the TLS cert for the API hostname.
-fly certs add api.frontierprotocol.app -a frontiernext
+fly certs add api.frontierprotocol.app -a frontiernext-kudbee
 ```
 
 ## Cloudflare DNS (after a successful deploy)
@@ -135,8 +135,8 @@ fly certs add api.frontierprotocol.app -a frontiernext
 Fly. After the deploy + `fly certs add`:
 
 1. Point the record at the target Fly gives you (`fly certs show
-   api.frontierprotocol.app -a frontiernext`) — typically a `CNAME` to
-   `frontiernext.fly.dev` (or the A/AAAA it requests).
+   api.frontierprotocol.app -a frontiernext-kudbee`) — typically a `CNAME` to
+   `frontiernext-kudbee.fly.dev` (or the A/AAAA it requests).
 2. Set it **DNS-only (grey cloud)** while Fly issues the certificate. You may
    re-enable the orange proxy afterward if desired, but grey-cloud avoids cert
    issuance problems.
@@ -160,12 +160,12 @@ For deploying without a computer (e.g. from the GitHub mobile app), use the
 **`.github/workflows/fly-deploy.yml`** workflow ("Deploy to Fly"):
 
 1. **Create a Fly deploy token** (once, from any machine with flyctl):
-   `fly tokens create deploy -a frontiernext`
+   `fly tokens create deploy -a frontiernext-kudbee`
 2. **Add it as a repo secret**: GitHub → Settings → Secrets and variables →
    Actions → New repository secret → name `FLY_API_TOKEN`, paste the token.
 3. **Run it**: Actions tab → "Deploy to Fly" → **Run workflow**. It builds the
    Dockerfile on Fly's remote builder (`flyctl deploy --remote-only`) and ships
-   to `frontiernext.fly.dev`.
+   to `frontiernext-kudbee.fly.dev`.
 
 The workflow is **manual-only** (`workflow_dispatch`) so nothing deploys until
 you trigger it. App runtime secrets (`ALGORAND_ADMIN_MNEMONIC`,

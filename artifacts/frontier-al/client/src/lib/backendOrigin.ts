@@ -4,7 +4,7 @@
 //   • Cloudflare Pages serves this same client bundle on the branded domain
 //     (frontierprotocol.app) — static only, NO backend behind it. Same-origin
 //     /api calls there hit static files (HTML 200s / 405s) and break login.
-//   • Fly (frontiernext.fly.dev) serves the backend (and its own copy of the
+//   • Fly (frontiernext-kudbee.fly.dev) serves the backend (and its own copy of the
 //     client), same-origin.
 //
 // Build-time env always wins; otherwise: on localhost / *.fly.dev the backend
@@ -12,7 +12,7 @@
 // previews) fall back to the Fly backend cross-origin. The Fly server already
 // allows the branded origin via CORS (CLIENT_ORIGIN) with Bearer-token auth.
 
-const FLY_BACKEND = "https://frontiernext.fly.dev";
+const FLY_BACKEND = "https://frontiernext-kudbee.fly.dev";
 
 /** True when the given hostname serves its own backend (same-origin works). */
 export function hostServesBackend(hostname: string): boolean {

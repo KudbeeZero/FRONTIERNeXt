@@ -133,7 +133,7 @@ from `fly.toml`; `disconnect()` now also ends any dev session as defense in dept
   `mayhem-for-api`) in `artifacts/frontier-al/.github/workflows/` — active state unknown.
 - Scripts: `sim`, `veritas`, `smoke:testnet` (mints plot/commander/weapon NFT + upgrade note,
   fail-closed off mainnet, no DB writes), `db:push`.
-- Deploy: Fly app `frontiernext` (fly.toml, ord) + Cloudflare Pages preview on PRs; `.replit`
+- Deploy: Fly app `frontiernext-kudbee` (fly.toml, ord) + Cloudflare Pages preview on PRs; `.replit`
   autoscale config also present. `railway.toml` / `vercel.json` exist in-app — **parked/legacy**.
 
 ## 9. Doc landscape — active vs parked vs obsolete
