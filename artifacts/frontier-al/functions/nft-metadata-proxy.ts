@@ -1,10 +1,10 @@
 // Shared proxy logic for the Cloudflare Pages Function that serves
 // /nft/metadata/* on the branded domain (frontierprotocol.app) by forwarding
-// requests to the Fly backend (frontiernext.fly.dev).
+// requests to the Fly backend (frontier-v2.fly.dev).
 //
 // Cloudflare Pages _redirects only supports `200` rewrites to relative
 // same-site URLs — the previous attempt (PR #260) used absolute
-// `https://frontiernext.fly.dev/...` destinations, which Pages silently
+// `https://<app>.fly.dev/...` destinations, which Pages silently
 // ignored, so /nft/metadata/* fell through to the SPA fallback and wallets
 // received the Vite index.html instead of ARC-3 JSON. This module is the
 // supported Pages Function implementation: the Pages Function file
@@ -27,7 +27,7 @@
 // the metadata endpoints actually serve (GET, HEAD); writes are rejected with
 // 405 rather than proxied.
 
-export const UPSTREAM_BASE = "https://frontiernext.fly.dev";
+export const UPSTREAM_BASE = "https://frontier-v2.fly.dev";
 
 export const ALLOWED_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 

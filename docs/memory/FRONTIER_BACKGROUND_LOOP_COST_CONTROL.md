@@ -250,7 +250,7 @@ so production was **NOT changed** and the following were not measured:
 Run locally where `flyctl` is authenticated:
 
 ```
-flyctl secrets set -a frontiernext \
+flyctl secrets set -a frontier-v2 \
   AI_ENABLED=true \
   AI_TURN_INTERVAL_MS=120000 \
   DEBUFF_CLEANUP_INTERVAL_MS=60000 \

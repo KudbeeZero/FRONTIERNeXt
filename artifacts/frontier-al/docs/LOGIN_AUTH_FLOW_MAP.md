@@ -9,7 +9,7 @@ before relying on them, since this is a snapshot, not a live contract.
 ## Overview
 
 FRONTIER-AL ships as **one client bundle deployed to two hosts**: Fly.io
-(`frontiernext.fly.dev`, Express + Postgres backend, same-origin) and Cloudflare
+(`frontier-v2.fly.dev`, Express + Postgres backend, same-origin) and Cloudflare
 Pages (`frontierprotocol.app`, static-only, no backend behind it). Both serve
 the identical React/wouter SPA; `client/src/lib/backendOrigin.ts` decides at
 runtime whether `/api` and the WebSocket resolve same-origin (Fly, localhost)
@@ -38,8 +38,8 @@ residual, device-unverified gaps are called out below.
 graph TD
     subgraph Entry["Entry points"]
         A1["frontierprotocol.app (Cloudflare Pages, static, no backend)"]
-        A2["frontiernext.fly.dev/ (Fly, Express)"]
-        A3["frontiernext.fly.dev/game (Fly, direct link)"]
+        A2["frontier-v2.fly.dev/ (Fly, Express)"]
+        A3["frontier-v2.fly.dev/game (Fly, direct link)"]
     end
 
     A1 -->|GET /, real browser Accept:text/html| LP[LandingPage /]

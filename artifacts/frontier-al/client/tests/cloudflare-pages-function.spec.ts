@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Focused tests for the Cloudflare Pages Function that serves
 // /nft/metadata/* on the branded domain (frontierprotocol.app) by proxying
-// to the Fly backend (frontiernext.fly.dev).
+// to the Fly backend (frontier-v2.fly.dev).
 //
 // The function is split into two source files:
 //   * functions/nft/metadata/[[path]].ts       — Pages Function entrypoint
@@ -86,7 +86,7 @@ describe("client/functions/nft-metadata-proxy.ts — handler behavior", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [calledUrl, calledInit] = fetchMock.mock.calls[0];
-    expect(calledUrl).toBe("https://frontiernext.fly.dev/nft/metadata/2368");
+    expect(calledUrl).toBe("https://frontier-v2.fly.dev/nft/metadata/2368");
     expect(calledInit.method).toBe("GET");
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
@@ -108,7 +108,7 @@ describe("client/functions/nft-metadata-proxy.ts — handler behavior", () => {
     );
 
     const [calledUrl] = fetchMock.mock.calls[0];
-    expect(calledUrl).toBe("https://frontiernext.fly.dev/nft/metadata/commander/1");
+    expect(calledUrl).toBe("https://frontier-v2.fly.dev/nft/metadata/commander/1");
     expect(response.status).toBe(200);
   });
 
@@ -127,7 +127,7 @@ describe("client/functions/nft-metadata-proxy.ts — handler behavior", () => {
     );
 
     const [calledUrl] = fetchMock.mock.calls[0];
-    expect(calledUrl).toBe("https://frontiernext.fly.dev/nft/metadata/weapon/1");
+    expect(calledUrl).toBe("https://frontier-v2.fly.dev/nft/metadata/weapon/1");
     expect(response.status).toBe(200);
   });
 
@@ -143,7 +143,7 @@ describe("client/functions/nft-metadata-proxy.ts — handler behavior", () => {
 
     const [calledUrl] = fetchMock.mock.calls[0];
     expect(calledUrl).toBe(
-      "https://frontiernext.fly.dev/nft/metadata/2368?network=testnet&v=2",
+      "https://frontier-v2.fly.dev/nft/metadata/2368?network=testnet&v=2",
     );
   });
 
@@ -275,7 +275,7 @@ describe("client/functions/nft-metadata-proxy.ts — handler behavior", () => {
 
     const [calledUrl] = fetchMock.mock.calls[0];
     expect(calledUrl).toBe("https://example.test/nft/metadata/2368");
-    expect(UPSTREAM_BASE).toBe("https://frontiernext.fly.dev");
+    expect(UPSTREAM_BASE).toBe("https://frontier-v2.fly.dev");
   });
 
   it("rejects requests outside /nft/metadata (defense in depth — _routes.json should already scope this)", async () => {
@@ -306,7 +306,7 @@ describe("client/public/_redirects — branded-domain SPA fallback (PR #260 exte
       .filter((l) => l.length > 0 && !l.startsWith("#"));
 
     for (const line of lines) {
-      // External-origin rules would target https://frontiernext.fly.dev/nft/metadata/...
+      // External-origin rules would target https://frontier-v2.fly.dev/nft/metadata/...
       // (or any absolute URL under that path). Reject every external-origin
       // metadata rule here, regardless of which row it sits in.
       expect(
@@ -315,7 +315,7 @@ describe("client/public/_redirects — branded-domain SPA fallback (PR #260 exte
       ).toBe(false);
       // And no absolute Fly URL of any shape should remain in the file.
       expect(
-        line.includes("https://frontiernext.fly.dev"),
+        line.includes("https://frontier-v2.fly.dev"),
         `absolute Fly URL no longer allowed in _redirects (Pages only supports relative status-200 rewrites): ${JSON.stringify(line)}`,
       ).toBe(false);
     }

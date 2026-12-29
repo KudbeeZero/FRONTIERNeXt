@@ -74,8 +74,8 @@
 
 | Variable | Purpose | Must be prefixed VITE_ |
 |----------|---------|------------------------|
-| VITE_API_URL | Backend REST origin. **Optional since 2026-07-06**: when unset, resolved at runtime (`lib/backendOrigin.ts`) — same-origin on localhost/`*.fly.dev`, Fly backend (`https://frontiernext.fly.dev`) on any backend-less host (frontierprotocol.app, Pages previews). | `https://frontiernext.fly.dev` |
-| VITE_WS_URL | WebSocket endpoint base URL. **Optional since 2026-07-06**: same runtime fallback as VITE_API_URL (Fly `wss://` on backend-less hosts). | `wss://frontiernext.fly.dev` |
+| VITE_API_URL | Backend REST origin. **Optional since 2026-07-06**: when unset, resolved at runtime (`lib/backendOrigin.ts`) — same-origin on localhost/`*.fly.dev`, Fly backend (`https://frontier-v2.fly.dev`) on any backend-less host (frontierprotocol.app, Pages previews). | `https://frontier-v2.fly.dev` |
+| VITE_WS_URL | WebSocket endpoint base URL. **Optional since 2026-07-06**: same runtime fallback as VITE_API_URL (Fly `wss://` on backend-less hosts). | `wss://frontier-v2.fly.dev` |
 | VITE_GAME_URL | Where the landing's "Enter Game" CTA navigates. Defaults to `/game` on the **current origin** (since 2026-07-06 the game runs on the branded host too — API/WS reach Fly cross-origin). Set only to force another destination. | unset |
 | VITE_ALGOD_URL | Algorand node URL override (optional, defaults to testnet algonode) | `https://mainnet-api.algonode.cloud` |
 | VITE_INDEXER_URL | Algorand indexer URL override (optional, defaults to testnet algonode) | `https://mainnet-idx.algonode.cloud` |

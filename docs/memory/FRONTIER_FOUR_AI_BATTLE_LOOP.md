@@ -101,9 +101,9 @@ This PR only changes code. To make the four AI factions actually battle in produ
 set the Fly secret and redeploy (do **not** bake it into the image):
 
 ```bash
-fly secrets set -a frontiernext AI_ENABLED=true
+fly secrets set -a frontier-v2 AI_ENABLED=true
 # optional tuning (all have safe defaults):
-# fly secrets set -a frontiernext AI_MAX_ACTIVE_BATTLES=12
+# fly secrets set -a frontier-v2 AI_MAX_ACTIVE_BATTLES=12
 ```
 
 The 20 s scheduler (`server/routes.ts`) already calls `storage.runAITurn()` every tick;
@@ -119,7 +119,7 @@ the secret flip is the only thing that unblocks it. Verify after deploy:
 
 ## Rollback
 
-`fly secrets unset -a frontiernext AI_ENABLED` (loop returns to no-op; no code change
+`fly secrets unset -a frontier-v2 AI_ENABLED` (loop returns to no-op; no code change
 needed). The behavior code stays inert until re-enabled.
 
 ---
@@ -145,9 +145,9 @@ needed). The behavior code stays inert until re-enabled.
   domain / `fly logs` until that proxy is resolved. Out of scope for this change.
 
 ## Owner verification checklist (post `fly secrets set AI_ENABLED=true`)
-1. `curl -H "x-admin-key: $ADMIN_KEY" https://frontiernext.fly.dev/api/admin/ai-activity`
+1. `curl -H "x-admin-key: $ADMIN_KEY" https://frontier-v2.fly.dev/api/admin/ai-activity`
    → `aiEnabled: true`, non-zero `activeBattleCount`, all four factions show a recent
    `lastAction`.
 2. Watch `GET /api/factions` — NEXUS-7/KRONOS/VANGUARD/SPECTRE `territoryCount` change.
-3. `fly logs -a frontiernext` — no repeated errors / no runaway loop.
+3. `fly logs -a frontier-v2` — no repeated errors / no runaway loop.
 4. Confirm wallet, land purchase, and NFT flows unaffected.

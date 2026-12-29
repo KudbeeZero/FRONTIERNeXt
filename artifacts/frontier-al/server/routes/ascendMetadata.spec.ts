@@ -75,7 +75,7 @@ describe("ascendMetadataHandler — ASCEND ASA 764083761 fungible-token metadata
   });
 
   it("returns 200 with a JSON body and the canonical ASCEND metadata document when PUBLIC_BASE_URL is set", () => {
-    process.env.PUBLIC_BASE_URL = "https://frontiernext.fly.dev";
+    process.env.PUBLIC_BASE_URL = "https://frontier-v2.fly.dev";
     const res = makeRes();
     ascendMetadataHandler({} as never, res as never);
 
@@ -87,23 +87,23 @@ describe("ascendMetadataHandler — ASCEND ASA 764083761 fungible-token metadata
     expect(body.total).toBe(Number(ASCEND_TOTAL_SUPPLY_RAW));
     expect(typeof body.description).toBe("string");
     expect((body.description as string).length).toBeGreaterThan(40);
-    expect(body.image).toBe("https://frontiernext.fly.dev/nft/ascend.svg");
-    expect(body.external_url).toBe("https://frontiernext.fly.dev/");
+    expect(body.image).toBe("https://frontier-v2.fly.dev/nft/ascend.svg");
+    expect(body.external_url).toBe("https://frontier-v2.fly.dev/");
   });
 
   it("strips trailing slashes from PUBLIC_BASE_URL when building image and external_url", () => {
-    process.env.PUBLIC_BASE_URL = "https://frontiernext.fly.dev///";
+    process.env.PUBLIC_BASE_URL = "https://frontier-v2.fly.dev///";
     const res = makeRes();
     ascendMetadataHandler({} as never, res as never);
 
     expect(res.statusCode).toBe(200);
     const body = res.body as Record<string, unknown>;
-    expect(body.image).toBe("https://frontiernext.fly.dev/nft/ascend.svg");
-    expect(body.external_url).toBe("https://frontiernext.fly.dev/");
+    expect(body.image).toBe("https://frontier-v2.fly.dev/nft/ascend.svg");
+    expect(body.external_url).toBe("https://frontier-v2.fly.dev/");
   });
 
   it("uses a 1-hour Cache-Control so wallets/indexers pick up future updates without hammering the server", () => {
-    process.env.PUBLIC_BASE_URL = "https://frontiernext.fly.dev";
+    process.env.PUBLIC_BASE_URL = "https://frontier-v2.fly.dev";
     const res = makeRes();
     ascendMetadataHandler({} as never, res as never);
 
@@ -111,7 +111,7 @@ describe("ascendMetadataHandler — ASCEND ASA 764083761 fungible-token metadata
   });
 
   it("identifies itself as the ASCEND fungible token (not ARC-3, not per-unit)", () => {
-    process.env.PUBLIC_BASE_URL = "https://frontiernext.fly.dev";
+    process.env.PUBLIC_BASE_URL = "https://frontier-v2.fly.dev";
     const res = makeRes();
     ascendMetadataHandler({} as never, res as never);
 
@@ -135,7 +135,7 @@ describe("ascendMetadataHandler — ASCEND ASA 764083761 fungible-token metadata
   });
 
   it("does NOT use the request Host header for any URL (prevents Host-header poisoning of the on-chain assetURL)", () => {
-    process.env.PUBLIC_BASE_URL = "https://frontiernext.fly.dev";
+    process.env.PUBLIC_BASE_URL = "https://frontier-v2.fly.dev";
     const spoofedReq = {
       headers: { host: "attacker.example" },
     } as never;
@@ -145,6 +145,6 @@ describe("ascendMetadataHandler — ASCEND ASA 764083761 fungible-token metadata
     const body = res.body as Record<string, unknown>;
     expect((body.image as string).startsWith("https://attacker.example")).toBe(false);
     expect((body.external_url as string).startsWith("https://attacker.example")).toBe(false);
-    expect(body.image).toBe("https://frontiernext.fly.dev/nft/ascend.svg");
+    expect(body.image).toBe("https://frontier-v2.fly.dev/nft/ascend.svg");
   });
 });
