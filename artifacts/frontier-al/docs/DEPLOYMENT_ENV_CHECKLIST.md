@@ -94,7 +94,7 @@ Pages project settings *before* building, and rebuild after any change.
 ## 4. Quick copy-paste (Fly.io, production single-instance)
 
 ```bash
-fly secrets set -a frontiernext \
+fly secrets set -a frontiernext-kudbee \
   NODE_ENV=production \
   DATABASE_URL='postgres://…?sslmode=require' \
   ALGORAND_NETWORK=mainnet \

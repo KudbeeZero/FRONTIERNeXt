@@ -11,7 +11,7 @@ describe("hostServesBackend", () => {
   it("is true for localhost, 127.0.0.1 and *.fly.dev", () => {
     expect(hostServesBackend("localhost")).toBe(true);
     expect(hostServesBackend("127.0.0.1")).toBe(true);
-    expect(hostServesBackend("frontiernext.fly.dev")).toBe(true);
+    expect(hostServesBackend("frontiernext-kudbee.fly.dev")).toBe(true);
   });
 
   it("is false for the branded domain and Pages previews", () => {
@@ -30,16 +30,16 @@ describe("resolveBackendOrigin", () => {
 
   it("falls back to the Fly backend on backend-less hosts", () => {
     expect(resolveBackendOrigin(undefined, "frontierprotocol.app")).toBe(
-      "https://frontiernext.fly.dev",
+      "https://frontiernext-kudbee.fly.dev",
     );
     expect(resolveBackendOrigin("", "frontieralgo.pages.dev")).toBe(
-      "https://frontiernext.fly.dev",
+      "https://frontiernext-kudbee.fly.dev",
     );
   });
 
   it("stays same-origin (empty) on localhost and fly.dev", () => {
     expect(resolveBackendOrigin(undefined, "localhost")).toBe("");
-    expect(resolveBackendOrigin(undefined, "frontiernext.fly.dev")).toBe("");
+    expect(resolveBackendOrigin(undefined, "frontiernext-kudbee.fly.dev")).toBe("");
     expect(resolveBackendOrigin(undefined, undefined)).toBe("");
   });
 });
@@ -53,12 +53,12 @@ describe("resolveBackendWsBase", () => {
 
   it("uses the Fly WSS endpoint on backend-less hosts", () => {
     expect(resolveBackendWsBase(undefined, "frontierprotocol.app", SAME_ORIGIN_WS)).toBe(
-      "wss://frontiernext.fly.dev",
+      "wss://frontiernext-kudbee.fly.dev",
     );
   });
 
   it("stays same-origin on hosts that serve the backend", () => {
-    expect(resolveBackendWsBase(undefined, "frontiernext.fly.dev", SAME_ORIGIN_WS)).toBe(
+    expect(resolveBackendWsBase(undefined, "frontiernext-kudbee.fly.dev", SAME_ORIGIN_WS)).toBe(
       SAME_ORIGIN_WS,
     );
     expect(resolveBackendWsBase(undefined, "localhost", SAME_ORIGIN_WS)).toBe(SAME_ORIGIN_WS);
