@@ -99,6 +99,16 @@ describe("state feed", () => {
     expect(feed.delta({ ...later, viewer: "alice" }, "alice")!.parcels[0].ironStored).toBe(99);
   });
 
+  it("sends a player's collection to that player alone, also as a change", async () => {
+    const { feed, write } = setup();
+    await feed.refresh();
+    const since = { alice: { ...feed.head, viewer: "alice" }, bravo: { ...feed.head, viewer: "bravo" } };
+    write((s) => { s.events = [{ id: "e1", type: "mine", playerId: "alice", description: "alice collected 500 iron", timestamp: 1 }] as GameState["events"]; });
+    await feed.refresh();
+    expect(JSON.stringify(feed.delta(since.alice, "alice"))).toContain("500 iron");
+    expect(JSON.stringify(feed.delta(since.bravo, "bravo"))).not.toContain("500 iron");
+  });
+
   it("has nothing to say when nothing changed, and keeps the client's object", async () => {
     const { feed, write } = setup();
     await feed.refresh();

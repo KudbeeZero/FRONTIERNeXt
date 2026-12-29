@@ -28,6 +28,7 @@ import { randomUUID } from "node:crypto";
 import { authorizeEnemyStrike, enemyLaunchOptions, enemyToolEnabled } from "./enemy";
 import { degreesBetween } from "../commander/session";
 import { localAccounts } from "./wallets";
+import { advancePlayerTimers } from "./playerTimers";
 import { TERRITORY_RESOURCES } from "@shared/territory";
 
 const account = (key: unknown) => {
@@ -123,6 +124,7 @@ export function registerDevRoutes(app: Express, deps: { markDirty(): void }): vo
       await tx.update(battlesTable).set({ resolveTs: sql`${battlesTable.resolveTs} - ${ms}` }).where(eq(battlesTable.status, "pending"));
       await tx.update(parcelsTable).set({ lastMineTs: sql`GREATEST(0, ${parcelsTable.lastMineTs} - ${ms})` }).where(sql`${parcelsTable.lastMineTs} > 0`);
       await tx.update(territoryPlayers).set({ lastSeenAt: sql`${territoryPlayers.lastSeenAt} - ${ms}` }).where(sql`${territoryPlayers.lastSeenAt} IS NOT NULL`);
+      await advancePlayerTimers(tx, ms);
     });
     return { advancedMinutes: minutes };
   }, true));

@@ -2,7 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 /**
  * Query roots that hold one player's private data: their personal Commander, its memories and Genesis profile,
- * the welcome-back briefing, the Commander context and their territory. Everything else (the world map, game state)
+ * the welcome-back briefing, the Commander context, their territory and their Battlefront briefings. Everything else (the world map, game state)
  * is public and may stay cached across a sign-in.
  */
 const PRIVATE_ROOTS = new Set([
@@ -14,6 +14,8 @@ const PRIVATE_ROOTS = new Set([
   "commander-genesis",
   "commander-service-record-nft",
   "territory",
+  // Battlefront briefings are answered for the signed-in viewer (own stores, orders) but keyed by plot or battle.
+  "battlefront",
 ]);
 
 export function isPrivateQuery(queryKey: QueryKey): boolean {

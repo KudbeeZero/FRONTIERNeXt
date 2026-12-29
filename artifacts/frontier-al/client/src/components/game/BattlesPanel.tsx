@@ -1,3 +1,4 @@
+import { recentBattles } from "@/lib/recentBattles";
 import { Swords, Clock, User, Bot, ChevronRight, AlertTriangle, CheckCircle2, Eye, Globe } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -203,7 +204,7 @@ export function BattlesPanel({ battles, events, players, onWatchBattle, onViewOn
     if (tickFresh && serverNow() >= b.resolveTs && !tick!.activeIds.has(b.id)) return false;
     return true;
   });
-  const recentBattles = battles.filter((b) => b.status === "resolved").slice(0, 10);
+  const recent = recentBattles(battles, 10);
   const battleEvents = events
     .filter((e) => ["attack", "battle_resolved"].includes(e.type))
     .slice(0, 20);
@@ -233,12 +234,12 @@ export function BattlesPanel({ battles, events, players, onWatchBattle, onViewOn
             </div>
           )}
 
-          {recentBattles.length > 0 && (
+          {recent.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-display uppercase tracking-wide text-muted-foreground">
                 Recent Battles
               </h3>
-              {recentBattles.map((b) => (
+              {recent.map((b) => (
                 <BattleCard key={b.id} battle={b} players={players} onWatch={onWatchBattle} onViewOnGlobe={onViewOnGlobe} />
               ))}
             </div>
@@ -268,7 +269,7 @@ export function BattlesPanel({ battles, events, players, onWatchBattle, onViewOn
             </div>
           )}
 
-          {activeBattles.length === 0 && recentBattles.length === 0 && battleEvents.length === 0 && warNotices.views.length === 0 && (
+          {activeBattles.length === 0 && recent.length === 0 && battleEvents.length === 0 && warNotices.views.length === 0 && (
             <div className="text-center py-12 text-muted-foreground">
               <Swords className="w-12 h-12 mx-auto mb-3 opacity-30" />
               <p className="font-display uppercase tracking-wide text-base">No Battles Yet</p>

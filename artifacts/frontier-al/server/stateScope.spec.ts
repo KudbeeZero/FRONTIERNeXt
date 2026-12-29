@@ -100,6 +100,19 @@ describe("scopeGameStateFor", () => {
     expect(s.players.find((p) => p.id === "ai1")!.iron).toBe(11);
   });
 
+  it("tells a human's collections to that human alone; AI collections and other events stay public", () => {
+    const events = [
+      { id: "e1", type: "mine", playerId: "enemy", description: "enemy collected 500 iron" },
+      { id: "e2", type: "mine", playerId: "me", description: "me collected 5 iron" },
+      { id: "e3", type: "mine", playerId: "ai1", description: "ai1 collected 9 iron" },
+      { id: "e4", type: "build", playerId: "enemy", description: "enemy built a turret" },
+    ];
+    const seen = (viewer: string | null) => scopeGameStateFor({ ...baseState(), events } as unknown as GameState, viewer).events.map((e) => e.id);
+    expect(seen("me")).toEqual(["e2", "e3", "e4"]);
+    expect(seen("enemy")).toEqual(["e1", "e3", "e4"]);
+    expect(seen(null)).toEqual(["e3", "e4"]);
+  });
+
   it("does not mutate the original state", () => {
     const original = baseState();
     scopeGameStateFor(original, "me");

@@ -26,6 +26,15 @@ describe("account-scoped Commander cache", () => {
     expect(isPrivateQuery(["/api/game/state"])).toBe(false);
   });
 
+  it("drops Battlefront briefings, which are answered for one viewer but keyed by plot or battle only", () => {
+    const qc = new QueryClient();
+    const guard = createAccountCacheGuard(qc);
+    guard("a");
+    qc.setQueryData(["battlefront", "/api/battlefront/battles/1"], { orders: "a's stores" });
+    guard("b");
+    expect(qc.getQueryData(["battlefront", "/api/battlefront/battles/1"])).toBeUndefined();
+  });
+
   it("removes one player's private data and keeps public data", () => {
     const qc = new QueryClient();
     seed(qc, "a");

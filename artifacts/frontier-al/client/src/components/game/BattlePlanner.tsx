@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 import { serverNow } from "@/lib/serverClock";
+import { commanderRestNotice } from "@/lib/commanderRest";
 import { attackReadiness, requestCommanderNaming, usePersonalCommander } from "@/lib/personalCommander";
 import { COMMANDER_INFO, ATTACK_BASE_COST, type CommanderTier, type LandParcel, type Player, type Battle, type BiomeType } from "@shared/schema";
 import { classifyRelationship, type EffectiveFaction } from "@shared/factionIdentity";
@@ -172,6 +173,11 @@ export function BattlePlanner({
   const selectedCommanderEval = useMemo(
     () => commanderEvals.find((e) => e.commander.id === selectedCommanderId) ?? null,
     [commanderEvals, selectedCommanderId],
+  );
+
+  const restNotice = useMemo(
+    () => commanderRestNotice(commanderEvals, personalLead),
+    [commanderEvals, personalLead],
   );
 
   const launchState = useMemo(
@@ -467,6 +473,18 @@ export function BattlePlanner({
         {step === "commander" && (
           <div className="space-y-1.5" data-testid="planner-step-commander">
             <p className="text-[10px] font-display uppercase text-muted-foreground">Select Commander</p>
+            {restNotice && (
+              <div
+                className="flex items-start gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-2.5"
+                data-testid="planner-commander-resting"
+              >
+                <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-display uppercase text-amber-300">Commander regrouping · ready in {formatCountdown(restNotice.readyInMs)}</p>
+                  <p className="text-[10px] text-muted-foreground">You can plan this strike now. Launch unlocks when your Commander returns.</p>
+                </div>
+              </div>
+            )}
             {readiness.kind === "needs_naming" && (
               <div className="rounded-md border border-primary/40 bg-primary/10 p-3 text-center space-y-2" data-testid="planner-needs-naming">
                 <p className="text-[11px] text-foreground">Name your Commander to launch an attack. It is free and takes a moment.</p>

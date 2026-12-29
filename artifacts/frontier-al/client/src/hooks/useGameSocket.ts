@@ -39,8 +39,8 @@ export interface ChainHealth {
   };
 }
 
-const WS_RECONNECT_DELAY_MS = 3_000;
-const WS_MAX_RECONNECTS = 10;
+/** 3 s after the first drop, doubling to at most 30 s. It never gives up: an outage can outlast any number of tries. */
+const reconnectDelay = (attempt: number) => Math.min(30_000, 3_000 * 2 ** (attempt - 1));
 
 /**
  * WS close codes that mean "your session token was rejected" (auth failure) —
@@ -218,13 +218,12 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
   onAuthRejectRef.current = onAuthReject;
 
   useEffect(() => {
-    // Auth state changed — restart the attempt budget so a re-auth (new token)
-    // reconnects cleanly.
+    // Auth state changed — start again at the shortest delay.
     reconnectCount.current = 0;
     let stopped = false;
 
     function connect() {
-      if (stopped || reconnectCount.current >= WS_MAX_RECONNECTS) return;
+      if (stopped || wsRef.current) return;
 
       // Only open an AUTHENTICATED socket. The server rejects token-less sockets
       // with close 1008 when wallet-auth is on, and `authTrigger` is falsy until
@@ -310,8 +309,8 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
       };
 
       ws.onclose = (event) => {
-        wsRef.current = null;
         if (stopped) return;
+        wsRef.current = null;
         // Auth reject (stale token / rotated SESSION_SECRET): DON'T hammer the
         // server with a dead token. Clear it and ask the consumer to re-auth —
         // a fresh token + bumped authTrigger re-runs this effect to reconnect.
@@ -323,18 +322,26 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
         }
         // Transient network drop: bounded backoff reconnect.
         reconnectCount.current += 1;
-        reconnectTimer.current = setTimeout(connect, WS_RECONNECT_DELAY_MS);
+        reconnectTimer.current = setTimeout(connect, reconnectDelay(reconnectCount.current));
       };
 
       ws.onerror = () => ws.close();
     }
 
     connect();
+    // The browser knows when the network is back: no need to sit out the delay.
+    const back = () => {
+      if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
+      connect();
+    };
+    window.addEventListener("online", back);
 
     return () => {
       stopped = true;
+      window.removeEventListener("online", back);
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
       wsRef.current?.close();
+      wsRef.current = null;
     };
   }, [authTrigger]);
 

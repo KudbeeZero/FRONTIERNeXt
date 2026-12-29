@@ -28,8 +28,16 @@ function getCtx(): AudioContext | null {
 export function playBeatSpec(spec: BeatSoundSpec): void {
   const ac = getCtx();
   if (!ac) return;
-  if (ac.state === "suspended") ac.resume().catch(() => {});
+  if (ac.state === "running") return sound(ac, spec);
+  // Blocked until the player does something. A cue that waits longer than this belongs to a beat that has gone by:
+  // the audio clock stands still meanwhile, so every waiting cue would play at the same moment.
+  const asked = Date.now();
+  ac.resume().then(() => { if (Date.now() - asked <= LATE_MS) sound(ac, spec); }).catch(() => {});
+}
 
+const LATE_MS = 120;
+
+function sound(ac: AudioContext, spec: BeatSoundSpec): void {
   const now = ac.currentTime;
   const dur = Math.max(0.02, spec.durationMs / 1000);
 
