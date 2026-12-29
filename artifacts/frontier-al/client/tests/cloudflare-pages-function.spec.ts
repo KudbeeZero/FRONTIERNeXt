@@ -313,10 +313,10 @@ describe("client/public/_redirects — branded-domain SPA fallback (PR #260 exte
         /\bnft\/metadata\b.*\bhttps?:\/\//i.test(line),
         `external-origin /nft/metadata rule is no longer allowed: ${JSON.stringify(line)}`,
       ).toBe(false);
-      // And no absolute Fly URL of any shape should remain in the file.
+      // And no absolute URL to any host (Fly included) should remain in the file.
       expect(
-        line.includes("https://frontier-v2.fly.dev"),
-        `absolute Fly URL no longer allowed in _redirects (Pages only supports relative status-200 rewrites): ${JSON.stringify(line)}`,
+        line.split(/\s+/).some((field) => /^https?:\/\//i.test(field)),
+        `absolute URL no longer allowed in _redirects (Pages only supports relative status-200 rewrites): ${JSON.stringify(line)}`,
       ).toBe(false);
     }
   });

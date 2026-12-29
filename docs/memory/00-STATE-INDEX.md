@@ -36,7 +36,7 @@
 - **Owner-only Fly activation:** agents cannot set Fly secrets (no `flyctl` /
   `FLY_API_TOKEN`, no secret-setting workflow). Owner must run:
   ```
-  flyctl secrets set -a frontier-v2 AI_ENABLED=true AI_TURN_INTERVAL_MS=120000 DEBUFF_CLEANUP_INTERVAL_MS=60000 AI_MAX_ACTIVE_BATTLES=12
+  flyctl secrets set -a frontiernext AI_ENABLED=true AI_TURN_INTERVAL_MS=120000 DEBUFF_CLEANUP_INTERVAL_MS=60000 AI_MAX_ACTIVE_BATTLES=12
   ```
   then confirm `/health` returns 200 and observe for 15 min (AI ~120 s,
   debuff ~60 s, active battles ≤ 12). See
