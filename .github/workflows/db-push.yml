@@ -10,7 +10,7 @@ name: DB Push (migrate schema)
 # factions) on the first GET /api/game/state — no manual seed step is required.
 #
 # REQUIRES a repo secret DATABASE_URL = the SAME Postgres connection string set
-# as the Fly secret on `frontiernext` (e.g. postgres://...?sslmode=require).
+# as the Fly secret on `frontier-v2` (e.g. postgres://...?sslmode=require).
 # NOTE: the runner must be able to REACH that database over the public internet
 # (works for Neon / Supabase / any public Postgres; a Fly-internal-only address
 # such as *.flycast / *.internal is NOT reachable from GitHub Actions).
@@ -43,7 +43,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "::error::DATABASE_URL repo secret is not set. Add it under Settings -> Secrets and variables -> Actions (use the same connection string as the Fly secret on frontiernext)."
+            echo "::error::DATABASE_URL repo secret is not set. Add it under Settings -> Secrets and variables -> Actions (use the same connection string as the Fly secret on frontier-v2)."
             exit 1
           fi
 

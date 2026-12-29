@@ -57,17 +57,17 @@ This roadmap defines the implementation lanes for FRONTIER-AL production readine
 **Steps:**
 1. Owner runs:
    ```bash
-   flyctl secrets set -a frontiernext \
+   flyctl secrets set -a frontier-v2 \
      AI_ENABLED=true \
      AI_TURN_INTERVAL_MS=120000 \
      DEBUFF_CLEANUP_INTERVAL_MS=60000 \
      AI_MAX_ACTIVE_BATTLES=12
    ```
-2. Verify: `flyctl logs -a frontiernext | grep "AI scheduler"`
+2. Verify: `flyctl logs -a frontier-v2 | grep "AI scheduler"`
 3. Observe 15 min: AI turns ~120s, debuff cleanup ~60s, active battles ≤ 12
 4. Check: `/health` returns 200
 
-**Rollback:** `flyctl secrets unset -a frontiernext AI_ENABLED`
+**Rollback:** `flyctl secrets unset -a frontier-v2 AI_ENABLED`
 
 **Dependencies:** None  
 **Files:** `docs/memory/FRONTIER_BACKGROUND_LOOP_COST_CONTROL.md`

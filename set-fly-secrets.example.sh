@@ -16,7 +16,7 @@
 #
 set -euo pipefail
 
-APP="frontiernext"
+APP="frontier-v2"
 
 # ─── Fill these three in (your private values) ─────────────────────────────────
 DATABASE_URL="REPLACE_WITH_YOUR_NEON_POSTGRES_URL"            # postgres://…?sslmode=require

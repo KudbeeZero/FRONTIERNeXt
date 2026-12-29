@@ -1,10 +1,10 @@
 name: Deploy to Fly
 
 # Manual, one-tap deploy of the FRONTIER backend (artifacts/frontier-al) to the
-# Fly app `frontiernext` (→ frontiernext.fly.dev). Trigger from the GitHub UI /
+# Fly app `frontier-v2` (→ frontier-v2.fly.dev). Trigger from the GitHub UI /
 # mobile app: Actions → "Deploy to Fly" → Run workflow. No local flyctl needed.
 #
-# Requires a repo secret FLY_API_TOKEN (create with:  fly tokens create deploy -a frontiernext).
+# Requires a repo secret FLY_API_TOKEN (create with:  fly tokens create deploy -a frontier-v2).
 # Auto-deploys when game-relevant code lands on main (see the `push:` trigger
 # below); the manual workflow_dispatch is kept as a fallback for re-deploys.
 
@@ -38,7 +38,7 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           if [ -z "$FLY_API_TOKEN" ]; then
-            echo "::error::FLY_API_TOKEN repo secret is not set. Create one with 'fly tokens create deploy -a frontiernext' and add it under Settings → Secrets and variables → Actions."
+            echo "::error::FLY_API_TOKEN repo secret is not set. Create one with 'fly tokens create deploy -a frontier-v2' and add it under Settings → Secrets and variables → Actions."
             exit 1
           fi
 
@@ -46,7 +46,7 @@ jobs:
         uses: superfly/flyctl-actions/setup-flyctl@master
 
       # --remote-only builds the Dockerfile on Fly's builder (no local Docker).
-      # Uses the repo-root fly.toml (app = frontiernext).
+      # Uses the repo-root fly.toml (app = frontier-v2).
       - name: Deploy
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

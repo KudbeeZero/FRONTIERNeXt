@@ -19,7 +19,7 @@ import { mintWeaponNft } from "../server/services/chain/weapon";
 import { recordUpgradeOnChain } from "../server/services/chain/upgrades";
 
 const SMOKE_PLOT_ID = 20999; // top of the 21,000-plot range — not a live sale plot
-const BASE_URL = process.env.PUBLIC_BASE_URL ?? "https://frontiernext.fly.dev";
+const BASE_URL = process.env.PUBLIC_BASE_URL ?? "https://frontier-v2.fly.dev";
 
 function explorer(assetId: bigint | number): string {
   return `https://lora.algokit.io/testnet/asset/${assetId}  ·  https://allo.info/asset/${assetId}`;

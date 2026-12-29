@@ -1,7 +1,7 @@
 # Deploying the FRONTIER backend to Fly.io
 
 The FRONTIER backend (`artifacts/frontier-al`) is deployed to Fly.io as
-**`frontiernext`** in region **`ord`**, behind **`https://api.frontierprotocol.app`**.
+**`frontier-v2`** in region **`iad`**, behind **`https://api.frontierprotocol.app`**.
 The player frontend is served separately by Cloudflare Pages at
 `https://frontierprotocol.app`.
 
@@ -18,7 +18,7 @@ subfolder:
 - **`Dockerfile`** — multi-stage. Builds the whole pnpm workspace (client via
   Vite, server via esbuild → `dist/index.cjs`), then ships a production-only
   `pnpm deploy` bundle. Runs `node dist/index.cjs`.
-- **`fly.toml`** — `app = frontiernext`, `primary_region = ord`,
+- **`fly.toml`** — `app = frontier-v2`, `primary_region = iad`,
   `internal_port = 5000`, a `GET /health` check, one always-on machine.
 - **`.dockerignore`** — keeps `node_modules`, `.git`, `dist`, `.env`, logs and
   heavy non-build assets out of the build context.
@@ -46,7 +46,7 @@ Set as Fly **secrets** (never commit). Full descriptions in
 Required to boot:
 
 ```bash
-fly secrets set -a frontiernext \
+fly secrets set -a frontier-v2 \
   DATABASE_URL="postgres://…?sslmode=require" \
   SESSION_SECRET="$(openssl rand -hex 32)" \
   PUBLIC_BASE_URL="https://api.frontierprotocol.app" \
@@ -57,7 +57,7 @@ fly secrets set -a frontiernext \
 Strongly recommended for production:
 
 ```bash
-fly secrets set -a frontiernext \
+fly secrets set -a frontier-v2 \
   ADMIN_KEY="$(openssl rand -hex 32)" \
   CLIENT_ORIGIN="https://frontierprotocol.app"
   # add UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN ONLY if you run >1 machine
@@ -116,17 +116,17 @@ so `db:push` cannot run on the Fly machine. Run it from somewhere with the repo
 
 ```bash
 # 1. Create the app without deploying (links this repo's fly.toml).
-fly launch --no-deploy --name frontiernext --region ord
+fly launch --no-deploy --name frontier-v2 --region iad
 #    (or validate the image only: fly deploy --build-only)
 
 # 2. Set secrets (see above).
-fly secrets set KEY=value -a frontiernext
+fly secrets set KEY=value -a frontier-v2
 
 # 3. Deploy.
-fly deploy -a frontiernext
+fly deploy -a frontier-v2
 
 # 4. Issue the TLS cert for the API hostname.
-fly certs add api.frontierprotocol.app -a frontiernext
+fly certs add api.frontierprotocol.app -a frontier-v2
 ```
 
 ## Cloudflare DNS (after a successful deploy)
@@ -135,8 +135,8 @@ fly certs add api.frontierprotocol.app -a frontiernext
 Fly. After the deploy + `fly certs add`:
 
 1. Point the record at the target Fly gives you (`fly certs show
-   api.frontierprotocol.app -a frontiernext`) — typically a `CNAME` to
-   `frontiernext.fly.dev` (or the A/AAAA it requests).
+   api.frontierprotocol.app -a frontier-v2`) — typically a `CNAME` to
+   `frontier-v2.fly.dev` (or the A/AAAA it requests).
 2. Set it **DNS-only (grey cloud)** while Fly issues the certificate. You may
    re-enable the orange proxy afterward if desired, but grey-cloud avoids cert
    issuance problems.
@@ -160,19 +160,45 @@ For deploying without a computer (e.g. from the GitHub mobile app), use the
 **`.github/workflows/fly-deploy.yml`** workflow ("Deploy to Fly"):
 
 1. **Create a Fly deploy token** (once, from any machine with flyctl):
-   `fly tokens create deploy -a frontiernext`
+   `fly tokens create deploy -a frontier-v2`
 2. **Add it as a repo secret**: GitHub → Settings → Secrets and variables →
    Actions → New repository secret → name `FLY_API_TOKEN`, paste the token.
 3. **Run it**: Actions tab → "Deploy to Fly" → **Run workflow**. It builds the
    Dockerfile on Fly's remote builder (`flyctl deploy --remote-only`) and ships
-   to `frontiernext.fly.dev`.
+   to `frontier-v2.fly.dev`.
 
-The workflow is **manual-only** (`workflow_dispatch`) so nothing deploys until
-you trigger it. App runtime secrets (`ALGORAND_ADMIN_MNEMONIC`,
-`ALGORAND_ADMIN_ADDRESS`, `DATABASE_URL`, Redis, `ADMIN_KEY`, …) are set on the
-Fly app with `fly secrets set …` (see above) — they are **not** GitHub secrets.
-To make deploys automatic on merge to `main`, add a `push: { branches: [main] }`
-trigger to the workflow.
+The workflow has two triggers: `workflow_dispatch` (the button above) and a `push`
+to `main` that touches `artifacts/frontier-al/**`, `fly.toml`, `Dockerfile` or the
+workflow itself. While the workflow is disabled in the Actions tab, neither runs.
+App runtime secrets (`ALGORAND_ADMIN_MNEMONIC`, `ALGORAND_ADMIN_ADDRESS`,
+`DATABASE_URL`, Redis, `ADMIN_KEY`, …) are set on the Fly app with
+`fly secrets set …` (see above) — they are **not** GitHub secrets.
+
+## Moving from `frontiernext` (old account) to `frontier-v2` (new account)
+
+Before the change lands on `main`:
+
+1. Create the app on the new account: `fly apps create frontier-v2`.
+2. Set its secrets (see above). Keep the existing `SESSION_SECRET` if players
+   should stay signed in. Fly never shows a secret's value again, so take the
+   values from your own records.
+3. Check that `DATABASE_URL` is reachable from the new account (a Fly-internal
+   `*.flycast` / `*.internal` address on the old account is not) and that all
+   migrations are applied. `HALT_DB` is now `'false'`, so the server uses the
+   database as soon as it boots.
+4. Replace the `FLY_API_TOKEN` repo secret with a deploy token for `frontier-v2`.
+5. Enable the "Deploy to Fly" workflow if it is disabled.
+
+Cloudflare Pages rebuilds from `main` by itself. From that build on, the frontend
+fallback and the `/nft/metadata/*` proxy call `frontier-v2.fly.dev`, so they fail
+until the new app answers. Deploying the branch to `frontier-v2` before merging
+avoids that gap.
+
+After `https://frontier-v2.fly.dev/health` returns 200: add the certificate and
+repoint `api.frontierprotocol.app` (see "Cloudflare DNS"), check `VITE_API_URL` /
+`VITE_WS_URL` in Cloudflare Pages, then stop the old app. Do not run both apps
+against one database: each runs its own background loops. NFTs whose on-chain URL
+names `frontiernext.fly.dev` stop resolving when the old app is removed.
 
 ## Verification done in this change (no live deploy)
 

@@ -6,7 +6,7 @@ FRONTIER consists of two deployable units, hosted separately:
 
 | Unit | What it is | Host |
 |------|-----------|------|
-| **Backend** | Node.js + Express HTTP + WebSocket server (`server/`) | **Fly.io** (`frontiernext`, region `ord`) — see [`docs/DEPLOY_FLY.md`](../../docs/DEPLOY_FLY.md) |
+| **Backend** | Node.js + Express HTTP + WebSocket server (`server/`) | **Fly.io** (`frontier-v2`, region `iad`) — see [`docs/DEPLOY_FLY.md`](../../docs/DEPLOY_FLY.md) |
 | **Frontend SPA** | Vite-built React app (`client/`) | **Cloudflare Pages** (`frontierprotocol.app`) — own GitHub integration, redeploys automatically from `main` |
 
 > The backend also serves its own copy of the built client (`dist/public`) as a
