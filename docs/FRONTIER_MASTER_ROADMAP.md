@@ -398,3 +398,8 @@ No funds/ASA/transfer toward mainnet without `/mainnet-gate` PASS + `algo-audito
 `wip/atomic-purchase` never merges · `ops/kestra/` never points at mainnet · no mock data on
 live surfaces · mem/db game methods stay parallel · no fix without a test · secrets never in
 repo or agent context.
+
+
+## Future concept — FRONTIER: The Nanite Network (PROPOSED)
+
+Owner concept recorded 2026-12-29; implementation is unscheduled. See [Nanite Network roadmap](./NANITE_NETWORK_ROADMAP.md) for eight swarm specializations, the Nanite Core, living construction, research branches, Officer roles, allocation simulation, performance gates and NN-01–NN-08 future tasks. Begin with verified event contracts and cosmetic construction visuals when scheduled. All economy, combat and progression effects remain proposed and require separate review; AI subplot restrictions remain binding.
