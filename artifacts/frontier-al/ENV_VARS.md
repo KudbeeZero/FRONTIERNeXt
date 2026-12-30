@@ -5,8 +5,8 @@
 | Variable | Purpose | Example / Notes |
 |----------|---------|-----------------|
 | DATABASE_URL | Neon PostgreSQL connection string | `postgres://user:pass@host/db?sslmode=require` |
-| ALGORAND_ADMIN_MNEMONIC | Admin wallet mnemonic | 25-word phrase |
-| ALGORAND_ADMIN_ADDRESS | Admin wallet address | Algorand public address |
+| ALGORAND_ADMIN_MNEMONIC | Admin wallet mnemonic. On TestNet, both admin wallet variables may be omitted together until chain-admin work resumes in iteration 3; chain-admin features stay disabled. If either variable is set, both are required. Both are required on MainNet. | 25-word phrase |
+| ALGORAND_ADMIN_ADDRESS | Admin wallet address. See `ALGORAND_ADMIN_MNEMONIC` for TestNet and MainNet requirements. | Algorand public address |
 | SESSION_SECRET | HMAC key for wallet-auth session tokens (≥16 chars). **Now actively used** — if unset in production the server falls back to an ephemeral per-process key (sessions die on restart and cannot be shared across instances). Set a strong value. | random 64-char string |
 | PUBLIC_BASE_URL | Fly service base URL (used for NFT metadata URLs) | `https://api.frontierprotocol.app` |
 | ALGORAND_NETWORK | `testnet` or `mainnet` | `mainnet` |

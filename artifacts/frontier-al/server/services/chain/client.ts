@@ -109,10 +109,21 @@ export function assertChainConfig(): void {
 
   const missingChain = chainRequired.filter(k => !process.env[k]);
   if (missingChain.length > 0) {
-    if (isProd) {
+    // Admin-wallet chain actions are deferred for TestNet deployments. The
+    // game may boot without this wallet there; any supplied-but-incomplete
+    // credentials still fail closed, and MainNet still requires both values.
+    const walletlessTestnet =
+      process.env.ALGORAND_NETWORK === 'testnet' &&
+      !process.env.ALGORAND_ADMIN_MNEMONIC &&
+      !process.env.ALGORAND_ADMIN_ADDRESS;
+
+    if (isProd && !walletlessTestnet) {
       throw new Error(`[FRONTIER] Missing required secrets: ${missingChain.join(', ')}`);
     }
-    console.warn(`[FRONTIER] WARNING: Missing chain secrets (blockchain features disabled): ${missingChain.join(', ')}`);
+    const context = walletlessTestnet
+      ? 'walletless TestNet; chain-admin features disabled'
+      : 'blockchain features disabled';
+    console.warn(`[FRONTIER] WARNING: Missing chain secrets (${context}): ${missingChain.join(', ')}`);
   } else {
     // Fail fast: chain creds are present, so the admin account MUST derive. A
     // malformed ALGORAND_ADMIN_MNEMONIC otherwise leaves getAdminAddress() empty
