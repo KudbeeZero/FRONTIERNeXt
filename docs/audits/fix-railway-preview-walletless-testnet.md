@@ -12,9 +12,9 @@
 
 - ✅ A production TestNet server can boot with both Algorand admin credentials absent: `artifacts/frontier-al/server/services/chain/client.ts:114-124` checks explicit `ALGORAND_NETWORK=testnet`, warns that chain-admin features are disabled, and retains the production throw for all other missing-key cases.
 - ✅ MainNet and partial wallet credentials still fail closed: the production throw is at `artifacts/frontier-al/server/services/chain/client.ts:120`; `artifacts/frontier-al/server/services/chain/client.spec.ts:99-111` covers MainNet and a partial credential.
-- ✅ Railway service domains now resolve APIs and WebSockets to the same origin: `artifacts/frontier-al/client/src/lib/backendOrigin.ts:18-25` and `:42-50`; the test covers the Railway host at `backendOrigin.spec.ts:10-16`, `:38-45`, and `:58-68`.
-- ✅ No faction AI code or governance settings changed: the code diff is limited to chain startup, backend origin resolution, tests, and `ENV_VARS.md:8-9`. Railway preview is configured with `AI_ENABLED=false`; runtime behavior remains to be observed after startup.
-- ⚠️ A running globe is not yet demonstrated: a previous preview deployment passed healthcheck but its browser still showed a connection error because the client had fallen back to Fly. The latest host-routing code has not yet been deployed.
+- ✅ Railway service domains resolve APIs and WebSockets to the same origin: `artifacts/frontier-al/client/src/lib/backendOrigin.ts:18-25` and `:42-50`; tests cover the Railway host at `backendOrigin.spec.ts:10-16`, `:38-45`, and `:58-68`.
+- ✅ No faction AI code or governance settings changed: the code diff is limited to chain startup, backend origin resolution, tests, and `ENV_VARS.md:8-9`. Railway preview is configured with `AI_ENABLED=false`; `server/storage/ai-engine.ts:304` returns no actions unless the variable is exactly `true`.
+- ✅ Runtime: Railway deployment `1ad19ddd-6654-467d-90d9-9487d467805f` succeeded. On the public preview, `POST /api/dev/quick-auth` returned 200, `/api/game/state` returned 200, and the live 3D globe rendered after developer entry. No invitation code was requested.
 
 ## Tests
 
@@ -32,7 +32,7 @@
 
 ## Untested assertions
 
-- Railway startup, the public `/health` response, developer entry, phone globe rendering, and the post-login game flow still need runtime verification. Current preview URL: `https://frontier-game-preview.up.railway.app`.
+- The public URL, server health, developer entry, and desktop globe render are verified. Phone viewport and a full game action are not verified. Preview URL: `https://frontier-game-preview.up.railway.app`.
 - GitHub CI has not run on a PR yet.
 
 ## Security
@@ -44,4 +44,4 @@
 
 - No live Algorand transaction or admin operation was run.
 - No independent review or GitHub CI result is available yet.
-- Railway health passed for the prior build, but the same-origin code in implementation commit `192b632142f09d3575125d84953b6abd58371f89` still needs a fresh deploy and browser confirmation.
+- No Algorand transaction or chain-admin operation was run; without admin credentials those features remain unavailable.
