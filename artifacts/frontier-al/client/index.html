@@ -116,6 +116,20 @@
     <meta name="twitter:image" content="https://frontierprotocol.app/images/map-background.jpg" />
 
     <link rel="icon" type="image/png" href="/favicon.png" />
+    <script>
+      // The game needs these pictures before it can draw the planet: fetch them beside the scripts, not after them.
+      if (location.pathname === "/game") {
+        var quality = null, first = false;
+        try { quality = localStorage.getItem("frontier_graphics"); first = localStorage.getItem("frontier_planet_first") === "1"; } catch (e) { /* storage unavailable */ }
+        var planet = quality === "low" ? "planet_albedo_light.webp" : quality === "balanced" ? "planet_albedo_balanced.avif" : "planet_albedo.webp";
+        [first ? "planet_albedo_first.webp" : planet, "ground_detail.svg"].forEach(function (name) {
+          var link = document.createElement("link");
+          link.rel = "preload"; link.as = "image"; link.crossOrigin = "anonymous";
+          link.href = "/textures/planets/ascendancy/" + name;
+          document.head.appendChild(link);
+        });
+      }
+    </script>
   </head>
   <body>
     <!-- #boot-loading shows until React mounts, which replaces everything inside

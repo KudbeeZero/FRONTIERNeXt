@@ -12,6 +12,7 @@
  * `battles`+`parcels` props it already receives — NO server change. (R3F —
  * typecheck/build-verified, not browser-verified in CI, like the other layers.)
  */
+import { plotLookup } from "@/lib/plotIndex";
 import * as THREE from "three";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -81,11 +82,7 @@ interface GlobeIncomingTelegraphProps {
 
 export function GlobeIncomingTelegraph({ battles, parcels }: GlobeIncomingTelegraphProps) {
   const play = shouldPlayBattleCinematics(useVisualPrefs().battleCinematics, usePrefersReducedMotion());
-  const parcelLatLng = useMemo(() => {
-    const m = new Map<string, { lat: number; lng: number }>();
-    for (const p of parcels) m.set(p.id, { lat: p.lat, lng: p.lng });
-    return m;
-  }, [parcels]);
+  const parcelLatLng = plotLookup(parcels).byId;
 
   const reticles = useMemo(() => {
     const out: { key: string; pos: THREE.Vector3; resolveTs: number }[] = [];

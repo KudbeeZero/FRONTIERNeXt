@@ -3,7 +3,7 @@
  * `mutate` or `claimStarter`, which hold the player's row lock so two requests
  * can never spend or be paid the same resources twice.
  */
-import { STARTER_FOOD, emptyStock, newBase, type BaseState, type Stock } from "@shared/territory";
+import { STARTER_FOOD, emptyStock, newBase, type BaseState, type Crew, type Stock } from "@shared/territory";
 import { LOOT_BOX_INVENTORY_CAP, RARE_MINERAL_VAULT_CAP, type BiomeType, type LootBoxTier, type RareMineralType } from "@shared/schema";
 import type { RewardGrant } from "@shared/baseRewards";
 
@@ -32,6 +32,8 @@ export interface PlotRow {
 export interface BaseRow {
   ownerId: string;
   state: BaseState;
+  /** What the owner's posted officers add; only read while officer effects are switched on (server/officers). */
+  crew?: Crew | null;
 }
 
 export interface TerritoryPlayer {

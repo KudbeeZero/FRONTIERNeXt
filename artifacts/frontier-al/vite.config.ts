@@ -2,15 +2,32 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import path from "path";
+import fs from "node:fs";
+import { brotliCompress, constants } from "node:zlib";
+import { promisify } from "node:util";
 import { fileURLToPath } from "url";
 import { labProxyBypass } from "./server/continuumLab/labProxy";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+/** Leaves a compressed copy beside every script and style, so the server never has to compress one while people wait. */
+const compressedCopies = () => ({
+  name: "compressed-copies",
+  apply: "build" as const,
+  async writeBundle(options: { dir?: string }, bundle: Record<string, unknown>) {
+    const pack = promisify(brotliCompress);
+    await Promise.all(Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f)).map(async (f) => {
+      const file = path.join(options.dir!, f), body = await fs.promises.readFile(file);
+      if (body.length > 1024) await fs.promises.writeFile(`${file}.br`, await pack(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 10, [constants.BROTLI_PARAM_SIZE_HINT]: body.length } }));
+    }));
+  },
+});
+
 export default defineConfig({
   plugins: [
     react(),
+    compressedCopies(),
     nodePolyfills({
       include: ["buffer", "crypto", "stream", "events", "util", "process"],
       globals: { Buffer: true, global: true, process: true },

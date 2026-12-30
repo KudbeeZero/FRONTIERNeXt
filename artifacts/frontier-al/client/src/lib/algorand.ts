@@ -159,7 +159,8 @@ export async function signGroupedTransactionsWithActiveWallet(
   return result;
 }
 
-export async function getAccountBalance(address: string): Promise<number> {
+/** Null when the chain could not be asked. */
+export async function getAccountBalance(address: string): Promise<number | null> {
   // The wallet-free test player uses a placeholder, not an Algorand address: it has no chain balance.
   if (!algosdk.isValidAddress(address)) return 0;
   try {
@@ -168,7 +169,7 @@ export async function getAccountBalance(address: string): Promise<number> {
     return Number(amount) / 1_000_000;
   } catch (error) {
     console.error("Failed to fetch account balance:", error);
-    return 0;
+    return null;
   }
 }
 
@@ -286,7 +287,9 @@ export async function createPurchaseWithAlgoTransaction(
   fromAddress: string,
   treasuryAddress: string,
   plotId: number,
-  algoAmount: number
+  algoAmount: number,
+  /** Told the transaction id before anything is sent, so an uncertain send can still be looked up. */
+  onSubmitting?: (txId: string) => void
 ): Promise<string> {
   dbg(`[TXN-DEBUG] createPurchaseWithAlgoTransaction triggered | plotId: ${plotId} | algo: ${algoAmount} | txns: 1 | groupID: NO | ts: ${Date.now()} | from: ${fromAddress.slice(0,8)}... | to: ${treasuryAddress.slice(0,8)}...`);
   const microAlgos = Math.floor(algoAmount * 1_000_000);
@@ -314,6 +317,7 @@ export async function createPurchaseWithAlgoTransaction(
   }, fromAddress);
 
   dbg(`[TXN-DEBUG] createPurchaseWithAlgoTransaction submitting | ts: ${Date.now()}`);
+  onSubmitting?.(algosdk.decodeSignedTransaction(signedTxnBlob[0]).txn.txID());
   const response = await algodClient.sendRawTransaction(signedTxnBlob).do();
   const txId = response.txid;
   await algosdk.waitForConfirmation(algodClient, txId, 4);
@@ -359,12 +363,14 @@ export async function createClaimAscendTransaction(
 
 export async function createCommanderMintTransaction(
   fromAddress: string,
+  treasuryAddress: string,
   tier: string,
-  ascendCost: number
+  ascendCost: number,
+  algoAmount: number,
+  /** Told the transaction id before anything is sent, so an uncertain send can still be looked up. */
+  onSubmitting?: (txId: string) => void
 ): Promise<string> {
-  dbg(`[TXN-DEBUG] createCommanderMintTransaction triggered | tier: ${tier} | ascendCost: ${ascendCost} | txns: 1 | groupID: NO | ts: ${Date.now()} | from: ${fromAddress.slice(0,8)}...`);
-  const suggestedParams = await getTransactionParams();
-
+  dbg(`[TXN-DEBUG] createCommanderMintTransaction triggered | tier: ${tier} | algo: ${algoAmount} | ts: ${Date.now()} | from: ${fromAddress.slice(0,8)}...`);
   const actionData = JSON.stringify({
     game: "FRONTIER",
     v: 1,
@@ -376,22 +382,20 @@ export async function createCommanderMintTransaction(
     network: "testnet",
   });
 
-  const adminAddress = getCachedTreasuryAddress() || "ZK55X7SGIGMLGORVNJHHPTYZMZOGSQNVROBHX7N27X6ZEQRHAZ2UPKOXQU";
-  const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
-    sender: fromAddress,
-    receiver: adminAddress,
-    amount: 500000,
-    note: new TextEncoder().encode(`ASCEND:${actionData}`),
-    suggestedParams,
-  });
+  const signedTxnBlob = await buildAndSignWithFreshParams((freshParams) =>
+    algosdk.makePaymentTxnWithSuggestedParamsFromObject({
+      sender: fromAddress,
+      receiver: treasuryAddress,
+      amount: Math.round(algoAmount * 1_000_000),
+      note: new TextEncoder().encode(`ASCEND:${actionData}`),
+      suggestedParams: freshParams,
+    }), fromAddress);
 
-  const signedTxnBlob = await signTransactionWithActiveWallet(txn, fromAddress);
-  dbg(`[TXN-DEBUG] createCommanderMintTransaction submitting | ts: ${Date.now()}`);
+  onSubmitting?.(algosdk.decodeSignedTransaction(signedTxnBlob[0]).txn.txID());
   const response = await algodClient.sendRawTransaction(signedTxnBlob).do();
-  const txId = response.txid || txn.txID();
+  const txId = response.txid;
   await algosdk.waitForConfirmation(algodClient, txId, 4);
   dbg(`[TXN-DEBUG] createCommanderMintTransaction confirmed | txId: ${txId} | ts: ${Date.now()}`);
-
   return txId;
 }
 

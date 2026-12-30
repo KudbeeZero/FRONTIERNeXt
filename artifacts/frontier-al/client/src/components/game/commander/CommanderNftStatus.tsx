@@ -1,3 +1,4 @@
+import { missingRecordInterval } from "@/lib/nftMintStatus";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { Gift, Loader2 } from "lucide-react";
@@ -19,7 +20,8 @@ export function CommanderNftStatus({ commanderId, onClaim, isClaiming, walletCon
     // Poll every 4s while minting is in-flight or NFT not yet found; stop once confirmed
     refetchInterval: (query) => {
       const d = query.state.data;
-      if (!d?.exists || d?.status === "minting") return 4_000;
+      if (!d?.exists) return missingRecordInterval(query.state.dataUpdateCount);
+      if (d.status === "minting") return 4_000;
       return false;
     },
   });

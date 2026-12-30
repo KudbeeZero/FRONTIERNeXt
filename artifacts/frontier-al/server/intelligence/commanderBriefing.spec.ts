@@ -94,7 +94,7 @@ describe("commander briefing", () => {
   it("never passes battle text through, so pillage amounts stay private", () => {
     const s = fixture({
       events: [
-        { id: "e9", type: "battle_resolved", playerId: "me", description: "Military victory at plot #7. Pillaged: 412 iron, 90 fuel, 3 crystal.", timestamp: NOW - 3600_000 },
+        { id: "e9", type: "battle_resolved", playerId: "me", description: "Raid won at plot #7. The plot keeps its owner. Pillaged: 412 iron, 90 fuel, 3 crystal.", timestamp: NOW - 3600_000 },
       ],
     } as Partial<GameState>);
     const text = JSON.stringify(buildCommanderBriefing({ state: s, viewerId: "me", now: NOW, since: NOW - DAY }));

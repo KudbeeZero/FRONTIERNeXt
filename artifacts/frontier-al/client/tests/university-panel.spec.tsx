@@ -35,7 +35,7 @@ describe("UniversityPanel (course catalog)", () => {
   );
 
   it("renders the academy header", () => {
-    expect(html).toContain("FRONTIER UNIVERSITY");
+    expect(html).toContain("Lessons</h1>");
   });
 
   it("lists every module in the shared curriculum, including the wallet how-to", () => {

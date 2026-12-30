@@ -33,7 +33,7 @@ export function CommanderMemoryList({ memories, onCopy, copyState }: {
         <ol className="mt-2 space-y-1.5">
           {shown.map((m) => (
             <li key={m.id} className="flex gap-2 text-[11px] leading-snug text-white/80">
-              <time className="w-14 shrink-0 font-mono text-[9px] text-white/40" dateTime={new Date(m.occurredAt).toISOString()}>
+              <time className="w-14 shrink-0 font-mono text-[11px] text-white/65" dateTime={new Date(m.occurredAt).toISOString()}>
                 {new Date(m.occurredAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
               </time>
               <span className={m.importance === 3 ? "font-semibold text-white" : undefined}>{m.title}</span>

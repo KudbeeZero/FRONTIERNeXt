@@ -1,4 +1,7 @@
+import { isAlphaPlayer } from "./alpha/mode";
+import { registerLookupRoutes } from "./lookupRoutes";
 import type { Express, Request, Response } from "express";
+import { sessionAnswer } from "./sessionAnswer";
 import path from "path";
 import { getBattleReplay, recordSubParcelWorldEvent, recordArchetypeWorldEvent } from "./services/redis";
 import { createServer, type Server } from "http";
@@ -54,7 +57,13 @@ import { mintCommanderNft, transferCommanderNft, forwardLiquiditySplit, verifyAl
 import { reconcileStaleCommanderMint } from "./services/chain/commanderAsaLookup";
 import { plotRetryDecision, plotStatusFromQueueRow } from "./services/chain/plotMintStatus";
 import { registerTerritoryRoutes } from "./territory/routes";
+import { officerInputsFor } from "./officers/service";
+import { registerBattlefrontRoutes } from "./battlefront/routes";
+import { battleHistory } from "./battlefront/history";
+import { storedReplayForViewer } from "./battlefront/disclosure";
 import { registerCommanderGenesisRoutes } from "./commander/genesisRoutes";
+import { registerOnboardingRoutes } from "./onboarding/routes";
+import { isGuideEntry } from "@shared/onboarding";
 import { registerDevRoutes } from "./dev/routes";
 import { registerContinuumLabRoutes } from "./continuumLab/routes";
 import { atomicPurchaseEnabled } from "./purchase/service";
@@ -75,7 +84,6 @@ import { validateCommitment, commitmentMessage } from "./engine/battle/commitmen
 import { forecastSubParcelAttack, parseSubParcelPlan } from "./engine/battle/subParcelForecast";
 import { isDevLoginEnabled, devLoginAddress } from "./devLogin";
 import { generateWhisper } from "./engine/narrative/whispers";
-import { synthesizeWhisper, isVoiceConfigured } from "./services/voice/elevenlabs";
 import {
   ECONOMY_MODE,
   LAND_DAILY_ASCEND_RATE,
@@ -91,10 +99,14 @@ import {
   FREE_PURCHASES,
 } from "../shared/economy-config";
 import { getAlgoUsdPrice, usdToMicroAlgo } from "./services/priceOracle";
-import { actionsLimiter, requireAdminKey, isAdminRequest, enumerationLimiter, authLimiter, adviceLimiter, waitlistLimiter, strictLimiter, clampLimit, evaluateNftDeliveryClaim, createPaymentReplayGuard, isRealWallet, isRealVerifiedWallet, type PaymentRedemption } from "./security";
+import { actionsLimiter, requireAdminKey, isAdminRequest, enumerationLimiter, authLimiter, adviceLimiter, waitlistLimiter, strictLimiter, clampLimit, evaluateNftDeliveryClaim, isRealWallet, isRealVerifiedWallet } from "./security";
 import { redeemedPayments as redeemedPaymentsTable, actionNonces as actionNoncesTable } from "./db-schema";
 import { economicsSnapshots as economicsSnapshotsTable } from "./db-schema";
 import { evaluateOwnership } from "./routeOwnership";
+import { registerSubParcelListingRoutes } from "./subParcelListingRoutes";
+import { PaymentRedemptionError } from "./purchase/redemption";
+import { openRefundReview, listRefundReviews } from "./purchase/recovery";
+import { registerPurchaseRecoveryRoutes } from "./purchase/recoveryRoutes";
 import { createActionIdempotencyGuard } from "./idempotencyGuard";
 import { attackIdempotencyScope, attackPayloadFingerprint } from "./attackIdempotency";
 import { haltDbMiddleware, guardInterval, isDbHalted } from "./dbHaltMiddleware";
@@ -110,28 +122,6 @@ function sendActionError(res: Response, error: unknown, fallback: string): void 
   res.status(400).json({ error: error instanceof Error ? error.message : fallback });
 }
 
-// One ALGO payment txid buys exactly one thing. Backed by the
-// redeemed_payments table (tx_id PRIMARY KEY) so the first claim wins
-// atomically across instances; falls back to an in-process Set only when the
-// DB is unavailable (dev/mem mode). See createPaymentReplayGuard for the
-// claim → mutate → release-on-failure contract.
-const paymentReplayGuard = createPaymentReplayGuard(
-  db
-    ? {
-        async tryInsert(txId: string, meta: PaymentRedemption): Promise<boolean> {
-          const inserted = await db
-            .insert(redeemedPaymentsTable)
-            .values({ txId, purpose: meta.purpose, refId: meta.refId, playerId: meta.playerId, redeemedAt: Date.now() })
-            .onConflictDoNothing()
-            .returning({ txId: redeemedPaymentsTable.txId });
-          return inserted.length > 0;
-        },
-        async remove(txId: string): Promise<void> {
-          await db.delete(redeemedPaymentsTable).where(eq(redeemedPaymentsTable.txId, txId));
-        },
-      }
-    : null
-);
 
 // Action idempotency guard — blocks double-submit/replay of mutating actions and
 // REPLAYS the original success response on a duplicate (two-phase claim → record/
@@ -496,7 +486,7 @@ export async function registerRoutes(
     const p = await storage.getPlayer(playerId).catch(() => null);
     if (!p || p.welcomeBonusReceived) return { granted: false };
     // Internal AI players never reach here, but guard anyway.
-    if (!address || address.startsWith("AI_")) return { granted: false };
+    if (!address || address.startsWith("AI_") || isAlphaPlayer(address)) return { granted: false };
 
     const elig = await assessWelcomeBonusEligibility(address);
     if (!elig.eligible) return { granted: false, reason: elig.reason };
@@ -600,10 +590,9 @@ export async function registerRoutes(
   });
 
   app.get("/api/auth/me", async (req, res) => {
-    const auth = getAuth(req);
-    if (!auth) return res.status(401).json({ authenticated: false });
-    const player = await storage.getPlayer(auth.playerId).catch(() => null);
-    res.json({ authenticated: true, address: auth.address, player });
+    const answer = await sessionAnswer(getAuth(req), (id) => storage.getPlayer(id));
+    if (answer.clear) clearSessionCookie(res);
+    res.status(answer.status).json(answer.body);
   });
 
   app.post("/api/auth/logout", (_req, res) => {
@@ -1642,50 +1631,16 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/game/parcel/:id", async (req, res) => {
-    try {
-      const parcel = await storage.getParcel(req.params.id);
-      if (!parcel) return res.status(404).json({ error: "Parcel not found" });
-      res.json(parcel);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch parcel" });
-    }
-  });
-
-  app.get("/api/game/player/:id", async (req, res) => {
-    try {
-      const player = await storage.getPlayer(req.params.id);
-      if (!player) return res.status(404).json({ error: "Player not found" });
-      res.json(player);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch player" });
-    }
-  });
-
-  /**
-   * Wallet-based player lookup / auto-creation.
-   * Called by the client immediately after a wallet connects.
-   * Returns the existing player for that address, or creates a fresh one.
-   * Also grants the 500 ASCEND welcome bonus on first login.
-   */
-  app.get("/api/game/player-by-address/:address", async (req, res) => {
-    try {
-      const { address } = req.params;
-      if (!address || typeof address !== "string") {
-        return res.status(400).json({ error: "Address is required" });
-      }
-
+  registerLookupRoutes(app, {
+    getParcel: (id) => storage.getParcel(id),
+    getPlayer: (id) => storage.getPlayer(id),
+    enterByAddress: async (address) => {
       const player = await storage.getOrCreatePlayerByAddress(address);
       const wb = await maybeGrantWelcomeBonus(player.id, address);
-
-      // Return fresh player data (welcomeBonusReceived reflects any grant)
-      const fresh = await storage.getPlayer(player.id);
-      res.json({ ...fresh, welcomeBonus: wb.granted, welcomeBonusReason: wb.reason });
-    } catch (error) {
-      console.error("player-by-address error:", error);
-      res.status(500).json({ error: "Failed to get or create player" });
-    }
-  });
+      // Fresh player data: welcomeBonusReceived reflects any grant.
+      return { player: await storage.getPlayer(player.id), welcomeBonus: wb.granted, welcomeBonusReason: wb.reason };
+    },
+  }, (req) => getAuth(req)?.playerId ?? null);
 
   app.post("/api/actions/set-name", async (req, res) => {
     try {
@@ -2001,6 +1956,7 @@ export async function registerRoutes(
         crystal: action.crystalBurned ?? 0,
         commanderId: action.commanderId ?? null,
         sourceParcelId: action.sourceParcelId ?? null,
+        officers: await officerInputsFor(attacker, action.commanderId, { parcelId: target.id, ownerId: target.ownerId }),
       }, Date.now());
       res.json(forecast);
     } catch (error) {
@@ -2122,7 +2078,7 @@ export async function registerRoutes(
       if (!player) return res.status(404).json({ error: "Player not found" });
 
       // All purchases require a connected Algorand wallet.
-      if (!isRealVerifiedWallet(player.address)) {
+      if (!isRealVerifiedWallet(player.address) && !isAlphaPlayer(player.address)) {
         return res.status(403).json({ error: "A connected Algorand wallet is required to purchase territory." });
       }
 
@@ -2154,40 +2110,29 @@ export async function registerRoutes(
         amount: expectedMicroAlgos,
       };
       void recordPurchaseTransition({ ...intentBase, state: "submitting", event: "purchase_submitted" });
+      let paidMicroAlgo = 0;
+      const underReview = () => res.status(409).json({
+        error: "This plot can no longer be granted for your payment. It is recorded for a manual refund review. Do not pay again.",
+        code: "recovery_required",
+      });
 
       if (FREE_PURCHASES) {
         console.log(`[purchase] FREE_PURCHASES active — skipping ALGO payment for parcelId=${action.parcelId} buyer=${player.address}`);
         void recordPurchaseTransition({ ...intentBase, state: "confirmed", event: "payment_skipped_free" });
       } else {
         try {
-          await verifyAlgoPayment({
+          ({ amountMicroAlgo: paidMicroAlgo } = await verifyAlgoPayment({
             txId:           action.algoPaymentTxId!,
             expectedSender: player.address,
             minMicroAlgo:   expectedMicroAlgos,
-          });
+            plotId:         selectedParcel.plotId,
+          }));
           console.log(`[purchase] ALGO payment verified txId=${action.algoPaymentTxId} microAlgos=${expectedMicroAlgos} buyer=${player.address}`);
           void recordPurchaseTransition({ ...intentBase, state: "confirmed", event: "payment_verified" });
         } catch (payErr) {
           console.warn(`[purchase] ALGO payment verification failed txId=${action.algoPaymentTxId} err=${(payErr as Error).message}`);
           void recordPurchaseTransition({ ...intentBase, state: "failed", event: "payment_failed", lastError: (payErr as Error).message });
-          return res.status(402).json({ error: "Algo payment not verified" });
-        }
-
-        // ── Replay protection ────────────────────────────────────────────────
-        // The verification above is a stateless indexer read; claim the txid
-        // atomically so the same payment can never buy a second plot.
-        const paymentClaim = await paymentReplayGuard.claim(action.algoPaymentTxId!, {
-          purpose:  "plot_purchase",
-          refId:    String(action.parcelId),
-          playerId: action.playerId,
-        });
-        if (!paymentClaim.ok) {
-          if (paymentClaim.reason === "already_redeemed") {
-            console.warn(`[purchase] REPLAY DENIED txId=${action.algoPaymentTxId} parcelId=${action.parcelId} player=${action.playerId}`);
-            void recordPurchaseTransition({ ...intentBase, state: "duplicate_detected", event: "duplicate_rejected" });
-            return res.status(409).json({ error: "This payment transaction has already been redeemed." });
-          }
-          return res.status(503).json({ error: "Payment ledger unavailable — purchase refused. Your ALGO was not consumed; try again shortly." });
+          return res.status(402).json({ error: "Algo payment not verified", code: "payment_unverified" });
         }
       }
       // ─────────────────────────────────────────────────────────────────────────
@@ -2195,15 +2140,29 @@ export async function registerRoutes(
       const buyerAddress = player.address;
       let parcel;
       try {
-        parcel = await storage.purchaseLand(action);
+        // The txid is claimed inside the grant: a failed purchase never uses up the payment.
+        parcel = await storage.purchaseLand(action, FREE_PURCHASES ? undefined : { txId: action.algoPaymentTxId! });
       } catch (purchaseErr) {
-        // The purchase did not happen — give the buyer their payment back
-        // for a retry instead of leaving the txid burned. No claim exists in
-        // FREE_PURCHASES mode, so there is nothing to release.
-        if (!FREE_PURCHASES && action.algoPaymentTxId) {
-          await paymentReplayGuard.release(action.algoPaymentTxId);
+        if (!(purchaseErr instanceof PaymentRedemptionError)) {
+          // Refused for good (the plot has an owner or is off sale): keep the confirmed payment for a refund.
+          // An attack on the plot passes, so that buyer only needs to try again.
+          const now = FREE_PURCHASES ? undefined : await storage.getParcel(action.parcelId);
+          if (now && (now.ownerId || now.purchasePriceAlgo === null) && await openRefundReview({
+            txId: action.algoPaymentTxId!, playerId: action.playerId, parcelId: action.parcelId,
+            amountMicroAlgo: paidMicroAlgo, reason: (purchaseErr as Error).message,
+          })) return underReview();
+          throw purchaseErr;
         }
-        throw purchaseErr;
+        // A repeat of a purchase that went through (a lost reply, a reload) is a success, not a second sale.
+        if (purchaseErr.code === "already_granted") {
+          const owned = await storage.getParcel(action.parcelId);
+          return res.json({ success: true, parcel: owned, alreadyGranted: true });
+        }
+        const [review] = await listRefundReviews({ txId: action.algoPaymentTxId! });
+        if (review?.playerId === action.playerId) return underReview();
+        console.warn(`[purchase] REPLAY DENIED txId=${action.algoPaymentTxId} parcelId=${action.parcelId} player=${action.playerId}`);
+        void recordPurchaseTransition({ ...intentBase, state: "duplicate_detected", event: "duplicate_rejected" });
+        return res.status(409).json({ error: purchaseErr.message, code: "payment_used" });
       }
       // Log the payment txId for audit trail (no dedicated column on parcels table).
       if (action.algoPaymentTxId) {
@@ -2455,12 +2414,14 @@ export async function registerRoutes(
             txId:           action.algoPaymentTxId,
             expectedSender: mintPlayer.address!,
             minMicroAlgo:   Math.round(commanderAlgoPrice * 1_000_000),
+            officerTier:    action.tier,
           });
           console.log(`[mint-avatar] ALGO payment verified txId=${action.algoPaymentTxId} tier=${action.tier} price=${commanderAlgoPrice} buyer=${mintPlayer.address}`);
         } catch (payErr) {
           console.warn(`[mint-avatar] ALGO payment verification failed txId=${action.algoPaymentTxId} err=${(payErr as Error).message}`);
           return res.status(402).json({
-            error: `ALGO payment not verified: ${(payErr as Error).message}`,
+            error: "ALGO payment not verified",
+            code: "payment_unverified",
             algoRequired: commanderAlgoPrice,
             adminAddress: getAdminAddress(),
           });
@@ -2476,47 +2437,16 @@ export async function registerRoutes(
         ? 0
         : COMMANDER_INFO[action.tier as keyof typeof COMMANDER_INFO]?.mintCostAscend ?? 0;
 
-      if (ascendCost > 0 && isHumanPlayer) {
-        const playerAscend = mintPlayer.ascend ?? 0;
-        if (playerAscend < ascendCost) {
-          return res.status(402).json({
-            error: `Insufficient ASCEND. Required: ${ascendCost} ASCEND, you have: ${playerAscend.toFixed(2)} ASCEND.`,
-            ascendRequired: ascendCost,
-            ascendAvailable: playerAscend,
-            currency: "ASCEND",
-          });
-        }
-      }
-
-      // ── Replay protection ──────────────────────────────────────────────────
-      // Claim the payment txid atomically before mutating state — the same
-      // payment must never mint a second commander (or anything else).
-      if (isHumanPlayer && action.algoPaymentTxId) {
-        const paymentClaim = await paymentReplayGuard.claim(action.algoPaymentTxId, {
-          purpose:  "commander_mint",
-          refId:    action.tier,
-          playerId: action.playerId,
-        });
-        if (!paymentClaim.ok) {
-          if (paymentClaim.reason === "already_redeemed") {
-            console.warn(`[mint-avatar] REPLAY DENIED txId=${action.algoPaymentTxId} tier=${action.tier} player=${action.playerId}`);
-            return res.status(409).json({ error: "This payment transaction has already been redeemed." });
-          }
-          return res.status(503).json({ error: "Payment ledger unavailable — mint refused. Your ALGO was not consumed; try again shortly." });
-        }
-      }
-
       // ── Mint in-game avatar ────────────────────────────────────────────────
+      // The write checks the ASCEND balance and claims the payment together with the officer.
       let avatar;
       try {
-        avatar = await storage.mintAvatar(action);
+        avatar = await storage.mintAvatar(action, isHumanPlayer && action.algoPaymentTxId ? { txId: action.algoPaymentTxId } : undefined);
       } catch (mintErr) {
-        // The mint did not happen — release the claim so the buyer's payment
-        // is not burned by a failed mint.
-        if (isHumanPlayer && action.algoPaymentTxId) {
-          await paymentReplayGuard.release(action.algoPaymentTxId);
-        }
-        throw mintErr;
+        if (!(mintErr instanceof PaymentRedemptionError)) throw mintErr;
+        if (mintErr.code === "already_granted") return res.json({ success: true, alreadyGranted: true });
+        console.warn(`[mint-avatar] REPLAY DENIED txId=${action.algoPaymentTxId} tier=${action.tier} player=${action.playerId}`);
+        return res.status(409).json({ error: mintErr.message, code: "payment_used" });
       }
 
       // ── Deduct ASCEND cost via on-chain clawback (fire-and-forget) ─────────
@@ -2746,7 +2676,7 @@ export async function registerRoutes(
       const queryId = typeof req.query.playerId === "string" ? req.query.playerId : undefined;
       const playerId = await assertPlayerOwnership(req, res, queryId);
       if (!playerId) return;
-      const passed = await storage.getPassedCourses(playerId);
+      const passed = (await storage.getPassedCourses(playerId)).filter((id) => !isGuideEntry(id));
       res.json({ success: true, passed });
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : "Failed to load progress" });
@@ -2761,7 +2691,7 @@ export async function registerRoutes(
       if (!moduleId || !getModule(moduleId)) {
         return res.status(400).json({ error: "Unknown module id" });
       }
-      const passed = await storage.markCoursePassed(playerId, moduleId);
+      const passed = (await storage.markCoursePassed(playerId, moduleId)).filter((id) => !isGuideEntry(id));
       res.json({ success: true, passed });
       markDirty();
     } catch (error) {
@@ -3025,55 +2955,6 @@ export async function registerRoutes(
     }
   });
 
-  // ── GET /api/parcels/attackable ─────────────────────────────────────────────
-  // Returns up to 50 parcels owned by other players, not under active battle,
-  // sorted by total stored resources descending.
-  // Optional query param: ?biome=forest
-  app.get("/api/parcels/attackable", async (req, res) => {
-    try {
-      const { session } = req as any;
-      const playerId = (session?.playerId as string) ?? "";
-      const biomeFilter = req.query.biome as string | undefined;
-
-      const rows = await withDbRetry(
-        () =>
-          db
-            .select({
-              id:             parcelsTable.id,
-              plotId:         parcelsTable.plotId,
-              biome:          parcelsTable.biome,
-              ownerId:        parcelsTable.ownerId,
-              defenseLevel:   parcelsTable.defenseLevel,
-              lat:            parcelsTable.lat,
-              lng:            parcelsTable.lng,
-              ironStored:     parcelsTable.ironStored,
-              fuelStored:     parcelsTable.fuelStored,
-              crystalStored:  parcelsTable.crystalStored,
-              activeBattleId: parcelsTable.activeBattleId,
-            })
-            .from(parcelsTable)
-            .where(
-              sql`
-                ${parcelsTable.ownerId} IS NOT NULL
-                AND ${parcelsTable.ownerId} != ${playerId}
-                AND ${parcelsTable.activeBattleId} IS NULL
-                ${biomeFilter ? sql`AND ${parcelsTable.biome} = ${biomeFilter}` : sql``}
-              `
-            )
-            .orderBy(
-              sql`(${parcelsTable.ironStored} + ${parcelsTable.fuelStored} + ${parcelsTable.crystalStored}) DESC`
-            )
-            .limit(50),
-        "getAttackableParcels"
-      );
-
-      res.json({ parcels: rows });
-    } catch (err) {
-      console.error("[/api/parcels/attackable]", err);
-      res.status(500).json({ error: "Failed to fetch attackable parcels" });
-    }
-  });
-
   // ── Admin key guard (used for internal/admin endpoints) ───────────────────
   // NOTE: requireAdminKey is now imported from ./security — it fails CLOSED in
   // production (a missing ADMIN_KEY no longer grants access) and only accepts
@@ -3196,11 +3077,14 @@ export async function registerRoutes(
     catch { res.status(500).json({ error: "Failed to fetch recent events" }); }
   });
 
-  // Battle replay — returns the stored replay record for a resolved battle.
-  // Available for 24 hours after resolution. Returns 404 after expiry.
+  // The stored replay of a decided battle: whole for its two sides, the public part for any other signed-in player
+  // (battlefront/disclosure.ts), nothing for a visitor.
   app.get("/api/battle/replay/:battleId", async (req, res) => {
     try {
       const { battleId } = req.params;
+      res.setHeader("Cache-Control", "no-store");
+      const viewer = getAuth(req)?.playerId ?? null;
+      if (!viewer) return res.status(401).json({ error: "Sign in to see a replay" });
       if (!battleId || typeof battleId !== "string") {
         return res.status(400).json({ error: "battleId is required" });
       }
@@ -3215,7 +3099,8 @@ export async function registerRoutes(
           reason: "Battle replay not found (or older than retention)"
         });
       }
-      res.json(replay);
+      const battle = await withDbRetry(() => storage.getBattle(battleId), "getBattle");
+      res.json(storedReplayForViewer(replay, battle, viewer));
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch battle replay" });
     }
@@ -3970,7 +3855,9 @@ export async function registerRoutes(
       const biome = await storage.getParcelBiomeByPlotId(sp.parentPlotId);
       const commanderId = typeof req.body?.commanderId === "string" ? req.body.commanderId : null;
       const hasPersonalCommander = !!(await storage.getPersonalCommander(verifiedId));
-      res.json(forecastSubParcelAttack(attacker, sp, biome ?? "plains", parseSubParcelPlan(req.body), commanderId, Date.now(), { hasPersonalCommander }));
+      res.json(forecastSubParcelAttack(attacker, sp, biome ?? "plains", parseSubParcelPlan(req.body), commanderId, Date.now(), {
+        hasPersonalCommander, officers: await officerInputsFor(attacker, commanderId, { subParcelId: sp.id, ownerId: sp.ownerId }),
+      }));
     } catch (err) {
       sendActionError(res, err, "Forecast failed");
     }
@@ -4031,55 +3918,7 @@ export async function registerRoutes(
     }
   });
 
-  /** POST /api/sub-parcels/listings — create a listing */
-  app.post("/api/sub-parcels/listings", async (req, res) => {
-    const { sellerId, subParcelId, askPriceAscend } = req.body;
-    if (!sellerId)         return res.status(400).json({ error: "sellerId required" });
-    if (!subParcelId)      return res.status(400).json({ error: "subParcelId required" });
-    if (!askPriceAscend) return res.status(400).json({ error: "askPriceAscend required" });
-    try {
-      const result = await storage.createSubParcelListing(sellerId, subParcelId, Number(askPriceAscend));
-      if (result.error) return res.status(400).json({ error: result.error });
-      broadcastRaw({ type: "sub_parcel_listed", listing: result.listing });
-      res.json({ success: true, listing: result.listing });
-    } catch (err) {
-      console.error("[listings] createSubParcelListing error", err);
-      res.status(500).json({ error: "Internal server error" });
-    }
-  });
-
-  /** DELETE /api/sub-parcels/listings/:id — cancel a listing */
-  app.delete("/api/sub-parcels/listings/:id", async (req, res) => {
-    const { id } = req.params;
-    const { sellerId } = req.body;
-    if (!sellerId) return res.status(400).json({ error: "sellerId required" });
-    try {
-      const result = await storage.cancelSubParcelListing(sellerId, id);
-      if (result.error) return res.status(400).json({ error: result.error });
-      broadcastRaw({ type: "sub_parcel_listing_cancelled", listingId: id });
-      res.json({ success: true });
-    } catch (err) {
-      console.error("[listings] cancelSubParcelListing error", err);
-      res.status(500).json({ error: "Internal server error" });
-    }
-  });
-
-  /** POST /api/sub-parcels/listings/:id/buy — purchase a listed sub-parcel */
-  app.post("/api/sub-parcels/listings/:id/buy", async (req, res) => {
-    const { id } = req.params;
-    const { buyerId } = req.body;
-    if (!buyerId) return res.status(400).json({ error: "buyerId required" });
-    try {
-      const result = await storage.buySubParcelListing(buyerId, id);
-      if (result.error) return res.status(400).json({ error: result.error });
-      markDirty();
-      broadcastRaw({ type: "sub_parcel_sold", listing: result.listing });
-      res.json({ success: true, listing: result.listing });
-    } catch (err) {
-      console.error("[listings] buySubParcelListing error", err);
-      res.status(500).json({ error: "Internal server error" });
-    }
-  });
+  registerSubParcelListingRoutes(app, { storage, broadcast: broadcastRaw, markDirty, authorize: assertPlayerOwnership });
 
   // ── Season Endpoints ───────────────────────────────────────────────────────
 
@@ -4113,67 +3952,8 @@ export async function registerRoutes(
       const outcome = req.query.outcome as string | undefined;
       const player  = req.query.player  as string | undefined;
 
-      // Fetch resolved battles from DB, newest first
-      const allResolved = await db.select()
-        .from(battlesTable)
-        .where(eq(battlesTable.status, "resolved"))
-        .orderBy(desc(battlesTable.resolveTs));
-
-      // Pre-load player names for lookup
-      const playerIds = new Set<string>();
-      for (const b of allResolved) {
-        playerIds.add(b.attackerId);
-        if (b.defenderId) playerIds.add(b.defenderId);
-      }
-      const playerRows = playerIds.size > 0
-        ? await db.select({ id: playersTable.id, name: playersTable.name })
-            .from(playersTable)
-            .where(sql`${playersTable.id} = ANY(ARRAY[${sql.raw([...playerIds].map(id => `'${id}'`).join(","))}]::text[])`)
-        : [];
-      const nameById = new Map(playerRows.map(p => [p.id, p.name]));
-
-      // Pre-load parcel plotIds
-      const parcelIds = [...new Set(allResolved.map(b => b.targetParcelId))];
-      const parcelRows = parcelIds.length > 0
-        ? await db.select({ id: parcelsTable.id, plotId: parcelsTable.plotId, biome: parcelsTable.biome })
-            .from(parcelsTable)
-            .where(sql`${parcelsTable.id} = ANY(ARRAY[${sql.raw(parcelIds.map(id => `'${id}'`).join(","))}]::text[])`)
-        : [];
-      const parcelById = new Map(parcelRows.map(p => [p.id, p]));
-
-      // Build enriched records and apply filters
-      let records = allResolved.map(b => {
-        const attackerName = nameById.get(b.attackerId) ?? "Unknown";
-        const defenderName = b.defenderId ? (nameById.get(b.defenderId) ?? "Unclaimed") : "Unclaimed";
-        const parcel       = parcelById.get(b.targetParcelId);
-        return {
-          id:            b.id,
-          attackerName,
-          defenderName,
-          plotId:        parcel?.plotId ?? 0,
-          biome:         parcel?.biome  ?? "plains",
-          outcome:       b.outcome,
-          attackerPower: b.attackerPower,
-          defenderPower: b.defenderPower,
-          randFactor:    b.randFactor   ?? 0,
-          pillagedIron:  0,
-          pillagedFuel:  0,
-          pillagedCrystal: 0,
-          resolvedAt:    b.resolveTs,
-          startTs:       b.startTs,
-          resolveTs:     b.resolveTs,
-        };
-      });
-
-      if (outcome) records = records.filter(r => r.outcome === outcome);
-      if (player)  records = records.filter(r =>
-        r.attackerName.toLowerCase().includes(player.toLowerCase()) ||
-        r.defenderName.toLowerCase().includes(player.toLowerCase())
-      );
-
-      const total   = records.length;
-      const paged   = records.slice(offset, offset + limit);
-      res.json({ battles: paged, total, hasMore: offset + limit < total });
+      res.setHeader("Cache-Control", "no-store");
+      res.json(await battleHistory({ limit, offset, outcome, player, viewer: getAuth(req)?.playerId ?? null }));
     } catch (err) {
       console.error("[battles/history]", err);
       res.status(500).json({ error: "Internal server error" });
@@ -4187,7 +3967,10 @@ export async function registerRoutes(
     try {
       const playerId = req.params.id;
       const battles = await withDbRetry(() => storage.getPlayerBattles(playerId), "getPlayerBattles");
-      res.json(computePlayerBattleStats(battles, playerId));
+      const stats = computePlayerBattleStats(battles, playerId);
+      // What somebody spent over their career is theirs; after one battle it is that battle's forces.
+      res.setHeader("Cache-Control", "no-store");
+      res.json(getAuth(req)?.playerId === playerId ? stats : { ...stats, totals: null });
     } catch (err) {
       console.error("[players/battle-stats]", err);
       res.status(500).json({ error: "Internal server error" });
@@ -4254,7 +4037,7 @@ export async function registerRoutes(
   /** GET /api/comm-terminal/whispers — the owning player's current ambient whisper.
    *  Gated on owning a `comm_terminal` facility (the purchasable widget). Pure
    *  atmosphere: deterministic per (player, ~45s window); higher terminal level
-   *  tunes in clearer transmissions. Optional ElevenLabs voice (text-only if no key). */
+   *  tunes in clearer transmissions. Text only: nothing is asked of a voice service while playing. */
   app.get("/api/comm-terminal/whispers", async (req, res) => {
     try {
       const playerId = String(req.query.playerId ?? "");
@@ -4262,30 +4045,19 @@ export async function registerRoutes(
 
       const term = await withDbRetry(() => storage.getPlayerCommTerminal(playerId), "getPlayerCommTerminal");
       if (!term.owned) {
-        return res.json({ unlocked: false, level: 0, voiceConfigured: isVoiceConfigured(), whisper: null });
+        return res.json({ unlocked: false, level: 0, whisper: null });
       }
 
       const whisper = generateWhisper(playerId, Date.now(), { level: term.level });
 
       // The whisper is stable within its ~45s window. If the client already has it
-      // (passes `since`=last id), return nothing new — avoids resending the audio and
-      // re-spending ElevenLabs credits on every poll. Voice is synthesized at most
-      // once per window per player (only when the whisper actually changes).
+      // (passes `since`=last id), return nothing new.
       const since = String(req.query.since ?? "");
       if (since && since === whisper.id) {
-        return res.json({ unlocked: true, level: term.level, voiceConfigured: isVoiceConfigured(), whisper: null });
+        return res.json({ unlocked: true, level: term.level, whisper: null });
       }
 
-      const clip = await synthesizeWhisper(whisper.text);
-      res.json({
-        unlocked: true,
-        level: term.level,
-        voiceConfigured: isVoiceConfigured(),
-        whisper: {
-          ...whisper,
-          audioUrl: clip ? `data:${clip.mime};base64,${clip.audioBase64}` : null,
-        },
-      });
+      res.json({ unlocked: true, level: term.level, whisper });
     } catch (err) {
       console.error("[comm-terminal/whispers]", err);
       res.status(500).json({ error: "Internal server error" });
@@ -4563,7 +4335,22 @@ export async function registerRoutes(
     playerIdForRequest: (req) => getAuth(req)?.playerId ?? null,
     writeLimiter: actionsLimiter,
   });
+  registerOnboardingRoutes(app, {
+    storage,
+    playerIdForRequest: (req) => getAuth(req)?.playerId ?? null,
+    writeLimiter: actionsLimiter,
+  });
   registerTerritoryRoutes(app, { assertPlayerOwnership, markDirty, worldState: () => stateFeed.refresh() });
+  registerBattlefrontRoutes(app);
+  registerPurchaseRecoveryRoutes(app, {
+    authorize: assertPlayerOwnership,
+    verifyRefund: async (item, refundTxId) => {
+      const buyer = await storage.getPlayer(item.playerId);
+      if (!buyer) throw new Error("Buyer not found");
+      const { getAdminAddress } = await import("./services/chain/client");
+      await verifyAlgoPayment({ txId: refundTxId, expectedSender: getAdminAddress(), expectedReceiver: buyer.address, minMicroAlgo: item.amountMicroAlgo });
+    },
+  });
   registerDevRoutes(app, { markDirty });
   // Read-only Continuum Lab: 404 unless CONTINUUM_LOCAL_LAB=true on a local, non-production server.
   registerContinuumLabRoutes(app);

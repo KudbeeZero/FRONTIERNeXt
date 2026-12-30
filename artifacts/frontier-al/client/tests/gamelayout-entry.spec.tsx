@@ -69,7 +69,7 @@ vi.mock("@/lib/testMode", () => ({ TEST_GLOBE: false }));
 vi.mock("@/components/game/PlanetGlobe", () => ({ default: () => null }));
 
 // ── Data / socket / chain hooks (effects don't run under SSR) ────────────────
-vi.mock("@/hooks/useGameSocket", () => ({ useGameSocket: () => {}, useLiveWorldEvents: () => {} }));
+vi.mock("@/hooks/useGameSocket", () => ({ useConnectionLost: () => false, useGameSocket: () => {}, useLiveWorldEvents: () => {} }));
 vi.mock("@/hooks/useOrbitalEngine", () => ({ useOrbitalEngine: () => ({ events: [], impactEvents: [] }) }));
 vi.mock("@/hooks/useWorldEvents", () => ({ useWorldEvents: () => ({ data: [] }) }));
 // NOTE: useToast is intentionally NOT mocked — the real one is SSR-safe and the

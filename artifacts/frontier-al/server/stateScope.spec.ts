@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scopeGameStateFor } from "./stateScope";
+import { parcelForViewer, playerForViewer, scopeGameStateFor } from "./stateScope";
 import type { GameState, LandParcel, Player } from "@shared/schema";
 
 const parcel = (id: string, ownerId: string | null, isAi = false): LandParcel =>
@@ -100,10 +100,41 @@ describe("scopeGameStateFor", () => {
     expect(s.players.find((p) => p.id === "ai1")!.iron).toBe(11);
   });
 
+  it("tells a human's collections to that human alone; AI collections and other events stay public", () => {
+    const events = [
+      { id: "e1", type: "mine", playerId: "enemy", description: "enemy collected 500 iron" },
+      { id: "e2", type: "mine", playerId: "me", description: "me collected 5 iron" },
+      { id: "e3", type: "mine", playerId: "ai1", description: "ai1 collected 9 iron" },
+      { id: "e4", type: "build", playerId: "enemy", description: "enemy built a turret" },
+    ];
+    const seen = (viewer: string | null) => scopeGameStateFor({ ...baseState(), events } as unknown as GameState, viewer).events.map((e) => e.id);
+    expect(seen("me")).toEqual(["e2", "e3", "e4"]);
+    expect(seen("enemy")).toEqual(["e1", "e3", "e4"]);
+    expect(seen(null)).toEqual(["e3", "e4"]);
+  });
+
   it("does not mutate the original state", () => {
     const original = baseState();
     scopeGameStateFor(original, "me");
     expect(original.parcels.find((p) => p.id === "p2")!.ironStored).toBe(100);
     expect(original.players.find((p) => p.id === "enemy")!.ascend).toBe(44);
+  });
+});
+
+describe("single lookups follow the same rule as the state feed", () => {
+  const other = { id: "b", isAI: false, iron: 90, fuel: 80, crystal: 70, ascend: 60, testnetProgress: ["x"] } as unknown as Player;
+  const plot = { id: "p", ownerId: "b", ironStored: 9, fuelStored: 8, crystalStored: 7, ascendAccumulated: 6, ascendPerDay: 5 } as unknown as LandParcel;
+
+  it("hides another human's balances and stores from a player and a visitor", () => {
+    for (const viewer of ["a", null]) {
+      expect(playerForViewer(other, viewer)).toMatchObject({ iron: 0, fuel: 0, crystal: 0, ascend: 0, testnetProgress: [] });
+      expect(parcelForViewer(plot, viewer)).toMatchObject({ ironStored: 0, fuelStored: 0, crystalStored: 0, ascendAccumulated: 0, ascendPerDay: 0 });
+    }
+  });
+
+  it("keeps the owner's own record, and AI players, whole", () => {
+    expect(playerForViewer(other, "b")).toBe(other);
+    expect(parcelForViewer(plot, "b")).toBe(plot);
+    expect(playerForViewer({ ...other, isAI: true }, null)).toMatchObject({ iron: 90 });
   });
 });

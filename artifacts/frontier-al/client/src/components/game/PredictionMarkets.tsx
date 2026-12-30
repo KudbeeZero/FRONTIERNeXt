@@ -1,3 +1,6 @@
+import { useInPlace } from "./destination/inPlace";
+import { readList } from "@/lib/readList";
+import { CouldNotLoad } from "./CouldNotLoad";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -294,11 +297,11 @@ function MarketCard({
 
 // ── Markets Tab ───────────────────────────────────────────────────────────────
 
-function MarketsTab({ currentPlayerId, currentPlayerAscend }: { currentPlayerId: string; currentPlayerAscend: number }) {
+export function MarketsTab({ currentPlayerId, currentPlayerAscend }: { currentPlayerId: string; currentPlayerAscend: number }) {
   const queryClient = useQueryClient();
-  const { data: markets = [], isFetching, refetch } = useQuery<PredictionMarket[]>({
+  const { data: markets = [], isFetching, isError, refetch } = useQuery<PredictionMarket[]>({
     queryKey: ["/api/markets"],
-    queryFn: () => fetch(resolveApiUrl("/api/markets")).then(r => r.json()),
+    queryFn: () => readList("/api/markets"),
     refetchInterval: 15_000,
   });
 
@@ -307,12 +310,14 @@ function MarketsTab({ currentPlayerId, currentPlayerAscend }: { currentPlayerId:
     queryClient.invalidateQueries({ queryKey: ["/api/markets/history"] });
   };
 
-  if (markets.length === 0 && !isFetching) {
+  if (markets.length === 0 && isError) return <CouldNotLoad what="the markets" busy={isFetching} onRetry={() => void refetch()} />;
+  if (markets.length === 0 && isFetching) return <p role="status" className="py-8 text-center text-sm text-muted-foreground">Loading markets…</p>;
+  if (markets.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
         <TrendingUp className="w-10 h-10 opacity-30" />
         <p className="text-sm">No open markets right now.</p>
-        <p className="text-xs opacity-60">Check back soon — admins post new markets regularly.</p>
+        <p className="text-xs">New questions are posted from time to time.</p>
       </div>
     );
   }
@@ -341,11 +346,11 @@ function MarketsTab({ currentPlayerId, currentPlayerAscend }: { currentPlayerId:
 
 // ── My Bets Tab ───────────────────────────────────────────────────────────────
 
-function MyBetsTab({ currentPlayerId, currentPlayerAscend }: { currentPlayerId: string; currentPlayerAscend: number }) {
+export function MyBetsTab({ currentPlayerId, currentPlayerAscend }: { currentPlayerId: string; currentPlayerAscend: number }) {
   const queryClient = useQueryClient();
-  const { data: positions = [], isFetching } = useQuery<(MarketPosition & { market: PredictionMarket })[]>({
+  const { data: positions = [], isFetching, isError, refetch } = useQuery<(MarketPosition & { market: PredictionMarket })[]>({
     queryKey: ["/api/markets/player", currentPlayerId],
-    queryFn: () => fetch(resolveApiUrl(`/api/markets/player/${currentPlayerId}`)).then(r => r.json()),
+    queryFn: () => readList(`/api/markets/player/${currentPlayerId}`),
     refetchInterval: 15_000,
   });
 
@@ -354,6 +359,7 @@ function MyBetsTab({ currentPlayerId, currentPlayerAscend }: { currentPlayerId: 
     queryClient.invalidateQueries({ queryKey: ["/api/markets"] });
   };
 
+  if (positions.length === 0 && isError) return <CouldNotLoad what="your bets" busy={isFetching} onRetry={() => void refetch()} />;
   if (positions.length === 0 && !isFetching) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
@@ -399,15 +405,16 @@ function MyBetsTab({ currentPlayerId, currentPlayerAscend }: { currentPlayerId: 
 
 // ── History Tab ───────────────────────────────────────────────────────────────
 
-function HistoryTab() {
-  const { data: markets = [], isFetching } = useQuery<PredictionMarket[]>({
+export function PastMarketsTab() {
+  const { data: markets = [], isFetching, isError, refetch } = useQuery<PredictionMarket[]>({
     queryKey: ["/api/markets/history"],
-    queryFn: () => fetch(resolveApiUrl("/api/markets/history")).then(r => r.json()),
+    queryFn: () => readList("/api/markets/history"),
     refetchInterval: 30_000,
   });
 
   const resolved = markets.filter(m => m.status === "resolved" || m.status === "cancelled" || m.status === "closed");
 
+  if (resolved.length === 0 && isError) return <CouldNotLoad what="past markets" busy={isFetching} onRetry={() => void refetch()} />;
   if (resolved.length === 0 && !isFetching) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
@@ -455,10 +462,11 @@ function HistoryTab() {
 // ── Main Panel ────────────────────────────────────────────────────────────────
 
 export function PredictionMarketsPanel({ currentPlayerId, currentPlayerAscend, className }: PredictionMarketsPanelProps) {
+  const inPlace = useInPlace();
   return (
     <div className={cn("flex flex-col h-full", className)}>
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-border/50">
+      <div className={cn("flex items-center gap-3 px-4 py-3 border-b border-border/50", inPlace && "hidden")}>
         <TrendingUp className="w-5 h-5 text-primary" />
         <div>
           <h2 className="text-sm font-display font-bold uppercase tracking-wider">Prediction Markets</h2>
@@ -485,7 +493,7 @@ export function PredictionMarketsPanel({ currentPlayerId, currentPlayerAscend, c
             <MyBetsTab currentPlayerId={currentPlayerId} currentPlayerAscend={currentPlayerAscend} />
           </TabsContent>
           <TabsContent value="history">
-            <HistoryTab />
+            <PastMarketsTab />
           </TabsContent>
         </Tabs>
       </div>

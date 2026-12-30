@@ -12,6 +12,7 @@
  * No UI imports. No route logic. No game state.
  */
 
+import { paymentNoteNamesPlot, paymentNoteNamesOfficer } from "../../purchase/redemption";
 import algosdk from "algosdk";
 import { getAlgodClient, getAdminAccount, getNetwork, getIndexerClient } from "./client";
 import { attemptNftDelivery } from "./delivery";
@@ -203,8 +204,14 @@ export async function verifyAlgoPayment(params: {
   txId:            string;
   expectedSender:  string;
   minMicroAlgo:    number;
+  /** For land: the payment's note must name this plot. */
+  plotId?:         number;
+  /** For an officer: the payment's note must name this tier. */
+  officerTier?:    string;
+  /** Defaults to the admin wallet; a refund is checked in the other direction. */
+  expectedReceiver?: string;
 }): Promise<{ amountMicroAlgo: number }> {
-  const { txId, expectedSender, minMicroAlgo } = params;
+  const { txId, expectedSender, minMicroAlgo, plotId, officerTier } = params;
   const indexer   = getIndexerClient();
   const adminAddr = (await import("./client")).getAdminAddress();
 
@@ -252,11 +259,17 @@ export async function verifyAlgoPayment(params: {
     throw new Error(`[chain/commander] Payment txn ${txId} carries a rekey rider — rejected`);
   }
 
+  if (plotId !== undefined && !paymentNoteNamesPlot(txn.note, plotId)) {
+    throw new Error(`[chain/commander] Payment txn ${txId} was not made for plot ${plotId}`);
+  }
+  if (officerTier !== undefined && !paymentNoteNamesOfficer(txn.note, officerTier)) {
+    throw new Error(`[chain/commander] Payment txn ${txId} was not made for a ${officerTier} officer`);
+  }
   if (sender !== expectedSender) {
     throw new Error(`[chain/commander] Payment sender mismatch: got ${sender}, expected ${expectedSender}`);
   }
-  if (receiver !== adminAddr) {
-    throw new Error(`[chain/commander] Payment receiver mismatch: got ${receiver}, expected admin ${adminAddr}`);
+  if (receiver !== (params.expectedReceiver ?? adminAddr)) {
+    throw new Error(`[chain/commander] Payment receiver mismatch: got ${receiver}, expected ${params.expectedReceiver ?? adminAddr}`);
   }
   if (amount < minMicroAlgo) {
     throw new Error(

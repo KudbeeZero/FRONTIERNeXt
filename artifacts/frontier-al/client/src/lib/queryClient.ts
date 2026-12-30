@@ -1,4 +1,6 @@
-import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryFunction } from "@tanstack/react-query";
+import { cue } from "@/audio/director";
+import type { Cue } from "@/audio/engine";
 import { getAuthToken, clearAuthToken } from "./authToken";
 import { BACKEND_ORIGIN } from "./backendOrigin";
 import { toast } from "@/hooks/use-toast";
@@ -24,6 +26,9 @@ function recoverFromSessionMismatch() {
   });
   setTimeout(() => window.location.reload(), 1500);
 }
+
+/** For the few reads that handle their own errors but whose answer depends on who asks. */
+export const sessionHeaders = (): Record<string, string> => withAuthHeaders();
 
 /** Attach the wallet session token (if any) as a Bearer header. */
 function withAuthHeaders(base: Record<string, string> = {}): Record<string, string> {
@@ -65,13 +70,24 @@ export async function apiRequest(
   data?: unknown | undefined,
   options?: { signal?: AbortSignal },
 ): Promise<Response> {
-  const res = await fetch(resolveApiUrl(url), {
-    method,
-    headers: withAuthHeaders(data ? { "Content-Type": "application/json" } : {}),
-    body: data ? JSON.stringify(data) : undefined,
-    credentials: "include",
-    signal: options?.signal,
-  });
+  // An action changes something; a read, or a battle forecast, does not.
+  const action = method !== "GET" && !url.endsWith("/forecast");
+  if (action && typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new Error("You are offline, so nothing was sent. Try again when you are back online.");
+  }
+  let res: Response;
+  try {
+    res = await fetch(resolveApiUrl(url), {
+      method,
+      headers: withAuthHeaders(data ? { "Content-Type": "application/json" } : {}),
+      body: data ? JSON.stringify(data) : undefined,
+      credentials: "include",
+      signal: options?.signal,
+    });
+  } catch (error) {
+    if (!action || !(error instanceof TypeError)) throw error;
+    throw new Error("No reply arrived, so this may or may not have gone through. Check before trying again.");
+  }
 
   await throwIfResNotOk(res);
   return res;
@@ -98,6 +114,12 @@ export const getQueryFn: <T>(options: {
   };
 
 export const queryClient = new QueryClient({
+  // A sound for a game action is named where the action is defined, and only sounds once the server has answered.
+  mutationCache: new MutationCache({
+    // An answer that arrived can still be a refusal: { success: false }.
+    onSuccess: (data, _input, _context, mutation) => { const name = mutation.meta?.sound; if (typeof name !== "string") return; if ((data as { success?: unknown } | null)?.success === false) cue("rejected"); else cue(name as Cue, { patient: true }); },
+    onError: (_error, _input, _context, mutation) => { if (mutation.meta?.sound) cue("rejected"); },
+  }),
   defaultOptions: {
     queries: {
       queryFn: getQueryFn({ on401: "throw" }),
@@ -107,6 +129,8 @@ export const queryClient = new QueryClient({
       retry: false,
     },
     mutations: {
+      // Offline, an action fails now. Queued actions would be sent later without the player asking.
+      networkMode: "always",
       retry: false,
     },
   },

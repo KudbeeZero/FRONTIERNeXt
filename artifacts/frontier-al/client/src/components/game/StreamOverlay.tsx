@@ -88,9 +88,9 @@ export function StreamOverlay({ gameState, seasonCountdown, seasonName }: Stream
         </div>
 
         {/* Center: season countdown */}
-        <div className="flex flex-col items-center" style={{ fontSize: 11, letterSpacing: "0.2em" }}>
+        <div className="flex flex-col items-center" style={{ fontSize: 12, letterSpacing: "0.2em" }}>
           {seasonName && (
-            <div style={{ color: "rgba(0,229,255,0.55)", fontSize: 9, letterSpacing: "0.3em" }}>
+            <div style={{ color: "rgba(0,229,255,0.55)", fontSize: 12, letterSpacing: "0.3em" }}>
               {seasonName.toUpperCase()}
             </div>
           )}
@@ -100,12 +100,12 @@ export function StreamOverlay({ gameState, seasonCountdown, seasonName }: Stream
             </div>
           )}
           {!seasonCountdown && (
-            <div style={{ color: "rgba(255,255,255,0.3)", fontSize: 11 }}>NO ACTIVE SEASON</div>
+            <div style={{ color: "rgba(255,255,255,0.3)", fontSize: 12 }}>NO ACTIVE SEASON</div>
           )}
         </div>
 
         {/* Right: stats */}
-        <div className="flex gap-6" style={{ fontSize: 10, letterSpacing: "0.2em", color: "rgba(255,255,255,0.6)" }}>
+        <div className="flex gap-6" style={{ fontSize: 12, letterSpacing: "0.2em", color: "rgba(255,255,255,0.6)" }}>
           <span><span style={{ color: "#00ff88" }}>COLONIZERS</span> {humanPlayers}</span>
           <span><span style={{ color: "#ff6d00" }}>BATTLES</span> {activeBattles}</span>
           <span><span style={{ color: "#4fc3f7" }}>CLAIMED</span> {claimedPct}%</span>
@@ -125,7 +125,7 @@ export function StreamOverlay({ gameState, seasonCountdown, seasonName }: Stream
       >
         <div
           style={{
-            fontSize: 9,
+            fontSize: 12,
             letterSpacing: "0.3em",
             color: "rgba(0,229,255,0.5)",
             fontFamily: "monospace",
@@ -136,7 +136,7 @@ export function StreamOverlay({ gameState, seasonCountdown, seasonName }: Stream
           LIVE EVENTS
         </div>
         {narrativeEvents.length === 0 && (
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.2)", fontFamily: "monospace" }}>
+          <div style={{ fontSize: 12, color: "rgba(255,255,255,0.2)", fontFamily: "monospace" }}>
             Awaiting events…
           </div>
         )}
@@ -147,7 +147,7 @@ export function StreamOverlay({ gameState, seasonCountdown, seasonName }: Stream
               padding: "6px 10px",
               borderRadius: 6,
               fontFamily: "monospace",
-              fontSize: 11,
+              fontSize: 12,
               lineHeight: 1.5,
               background: i === 0 ? "rgba(0,229,255,0.08)" : "rgba(4,8,20,0.7)",
               border: i === 0 ? "1px solid rgba(0,229,255,0.2)" : "1px solid rgba(255,255,255,0.06)",
@@ -179,13 +179,13 @@ export function StreamOverlay({ gameState, seasonCountdown, seasonName }: Stream
                 textAlign: "center",
               }}
             >
-              <div style={{ fontSize: 8, letterSpacing: "0.25em", color: i === 0 ? "rgba(255,215,0,0.7)" : "rgba(255,255,255,0.35)", marginBottom: 2 }}>
+              <div style={{ fontSize: 12, letterSpacing: "0.25em", color: i === 0 ? "rgba(255,215,0,0.7)" : "rgba(255,255,255,0.35)", marginBottom: 2 }}>
                 #{i + 1} {entry.isAI ? "AI" : "HUMAN"}
               </div>
               <div style={{ fontSize: 12, color: i === 0 ? "#ffd700" : "rgba(255,255,255,0.7)", fontWeight: "bold" }}>
                 {entry.name.length > 10 ? entry.name.slice(0, 10) + "…" : entry.name}
               </div>
-              <div style={{ fontSize: 10, color: "rgba(0,229,255,0.7)", marginTop: 1 }}>
+              <div style={{ fontSize: 12, color: "rgba(0,229,255,0.7)", marginTop: 1 }}>
                 {entry.territories} plots
               </div>
             </div>
@@ -197,7 +197,7 @@ export function StreamOverlay({ gameState, seasonCountdown, seasonName }: Stream
       {activeBattles > 0 && (
         <div
           className="absolute top-4 right-6 flex items-center gap-2"
-          style={{ fontFamily: "monospace", fontSize: 9, letterSpacing: "0.25em", color: "#ff1744" }}
+          style={{ fontFamily: "monospace", fontSize: 12, letterSpacing: "0.25em", color: "#ff1744" }}
         >
           <span style={{
             width: 7, height: 7, borderRadius: "50%", background: "#ff1744",

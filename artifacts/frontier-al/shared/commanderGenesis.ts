@@ -7,16 +7,8 @@
 import { createHash } from "node:crypto";
 
 export * from "./commanderGenesisCatalog";
-import { ARCHETYPES, GENERATOR_VERSION, GENESIS_BUDGET, TRAIT_MAX, TRAIT_MIN, TRAIT_ORDER, ARCHETYPE_ALIASES } from "./commanderGenesisCatalog";
+import { ARCHETYPE_BIASES, ARCHETYPES, GENERATOR_VERSION, GENESIS_BUDGET, TRAIT_MAX, TRAIT_MIN, TRAIT_ORDER, ARCHETYPE_ALIASES } from "./commanderGenesisCatalog";
 import type { Archetype, CommanderDnaProfileV1, Dna, Trait } from "./commanderGenesisCatalog";
-
-export const ARCHETYPE_BIASES: Readonly<Record<Archetype, Dna>> = {
-  sentinel: [0, 12, -8, 8, -4, 0, 4, -8, 8, -12],
-  phantom: [10, -5, 5, -10, 10, -5, -5, -10, 15, -5],
-  reaper: [-5, 0, 15, -10, 5, -5, -5, -10, 10, 5],
-  architect: [10, -5, -15, 5, 0, 15, 15, -5, -5, -15],
-  diplomat: [8, 10, -10, 10, 0, -8, -5, 15, -10, -10],
-};
 
 function baseProfile(biases: Dna): Dna {
   return biases.map((bias) => 50 + bias) as unknown as Dna;

@@ -8,6 +8,8 @@
 //   • the viewer's OWN parcels/player keep full detail (they need it to play)
 //   • all other parcels have their stored resources zeroed
 //   • other human players have their spendable balances zeroed
+//   • other human players' collections are left out of the event feed
+//   • battles the viewer took no part in lose troops, spending, officer and haul (battlefront/disclosure.ts)
 //   • AI players are left intact — their economy is public game challenge, not
 //     user EPI, and several panels (War Room / Factions) surface it
 //
@@ -15,7 +17,8 @@
 // dedicated, rate-limited REST endpoint — this only removes the uncontrolled
 // firehose over the WebSocket and /api/game/state.
 
-import type { GameState, LandParcel, Player } from "@shared/schema";
+import type { GameEvent, GameState, LandParcel, Player } from "@shared/schema";
+import { battleEventForViewer, battleForViewer } from "./battlefront/disclosure";
 
 export function redactParcelResources(p: LandParcel): LandParcel {
   return {
@@ -47,6 +50,24 @@ export function redactPlayerEconomics(p: Player): Player {
   return r;
 }
 
+/** One player as this viewer may see them: the rule of the state feed, for the single-record lookups. */
+export function playerForViewer<T extends Player>(p: T, viewerPlayerId: string | null): T {
+  return p.id === viewerPlayerId || p.isAI ? p : (redactPlayerEconomics(p) as T);
+}
+
+/** One plot as this viewer may see it: only its owner is told what is stored there. */
+export function parcelForViewer(p: LandParcel, viewerPlayerId: string | null): LandParcel {
+  return viewerPlayerId && p.ownerId === viewerPlayerId ? p : redactParcelResources(p);
+}
+
+/** A human's collection says how much they stored, so only they are told. AI collections are public, like their stores. */
+export function scopeEvents(full: GameState, viewerPlayerId: string | null): GameEvent[] {
+  const ai = new Set(full.players.filter((p) => p.isAI).map((p) => p.id));
+  const battles = new Map(full.battles.map((b) => [b.id, b]));
+  return full.events.filter((e) => e.type !== "mine" || e.playerId === viewerPlayerId || ai.has(e.playerId))
+    .map((e) => (e.type === "battle_resolved" ? battleEventForViewer(e, e.battleId ? battles.get(e.battleId) : undefined, viewerPlayerId) : e));
+}
+
 /**
  * Produce a viewer-scoped copy of the game state. Pass `null` for an
  * unauthenticated viewer (everything economic is redacted).
@@ -60,5 +81,7 @@ export function scopeGameStateFor(full: GameState, viewerPlayerId: string | null
     players: full.players.map((p) =>
       p.id === viewerPlayerId || p.isAI ? p : redactPlayerEconomics(p),
     ),
+    battles: full.battles.map((b) => battleForViewer(b, viewerPlayerId)),
+    events: scopeEvents(full, viewerPlayerId),
   };
 }

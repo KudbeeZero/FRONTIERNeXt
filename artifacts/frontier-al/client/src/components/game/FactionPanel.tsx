@@ -5,6 +5,8 @@
  * and allows the current player to join/switch faction alignment.
  */
 
+import { useInPlace } from "./destination/inPlace";
+import { FACTION_EMBLEMS } from "@/lib/factionEmblems";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -102,6 +104,7 @@ function FactionCard({
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
+        <img src={(FACTION_EMBLEMS as Record<string, string | undefined>)[faction.name]} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-md object-cover" />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <span className="font-display text-sm uppercase tracking-widest font-bold">
@@ -111,8 +114,8 @@ function FactionCard({
               <CheckCircle2 className="w-3.5 h-3.5 text-primary shrink-0" />
             )}
           </div>
-          <p className="text-[10px] text-muted-foreground/70 font-mono uppercase tracking-wider mt-0.5">
-            {faction.unitName} · {faction.behavior.toUpperCase()}
+          <p className="text-xs text-white/75 mt-0.5">
+            {faction.unitName} · {faction.behavior}
           </p>
         </div>
         <Badge
@@ -222,7 +225,7 @@ function FactionCard({
 
       {/* On-chain badge */}
       {faction.onChain && (
-        <div className="flex items-center gap-1 text-[9px] text-muted-foreground/50">
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
           <span className="w-1.5 h-1.5 rounded-full bg-green-500/60 inline-block" />
           <span className="font-mono">ASA #{faction.assetId}</span>
         </div>
@@ -240,6 +243,7 @@ function formatCooldown(endsAt: number): string {
 }
 
 export function FactionPanel({ player, className }: FactionPanelProps) {
+  const inPlace = useInPlace();
   const queryClient = useQueryClient();
   const [joiningFaction, setJoiningFaction] = useState<string | null>(null);
   const [cooldownEndsAt, setCooldownEndsAt] = useState<number | null>(null);
@@ -251,6 +255,7 @@ export function FactionPanel({ player, className }: FactionPanelProps) {
   });
 
   const joinMutation = useMutation({
+    meta: { sound: "confirmed" },
     mutationFn: async (factionName: string) => {
       const res = await fetch(resolveApiUrl(`/api/factions/${encodeURIComponent(factionName)}/join`), {
         method: "POST",
@@ -320,7 +325,7 @@ export function FactionPanel({ player, className }: FactionPanelProps) {
     <div className={cn("flex flex-col h-full overflow-hidden", className)} data-testid="faction-panel">
       {/* Header */}
       <div className="px-4 py-3 border-b border-border shrink-0">
-        <h2 className="font-display text-sm uppercase tracking-widest text-primary">Factions</h2>
+        <h2 className={cn("font-display text-sm uppercase tracking-widest text-primary", inPlace && "hidden")}>Factions</h2>
         <p className="text-[10px] text-muted-foreground mt-0.5">
           {currentFaction
             ? `Aligned with ${currentFaction}`
@@ -355,7 +360,7 @@ export function FactionPanel({ player, className }: FactionPanelProps) {
             Failed to load faction data
           </div>
         ) : (
-          <div className="space-y-3 pb-4">
+          <div className={cn("pb-4", inPlace ? "grid grid-cols-1 gap-3 md:grid-cols-2 md:[&>*:first-child]:col-span-2 [&>*]:!m-0" : "space-y-3")}>
             {/* Leaderboard */}
             {sortedByTerritory.length > 0 && (
               <div className="rounded-lg border border-border bg-card/50 overflow-hidden">
@@ -371,7 +376,7 @@ export function FactionPanel({ player, className }: FactionPanelProps) {
                         <span className="text-[10px] font-mono text-muted-foreground/60 w-4 shrink-0">{i + 1}</span>
                         <div className={cn("w-1.5 h-1.5 rounded-full shrink-0", accentClass)} />
                         <span className="text-[11px] font-display uppercase tracking-wide flex-1 truncate">{f.name}</span>
-                        <span className="text-[10px] font-mono text-muted-foreground">{f.memberCount}m</span>
+                        <span className="text-[10px] font-mono text-muted-foreground">{f.memberCount} {f.memberCount === 1 ? "member" : "members"}</span>
                         <span className="text-[10px] font-mono font-bold">{pct}%</span>
                       </div>
                     );

@@ -4,6 +4,7 @@ import { Activity, Check, ChevronRight, CircleHelp, Dna, LockKeyhole, Sparkles }
 import { apiRequest, resolveApiUrl } from "@/lib/queryClient";
 import type { CommanderRecord } from "@/lib/battle/combatRecordFormat";
 import type { Archetype, CommanderDnaProfileV1, Trait } from "@shared/commanderGenesisCatalog";
+import { DOCTRINES } from "@shared/doctrines";
 import type { CommanderAvatar } from "@shared/schema";
 import type { PersonalCommander } from "@shared/personalCommander";
 import { personalCommanderQueryKey } from "@/lib/personalCommander";
@@ -13,37 +14,6 @@ interface GenesisResponse {
   status: "unseeded" | "seeded";
   profile: CommanderDnaProfileV1 | null;
 }
-
-interface DoctrineInfo {
-  name: string;
-  specialization: string;
-  focus: string;
-  accent: string;
-  mark: string;
-}
-
-const DOCTRINES: Record<Archetype, DoctrineInfo> = {
-  sentinel: {
-    name: "Sentinel", specialization: "Bastion Ward", focus: "Defense · command · resilience",
-    accent: "#64b5ff", mark: "I",
-  },
-  phantom: {
-    name: "Phantom", specialization: "Veil Recon", focus: "Intelligence · adaptation · tactics",
-    accent: "#bd8aff", mark: "II",
-  },
-  reaper: {
-    name: "Reaper", specialization: "Spearpoint", focus: "Offense · tactics · resolve",
-    accent: "#ff876c", mark: "III",
-  },
-  architect: {
-    name: "Architect", specialization: "Worldshaper", focus: "Engineering · logistics · insight",
-    accent: "#66dfc5", mark: "IV",
-  },
-  diplomat: {
-    name: "Diplomat", specialization: "Meridian Accord", focus: "Diplomacy · leadership · loyalty",
-    accent: "#e7c777", mark: "V",
-  },
-};
 
 const TRAITS: ReadonlyArray<{ id: Trait; name: string; detail: string }> = [
   { id: "INT", name: "Strategic Insight", detail: "Pattern recognition, analysis, and long-range planning." },
@@ -170,21 +140,21 @@ function CommanderServiceRecord({
   return (
     <section aria-label="Commander service record" data-testid="commander-service-record" className="mx-3 mb-3 rounded-xl border border-white/10 bg-black/20 p-3">
       <div className="flex items-center justify-between gap-3">
-        <div><p className="text-[9px] uppercase tracking-[.18em] text-white/45">Verified service history</p><h3 className="mt-1 text-sm font-semibold">Service record</h3></div>
+        <div><p className="text-[9px] uppercase tracking-[.18em] text-white/70">Verified service history</p><h3 className="mt-1 text-sm font-semibold">Service record</h3></div>
         <span className="rounded-full border border-white/10 px-2 py-1 text-[9px] text-white/50">Game records</span>
       </div>
       <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2.5">
-        {fields.map(([label, value]) => <div key={label} className="min-w-0 border-t border-white/[.07] pt-2"><dt className="text-[9px] uppercase tracking-wide text-white/40">{label}</dt><dd className="mt-0.5 break-words text-[11px] font-medium text-white/80">{value}</dd></div>)}
+        {fields.map(([label, value]) => <div key={label} className="min-w-0 border-t border-white/[.07] pt-2"><dt className="text-[9px] uppercase tracking-wide text-white/70">{label}</dt><dd className="mt-0.5 break-words text-[11px] font-medium text-white/80">{value}</dd></div>)}
       </dl>
       <div className="mt-3 border-t border-white/[.07] pt-2.5">
-        <p className="text-[9px] uppercase tracking-wide text-white/40">Recent resolved battles</p>
+        <p className="text-[9px] uppercase tracking-wide text-white/70">Recent resolved battles</p>
         {statsQuery.isError || !playerId ? <p className="mt-1 text-[10px] text-white/55">Unavailable</p> : statsQuery.isPending ? <p className="mt-1 text-[10px] text-white/55">Loading</p> : stats?.recent?.length ? (
           <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
             {stats.recent.slice(0, 3).map((battle) => <li key={battle.battleId} className="text-[10px] text-white/70">{battle.outcome === "attacker_wins" ? "Victory" : "Defeat"} · {serviceDate(battle.resolveTs)}</li>)}
           </ul>
         ) : <p className="mt-1 text-[10px] text-white/55">No resolved battles recorded</p>}
       </div>
-      <p className="mt-3 border-t border-white/[.07] pt-2.5 text-[9px] leading-relaxed text-white/45">Experience, mastery, achievements, and earned titles have no persisted records yet. Nothing is inferred or awarded here.</p>
+      <p className="mt-3 border-t border-white/[.07] pt-2.5 text-[9px] leading-relaxed text-white/70">Experience, mastery, achievements, and earned titles have no persisted records yet. Nothing is inferred or awarded here.</p>
     </section>
   );
 }
@@ -246,6 +216,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
   });
 
   const beginGenesis = useMutation({
+    meta: { sound: "oath" },
     mutationFn: async (archetype: Archetype) => await (await apiRequest("POST", `/api/commanders/${commander.id}/genesis`, { archetype })).json() as GenesisResponse,
     onSuccess: result => {
       queryClient.setQueryData(queryKey, result);
@@ -273,7 +244,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-cyan-200/25 bg-cyan-300/10 text-cyan-200"><Dna className="h-4 w-4" /></span>
           <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-[.22em] text-cyan-100/70">Commander Genesis</p>
-            <p className="truncate text-sm font-semibold">{subjectLabel} · {commander.name}</p>
+            <p className="text-sm font-semibold">{subjectLabel}</p>
           </div>
         </div>
         <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-[9px] uppercase tracking-wider text-white/55">{profile ? "DNA sealed" : "DNA not seeded"}</span>
@@ -286,23 +257,23 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
               <CommanderPortrait commander={commander} archetype={activeArchetype} featured />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent px-2.5 pb-2.5 pt-10">
                 <p className="text-[9px] uppercase tracking-[.18em] text-white/55">Identity retained</p>
-                <p className="mt-0.5 truncate text-sm font-semibold">{commander.name}</p>
+                <p className="mt-0.5 break-words text-sm font-semibold leading-tight">{commander.name}</p>
               </div>
               <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_46%,rgba(5,12,24,.28)_47%,transparent_48%)] bg-[length:100%_9px] opacity-40 motion-reduce:hidden" />
             </div>
 
             <div className="flex min-w-0 flex-col justify-between py-1">
               <div>
-                <p className="text-[9px] uppercase tracking-[.2em] text-white/45">Doctrine / {doctrine.mark}</p>
+                <p className="text-[9px] uppercase tracking-[.2em] text-white/70">Doctrine / {doctrine.mark}</p>
                 <h2 className="mt-1 text-xl font-bold leading-tight" style={{ color: doctrine.accent }}>{doctrine.name}</h2>
                 <p className="mt-1 text-xs font-semibold text-white/85">{doctrine.specialization}</p>
                 <p className="mt-2 text-[11px] leading-relaxed text-white/60">{doctrine.focus}</p>
               </div>
               <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-2 border-t border-white/10 pt-3 text-[10px]">
-                <div><dt className="text-white/40">Rank / level</dt><dd className="mt-0.5 text-white/80">Not recorded</dd></div>
-                <div><dt className="text-white/40">Experience</dt><dd className="mt-0.5 text-white/80">Not recorded</dd></div>
-                <div><dt className="text-white/40">Current faction</dt><dd className="mt-0.5 text-white/80">{factionId === undefined ? "Unavailable" : factionId ?? "Unaligned"}</dd></div>
-                <div><dt className="text-white/40">Gameplay effects</dt><dd className="mt-0.5 text-cyan-100/80">Inactive</dd></div>
+                <div><dt className="text-white/70">Rank / level</dt><dd className="mt-0.5 text-white/80">Not recorded</dd></div>
+                <div><dt className="text-white/70">Experience</dt><dd className="mt-0.5 text-white/80">Not recorded</dd></div>
+                <div><dt className="text-white/70">Current faction</dt><dd className="mt-0.5 text-white/80">{factionId === undefined ? "Unavailable" : factionId ?? "Unaligned"}</dd></div>
+                <div><dt className="text-white/70">Gameplay effects</dt><dd className="mt-0.5 text-cyan-100/80">Inactive</dd></div>
               </dl>
             </div>
           </div>
@@ -311,7 +282,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
             <div>
               <div className="mb-2 flex items-end justify-between gap-3">
                 <div><h3 className="text-xs font-semibold uppercase tracking-[.14em]">Choose a doctrine</h3><p className="mt-1 text-[10px] text-white/50">{isPersonal ? "Your Commander's doctrine is chosen once and stays private to you." : "One private profile is created for this Officer."}</p></div>
-                <span className="shrink-0 text-[10px] text-white/45">5 paths</span>
+                <span className="shrink-0 text-[10px] text-white/70">5 paths</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {(Object.keys(DOCTRINES) as Archetype[]).map(archetype => {
@@ -365,7 +336,7 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
           {profile ? (
             <>
               <div className="flex items-center justify-between gap-3">
-                <div><p className="text-[9px] uppercase tracking-[.18em] text-white/45">DNA signature</p><h3 className="mt-1 text-sm font-semibold">Genesis pattern</h3></div>
+                <div><p className="text-[9px] uppercase tracking-[.18em] text-white/70">DNA signature</p><h3 className="mt-1 text-sm font-semibold">Genesis pattern</h3></div>
                 <span className="rounded-full border border-emerald-200/20 bg-emerald-200/[.06] px-2 py-1 text-[9px] text-emerald-100/75">v{profile.generatorVersion} · verified</span>
               </div>
               <div className="mt-3 flex flex-col items-center gap-3">
@@ -387,8 +358,8 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full w-full rounded-full bg-gradient-to-r from-cyan-300/65 to-cyan-100" /></div>
                 <p className="mt-2 flex items-center gap-1.5 text-[9px] text-cyan-100/65"><Activity className="h-3 w-3" /> DNA modifiers are inactive. This profile is identity data only.</p>
               </div>
-              <div className="mt-3 flex items-start gap-2 rounded-lg border border-white/10 px-3 py-2.5 text-[9px] leading-relaxed text-white/50"><CircleHelp className="mt-0.5 h-3 w-3 shrink-0 text-white/40" /><span>Trait explanations are descriptive. They do not change combat, construction, production, trading, or resource balances.</span></div>
-              <p className="mt-3 truncate text-[8px] text-white/30">Profile fingerprint · {profile.dnaHash}</p>
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-white/10 px-3 py-2.5 text-[9px] leading-relaxed text-white/50"><CircleHelp className="mt-0.5 h-3 w-3 shrink-0 text-white/70" /><span>Trait explanations are descriptive. They do not change combat, construction, production, trading, or resource balances.</span></div>
+              <p className="mt-3 truncate text-xs text-white/70" title={profile.dnaHash}>Profile fingerprint · {profile.dnaHash}</p>
             </>
           ) : (
             <div className="flex h-full min-h-[220px] flex-col justify-between gap-4">
@@ -398,9 +369,9 @@ export function CommanderGenesisProfile({ commander: officer, personal, playerId
                 <p className="mt-2 max-w-prose text-[11px] leading-relaxed text-white/55">{isPersonal ? "A doctrine describes your Commander's style of command." : "Choose how this existing Officer is profiled."} Genesis keeps the 500-point budget balanced across ten bounded traits.</p>
               </div>
               <div className="grid grid-cols-3 gap-2 border-y border-white/10 py-3 text-center">
-                <div><strong className="block text-sm text-white">500</strong><span className="text-[8px] text-white/45">DNA points</span></div>
-                <div><strong className="block text-sm text-white">10</strong><span className="text-[8px] text-white/45">traits</span></div>
-                <div><strong className="block text-sm text-white">10–90</strong><span className="text-[8px] text-white/45">trait bounds</span></div>
+                <div><strong className="block text-sm text-white">500</strong><span className="text-[8px] text-white/70">DNA points</span></div>
+                <div><strong className="block text-sm text-white">10</strong><span className="text-[8px] text-white/70">traits</span></div>
+                <div><strong className="block text-sm text-white">10–90</strong><span className="text-[8px] text-white/70">trait bounds</span></div>
               </div>
               <p className="flex items-center gap-2 text-[10px] text-white/50"><LockKeyhole className="h-3.5 w-3.5" /> Seed material is private and never sent to this screen.</p>
             </div>

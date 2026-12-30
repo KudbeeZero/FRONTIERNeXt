@@ -1,3 +1,4 @@
+import { useInPlace } from "./destination/inPlace";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useWorldEvents, useLiveWorldEvents } from "@/hooks/useWorldEvents";
 import type { WorldEvent, WorldEventType } from "@shared/worldEvents";
@@ -11,7 +12,7 @@ const EVENT_LABELS: Record<WorldEventType, string> = {
   battle_started:     "BATTLE IN",
   battle_resolved:    "BATTLE OUT",
   commander_deployed: "COMMANDER",
-  commander_minted:   "COMMANDER",
+  commander_minted:   "OFFICER",
   scan_ping:          "SCAN",
   jammer_zone:        "JAMMING",
   faction_movement:   "MOVEMENT",
@@ -26,7 +27,7 @@ const EVENT_COLORS: Record<WorldEventType, string> = {
   commander_deployed: "#00e5ff",
   commander_minted:   "#00e5ff",
   scan_ping:          "#2196f3",
-  jammer_zone:        "#9c27b0",
+  jammer_zone:        "#d17be0",
   faction_movement:   "#ffeb3b",
   resource_pulse:     "#4caf50",
   mine_action:        "#78909c",
@@ -259,6 +260,7 @@ interface WorldIntelPanelProps {
 }
 
 export function WorldIntelPanel({ className, onReplayStateChange, activeBattleCount = 0 }: WorldIntelPanelProps) {
+  const inPlace = useInPlace();
   const [rangeMs, setRangeMs]               = useState(60 * 60_000);
   const [playing, setPlaying]               = useState(false);
   const [speed, setSpeed]                   = useState<number>(5);
@@ -342,13 +344,13 @@ export function WorldIntelPanel({ className, onReplayStateChange, activeBattleCo
   const sliderValue = rangeMs > 0 ? (replayOffsetMs / rangeMs) * 100 : 0;
 
   return (
-    <div className={cn("flex flex-col h-full bg-background text-foreground", className)}>
+    <div className={cn("flex flex-col h-full text-foreground", !inPlace && "bg-background", className)}>
 
       {/* ── HEADER ── */}
       <div className="px-4 py-3 border-b border-border shrink-0">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
-            <h2 className="font-display text-sm font-bold uppercase tracking-wide text-primary">
+            <h2 className={cn("font-display text-sm font-bold uppercase tracking-wide text-primary", inPlace && "hidden")}>
               WORLD INTEL
             </h2>
             {isLive && (
@@ -473,7 +475,7 @@ export function WorldIntelPanel({ className, onReplayStateChange, activeBattleCo
         <div className="text-[9px] uppercase tracking-[0.2em] text-muted-foreground mb-1.5 font-mono">
           SIGNAL LAYERS
         </div>
-        <div className="grid grid-cols-2 gap-1">
+        <div className={cn("grid gap-1", inPlace ? "grid-cols-2 md:grid-cols-5" : "grid-cols-2")}>
           {LAYER_TYPES.map(type => {
             const active = visibleTypes.has(type);
             const color  = EVENT_COLORS[type];
@@ -499,7 +501,7 @@ export function WorldIntelPanel({ className, onReplayStateChange, activeBattleCo
                   </span>
                 )}
                 <span
-                  className="text-[9px] font-mono truncate tracking-wider"
+                  className="text-[9px] max-md:text-xs font-mono truncate tracking-wider"
                   style={{ color: active ? color : "#555" }}
                 >
                   {EVENT_LABELS[type]}
@@ -517,7 +519,7 @@ export function WorldIntelPanel({ className, onReplayStateChange, activeBattleCo
       <div className="flex-1 overflow-y-auto px-2 py-2 min-h-0">
         {isLoading && (
           <div className="text-[10px] font-mono text-muted-foreground text-center py-6 tracking-widest">
-            ACQUIRING SIGNAL...
+            Loading events…
           </div>
         )}
         {!isLoading && recentEvents.length === 0 && (

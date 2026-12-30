@@ -1,6 +1,7 @@
+import { applyGuideChange, readGuide, type GuideChange, type GuideProgress } from "@shared/onboarding";
 import { randomUUID } from "crypto";
 import { checkPlotUpgrade, applyPlotUpgrade } from "@shared/upgradeRules";
-import { saveBattleReplay, type BattleReplayRecord, getParcelAnimations } from "../services/redis";
+import { saveBattleReplay, type BattleReplayRecord } from "../services/redis";
 import type {
   LandParcel,
   Player,
@@ -54,9 +55,6 @@ import {
   MAX_SATELLITES,
   SATELLITE_YIELD_BONUS,
   calculateAscendPerDay,
-  MORALE_DEBUFF_BASE_MS,
-  ATTACK_COOLDOWN_PER_LOSS_MS,
-  PILLAGE_RATE,
   CASCADE_DEFENSE_PENALTY,
   COMMANDER_LOCK_MS,
   ORBITAL_RESOURCE_BURST_BONUS,
@@ -66,14 +64,16 @@ import {
   ORBITAL_IMPACT_CHANCE,
 } from "@shared/schema";
 import type { FacilityType, DefenseImprovementType, ImprovementType } from "@shared/schema";
+import { defenceFor, leadFor } from "../officers/service";
 import { resolveBattle, resolveBattleFromPowers } from "../engine/battle/resolve.js";
 import { buildLaunchProfile } from "../engine/battle/profileAdapter.js";
 import { serializeBattleSnapshotForStorage } from "../engine/battle/snapshotReplay.js";
 import { buildReplayLog } from "../engine/battle/replayLog.js";
+import type { BattleSnapshot } from "@shared/combatProfile";
 import { hashSeed } from "../engine/battle/random.js";
 import { commTerminalLevel } from "../engine/narrative/whispers.js";
 import { CRYSTAL_POWER_FACTOR } from "../engine/battle/tuning.js";
-import { SUB_PARCEL_FACILITY_COSTS, SUB_PARCEL_DEFENSE_COSTS, getBiomeUpgradeMultiplier, RARE_MINERAL_DROP_RATES, RARE_MINERAL_VAULT_CAP, isImprovementAllowedForArchetype } from "@shared/schema";
+import { isSubParcelAskPrice, SUB_PARCEL_FACILITY_COSTS, SUB_PARCEL_DEFENSE_COSTS, getBiomeUpgradeMultiplier, RARE_MINERAL_DROP_RATES, RARE_MINERAL_VAULT_CAP, isImprovementAllowedForArchetype, assignArchetypeSchema } from "@shared/schema";
 import type { RareMineralType } from "@shared/schema";
 import { resolveParcelFaction, type FactionOwnerLike } from "@shared/factionIdentity";
 import { sphereDistance } from "../sphereUtils";
@@ -83,14 +83,11 @@ import {
   type AiFactionState,
   type ContestedPlot,
 } from "../engine/ai/reconquest.js";
-import {
-  BASE_INFLUENCE_DAMAGE,
-  INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL,
-  MIN_INFLUENCE_DAMAGE,
-  INFLUENCE_YIELD_THRESHOLD,
-} from "../engine/battle/tuning.js";
+import { INFLUENCE_YIELD_THRESHOLD } from "../engine/battle/tuning.js";
+import { defenderPenalty, influenceDamage, pillageOf } from "@shared/battlefront";
 import { eq, and, or, desc, lt, gt, gte, sql, sum, isNull, inArray } from "drizzle-orm";
 import { db } from "../db";
+import { ParcelRows } from "./parcelRows";
 import {
   gameMeta,
   players as playersTable,
@@ -112,6 +109,7 @@ import {
   type CommanderGenesisProfileRow,
   type TradeOrder,
   type InsertTradeOrder,
+  redeemedPayments as redeemedPaymentsTable,
 } from "../db-schema";
 import {
   rowToParcel,
@@ -160,6 +158,7 @@ import {
 } from "@shared/schema";
 import { seedDatabase } from "./seeder";
 import { runAITurn as runAITurnFn } from "./ai-engine";
+import { PaymentRedemptionError } from "../purchase/redemption";
 import { AI_LAUNCH_ADVISORY_KEY, atomicLaunchEnabled, judgeAtomicLaunch, type AiLaunchOptions } from "../engine/ai/atomicLaunch";
 import { buildBattleNote } from "../services/chain/battleNotes";
 import { buildNarrative, detectMilestone } from "../engine/narrative/commentator";
@@ -177,16 +176,29 @@ function commanderGenesisProfileFromRow(row: CommanderGenesisProfileRow): Comman
   return { generatorVersion: GENERATOR_VERSION, archetype, dna, dnaHash: expectedHash, createdAt: row.createdAt };
 }
 
+/** A listing counts only at a valid price, and only if it was made after the seller last acquired the subplot. */
+function listingStands(listing: { askPriceAscend: number; createdAt: number }, acquiredAt: number | null): boolean {
+  return isSubParcelAskPrice(listing.askPriceAscend) && listing.createdAt >= (acquiredAt ?? 0);
+}
+
+/** Run in the transaction that changes a subplot's owner: what the last owner offered ends with their ownership. */
+async function closeListings(tx: Parameters<Parameters<DB["transaction"]>[0]>[0], subParcelId: string): Promise<void> {
+  await tx.update(subParcelListingsTable).set({ status: "cancelled" })
+    .where(and(eq(subParcelListingsTable.subParcelId, subParcelId), eq(subParcelListingsTable.status, "open")));
+}
+
 export class DbStorage implements IStorage {
   private readonly db: DB;
   /** In-process singleton guard so concurrent boot requests don't double-seed. */
   private initPromise: Promise<void> | null = null;
+  private readonly parcelRows: ParcelRows;
 
   constructor() {
     if (!process.env.DATABASE_URL) {
       throw new Error("DATABASE_URL is required to use DbStorage. Set the env var or leave it unset to use MemStorage.");
     }
     this.db = db;
+    this.parcelRows = new ParcelRows(db);
   }
 
   // ── initialization ─────────────────────────────────────────────────────────
@@ -468,26 +480,28 @@ export class DbStorage implements IStorage {
       return rowToPlayer(existing, ownedRows.map(r => r.id), lootRows.map(rowToLootBox));
     }
 
-    const id = randomUUID();
     // Preserve original address case (Algorand addresses are uppercase base32).
     const displayName = `${trimmed.slice(0, 6)}...${trimmed.slice(-4)}`;
 
-    await this.db.insert(playersTable).values({
-      id,
-      address: trimmed,
-      name: displayName,
-      iron: 200,
-      fuel: 150,
-      crystal: 50,
-      ascend: 0,
+    // A new wallet's first requests arrive together. Creations wait for each other on the one game_meta row and look again
+    // once they hold it, so a wallet never gets two players (its session would own one and the page would show the other).
+    const player = await this.db.transaction(async (tx) => {
+      await tx.select({ id: gameMeta.id }).from(gameMeta).where(eq(gameMeta.id, 1)).for("update");
+      const [already] = await tx.select().from(playersTable).where(sql`lower(${playersTable.address}) = ${normalized}`);
+      if (already) return already;
+      const [created] = await tx.insert(playersTable).values({
+        id: randomUUID(),
+        address: trimmed,
+        name: displayName,
+        iron: 200,
+        fuel: 150,
+        crystal: 50,
+        ascend: 0,
+      }).returning();
+      return created;
     });
 
-    const [created] = await this.db
-      .select()
-      .from(playersTable)
-      .where(eq(playersTable.id, id));
-
-    return rowToPlayer(created, []);
+    return rowToPlayer(player, []);
   }
 
   // ── IStorage – read ────────────────────────────────────────────────────────
@@ -497,7 +511,7 @@ export class DbStorage implements IStorage {
     await this.resolveBattles();
 
     const [allParcels, allPlayers, allBattles, recentEvents, weaponHits, [meta], allSubParcels, currentSeason] = await Promise.all([
-      this.db.select().from(parcelsTable),
+      this.parcelRows.all(),
       this.db.select().from(playersTable),
       this.db.select().from(battlesTable),
       this.db.select().from(gameEventsTable).orderBy(desc(gameEventsTable.ts)).limit(50),
@@ -618,15 +632,11 @@ export class DbStorage implements IStorage {
       (sum, p) => sum + fromMicroASCEND(p.ascendBalanceMicro), 0
     );
 
-    const ownedPlotIds = allParcels.filter(p => p.ownerId).map(p => p.plotId);
-    const [animationMap, allSubParcels] = await Promise.all([
-      getParcelAnimations(ownedPlotIds),
-      this.db.select({
-        parentPlotId: subParcelsTable.parentPlotId,
-        subIndex:     subParcelsTable.subIndex,
-        ownerId:      subParcelsTable.ownerId,
-      }).from(subParcelsTable),
-    ]);
+    const allSubParcels = await this.db.select({
+      parentPlotId: subParcelsTable.parentPlotId,
+      subIndex:     subParcelsTable.subIndex,
+      ownerId:      subParcelsTable.ownerId,
+    }).from(subParcelsTable);
 
     // Build map: parentPlotId → array of 9 owner ids (null if unowned)
     const subParcelMap = new Map<number, (string | null)[]>();
@@ -637,10 +647,7 @@ export class DbStorage implements IStorage {
       subParcelMap.get(sp.parentPlotId)![sp.subIndex] = sp.ownerId ?? null;
     }
 
-    const now = Date.now();
     const slimParcels: SlimParcel[] = allParcels.map(r => {
-      const anim = animationMap[r.plotId];
-      const activeAnim = anim && (!anim.endTs || now < anim.endTs) ? anim : undefined;
       const ownerIds = subParcelMap.get(r.plotId);
       return {
         id:             r.id,
@@ -650,7 +657,6 @@ export class DbStorage implements IStorage {
         biome:          r.biome as BiomeType,
         ownerId:        r.ownerId ?? null,
         activeBattleId: r.activeBattleId ?? null,
-        ...(activeAnim ? { animation: activeAnim } : {}),
         ...(ownerIds ? { isSubdivided: true, subParcelOwnerIds: ownerIds } : {}),
       };
     });
@@ -834,10 +840,10 @@ export class DbStorage implements IStorage {
     return rows.map(rowToBattle);
   }
 
-  /** Durably store a battle replay (Postgres). Idempotent on battleId (re-resolution safe). */
-  async persistBattleReplay(record: BattleReplayRecord): Promise<void> {
+  /** Durably store a battle replay (Postgres). Idempotent on battleId. The settlement passes its own transaction. */
+  async persistBattleReplay(record: BattleReplayRecord, conn: Pick<DB, "insert"> = this.db): Promise<void> {
     await this.initialize();
-    await this.db.insert(battleReplaysTable).values({
+    await conn.insert(battleReplaysTable).values({
       battleId:        record.battleId,
       attackerName:    record.attackerName,
       defenderName:    record.defenderName,
@@ -1235,7 +1241,8 @@ export class DbStorage implements IStorage {
       const [row] = await tx
         .select({ universityPassed: playersTable.universityPassed })
         .from(playersTable)
-        .where(eq(playersTable.id, playerId));
+        .where(eq(playersTable.id, playerId))
+        .for("update"); // the guide writes the same list
       if (!row) throw new Error("Player not found");
       const current = row.universityPassed ?? [];
       const next = current.includes(moduleId) ? current : [...current, moduleId];
@@ -1244,6 +1251,21 @@ export class DbStorage implements IStorage {
         .set({ universityPassed: next })
         .where(eq(playersTable.id, playerId));
       return next;
+    });
+  }
+
+  async updateGuide(playerId: string, change: GuideChange): Promise<GuideProgress> {
+    await this.initialize();
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ universityPassed: playersTable.universityPassed })
+        .from(playersTable)
+        .where(eq(playersTable.id, playerId))
+        .for("update");
+      if (!row) throw new Error("Player not found");
+      const next = applyGuideChange(row.universityPassed ?? [], change);
+      await tx.update(playersTable).set({ universityPassed: next }).where(eq(playersTable.id, playerId));
+      return readGuide(next);
     });
   }
 
@@ -1520,10 +1542,25 @@ export class DbStorage implements IStorage {
     });
   }
 
-  async purchaseLand(action: PurchaseAction): Promise<LandParcel> {
+  async purchaseLand(action: PurchaseAction, payment?: { txId: string }): Promise<LandParcel> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
       await this.lockPlayers(tx, action.playerId);
+      // The payment is claimed inside the grant, so a failure anywhere below leaves it unused.
+      // A claim for this same player and plot with the plot still unowned is one a stopped server left behind.
+      if (payment) {
+        const claimed = await tx.insert(redeemedPaymentsTable)
+          .values({ txId: payment.txId, purpose: "plot_purchase", refId: action.parcelId, playerId: action.playerId, redeemedAt: Date.now() })
+          .onConflictDoNothing()
+          .returning({ txId: redeemedPaymentsTable.txId });
+        if (!claimed.length) {
+          const [used] = await tx.select().from(redeemedPaymentsTable).where(eq(redeemedPaymentsTable.txId, payment.txId));
+          const [now] = await tx.select({ ownerId: parcelsTable.ownerId }).from(parcelsTable).where(eq(parcelsTable.id, action.parcelId));
+          const same = used?.purpose === "plot_purchase" && used.refId === action.parcelId && used.playerId === action.playerId;
+          if (same && now?.ownerId === action.playerId) throw new PaymentRedemptionError("already_granted");
+          if (!same || now?.ownerId) throw new PaymentRedemptionError("payment_used");
+        }
+      }
       const [[parcelRow], [playerRow]] = await Promise.all([
         tx.select().from(parcelsTable).where(eq(parcelsTable.id, action.parcelId)),
         tx.select().from(playersTable).where(eq(playersTable.id, action.playerId)),
@@ -1720,9 +1757,12 @@ export class DbStorage implements IStorage {
         if (cmdIdx === -1) throw new Error("Commander not found");
         const cmd = commanders[cmdIdx];
         if (cmd.lockedUntil && now < cmd.lockedUntil) throw new Error("Commander is currently deployed and unavailable");
-        commanderBonus = cmd.attackBonus;
+        // Officer careers (off by default): read once, now. The battle keeps these figures whatever happens to the officer later.
+        const lead = await leadFor(tx, attackerRow.id, cmd, now);
+        if (lead.problem) throw new Error(lead.problem);
+        commanderBonus = cmd.attackBonus + lead.total;
         commanderId = cmd.id;
-        commanders[cmdIdx] = { ...cmd, lockedUntil: now + COMMANDER_LOCK_MS };
+        commanders[cmdIdx] = { ...cmd, lockedUntil: now + (lead.restMs || COMMANDER_LOCK_MS) };
       } else if (attackAuthority.basedOnPersonalCommander && personalRow) {
         // The personal Commander follows the Officer deployment rule: one deployment, then COMMANDER_LOCK_MS.
         if (personalRow.lockedUntil && now < personalRow.lockedUntil) throw new Error(personalCommanderLockedMessage(personalRow.lockedUntil, now));
@@ -1744,6 +1784,7 @@ export class DbStorage implements IStorage {
       const hasRadar     = target.improvements.some(i => i.type === "radar");
       const moraleActive = !!(attacker.moraleDebuffUntil && now < attacker.moraleDebuffUntil);
 
+      const defenseLevel = target.defenseLevel + await defenceFor(tx, { parcelId: target.id, ownerId: target.ownerId });
       const launchProfile = buildLaunchProfile(
         battleId,
         {
@@ -1768,7 +1809,7 @@ export class DbStorage implements IStorage {
           parcelId:     target.id,
           plotId:       target.plotId,
           biome:        target.biome,
-          defenseLevel: target.defenseLevel,
+          defenseLevel,
           ownerId:      target.ownerId,
           improvements: target.improvements,
           hasRadar:     hasRadar,
@@ -1847,10 +1888,22 @@ export class DbStorage implements IStorage {
     });
   }
 
-  async mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar> {
+  async mintAvatar(action: MintAvatarAction, payment?: { txId: string }): Promise<CommanderAvatar> {
     await this.initialize();
     return this.db.transaction(async (tx) => {
       await this.lockPlayers(tx, action.playerId);
+      // Claimed here, so a failure anywhere below leaves the payment unused.
+      if (payment) {
+        const claimed = await tx.insert(redeemedPaymentsTable)
+          .values({ txId: payment.txId, purpose: "commander_mint", refId: action.tier, playerId: action.playerId, redeemedAt: Date.now() })
+          .onConflictDoNothing()
+          .returning({ txId: redeemedPaymentsTable.txId });
+        if (!claimed.length) {
+          const [used] = await tx.select().from(redeemedPaymentsTable).where(eq(redeemedPaymentsTable.txId, payment.txId));
+          const same = used?.purpose === "commander_mint" && used.refId === action.tier && used.playerId === action.playerId;
+          throw new PaymentRedemptionError(same ? "already_granted" : "payment_used");
+        }
+      }
       const [row] = await tx.select().from(playersTable).where(eq(playersTable.id, action.playerId));
       if (!row) throw new Error("Player not found");
 
@@ -2192,6 +2245,7 @@ export class DbStorage implements IStorage {
     const resolved: Battle[] = [];
 
     for (const battleRow of pending) {
+      let settled: { battle: Battle; replay: BattleReplayRecord } | null = null;
       await this.db.transaction(async (tx) => {
         await this.lockPlayers(tx, battleRow.attackerId, battleRow.defenderId);
         const [[targetRow], [attackerRow]] = await Promise.all([
@@ -2218,15 +2272,12 @@ export class DbStorage implements IStorage {
         const attackerWins = outcome === "attacker_wins";
 
         // ── Influence damage calculation ──────────────────────────────────────
-        const totalDefenseLevels = ((targetRow.improvements ?? []) as any[])
-          .filter((i: any) => ["turret", "shield_gen", "fortress"].includes(i.type))
-          .reduce((sum: number, i: any) => sum + (i.level ?? 1), 0);
         const rawInfluenceDamage = attackerWins
-          ? Math.max(
-              MIN_INFLUENCE_DAMAGE,
-              Math.round(BASE_INFLUENCE_DAMAGE * (1 - totalDefenseLevels * INFLUENCE_DAMAGE_REDUCTION_PER_LEVEL))
-            )
+          ? influenceDamage((targetRow.improvements ?? []) as { type: string; level?: number }[])
           : 0;
+        const pillaged = attackerWins
+          ? pillageOf({ iron: targetRow.ironStored, fuel: targetRow.fuelStored, crystal: targetRow.crystalStored })
+          : { iron: 0, fuel: 0, crystal: 0 };
         const currentInfluence = (targetRow as any).influence ?? 100;
         const newInfluence = attackerWins
           ? Math.max(0, currentInfluence - rawInfluenceDamage)
@@ -2252,9 +2303,7 @@ export class DbStorage implements IStorage {
 
         if (attackerWins) {
           // ── Pillage stored resources ──────────────────────────────────────
-          const pillagedIron    = Math.floor(targetRow.ironStored    * PILLAGE_RATE);
-          const pillagedFuel    = Math.floor(targetRow.fuelStored    * PILLAGE_RATE);
-          const pillagedCrystal = Math.floor(targetRow.crystalStored * PILLAGE_RATE);
+          const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillaged;
 
           // ── Apply morale/cooldown penalties to defender ───────────────────
           let defenderPenaltyMsg = "";
@@ -2262,18 +2311,14 @@ export class DbStorage implements IStorage {
             const [defenderRow] = await tx.select().from(playersTable)
               .where(eq(playersTable.id, battleRow.defenderId));
             if (defenderRow) {
-              const prevConsecutive = defenderRow.consecutiveLosses ?? 0;
-              const newConsecutive  = prevConsecutive + 1;
-              const debuffMs        = MORALE_DEBUFF_BASE_MS * (1 + prevConsecutive * 0.5);
-              const moraleUntil     = now + debuffMs;
-              const cooldownUntil   = now + ATTACK_COOLDOWN_PER_LOSS_MS * newConsecutive;
+              const penalty = defenderPenalty(defenderRow.consecutiveLosses ?? 0);
 
               await tx.update(playersTable)
                 .set({
                   attacksLost:        sql`${playersTable.attacksLost} + 1`,
-                  consecutiveLosses:  newConsecutive,
-                  moraleDebuffUntil:  moraleUntil,
-                  attackCooldownUntil: cooldownUntil,
+                  consecutiveLosses:  penalty.consecutiveLosses,
+                  moraleDebuffUntil:  now + penalty.moraleMs,
+                  attackCooldownUntil: now + penalty.cooldownMs,
                 })
                 .where(eq(playersTable.id, battleRow.defenderId));
 
@@ -2337,7 +2382,7 @@ export class DbStorage implements IStorage {
             playerId:    attackerRow.id,
             parcelId:    targetRow.id,
             battleId:    battleRow.id,
-            description: `Military victory at plot #${targetRow.plotId}.${pillageMsg}${defenderPenaltyMsg}`,
+            description: `Raid won at plot #${targetRow.plotId}. The plot keeps its owner.${pillageMsg}${defenderPenaltyMsg}`,
             timestamp:   now,
           }, tx);
         } else {
@@ -2359,7 +2404,7 @@ export class DbStorage implements IStorage {
             playerId:    battleRow.defenderId ?? attackerRow.id,
             parcelId:    targetRow.id,
             battleId:    battleRow.id,
-            description: `Defense held at plot #${targetRow.plotId}. ${attackerRow.name}'s attack was repelled.`,
+            description: `Defence held at plot #${targetRow.plotId}. ${attackerRow.name}'s attack was repelled.`,
             timestamp:   now,
           }, tx);
         }
@@ -2385,11 +2430,12 @@ export class DbStorage implements IStorage {
           }
         } catch { /* non-blocking */ }
 
+        const [defender] = battleRow.defenderId
+          ? await tx.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, battleRow.defenderId)) : [];
+
         // ── Narrative commentary (logging only) ──────────────────────────
         try {
-          const defName = battleRow.defenderId
-            ? (allAiPlayers.find((p: any) => p.id === battleRow.defenderId)?.name ?? "Defender")
-            : "Unowned";
+          const defName = battleRow.defenderId ? (defender?.name ?? "Defender") : "Unowned";
           const narrativeText = buildNarrative({
             type: attackerWins ? "battle_won" : "battle_lost",
             actorName: attackerRow.name,
@@ -2401,22 +2447,21 @@ export class DbStorage implements IStorage {
           if (narrativeText) console.log("[narrative]", narrativeText);
         } catch { /* non-blocking */ }
 
-        // ── Save replay to Redis (fire-and-forget, 24-hour TTL) ──────────
-        const pillagedIron    = attackerWins ? Math.floor(targetRow.ironStored    * PILLAGE_RATE) : 0;
-        const pillagedFuel    = attackerWins ? Math.floor(targetRow.fuelStored    * PILLAGE_RATE) : 0;
-        const pillagedCrystal = attackerWins ? Math.floor(targetRow.crystalStored * PILLAGE_RATE) : 0;
+        // ── The replay ───────────────────────────────────────────────────
+        const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillaged;
+        // The power was worked out from the defences and terrain at launch; what was built or terraformed since took no part.
+        const atLaunch = (battleRow.battleSnapshot as BattleSnapshot | null)?.profile?.targetDefense;
+        const foughtOn = atLaunch?.biome ?? targetRow.biome;
         const replayRecord: BattleReplayRecord = {
           battleId:       battleRow.id,
           attackerName:   attackerRow.name,
-          defenderName:   battleRow.defenderId
-            ? (allAiPlayers.find((p: any) => p.id === battleRow.defenderId)?.name ?? "Defender")
-            : "Unclaimed",
+          defenderName:   battleRow.defenderId ? (defender?.name ?? "Defender") : "Unclaimed",
           attackerPower:  battleResult.attackerPower,
           defenderPower:  battleResult.defenderPower,
           randFactor,
           outcome:        outcome as "attacker_wins" | "defender_wins",
           plotId:         targetRow.plotId,
-          biome:          targetRow.biome,
+          biome:          foughtOn,
           pillagedIron,
           pillagedFuel,
           pillagedCrystal,
@@ -2433,9 +2478,9 @@ export class DbStorage implements IStorage {
             hasCommander:          !!battleRow.commanderId,
             attackerPowerSnapshot: battleRow.attackerPower,
             defenderPower:         battleRow.defenderPower,
-            defenseLevel:          targetRow.defenseLevel,
-            biome:                 targetRow.biome,
-            improvements:          (targetRow.improvements ?? []) as { type: string; level: number }[],
+            defenseLevel:          atLaunch?.defenseLevel ?? targetRow.defenseLevel,
+            biome:                 foughtOn,
+            improvements:          (atLaunch?.improvements ?? targetRow.improvements ?? []) as { type: string; level: number }[],
             plotId:                targetRow.plotId,
             attackerWins,
             pillagedIron,
@@ -2444,17 +2489,18 @@ export class DbStorage implements IStorage {
             resolutionLog:         battleResult.log,
           }),
         };
-        saveBattleReplay(replayRecord).catch(() => {});
-        // Durable Postgres copy (outlives the Redis 24h TTL). Fire-and-forget on
-        // this.db — a SEPARATE connection from `tx`, so a missing table / error
-        // can never abort the resolution transaction.
-        this.persistBattleReplay(replayRecord).catch((e) =>
+        // The lasting copy is part of the settlement: both are kept or neither is. Its own savepoint, so that a replay
+        // that cannot be written (a missing table) never stops the battle from being settled.
+        await tx.transaction((save) => this.persistBattleReplay(replayRecord, save as unknown as DB)).catch((e) =>
           console.error("[resolveBattles] persist replay failed (non-fatal)", e),
         );
 
         await this.bumpLastTs(now, tx);
-        resolved.push(rowToBattle({ ...battleRow, status: "resolved", outcome, randFactor }));
+        settled = { battle: rowToBattle({ ...battleRow, status: "resolved", outcome, randFactor }), replay: replayRecord };
       });
+      // Only what the database has kept is announced and given to the fast copy.
+      const kept = settled as { battle: Battle; replay: BattleReplayRecord } | null;
+      if (kept) { resolved.push(kept.battle); saveBattleReplay(kept.replay).catch(() => {}); }
     }
 
     return resolved;
@@ -2782,6 +2828,7 @@ export class DbStorage implements IStorage {
         .set({ ownerId: playerId, ownerType: "player", acquiredAt: now })
         .where(eq(subParcelsTable.id, subParcelId))
         .returning();
+      await closeListings(tx, subParcelId);
 
       // Deduct full cost from buyer
       await tx
@@ -2898,6 +2945,10 @@ export class DbStorage implements IStorage {
     energyAlignment?: EnergyAlignment
   ): Promise<{ subParcel: SubParcel; factionBonus: number; error?: string }> {
     await this.initialize();
+    // Only what the game knows may be stored: an unknown value makes later builds on the sub-parcel fail.
+    if (!assignArchetypeSchema.safeParse({ archetype, archetypeLevel, energyAlignment }).success) {
+      return { subParcel: null as any, factionBonus: 0, error: "Unsupported archetype, level (1-3) or energy alignment" };
+    }
     return this.db.transaction(async (tx) => {
       const [[spRow], [playerRow]] = await Promise.all([
         tx.select().from(subParcelsTable).where(eq(subParcelsTable.id, subParcelId)),
@@ -3008,7 +3059,9 @@ export class DbStorage implements IStorage {
       if (strikeWithPersonalCommander && strikePersonalRow?.lockedUntil && Date.now() < strikePersonalRow.lockedUntil) {
         return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: personalCommanderLockedMessage(strikePersonalRow.lockedUntil, Date.now()) };
       }
-      const commanderBonus = cmd ? cmd.attackBonus : 0;
+      const lead = cmd ? await leadFor(tx, attackerId, cmd, Date.now()) : null;
+      if (lead?.problem) return { outcome: "defender_wins", battleId: "", attackerPower: 0, defenderPower: 0, log: [], error: lead.problem };
+      const commanderBonus = cmd ? cmd.attackBonus + (lead?.total ?? 0) : 0;
 
       // Fetch parent plot biome
       const [parcelRow] = await tx.select({ biome: parcelsTable.biome }).from(parcelsTable).where(eq(parcelsTable.plotId, spRow.parentPlotId)).limit(1);
@@ -3030,6 +3083,7 @@ export class DbStorage implements IStorage {
         biome,
         improvements: subParcelDefenceImprovements({ improvements: (spRow.improvements ?? []) as SubParcel["improvements"] }),
         randomSeed: now % 2147483647,
+        garrison: await defenceFor(tx, { subParcelId, ownerId: spRow.ownerId }),
       });
 
       const result = resolveBattle(input);
@@ -3039,7 +3093,7 @@ export class DbStorage implements IStorage {
       const newCommanders = (() => {
         const cmds: CommanderAvatar[] = Array.isArray(attackerRow.commanders) ? ([...attackerRow.commanders] as CommanderAvatar[]) : [];
         if (commanderIdx >= 0) {
-          cmds[commanderIdx] = { ...cmds[commanderIdx], lockedUntil: now + COMMANDER_LOCK_MS };
+          cmds[commanderIdx] = { ...cmds[commanderIdx], lockedUntil: now + (lead?.restMs || COMMANDER_LOCK_MS) };
         }
         return cmds;
       })();
@@ -3062,6 +3116,7 @@ export class DbStorage implements IStorage {
           acquiredAt: now,
           activeBattleId: null,
         }).where(eq(subParcelsTable.id, subParcelId));
+        await closeListings(tx, subParcelId);
       }
 
       // Durable record for both sides, written in the same transaction as the outcome.
@@ -3201,7 +3256,14 @@ export class DbStorage implements IStorage {
 
   async getOpenSubParcelListings(): Promise<SubParcelListing[]> {
     await this.initialize();
-    const rows = await this.db.select().from(subParcelListingsTable).where(eq(subParcelListingsTable.status, "open"));
+    // Only what can actually be bought: the seller still owns it and the price is valid.
+    const found = await this.db.select({ listing: subParcelListingsTable, acquiredAt: subParcelsTable.acquiredAt }).from(subParcelListingsTable)
+      .innerJoin(subParcelsTable, and(
+        eq(subParcelsTable.id, subParcelListingsTable.subParcelId),
+        eq(subParcelsTable.ownerId, subParcelListingsTable.sellerId),
+      ))
+      .where(eq(subParcelListingsTable.status, "open"));
+    const rows = found.filter(f => listingStands(f.listing, f.acquiredAt)).map(f => f.listing);
     return rows.map(r => ({
       id:               r.id,
       subParcelId:      r.subParcelId,
@@ -3220,44 +3282,50 @@ export class DbStorage implements IStorage {
 
   async createSubParcelListing(sellerId: string, subParcelId: string, askPriceAscend: number): Promise<{ listing: SubParcelListing; error?: string }> {
     await this.initialize();
+    if (!isSubParcelAskPrice(askPriceAscend)) return { listing: null as any, error: "Price must be a whole number from 1 to 100,000 ASCEND" };
 
-    const [spRow] = await this.db.select().from(subParcelsTable).where(eq(subParcelsTable.id, subParcelId));
-    if (!spRow) return { listing: null as any, error: "Sub-parcel not found" };
-    if (spRow.ownerId !== sellerId) return { listing: null as any, error: "You don't own this sub-parcel" };
+    return this.db.transaction(async (tx) => {
+      // The subplot row is the lock: two requests for one subplot cannot both find no open listing.
+      const [spRow] = await tx.select().from(subParcelsTable).where(eq(subParcelsTable.id, subParcelId)).for("update");
+      if (!spRow) return { listing: null as any, error: "Sub-parcel not found" };
+      if (spRow.ownerId !== sellerId) return { listing: null as any, error: "You don't own this sub-parcel" };
 
-    // Check for existing open listing
-    const [existingListing] = await this.db.select({ id: subParcelListingsTable.id }).from(subParcelListingsTable).where(
-      eq(subParcelListingsTable.subParcelId, subParcelId)
-    ).limit(1);
-    if (existingListing) return { listing: null as any, error: "Sub-parcel is already listed for sale" };
+      // Only a listing that could still be bought blocks a new one.
+      const open = await tx.select({ askPriceAscend: subParcelListingsTable.askPriceAscend, createdAt: subParcelListingsTable.createdAt }).from(subParcelListingsTable).where(and(
+        eq(subParcelListingsTable.subParcelId, subParcelId),
+        eq(subParcelListingsTable.sellerId, sellerId),
+        eq(subParcelListingsTable.status, "open"),
+      ));
+      if (open.some(l => listingStands(l, spRow.acquiredAt))) return { listing: null as any, error: "Sub-parcel is already listed for sale" };
 
-    const [sellerRow] = await this.db.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, sellerId));
-    if (!sellerRow) return { listing: null as any, error: "Seller not found" };
+      const [sellerRow] = await tx.select({ name: playersTable.name }).from(playersTable).where(eq(playersTable.id, sellerId));
+      if (!sellerRow) return { listing: null as any, error: "Seller not found" };
 
-    const now = Date.now();
-    const [inserted] = await this.db.insert(subParcelListingsTable).values({
-      id:               randomUUID(),
-      subParcelId,
-      parentPlotId:     spRow.parentPlotId,
-      subIndex:         spRow.subIndex,
-      sellerId,
-      sellerName:       sellerRow.name,
-      askPriceAscend,
-      status:           "open",
-      createdAt:        now,
-    }).returning();
+      const now = Date.now();
+      const [inserted] = await tx.insert(subParcelListingsTable).values({
+        id:               randomUUID(),
+        subParcelId,
+        parentPlotId:     spRow.parentPlotId,
+        subIndex:         spRow.subIndex,
+        sellerId,
+        sellerName:       sellerRow.name,
+        askPriceAscend,
+        status:           "open",
+        createdAt:        now,
+      }).returning();
 
-    return {
-      listing: {
-        id: inserted.id, subParcelId: inserted.subParcelId,
-        parentPlotId: inserted.parentPlotId, subIndex: inserted.subIndex,
-        sellerId: inserted.sellerId, sellerName: inserted.sellerName,
-        askPriceAscend: inserted.askPriceAscend,
-        status: inserted.status as SubParcelListing["status"],
-        createdAt: inserted.createdAt,
-        buyerId: null, buyerName: null, soldAt: null,
-      },
-    };
+      return {
+        listing: {
+          id: inserted.id, subParcelId: inserted.subParcelId,
+          parentPlotId: inserted.parentPlotId, subIndex: inserted.subIndex,
+          sellerId: inserted.sellerId, sellerName: inserted.sellerName,
+          askPriceAscend: inserted.askPriceAscend,
+          status: inserted.status as SubParcelListing["status"],
+          createdAt: inserted.createdAt,
+          buyerId: null, buyerName: null, soldAt: null,
+        },
+      };
+    });
   }
 
   async cancelSubParcelListing(sellerId: string, listingId: string): Promise<{ error?: string }> {
@@ -3266,8 +3334,11 @@ export class DbStorage implements IStorage {
     if (!row) return { error: "Listing not found" };
     if (row.sellerId !== sellerId) return { error: "Not your listing" };
     if (row.status !== "open") return { error: "Listing is not open" };
-    await this.db.update(subParcelListingsTable).set({ status: "cancelled" }).where(eq(subParcelListingsTable.id, listingId));
-    return {};
+    // Conditional, so a sale that lands between the read and this write stays a sale.
+    const cancelled = await this.db.update(subParcelListingsTable).set({ status: "cancelled" })
+      .where(and(eq(subParcelListingsTable.id, listingId), eq(subParcelListingsTable.status, "open")))
+      .returning({ id: subParcelListingsTable.id });
+    return cancelled.length ? {} : { error: "Listing is not open" };
   }
 
   async buySubParcelListing(buyerId: string, listingId: string): Promise<{ listing: SubParcelListing; error?: string }> {
@@ -3277,6 +3348,7 @@ export class DbStorage implements IStorage {
       if (!listing) return { listing: null as any, error: "Listing not found" };
       if (listing.status !== "open") return { listing: null as any, error: "Listing is no longer available" };
       if (listing.sellerId === buyerId) return { listing: null as any, error: "Cannot buy your own listing" };
+      if (!isSubParcelAskPrice(listing.askPriceAscend)) return { listing: null as any, error: "This listing has an invalid price and cannot be bought" };
 
       await this.lockPlayers(tx, buyerId, listing.sellerId);
       const [[buyerRow], [spRow], [sellerRow]] = await Promise.all([
@@ -3286,7 +3358,7 @@ export class DbStorage implements IStorage {
       ]);
 
       if (!buyerRow) return { listing: null as any, error: "Buyer not found" };
-      if (!spRow || spRow.ownerId !== listing.sellerId) return { listing: null as any, error: "Sub-parcel ownership changed — listing invalid" };
+      if (!spRow || spRow.ownerId !== listing.sellerId || !listingStands(listing, spRow.acquiredAt)) return { listing: null as any, error: "Sub-parcel ownership changed — listing invalid" };
 
       const costMicro = toMicroASCEND(listing.askPriceAscend);
       if (buyerRow.ascendBalanceMicro < costMicro) return { listing: null as any, error: `Insufficient ASCEND — need ${listing.askPriceAscend}` };
@@ -3294,12 +3366,21 @@ export class DbStorage implements IStorage {
       const now = Date.now();
       const buyerName = buyerRow.name;
 
-      // Transfer FRONTIER buyer → seller
+      // Claim the subplot first, only if the seller still holds it. Nothing has been written when this refuses.
+      const claimed = await tx.update(subParcelsTable).set({ ownerId: buyerId, ownerType: "player", acquiredAt: now })
+        .where(and(
+          eq(subParcelsTable.id, listing.subParcelId), eq(subParcelsTable.ownerId, listing.sellerId),
+          sql`coalesce(${subParcelsTable.acquiredAt}, 0) <= ${listing.createdAt}`,
+        ))
+        .returning({ id: subParcelsTable.id });
+      if (!claimed.length) return { listing: null as any, error: "Sub-parcel ownership changed — listing invalid" };
+
+      await closeListings(tx, listing.subParcelId);
+
+      // Transfer ASCEND buyer → seller
       await Promise.all([
         tx.update(playersTable).set({ ascendBalanceMicro: sql`${playersTable.ascendBalanceMicro} - ${costMicro}` }).where(eq(playersTable.id, buyerId)),
         tx.update(playersTable).set({ ascendBalanceMicro: sql`${playersTable.ascendBalanceMicro} + ${costMicro}` }).where(eq(playersTable.id, listing.sellerId)),
-        // Transfer sub-parcel ownership
-        tx.update(subParcelsTable).set({ ownerId: buyerId, ownerType: "player", acquiredAt: now }).where(eq(subParcelsTable.id, listing.subParcelId)),
         // Mark listing sold
         tx.update(subParcelListingsTable).set({ status: "sold", buyerId, buyerName, soldAt: now }).where(eq(subParcelListingsTable.id, listingId)),
       ]);

@@ -208,6 +208,15 @@ describe.skipIf(!BASE)("AI human protection from the constitution (real engine, 
     });
   }
 
+  it("flag off: a plot locked by an overdue battle does not cost the faction its turn, whatever order rows come in", async () => {
+    const human = await scene({ stalledOwnPendingMsAgo: 45 * MIN });
+    // Rewriting the free plots moves them behind the locked one in the table scan: it is then the first choice on offer.
+    await pool.query("UPDATE parcels SET richness = richness WHERE owner_id = $1 AND active_battle_id IS NULL", [human]);
+    const before = Date.now();
+    await storage.runAITurn();
+    expect(await vanguardStruck(human, before)).toBe(true);
+  });
+
   it("flag off: no protection counter moves", async () => {
     await scene({ plots: 1 });
     await storage.runAITurn();

@@ -9,7 +9,8 @@ import {
   territoryPlayers,
   territoryRewards,
 } from "../db-schema";
-import { STARTER_FOOD, emptyStock, newBase, type BaseState, type Stock } from "@shared/territory";
+import { officerEffectsOn } from "../officers/config";
+import { STARTER_FOOD, emptyStock, newBase, type BaseState, type Crew, type Stock } from "@shared/territory";
 import { LOOT_BOX_INVENTORY_CAP, RARE_MINERAL_VAULT_CAP, type BiomeType, type LootBoxTier, type RareMineralType } from "@shared/schema";
 import {
   STARTER_HAS_LAND,
@@ -51,6 +52,7 @@ const toPlot = (r: Omit<PlotRow, "biome"> & { biome: string }): PlotRow => ({ ..
 function toBase(r: typeof territoryBases.$inferSelect): BaseRow {
   return {
     ownerId: r.ownerId,
+    crew: officerEffectsOn() ? (r.crew as Crew | null) : null,
     state: {
       buildings: r.buildings as BaseState["buildings"],
       construction: (r.construction as BaseState["construction"]) ?? null,
@@ -96,7 +98,8 @@ export class DbTerritoryStore implements TerritoryStore {
     await tx
       .insert(territoryBases)
       .values({ parcelId, ...row })
-      .onConflictDoUpdate({ target: territoryBases.parcelId, set: row });
+      // Officers belong to the player who posted them: a base that changes hands starts without a crew.
+      .onConflictDoUpdate({ target: territoryBases.parcelId, set: { ...row, crew: sql`CASE WHEN ${territoryBases.ownerId} = ${ownerId} THEN ${territoryBases.crew} END` } });
   }
 
   async snapshot(playerId: string): Promise<Snapshot> {

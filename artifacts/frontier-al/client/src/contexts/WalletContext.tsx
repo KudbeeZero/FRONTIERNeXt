@@ -1,12 +1,13 @@
+import { onChainStatus } from "@/lib/chainStatus";
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from "react";
-import { DEV_MODE, devSessionActive, devSessionAddress, endDevSession } from "@/lib/devSession";
+import { ALPHA_MODE, WALLETLESS, devSessionActive, devSessionAddress, endDevSession } from "@/lib/devSession";
 import { useWallet as useWalletLib } from "@txnlab/use-wallet-react";
 import {
   getAccountBalance,
   formatAddress,
-  fetchBlockchainStatus,
   registerWalletSigner,
 } from "@/lib/algorand";
+import { followBalance } from "@/lib/followBalance";
 import { authenticateWallet, logoutWallet } from "@/lib/auth";
 
 type WalletStatus = "restoring" | "connected" | "disconnected";
@@ -24,7 +25,8 @@ interface WalletContextValue {
   walletStatus: WalletStatus;
   address: string | null;
   displayAddress: string | null;
-  balance: number;
+  /** Null until it has been read. */
+  balance: number | null;
   isConnecting: boolean;
   error: string | null;
   walletType: string | null;
@@ -340,7 +342,7 @@ export function WalletProvider({ children, autoAuth = false }: WalletProviderPro
   // (a slow mobile resume used to flash the connect screen, then the game).
   const { wallets, activeAddress, signTransactions, isReady: walletLibReady } = useWalletLib();
 
-  const [balance, setBalance] = useState(0);
+  const [balance, setBalance] = useState<number | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blockchainReady, setBlockchainReady] = useState(false);
@@ -371,11 +373,7 @@ export function WalletProvider({ children, autoAuth = false }: WalletProviderPro
   // never resume falls through to the gate instead of spinning forever.
   const [restoreGraceElapsed, setRestoreGraceElapsed] = useState(false);
 
-  useEffect(() => {
-    fetchBlockchainStatus().then((status) => {
-      setBlockchainReady(status.ready || !!status.adminAddress);
-    });
-  }, []);
+  useEffect(() => onChainStatus((status) => setBlockchainReady(status.ready || !!status.adminAddress)), []);
 
   // Register the signer whenever the active wallet changes
   useEffect(() => {
@@ -414,7 +412,7 @@ export function WalletProvider({ children, autoAuth = false }: WalletProviderPro
     // identity. Purge any lingering dev session (e.g. a VITE_DEV_AUTOLOGIN one
     // started on the landing page) so it can't shadow the connected wallet on
     // the /game route, where the post-nav resume gap briefly drops isConnected.
-    if (DEV_MODE && devSessionActive()) endDevSession();
+    if (WALLETLESS && devSessionActive()) endDevSession();
   }, [activeAddress]);
 
   // ── Wallet-signature authentication ─────────────────────────────────────────
@@ -506,17 +504,15 @@ export function WalletProvider({ children, autoAuth = false }: WalletProviderPro
 
   // Refresh balance whenever the address changes
   useEffect(() => {
-    if (balanceAddress) {
-      getAccountBalance(balanceAddress).then(setBalance);
-    } else {
-      setBalance(0);
-    }
+    // Another account never shows the last one's money.
+    setBalance(null);
+    if (balanceAddress) return followBalance(() => getAccountBalance(balanceAddress), setBalance);
   }, [balanceAddress]);
 
   const refreshBalance = useCallback(async () => {
     if (balanceAddress) {
       const b = await getAccountBalance(balanceAddress);
-      setBalance(b);
+      if (b !== null) setBalance(b);
     }
   }, [balanceAddress]);
 
@@ -600,7 +596,7 @@ export function WalletProvider({ children, autoAuth = false }: WalletProviderPro
     const activeWallet = wallets.find((w: any) => w.isActive);
     activeWallet?.disconnect();
     setError(null);
-    setBalance(0);
+    setBalance(null);
     registerWalletSigner(null);
     setIsAuthenticated(false);
     setAuthError(null);
@@ -623,8 +619,9 @@ export function WalletProvider({ children, autoAuth = false }: WalletProviderPro
     // re-shadows the now-genuinely-disconnected wallet with the dev identity
     // on the very next render, and "Disconnect" silently does nothing from
     // the player's point of view.
-    if (shouldEndDevSessionOnDisconnect(DEV_MODE, devSessionActive())) endDevSession();
-    void logoutWallet();
+    if (shouldEndDevSessionOnDisconnect(WALLETLESS, devSessionActive())) endDevSession();
+    // Signing out of the private alpha leads back to its door.
+    void logoutWallet().finally(() => { if (ALPHA_MODE) window.location.assign("/"); });
   }, [wallets]);
 
   const isConnected = !!activeAddress;
@@ -790,7 +787,7 @@ export function useWallet() {
   // authenticated identity so the whole game runs as the test player. The
   // matching server session token is set by the landing page's dev button
   // (POST /api/dev/quick-auth). A real wallet always takes precedence.
-  if (shouldUseDevIdentity(DEV_MODE, context.walletStatus, devSessionActive())) {
+  if (shouldUseDevIdentity(WALLETLESS, context.walletStatus, devSessionActive())) {
     const address = devSessionAddress();
     if (address) {
       return {

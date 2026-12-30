@@ -11,6 +11,9 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { LandParcel, Player } from "@shared/schema";
 import { Sword, HardHat, Factory, Zap, Gift, Crosshair } from "lucide-react";
 import { useChainHealth } from "@/hooks/useGameSocket";
+import { useNetworkName } from "@/hooks/useNetworkName";
+import { ALPHA_MODE } from "@/lib/devSession";
+import { useDevMode } from "@/lib/devMode";
 import { effectiveInCustody } from "@/lib/devSession";
 import { StrikePanel } from "./StrikePanel";
 import { purchaseButtonLabel, type PurchaseMode } from "@/lib/purchaseMode";
@@ -27,11 +30,16 @@ export function GlobeHUD({ activeBattleCount, replayTime }: GlobeHUDProps) {
   const now = replayTime ?? Date.now();
   const utc = new Date(now).toISOString().slice(11, 19) + " UTC";
   const chainHealth = useChainHealth();
+  // On a local game the chain is a throwaway test chain: only a developer needs its state.
+  const devMode = useDevMode();
+  const showChain = !ALPHA_MODE && (useNetworkName().toLowerCase() !== "localnet" || devMode);
+
+  const showClock = devMode;
 
   // Derive display values from chain health
   const chainOk = chainHealth?.ok ?? null;
   const chainColor = chainOk === null
-    ? "rgba(0,229,255,0.35)"   // unknown — muted cyan (no data yet)
+    ? "rgba(0,229,255,0.7)"    // unknown — muted cyan (no data yet)
     : chainOk
       ? "#00ff6a"               // healthy — green
       : "#ff1744";              // degraded — red
@@ -42,29 +50,16 @@ export function GlobeHUD({ activeBattleCount, replayTime }: GlobeHUDProps) {
 
   return (
     <>
-      {/* Bottom-left telemetry */}
+      {/* Chain health, clear of the map buttons on the right and the command row below. */}
       <div
-        className="absolute bottom-28 left-4 z-20 pointer-events-none select-none"
-        style={{ fontFamily: "monospace", fontSize: 9, letterSpacing: "0.15em", lineHeight: "1.8", color: "rgba(0,229,255,0.55)" }}
+        hidden={!showChain}
+        className="absolute bottom-24 left-4 z-20 pointer-events-none select-none"
+        style={{ fontFamily: "monospace", fontSize: 12, letterSpacing: "0.08em", lineHeight: "1.6", color: "rgba(0,229,255,0.75)" }}
       >
-        <div>38P NS 3942 7798</div>
-        <div>22.14°N 045°21'37.73&quot;E</div>
-      </div>
-
-      {/* Bottom-right telemetry + chain health indicator */}
-      <div
-        className="absolute bottom-28 right-4 z-20 pointer-events-none select-none text-right"
-        style={{ fontFamily: "monospace", fontSize: 9, letterSpacing: "0.15em", lineHeight: "1.8", color: "rgba(0,229,255,0.55)" }}
-      >
-        <div>GSD: 1404.42M NIIR</div>
-        <div>ALT: 3745115M SUN: -20</div>
-        {/* Chain health row — appears below the static telemetry */}
         <div
           style={{
-            marginTop: 4,
             display: "flex",
             alignItems: "center",
-            justifyContent: "flex-end",
             gap: 5,
           }}
         >
@@ -79,35 +74,27 @@ export function GlobeHUD({ activeBattleCount, replayTime }: GlobeHUDProps) {
           />
           <span style={{ color: chainColor, letterSpacing: "0.2em" }}>{chainLabel}</span>
           {chainRound && (
-            <span style={{ color: "rgba(0,229,255,0.35)", marginLeft: 4 }}>{chainRound}</span>
+            <span style={{ color: "rgba(0,229,255,0.7)", marginLeft: 4 }}>{chainRound}</span>
           )}
         </div>
       </div>
 
-      {/* Top-right: REC indicator + timestamp */}
+      {/* Top-right: battles under way; the clock is for a developer. */}
       <div
-        className="absolute top-4 right-4 z-20 pointer-events-none select-none flex items-center gap-2"
-        style={{ fontFamily: "monospace", fontSize: 9, letterSpacing: "0.15em", color: "rgba(0,229,255,0.5)" }}
+        hidden={!showClock && activeBattleCount === 0}
+        data-testid="globe-telemetry"
+        className="absolute top-3 right-2 z-20 pointer-events-none select-none flex items-center gap-2 rounded bg-slate-950/70 px-2 py-0.5 text-xs text-cyan-200 [&[hidden]]:hidden"
       >
         {activeBattleCount > 0 && (
-          <span style={{ color: "#ff1744", display: "flex", alignItems: "center", gap: 4 }}>
+          <span className="flex items-center gap-1.5 text-rose-200">
             <span style={{
               width: 6, height: 6, borderRadius: "50%", background: "#ff1744",
               display: "inline-block", animation: "pulse 1.2s infinite"
             }} />
-            REC
+            {activeBattleCount} battle{activeBattleCount === 1 ? "" : "s"} under way
           </span>
         )}
-        <span>{utc}</span>
-      </div>
-
-      {/* Top-left: classification watermark */}
-      <div
-        className="absolute top-4 left-20 z-20 pointer-events-none select-none"
-        style={{ fontFamily: "monospace", fontSize: 8, letterSpacing: "0.25em", color: "rgba(0,229,255,0.35)" }}
-      >
-        <div>CRET // SI-TK // NOFORN</div>
-        <div>176 OPS-4179</div>
+        {showClock && <span className="font-mono">{utc}</span>}
       </div>
     </>
   );
@@ -117,18 +104,15 @@ export function GlobeHUD({ activeBattleCount, replayTime }: GlobeHUDProps) {
 
 export function GlobeCompass({ controlsRef }: { controlsRef: { current: OrbitControlsImpl } }) {
   const needleRef = useRef<HTMLDivElement>(null);
-  const labelRef  = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let raf: number;
     const tick = () => {
       const ctrl = controlsRef.current;
-      if (ctrl && needleRef.current && labelRef.current) {
+      if (ctrl && needleRef.current) {
         const az  = ctrl.getAzimuthalAngle();
         const deg = ((az * 180 / Math.PI) % 360 + 360) % 360;
         needleRef.current.style.transform = `rotate(${deg}deg)`;
-        const dirs = ["N","NE","E","SE","S","SW","W","NW"];
-        labelRef.current.textContent = dirs[Math.round(deg / 45) % 8];
       }
       raf = requestAnimationFrame(tick);
     };
@@ -138,8 +122,10 @@ export function GlobeCompass({ controlsRef }: { controlsRef: { current: OrbitCon
 
   return (
     <div
+      aria-hidden
+      className="max-md:!hidden"
       style={{
-        position: "absolute", top: 36, right: 12, zIndex: 30,
+        position: "absolute", top: 38, right: 8, zIndex: 30, padding: "2px 4px", borderRadius: 8, background: "rgba(2,6,23,0.6)",
         display: "flex", flexDirection: "column", alignItems: "center", gap: 2,
         pointerEvents: "none", userSelect: "none",
       }}
@@ -154,7 +140,7 @@ export function GlobeCompass({ controlsRef }: { controlsRef: { current: OrbitCon
             <span key={d} style={{
               position: "absolute", left: x, top: y,
               transform: "translate(-50%,-50%)",
-              fontSize: 8, fontFamily: "monospace", fontWeight: "bold", letterSpacing: "0.05em",
+              fontSize: 12, fontFamily: "monospace", fontWeight: "bold", letterSpacing: "0.05em",
               color: d === "N" ? "#ff4444" : "rgba(0,229,255,0.7)",
             }}>{d}</span>
           );
@@ -176,10 +162,6 @@ export function GlobeCompass({ controlsRef }: { controlsRef: { current: OrbitCon
           transform: "translate(-50%,-50%)",
         }} />
       </div>
-      <span ref={labelRef} style={{
-        fontSize: 8, fontFamily: "monospace", letterSpacing: "0.2em",
-        color: "rgba(0,229,255,0.7)",
-      }}>N</span>
     </div>
   );
 }
@@ -192,9 +174,9 @@ export function PlayerLegend() {
     // checklist in client/docs/testing/mobile-globe-regression-checklist.md.
     <div className="absolute top-4 left-4 z-20 flex flex-col gap-1.5 pointer-events-none select-none">
       <div className="flex items-center gap-2 px-2.5 py-1 rounded-md backdrop-blur-md"
-        style={{ background: "#00ff6a12", border: "1px solid #00ff6a30" }}>
+        style={{ background: "rgba(2,6,23,0.7)", border: "1px solid #00ff6a30" }}>
         <div className="w-2 h-2 rounded-full" style={{ background: "#00ff6a", boxShadow: "0 0 6px #00ff6a" }} />
-        <span className="text-[10px] font-mono tracking-widest uppercase text-green-400">YOU</span>
+        <span className="text-xs font-semibold text-green-300">Your land</span>
       </div>
     </div>
   );
@@ -286,7 +268,7 @@ export function ParcelHUD({ purchaseMode, parcel, currentPlayerId, playerMap, on
         {/* Stats */}
         <div className="grid grid-cols-3 gap-2 text-center flex-shrink-0">
           {[
-            { label: "Defense",  value: parcel.defenseLevel },
+            { label: "Defence",  value: parcel.defenseLevel },
             { label: "Richness", value: parcel.richness },
             { label: "ASCEND/d",  value: ascendRatePerDay(parcel).toFixed(1) },
           ].map(({ label, value }) => (

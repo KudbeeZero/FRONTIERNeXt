@@ -19,6 +19,7 @@ import {
   type BuildingType,
   type MapBase,
   type Stock,
+  type Terrain,
   type TerritoryOverview,
   type TerritoryView,
 } from "@shared/territory";
@@ -55,8 +56,13 @@ export function stateFor(base: BaseRow | null, playerId: string, now: number): B
   return { ...newBase(now), buildings: base.state.buildings };
 }
 
-function viewOf(plot: PlotRow, state: BaseState, inventory: Stock, now: number): TerritoryView {
+/** The land as it produces for this player: with the crew they posted here, never with a previous owner's. */
+export function terrainFor(plot: PlotRow, base: BaseRow | null, playerId: string): Terrain {
   const terrain = terrainOf(plot.biome, plot.richness, plot.yieldMultiplier);
+  return base?.crew && base.ownerId === playerId ? { ...terrain, crew: base.crew } : terrain;
+}
+
+function viewOf(plot: PlotRow, state: BaseState, inventory: Stock, now: number, terrain: Terrain): TerritoryView {
   const base = settle(state, terrain, now);
   return {
     parcelId: plot.id,
@@ -69,8 +75,8 @@ function viewOf(plot: PlotRow, state: BaseState, inventory: Stock, now: number):
     underAttack: !!plot.activeBattleId,
     base,
     rates: ratesPerMinute(base.buildings, terrain),
-    capacity: capacityOf(base.buildings),
-    power: powerOf(base.buildings),
+    capacity: capacityOf(base.buildings, terrain.crew),
+    power: powerOf(base.buildings, terrain.crew),
     advice: advise({ base, terrain, inventory }),
   };
 }
@@ -93,7 +99,7 @@ export async function getOverview(
   }
 
   const territories = snap.plots
-    .map((p) => viewOf(p.plot, stateFor(p.base, playerId, now), snap.inventory, now))
+    .map((p) => viewOf(p.plot, stateFor(p.base, playerId, now), snap.inventory, now, terrainFor(p.plot, p.base, playerId)))
     .sort((a, b) => a.plotId - b.plotId);
 
   // The overview's advice is for the territory that most needs the player.
@@ -124,9 +130,9 @@ export async function build(
   now: number,
 ): Promise<TerritoryView> {
   return store.mutate(playerId, parcelId, ({ inventory, plot, base }) => {
-    const terrain = terrainOf(plot.biome, plot.richness, plot.yieldMultiplier);
+    const terrain = terrainFor(plot, base, playerId);
     const settled = settle(stateFor(base, playerId, now), terrain, now);
-    const started = startBuild(settled, building, targetLevel, inventory, now);
+    const started = startBuild(settled, building, targetLevel, inventory, now, terrain.crew);
     if (!started.ok) throw new TerritoryError(started.error, 409);
     const delta: Partial<Stock> = {};
     const left = { ...inventory };
@@ -135,7 +141,7 @@ export async function build(
       if (spent) delta[r] = -spent;
       left[r] -= spent;
     }
-    return { base: started.state, delta, result: viewOf(plot, started.state, left, now) };
+    return { base: started.state, delta, result: viewOf(plot, started.state, left, now, terrain) };
   });
 }
 
@@ -148,7 +154,7 @@ export async function collect(
   rng: () => number = Math.random,
 ): Promise<{ moved: Stock; territory: TerritoryView; rewards: RewardGrant }> {
   return store.mutate(playerId, parcelId, ({ inventory, plot, base, rewardRoom }) => {
-    const terrain = terrainOf(plot.biome, plot.richness, plot.yieldMultiplier);
+    const terrain = terrainFor(plot, base, playerId);
     const settled = settle(stateFor(base, playerId, now), terrain, now);
     const { state: collectedState, moved } = collectStock(settled);
     const after = { ...inventory };
@@ -169,7 +175,7 @@ export async function collect(
       delta: moved,
       collected: TERRITORY_RESOURCES.some((r) => moved[r] > 0),
       rewards: paid ? { ...grant, collectedAt: now, moved } : undefined,
-      result: { moved, territory: viewOf(plot, state, after, now), rewards: grant },
+      result: { moved, territory: viewOf(plot, state, after, now, terrain), rewards: grant },
     };
   });
 }

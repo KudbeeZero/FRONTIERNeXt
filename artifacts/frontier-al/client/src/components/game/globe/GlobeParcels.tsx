@@ -5,6 +5,7 @@
  * SubParcelOverlay — 3×3 sub-tile grid for subdivided macro-plots.
  */
 
+import { plotLookup } from "@/lib/plotIndex";
 import * as THREE from "three";
 import { useRef, useMemo, useCallback, useEffect, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -65,6 +66,7 @@ interface PlotOverlayProps {
 export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSelect }: PlotOverlayProps) {
   const fillMeshRef   = useRef<THREE.InstancedMesh>(null!);
   const borderMeshRef = useRef<THREE.InstancedMesh>(null!);
+  const frameMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
   const readyRef      = useRef(false);
   // Nothing is drawn until every tile has been placed: unplaced instances are
   // 1×1 squares at the planet's centre, which showed as a white square.
@@ -112,11 +114,7 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
     [prefs.territoryColor, prefs.enemyColor],
   );
 
-  const plotIdToParcel = useMemo(() => {
-    const m = new Map<number, LandParcel>();
-    parcels.forEach(p => m.set(p.plotId, p));
-    return m;
-  }, [parcels]);
+  const plotIdToParcel = plotLookup(parcels).byPlotId;
 
   const plotIdToParcelRef = useRef(plotIdToParcel);
   plotIdToParcelRef.current = plotIdToParcel;
@@ -225,6 +223,7 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
     const detail = detailAt(camera.position.length());
     fade.uDots.value = detail.unclaimedDots;
     fade.uClaimed.value = detail.claimedFill;
+    if (frameMaterialRef.current) frameMaterialRef.current.opacity = detail.frame;
     if (!fillMeshRef.current || !borderMeshRef.current || !readyRef.current) return;
     pulseRef.current += delta * 2.5;
 
@@ -460,6 +459,7 @@ export function PlotOverlay({ parcels, currentPlayerId, selectedPlotId, onPlotSe
       <instancedMesh ref={borderMeshRef} args={[undefined, undefined, PLOT_COUNT]} renderOrder={1} visible={placed}>
         <primitive object={frame} attach="geometry" />
         <meshBasicMaterial
+          ref={frameMaterialRef}
           transparent
           opacity={0.75}
           depthWrite={false}

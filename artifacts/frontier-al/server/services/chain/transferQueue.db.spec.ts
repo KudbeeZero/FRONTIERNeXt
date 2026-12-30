@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { Pool } from "pg";
+import { Client, Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../../db-schema";
 import { pendingAscendTransfers } from "../../db-schema";
@@ -19,16 +19,14 @@ const chainMock = vi.hoisted(() => ({
 vi.mock("../../db", () => ({ db: databaseMock.db }));
 vi.mock("./asa", () => chainMock);
 
-const DATABASE_URL = process.env.DATABASE_URL;
-const RUNS_ON_DISPOSABLE_QUEUE_DB = (() => {
-  if (!DATABASE_URL) return false;
-  const parsed = new URL(DATABASE_URL);
-  return parsed.hostname === "127.0.0.1" &&
-    parsed.port === "5544" &&
-    /^frontier_migrate_test_[a-f0-9]+$/.test(parsed.pathname.slice(1));
-})();
+const BASE = process.env.DATABASE_URL;
 
-describe.skipIf(!RUNS_ON_DISPOSABLE_QUEUE_DB)("ASCEND transfer queue / disposable PostgreSQL", () => {
+// Runs with every other *.db.spec.ts, in a database made and dropped here. It used to ask for a port and a database name
+// that the test guard refuses (testing/testEnvGuard.ts), so it was always skipped.
+describe.skipIf(!BASE)("ASCEND transfer queue (Postgres)", () => {
+  const name = `queue_${randomUUID().slice(0, 8)}`;
+  const url = () => { const u = new URL(BASE!); u.pathname = `/${name}`; return u.toString(); };
+  const asAdmin = async (sql: (n: string) => string) => { const c = new Client({ connectionString: BASE }); await c.connect(); await c.query(sql(c.escapeIdentifier(name))); await c.end(); };
   let pool: Pool;
   let enqueueAscendTransfer: typeof import("./transferQueue").enqueueAscendTransfer;
   let drainAscendTransfers: typeof import("./transferQueue").drainAscendTransfers;
@@ -36,21 +34,17 @@ describe.skipIf(!RUNS_ON_DISPOSABLE_QUEUE_DB)("ASCEND transfer queue / disposabl
   const seededAddresses: string[] = [];
 
   beforeAll(async () => {
-    if (!DATABASE_URL) throw new Error("DATABASE_URL is required for disposable queue DB tests");
-    pool = new Pool({ connectionString: DATABASE_URL });
-    await pool.query("SELECT 1");
+    await asAdmin((n) => `CREATE DATABASE ${n}`);
+    const { migrate } = await import("../../../script/local/database");
+    await migrate(url());
+    pool = new Pool({ connectionString: url() });
     databaseMock.db = drizzle(pool, { schema });
     ({ enqueueAscendTransfer, drainAscendTransfers } = await import("./transferQueue"));
-  });
+  }, 60_000);
 
   afterAll(async () => {
-    if (pool) {
-      await pool.query(
-        "DELETE FROM pending_frontier_transfers WHERE id = ANY($1::text[]) OR recipient_address = ANY($2::text[])",
-        [seededIds, seededAddresses],
-      );
-      await pool.end();
-    }
+    await pool?.end();
+    await asAdmin((n) => `DROP DATABASE IF EXISTS ${n} WITH (FORCE)`);
   });
 
   afterEach(async () => {

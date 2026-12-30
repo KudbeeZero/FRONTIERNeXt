@@ -20,6 +20,7 @@ import algosdk from "algosdk";
 import { createHmac, createPublicKey, verify as cryptoVerify, randomBytes, timingSafeEqual } from "crypto";
 import type { Request, Response } from "express";
 import { isRedisEnabled, setWithPx, getDel } from "./services/redis";
+import { isAlpha } from "./alpha/mode";
 
 // ── Config ───────────────────────────────────────────────────────────────────
 
@@ -88,6 +89,17 @@ export function signSession(info: AuthInfo): string {
   const body = b64url(Buffer.from(JSON.stringify(payload), "utf8"));
   const mac = b64url(createHmac("sha256", _sessionKey).update(body).digest());
   return `${body}.${mac}`;
+}
+
+/** When a (valid) session was issued; 0 when there is none. Lets an account's older sessions be ended. */
+export function sessionIssuedAt(req: Request): number {
+  const header = req.headers.authorization;
+  const bearer = typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  return tokenIssuedAt(verifySession(bearer) ? bearer : parseCookies(req)[SESSION_COOKIE]);
+}
+export function tokenIssuedAt(token: string | undefined | null): number {
+  if (!token || !verifySession(token)) return 0;
+  return Number(JSON.parse(b64urlDecode(token.split(".", 1)[0]).toString("utf8")).iat) || 0;
 }
 
 /** Verify a session token; returns the auth info or null if invalid/expired. */
@@ -288,7 +300,8 @@ export function setSessionCookie(res: Response, token: string): void {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: isProd(),
-    sameSite: isProd() ? "none" : "lax",
+    // The alpha has one address for page and server, so its cookie never needs to travel from another site.
+    sameSite: isProd() && !isAlpha() ? "none" : "lax",
     maxAge: SESSION_TTL_MS,
     path: "/",
   });

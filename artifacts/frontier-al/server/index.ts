@@ -1,3 +1,4 @@
+import { registerHealthStatus } from "./healthStatus";
 import "dotenv/config";
 import express, { type Request, Response, NextFunction } from "express";
 import { createSecurityHeaders } from "./securityHeaders";
@@ -16,6 +17,7 @@ import { serveStatic } from "./static";
 import { assertEnvironment } from "./config/startup";
 import { summarizeBody } from "./util/logBody";
 import { appEnv } from "./config/environment";
+import { isAlpha } from "./alpha/mode";
 import { createServer } from "http";
 import path from "path";
 import fs from "fs";
@@ -73,15 +75,16 @@ process.on("uncaughtException", (err) => {
 
 app.use(
   express.json({
-    // Cap request bodies — game payloads are < 5KB; this blocks oversized-body DoS.
-    limit: "1mb",
+    // Cap request bodies: game payloads are < 5KB. A long list of wrong items costs about 200 times its size to refuse
+    // (zod, GHSA advisory), so 1 MB could take 189 MB of a 1 GB server; 100 KB takes 21 MB.
+    limit: "100kb",
     verify: (req, _res, buf) => {
       req.rawBody = buf;
     },
   }),
 );
 
-app.use(express.urlencoded({ extended: false, limit: "1mb" }));
+app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
 const isDev = process.env.NODE_ENV !== "production";
 app.use(createSecurityHeaders(isDev));
@@ -175,6 +178,7 @@ app.use((req, res, next) => {
   app.get("/health", (_req, res) => {
     res.status(200).send("OK");
   });
+  registerHealthStatus(app);
 
   app.get("/", (req, res, next) => {
     // Return a plain text response for healthcheck requests to "/"
@@ -213,13 +217,20 @@ app.use((req, res, next) => {
     console.log(`[startup] ALGORAND_NETWORK=${_algodNetwork} ✓`);
   }
 
-  const { initWsServer } = await import("./wsServer");
+  const { initWsServer, closePlayerSockets, useSessionCheck } = await import("./wsServer");
   initWsServer(httpServer);
   // Wake up Neon DB before accepting traffic (handles cold-start timeouts)
   await warmUpDb();
   // Hydrate world event feed from Redis (no-op if Redis unavailable)
   await hydrateWorldEventsFromRedis();
   await assertEnvironment();
+  if (isAlpha()) {
+    const { AlphaService } = await import("./alpha/service"), { registerAlpha } = await import("./alpha/routes"), { db } = await import("./db");
+    const alpha = new AlphaService(db, storage);
+    registerAlpha(app, alpha, closePlayerSockets);
+    useSessionCheck((playerId, issuedAt) => alpha.active(playerId, issuedAt));
+    console.log("[startup] Private alpha: invitation only ✓");
+  }
   await registerRoutes(httpServer, app);
   registerIntelligenceRoutes(app);
   // ID-004: periodically reap expired action_nonces (completed rows now carry

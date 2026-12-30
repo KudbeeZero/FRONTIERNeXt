@@ -27,7 +27,7 @@ describe("who leads an attack", () => {
 
   it("a free player without a Commander is asked to name one (not to mint)", () => {
     expect(attackReadiness({ officerCount: 0, personalCommander: null, playerId: me, battles: [] })).toEqual({ kind: "needs_naming" });
-    expect(attackReadiness({ officerCount: 0, personalCommander: undefined, playerId: me, battles: [] })).toEqual({ kind: "needs_naming" });
+    expect(attackReadiness({ officerCount: 0, personalCommander: undefined, playerId: me, battles: [] })).toEqual({ kind: "unknown" });
   });
 
   it("counts only this player's pending attacks toward the single slot", () => {
@@ -111,5 +111,19 @@ describe("strikeLeaderStatus", () => {
   it("leaves Officer selection and locks to the Officer rules", () => {
     expect(strikeLeaderStatus({ officerCount: 2, officersLocked: false, personalCommander: named, now: NOW })).toMatchObject({ state: "officer", canStrike: true });
     expect(strikeLeaderStatus({ officerCount: 2, officersLocked: true, personalCommander: named, now: NOW })).toMatchObject({ state: "officers_locked", canStrike: false });
+  });
+});
+
+describe("while the Commander has not loaded", () => {
+  it("does not tell an established player they have none", () => {
+    const status = strikeLeaderStatus({ officerCount: 0, officersLocked: false, personalCommander: undefined, now: 0 });
+    expect(status).toMatchObject({ state: "unknown", canStrike: false });
+    expect(status.label).not.toMatch(/name/i);
+  });
+  it("still says so once the server confirms there is none", () => {
+    expect(strikeLeaderStatus({ officerCount: 0, officersLocked: false, personalCommander: null, now: 0 }).state).toBe("needs_naming");
+  });
+  it("needs no Commander for a player with an Officer", () => {
+    expect(strikeLeaderStatus({ officerCount: 1, officersLocked: false, personalCommander: undefined, now: 0 }).state).toBe("officer");
   });
 });

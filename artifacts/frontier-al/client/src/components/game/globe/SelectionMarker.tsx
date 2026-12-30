@@ -7,6 +7,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { latLngToVec3 } from "@/lib/globe/globeUtils";
 import { BASE_RENDER_ORDER, GLOBE_RADIUS } from "@/lib/globe/globeConstants";
+import { levelAt } from "@/lib/globe/cameraLevel";
 import { detailAt } from "@/lib/globe/lod";
 import { lockOn } from "@/lib/globe/targeting";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -47,6 +48,8 @@ export function SelectionMarker({ lat, lng, requestId }: { lat: number | null; l
 
   useFrame(({ camera, clock }) => {
     if (!ref.current) return;
+    // Standing over the settlement itself, the target rings would only cover the buildings.
+    ref.current.visible = levelAt(camera.position.length()) !== "settlement";
     if (targetedAt.current === null) targetedAt.current = clock.elapsedTime;
     const state = lockOn(clock.elapsedTime - targetedAt.current, reduced);
     ref.current.scale.setScalar(SIZE * detailAt(camera.position.length()).buildingScale);

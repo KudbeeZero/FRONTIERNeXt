@@ -46,7 +46,7 @@ describe("CommandCenterPanel mining", () => {
       }),
     );
 
-    expect(html).toContain("Open base to produce and collect");
+    expect(html).toContain("Open this base");
     expect(html).toContain(`data-testid="button-open-base-${ownedParcel.plotId}"`);
     for (const gone of ["Mine For Resources", "Mine Resources", "Mine Cooldown", "button-mine-cc", "Total Resources Extracted"]) {
       expect(html).not.toContain(gone);

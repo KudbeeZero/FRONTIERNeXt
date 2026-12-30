@@ -94,7 +94,7 @@ export function buildReplayLog(i: ReplayLogInput): BattleLogEntry[] {
   } else {
     log.push({
       phase: "resolution",
-      message: `Defense held at plot #${i.plotId} — ${i.attackerName}'s attack was repelled.`,
+      message: `Defence held at plot #${i.plotId} — ${i.attackerName}'s attack was repelled.`,
     });
   }
 

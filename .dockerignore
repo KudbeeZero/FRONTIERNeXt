@@ -30,6 +30,13 @@ dist
 .replitignore
 replit.md
 
+# Local games, their databases and test wallets, and records that no build needs.
+**/.local
+**/*.dump
+**/*.bundle
+FRONTIER_AUDIT_OUTPUT
+frontier-db-diagnose
+
 # Heavy, non-build assets and run logs not needed to build the backend.
 attached_assets
 night-reports

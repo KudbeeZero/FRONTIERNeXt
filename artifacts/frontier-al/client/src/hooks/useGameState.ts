@@ -35,6 +35,7 @@ export function useCurrentPlayer(walletAddress?: string | null) {
 
 export function useOpenLootBox() {
   return useMutation({
+    meta: { sound: "collect" },
     mutationFn: async (vars: { playerId: string; lootBoxId: string }) => {
       // Idempotency nonce keyed (server-side) on lootBoxId — a double-submit
       // replays the original reward rather than re-crediting the vault.
@@ -52,6 +53,7 @@ export function useOpenLootBox() {
 
 export function useUpgrade() {
   return useMutation({
+    meta: { sound: "built" },
     mutationFn: async (action: UpgradeAction) => {
       // Idempotency nonce — reuse the key the caller generated for THIS logical
       // action (stable across retries), or fall back to a fresh one. The server
@@ -70,6 +72,7 @@ export function useUpgrade() {
 
 export function useAttack() {
   return useMutation({
+    meta: { sound: "launch" },
     mutationFn: async (action: AttackAction) => {
       // Idempotency nonce — dedups a double-submit/replay of the same attack on
       // the server (nonce-optional guard); a fresh key per logical attack.
@@ -89,6 +92,7 @@ export function useAttack() {
 
 export function useBuild() {
   return useMutation({
+    meta: { sound: "built" },
     mutationFn: async (action: BuildAction) => {
       // Idempotency nonce — reuse the key the caller generated for THIS logical
       // action (stable across retries), or fall back to a fresh one. The server
@@ -107,6 +111,8 @@ export function useBuild() {
 
 export function usePurchase() {
   return useMutation({
+    // Offline, fail now: a purchase must never be queued and sent later unasked.
+    networkMode: "always",
     // algoPaymentTxId is part of PurchaseAction (optional for the free-claim path,
     // required for paid plots — verified server-side via verifyAlgoPayment).
     mutationFn: async (action: PurchaseAction & { algoPaymentTxId?: string }) => {
@@ -121,6 +127,7 @@ export function usePurchase() {
 
 export function useCollectAll() {
   return useMutation({
+    meta: { sound: "collect" },
     mutationFn: async (playerId: string) => {
       const response = await apiRequest("POST", "/api/actions/collect", { playerId });
       return response.json();
@@ -133,6 +140,7 @@ export function useCollectAll() {
 
 export function useClaimAscend() {
   return useMutation({
+    meta: { sound: "confirmed" },
     mutationFn: async (playerId: string) => {
       // Idempotency nonce — the server dedups a double-submit/replay and replays
       // the original result. safeUuid never throws in non-secure contexts.
@@ -150,6 +158,7 @@ export function useClaimAscend() {
 
 export function useMintAvatar() {
   return useMutation({
+    meta: { sound: "officer" },
     mutationFn: async (action: MintAvatarAction & { algoPaymentTxId?: string }) => {
       const response = await apiRequest("POST", "/api/actions/mint-avatar", action);
       return response.json();
@@ -197,6 +206,7 @@ export function useMintAvatar() {
 
 export function useSwitchCommander() {
   return useMutation({
+    meta: { sound: "select" },
     mutationFn: async (data: { playerId: string; commanderIndex: number }) => {
       const response = await apiRequest("POST", "/api/actions/switch-commander", data);
       return response.json();
@@ -209,6 +219,7 @@ export function useSwitchCommander() {
 
 export function useSpecialAttack() {
   return useMutation({
+    meta: { sound: "launch" },
     mutationFn: async (action: SpecialAttackAction) => {
       const response = await apiRequest("POST", "/api/actions/special-attack", action);
       return response.json();
@@ -221,6 +232,7 @@ export function useSpecialAttack() {
 
 export function useDeployDrone() {
   return useMutation({
+    meta: { sound: "confirmed" },
     mutationFn: async (action: DeployDroneAction) => {
       const response = await apiRequest("POST", "/api/actions/deploy-drone", action);
       return response.json();
@@ -233,6 +245,7 @@ export function useDeployDrone() {
 
 export function useDeploySatellite() {
   return useMutation({
+    meta: { sound: "confirmed" },
     mutationFn: async (action: DeploySatelliteAction) => {
       const response = await apiRequest("POST", "/api/actions/deploy-satellite", action);
       return response.json();

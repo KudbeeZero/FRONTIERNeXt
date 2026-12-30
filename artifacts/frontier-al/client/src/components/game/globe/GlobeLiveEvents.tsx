@@ -48,7 +48,7 @@ function TelemetryBox({ pos, display }: { pos: THREE.Vector3; display: LiveEvent
           pointerEvents: "none",
           userSelect: "none",
           fontFamily: "monospace",
-          fontSize: "9px",
+          fontSize: "12px",
           letterSpacing: "0.14em",
           whiteSpace: "nowrap",
           padding: "4px 8px",

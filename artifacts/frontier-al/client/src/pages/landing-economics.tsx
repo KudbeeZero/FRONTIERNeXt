@@ -91,7 +91,7 @@ export default function LandingEconomics() {
 
         <div style={{ width: "100%", maxWidth: 860, display: "flex", flexDirection: "column", gap: 32 }}>
           <div style={{ textAlign: "center", animation: "fadeInUp 0.8s ease-out forwards" }}>
-            <div style={{ fontSize: 10, letterSpacing: "0.3em", color: "rgba(100,160,255,0.55)", textTransform: "uppercase", marginBottom: 10 }}>— On-Chain Economy —</div>
+            <div style={{ fontSize: 12, letterSpacing: "0.3em", color: "rgba(100,160,255,0.55)", textTransform: "uppercase", marginBottom: 10 }}>— On-Chain Economy —</div>
             <div className="glitch-text" style={{ fontSize: "clamp(28px, 5vw, 38px)", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: "#e0eaff", marginBottom: 8 }}>
               Token Economics
             </div>
@@ -110,14 +110,14 @@ export default function LandingEconomics() {
               ].map(({ label, value, color }) => (
                 <div key={label} className="border-glow" style={{ ...CARD, textAlign: "center" }}>
                   <div style={{ fontSize: 22, fontWeight: 700, color, marginBottom: 4 }}>{value}</div>
-                  <div style={{ fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(150,190,255,0.5)" }}>{label}</div>
+                  <div style={{ fontSize: 12, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(150,190,255,0.5)" }}>{label}</div>
                 </div>
               ))}
             </div>
           )}
 
           <div style={{ ...CARD, animation: "fadeInUp 0.7s ease-out 0.2s both" }}>
-            <div style={{ fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(100,140,200,0.7)", marginBottom: 16 }}>Distribution</div>
+            <div style={{ fontSize: 12, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(100,140,200,0.7)", marginBottom: 16 }}>Distribution</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "center" }}>
               <div style={{ flex: "1 1 200px", height: 220 }}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -125,7 +125,7 @@ export default function LandingEconomics() {
                     <Pie data={pieData} cx="50%" cy="50%" innerRadius={55} outerRadius={85} paddingAngle={3} dataKey="value">
                       {PIE_COLORS.map((color, i) => <Cell key={i} fill={color} />)}
                     </Pie>
-                    <Tooltip contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: 6, fontSize: 10 }} formatter={(v: number) => [fmt(v), ""]} />
+                    <Tooltip contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: 6, fontSize: 12 }} formatter={(v: number) => [fmt(v), ""]} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -133,7 +133,7 @@ export default function LandingEconomics() {
                 {pieData.map((d, i) => (
                   <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <div style={{ width: 10, height: 10, borderRadius: 2, background: PIE_COLORS[i], flexShrink: 0 }} />
-                    <div style={{ flex: 1, fontSize: 11 }}>
+                    <div style={{ flex: 1, fontSize: 12 }}>
                       <div style={{ color: "rgba(200,220,255,0.9)" }}>{d.name}</div>
                       <div style={{ color: "rgba(150,190,255,0.5)", fontFamily: "monospace" }}>{fmt(d.value || 0)}</div>
                     </div>
@@ -145,8 +145,8 @@ export default function LandingEconomics() {
 
           {supplyFlowData.length > 0 && (
             <div style={{ ...CARD, animation: "fadeInUp 0.7s ease-out 0.22s both" }}>
-              <div style={{ fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(100,140,200,0.7)", marginBottom: 4 }}>Supply Flow</div>
-              <div style={{ fontSize: 10, color: "rgba(120,150,200,0.5)", marginBottom: 16 }}>
+              <div style={{ fontSize: 12, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(100,140,200,0.7)", marginBottom: 4 }}>Supply Flow</div>
+              <div style={{ fontSize: 12, color: "rgba(120,150,200,0.5)", marginBottom: 16 }}>
                 Real hourly snapshots — data since {historySinceLabel}. No projection, no synthetic points.
               </div>
               <div style={{ height: 200 }}>
@@ -167,16 +167,16 @@ export default function LandingEconomics() {
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(60,90,180,0.1)" />
-                    <XAxis dataKey="dateLabel" tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 9 }} axisLine={false} tickLine={false} minTickGap={30} />
-                    <YAxis tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={fmt} width={40} />
-                    <Tooltip contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: 6, fontSize: 10 }} formatter={(v: number) => [fmt(v), ""]} />
+                    <XAxis dataKey="dateLabel" tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={30} />
+                    <YAxis tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={fmt} width={40} />
+                    <Tooltip contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: 6, fontSize: 12 }} formatter={(v: number) => [fmt(v), ""]} />
                     <Area type="monotone" dataKey="circulating" stackId="1" stroke={PIE_COLORS[0]} fill="url(#gradCirculating)" strokeWidth={1.5} name="In Circulation" />
                     <Area type="monotone" dataKey="treasury"    stackId="1" stroke={PIE_COLORS[2]} fill="url(#gradTreasury)"    strokeWidth={1.5} name="Treasury" />
                     <Area type="monotone" dataKey="burned"      stackId="1" stroke={PIE_COLORS[1]} fill="url(#gradBurned)"      strokeWidth={1.5} name="Burned" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
-              <div style={{ display: "flex", gap: 14, fontSize: 10, marginTop: 10, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 14, fontSize: 12, marginTop: 10, flexWrap: "wrap" }}>
                 {[
                   { label: "In Circulation", color: PIE_COLORS[0] },
                   { label: "Treasury",       color: PIE_COLORS[2] },
@@ -192,25 +192,25 @@ export default function LandingEconomics() {
 
           {factionRows.length > 0 && (
             <div style={{ ...CARD, animation: "fadeInUp 0.7s ease-out 0.25s both" }}>
-              <div style={{ fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(100,140,200,0.7)", marginBottom: 16 }}>Faction Control</div>
+              <div style={{ fontSize: 12, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(100,140,200,0.7)", marginBottom: 16 }}>Faction Control</div>
               <div style={{ height: Math.max(160, factionRows.length * 34) }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={factionRows} layout="vertical" margin={{ top: 4, right: 36, left: 4, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(60,90,180,0.1)" horizontal={false} />
-                    <XAxis type="number" tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={fmt} />
-                    <YAxis type="category" dataKey="name" width={90} tick={{ fill: "rgba(200,220,255,0.85)", fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <XAxis type="number" tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={fmt} />
+                    <YAxis type="category" dataKey="name" width={90} tick={{ fill: "rgba(200,220,255,0.85)", fontSize: 12 }} axisLine={false} tickLine={false} />
                     <Tooltip
-                      contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: 6, fontSize: 10 }}
+                      contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: 6, fontSize: 12 }}
                       formatter={(v: number) => [`${fmt(v)} parcels`, "Territory"]}
                     />
                     <Bar dataKey="territoryCount" radius={[0, 4, 4, 0]}>
                       {factionRows.map((r) => <Cell key={r.name} fill={r.color} />)}
-                      <LabelList dataKey="territoryCount" position="right" formatter={fmt} fill="rgba(200,220,255,0.7)" fontSize={10} />
+                      <LabelList dataKey="territoryCount" position="right" formatter={fmt} fill="rgba(200,220,255,0.7)" fontSize={12} />
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <p style={{ fontSize: 10, color: "rgba(120,150,200,0.5)", margin: "10px 0 0" }}>
+              <p style={{ fontSize: 12, color: "rgba(120,150,200,0.5)", margin: "10px 0 0" }}>
                 Live territory held by each AI faction, plus unclaimed land — from the same faction roster you align with on entry.
               </p>
             </div>
@@ -219,8 +219,8 @@ export default function LandingEconomics() {
           {pulseDays.length > 0 && (
             <div style={{ ...CARD, animation: "fadeInUp 0.7s ease-out 0.3s both" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
-                <div style={{ fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(100,140,200,0.7)" }}>Battle Pulse — Last 14 Days</div>
-                <div style={{ display: "flex", gap: 14, fontSize: 10 }}>
+                <div style={{ fontSize: 12, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(100,140,200,0.7)" }}>Battle Pulse — Last 14 Days</div>
+                <div style={{ display: "flex", gap: 14, fontSize: 12 }}>
                   <span style={{ display: "flex", alignItems: "center", gap: 5, color: "rgba(200,220,255,0.75)" }}>
                     <span style={{ width: 8, height: 8, borderRadius: 2, background: ATTACKER_COLOR, display: "inline-block" }} /> Attacker Victories
                   </span>
@@ -235,15 +235,15 @@ export default function LandingEconomics() {
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(60,90,180,0.1)" />
                     <XAxis
                       dataKey="dateKey"
-                      tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 9 }}
+                      tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 12 }}
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(d: string) => d.slice(5)}
                     />
-                    <YAxis tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 9 }} axisLine={false} tickLine={false} width={30} />
+                    <YAxis tick={{ fill: "rgba(150,190,255,0.5)", fontSize: 12 }} axisLine={false} tickLine={false} width={30} />
                     <ReferenceLine y={0} stroke={NEUTRAL_MIDLINE} />
                     <Tooltip
-                      contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: 6, fontSize: 10 }}
+                      contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: 6, fontSize: 12 }}
                       formatter={(v: number, name: string) => [Math.abs(v), name === "attackerWins" ? "Attacker Victories" : "Defenses Held"]}
                     />
                     <Bar dataKey="attackerWins" fill={ATTACKER_COLOR} radius={[3, 3, 0, 0]} />
@@ -251,7 +251,7 @@ export default function LandingEconomics() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <p style={{ fontSize: 10, color: "rgba(120,150,200,0.5)", margin: "10px 0 0" }}>
+              <p style={{ fontSize: 12, color: "rgba(120,150,200,0.5)", margin: "10px 0 0" }}>
                 Every resolved battle, bucketed by day — captures above the line, held defenses below.
               </p>
             </div>
@@ -269,7 +269,7 @@ export default function LandingEconomics() {
               <div key={title} style={{ ...CARD }}>
                 <div style={{ fontSize: 28, marginBottom: 10 }}>{icon}</div>
                 <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(200,230,255,0.9)", marginBottom: 6 }}>{title}</div>
-                <div style={{ fontSize: 11, color: "rgba(150,190,255,0.6)", lineHeight: 1.6 }}>{desc}</div>
+                <div style={{ fontSize: 12, color: "rgba(150,190,255,0.6)", lineHeight: 1.6 }}>{desc}</div>
               </div>
             ))}
           </div>

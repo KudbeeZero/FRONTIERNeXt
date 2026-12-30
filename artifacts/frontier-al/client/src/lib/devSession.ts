@@ -12,6 +12,9 @@
  * default; never ship enabled to mainnet.
  */
 export const DEV_MODE = import.meta.env.VITE_DEV_MODE === "true";
+/** Private alpha: testers sign in with an invitation instead of a wallet, and use the same walletless identity below. */
+export const ALPHA_MODE = import.meta.env.VITE_ALPHA_MODE === "true";
+export const WALLETLESS = DEV_MODE || ALPHA_MODE;
 
 /**
  * Zero-click variant: when this is also "true", the landing page performs the
@@ -40,7 +43,7 @@ export function shouldDevAutoLogin(
 
 /** True when a dev/test session has been started in this browser (and DEV_MODE is on). */
 export function devSessionActive(): boolean {
-  if (!DEV_MODE || typeof window === "undefined") return false;
+  if (!WALLETLESS || typeof window === "undefined") return false;
   return window.localStorage.getItem(SESSION_KEY) === "1";
 }
 

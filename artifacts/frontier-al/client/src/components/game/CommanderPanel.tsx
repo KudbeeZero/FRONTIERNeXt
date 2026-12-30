@@ -1,3 +1,4 @@
+import { ALPHA_MODE } from "@/lib/devSession";
 import { resolveApiUrl } from "@/lib/queryClient";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -59,7 +60,12 @@ function hexToRgb(hex: string): string {
 
 // ── Main CommanderPanel ───────────────────────────────────────────────────────
 
+/** Pieces of this panel that a desktop place shows on their own. The phone shows all of them on one screen. */
+export type CommanderPart = "claims" | "battlefront" | "special" | "recon";
+
 export interface CommanderPanelProps {
+  /** Only these pieces, without the header and roster. */
+  parts?: readonly CommanderPart[];
   player: Player | null;
   onMintAvatar: (tier: CommanderTier) => void;
   onDeployDrone: (targetParcelId?: string) => void;
@@ -90,6 +96,7 @@ export interface CommanderPanelProps {
 }
 
 export function CommanderPanel({
+  parts,
   player, onMintAvatar, onDeployDrone, onDeploySatellite, onSwitchCommander,
   onClaimCommanderNft, onAttack, isMinting, isDeployingDrone, isDeployingSatellite,
   isClaimingCommanderNft, isAttacking, openBattlefrontSignal, selectedParcel, ownedParcels = [],
@@ -106,7 +113,7 @@ export function CommanderPanel({
   const ROSTER_PER_PAGE = 4;
   // The free personal Commander (undefined while loading, null until the player names one).
   const personalQuery = usePersonalCommander(player?.id);
-  const personalCommander = personalQuery.isPending ? undefined : personalQuery.data?.commander ?? null;
+  const personalCommander = personalQuery.data?.commander;
 
   // Battlefront state
   const [battlefrontOpen, setBattlefrontOpen] = useState(false);
@@ -191,6 +198,7 @@ export function CommanderPanel({
   // The dev/test player can never claim (sentinel wallet) — collapse custody to
   // false so the claim banner + rows never nag it.
   const isDevPlayer = devSessionActive();
+  const canRecruit = !isDevPlayer || ALPHA_MODE; // invited testers recruit with earned ASCEND
   const pendingNftPlots = ownedParcels.slice(0, 25).flatMap((parcel, idx) => {
     const d = plotNftQueries[idx]?.data;
     if (!d?.assetId) return [];
@@ -267,7 +275,7 @@ export function CommanderPanel({
   const activeCommander = player.commander;
   const activeDrones = player.drones.filter(d => d.status !== "scouting" || serverNow() - d.deployedAt < DRONE_SCOUT_DURATION_MS + 300000);
   const activeSatellites = (player.satellites ?? []).filter(s => s.status === "active" && s.expiresAt > serverNow());
-  const isRealWallet = wallet?.isConnected && !!wallet?.address;
+  const isRealWallet = !ALPHA_MODE && wallet?.isConnected && !!wallet?.address;
   const selectedInfo = COMMANDER_INFO[selectedTier];
 
   // Battlefront calc
@@ -313,11 +321,14 @@ export function CommanderPanel({
   const rosterPageCount = Math.max(1, Math.ceil(commanders.length / ROSTER_PER_PAGE));
   const rosterSlice = commanders.slice(rosterPage * ROSTER_PER_PAGE, (rosterPage + 1) * ROSTER_PER_PAGE);
 
+  const shows = (part: CommanderPart) => !parts || parts.includes(part);
+  if (parts?.length === 1 && parts[0] === "claims" && pendingNftPlots.length === 0) return null;
+
   return (
-    <div className={cn("flex flex-col h-full", className)} data-testid="commander-panel">
+    <div className={cn("flex flex-col h-full", className)} data-testid={parts ? `commander-parts-${parts.join("-")}` : "commander-panel"}>
 
       {/* ── Sci-Fi Stats Header ── */}
-      <div
+      {!parts && <div
         className="shrink-0 px-3 pt-3 pb-2.5 relative overflow-hidden"
         style={{
           background: "linear-gradient(180deg, rgba(0,0,30,0.98) 0%, rgba(8,4,30,0.96) 100%)",
@@ -337,7 +348,7 @@ export function CommanderPanel({
         {/* HUD label */}
         <p
           className="text-[10px] font-mono mb-1.5 tracking-[0.2em]"
-          style={{ color: "rgba(0,229,255,0.4)" }}
+          style={{ color: "rgba(0,229,255,0.75)" }}
         >
           ◈ FRONTIER AL · COMMANDER HUD
         </p>
@@ -377,7 +388,7 @@ export function CommanderPanel({
               </div>
               <div>
                 <p className="text-xs font-bold leading-none" style={{ color: "rgba(255,255,255,0.9)" }}>{value}</p>
-                <p className="text-[10px] mt-0.5" style={{ color: "rgba(100,160,255,0.5)" }}>{label}</p>
+                <p className="text-[11px] mt-0.5" style={{ color: "rgba(170,200,255,0.85)" }}>{label}</p>
               </div>
             </div>
           ))}
@@ -393,7 +404,7 @@ export function CommanderPanel({
               className="text-sm font-bold truncate font-mono"
               style={{ color: "rgba(255,255,255,0.85)" }}
             >
-              {player.id.slice(0, 14)}…
+              {player.name}
             </p>
             {activeCommander && <CommanderIdentityMark commander={activeCommander} equipped />}
             {activeCommander && (
@@ -410,7 +421,7 @@ export function CommanderPanel({
               </div>
             )}
           </div>
-          {!isDevPlayer && (
+          {canRecruit && (
             <button
               onClick={() => setShowMintSection(!showMintSection)}
               className="shrink-0 px-3 py-2 rounded-lg text-[10px] font-display font-bold uppercase tracking-wide leading-tight text-center transition-all"
@@ -435,24 +446,24 @@ export function CommanderPanel({
           className="absolute bottom-0 inset-x-0 h-px"
           style={{ background: "linear-gradient(90deg, transparent, rgba(0,229,255,0.3), rgba(100,100,255,0.2), transparent)" }}
         />
-      </div>
+      </div>}
 
       <ScrollArea className="flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="p-3 space-y-4">
 
-          <CommandNetworkPanel
+          {!parts && <CommandNetworkPanel
             playerId={player.id}
             personalCommander={personalCommander}
             officers={commanders}
             territoryCount={ownedParcels.length}
             activeBattles={activeBattleCount}
-            onGetOfficer={isDevPlayer ? undefined : () => setShowMintSection(true)}
-          />
+            onGetOfficer={!canRecruit ? undefined : () => setShowMintSection(true)}
+          />}
 
-          {personalCommander && <CommanderMemoryPanel playerId={player.id} />}
+          {!parts && personalCommander && <CommanderMemoryPanel playerId={player.id} />}
 
           {/* ── Pending NFT Claims (terminal console — type or click to claim) ── */}
-          {pendingNftPlots.length > 0 && (() => {
+          {shows("claims") && pendingNftPlots.length > 0 && (() => {
             const claimCommands: TerminalCommand[] = [];
             if (pendingNftPlots.length > 1 && onClaimAllPlotNfts) {
               claimCommands.push({
@@ -534,7 +545,7 @@ export function CommanderPanel({
           })()}
 
           {/* ── Avatar Gallery (2-column grid + pagination) ── */}
-          {hasCommander ? (
+          {!parts && hasCommander ? (
             <div>
               {/* 2-col grid */}
               <div className="grid grid-cols-2 gap-2.5">
@@ -600,11 +611,11 @@ export function CommanderPanel({
             </div>
           ) : null /* the Command Network above already explains an empty Officer roster */}
 
-          {personalCommander && <CommanderGenesisProfile personal={personalCommander} playerId={player.id} factionId={player.playerFactionId} />}
-          {activeCommander && <CommanderGenesisProfile commander={activeCommander} playerId={player.id} factionId={player.playerFactionId} />}
+          {!parts && personalCommander && <CommanderGenesisProfile personal={personalCommander} playerId={player.id} factionId={player.playerFactionId} />}
+          {!parts && activeCommander && <CommanderGenesisProfile commander={activeCommander} playerId={player.id} factionId={player.playerFactionId} />}
 
           {/* ── Mint Section ── */}
-          {showMintSection && (
+          {!parts && showMintSection && (
             <div data-testid="mint-section">
               <h3 className="text-[10px] font-display uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
                 <Swords className="w-3 h-3" /> {hasCommander ? "Mint Another Officer" : "Get Your First Officer"}
@@ -650,14 +661,14 @@ export function CommanderPanel({
               </Card>
             </div>
           )}
-          {showMintSection && (
+          {!parts && showMintSection && (
             <Button variant="outline" size="sm" onClick={() => setShowMintSection(false)} className="w-full font-display uppercase tracking-wide text-xs border-red-500/40 text-red-400 hover:bg-red-500/10" data-testid="button-toggle-mint">
               <ChevronUp className="w-3 h-3 mr-1.5" /> Hide Mint
             </Button>
           )}
 
           {/* ── Battlefront ── */}
-          <div className="border border-border/50 rounded-lg overflow-hidden">
+          {shows("battlefront") && <div className="border border-border/50 rounded-lg overflow-hidden">
             <button
               onClick={() => setBattlefrontOpen(!battlefrontOpen)}
               className="w-full flex items-center justify-between p-3 bg-destructive/5 hover:bg-destructive/10 transition-colors"
@@ -922,10 +933,10 @@ export function CommanderPanel({
                 {lastBattleResult && <BattleResultCard result={lastBattleResult} />}
               </div>
             )}
-          </div>
+          </div>}
 
           {/* ── Special Attacks ── */}
-          {activeCommander && (
+          {shows("special") && activeCommander && (
             <div>
               <h3 className="text-[10px] font-display uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
                 <Target className="w-3 h-3" /> Special Attacks
@@ -958,7 +969,7 @@ export function CommanderPanel({
           )}
 
           {/* ── Recon Drones ── */}
-          <div data-testid="drone-section">
+          {shows("recon") && <div data-testid="drone-section">
             <h3 className="text-[10px] font-display uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
               <Radar className="w-3 h-3" /> Recon Drones ({activeDrones.length}/{MAX_DRONES})
             </h3>
@@ -974,10 +985,10 @@ export function CommanderPanel({
             ) : (
               <div className="text-center py-3 text-muted-foreground"><Radar className="w-5 h-5 mx-auto mb-1 opacity-30" /><p className="text-[9px]">No drones deployed</p></div>
             )}
-          </div>
+          </div>}
 
           {/* ── Orbital Satellites ── */}
-          <div data-testid="satellite-section">
+          {shows("recon") && <div data-testid="satellite-section">
             <h3 className="text-[10px] font-display uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
               <Satellite className="w-3 h-3" /> Orbital Satellites ({activeSatellites.length}/{MAX_SATELLITES})
             </h3>
@@ -995,7 +1006,7 @@ export function CommanderPanel({
             ) : (
               <div className="text-center py-3 text-muted-foreground"><Satellite className="w-5 h-5 mx-auto mb-1 opacity-30" /><p className="text-[9px]">No satellites in orbit</p></div>
             )}
-          </div>
+          </div>}
 
         </div>
       </ScrollArea>

@@ -11,6 +11,12 @@
 | PUBLIC_BASE_URL | Fly service base URL (used for NFT metadata URLs) | `https://api.frontierprotocol.app` |
 | ALGORAND_NETWORK | `testnet` or `mainnet` | `mainnet` |
 | APP_ENV | Optional: `local`, `testnet` or `mainnet`. When set, it must agree with ALGORAND_NETWORK, and the database is stamped with it. Development tools need `local`. | unset (current deployments) |
+| OFFICER_EVOLUTION | **Experimental officer careers** (docs/PR_OFFICER_EVOLUTION.md). Only `true` together with `APP_ENV=local` turns them on; anywhere else the setting is ignored. | unset |
+| BATTLE_REPLAY_ENABLED | **Experimental** step-by-step replay of finished battles. Only `true` lets `GET /api/battlefront/battles/:id/replay` answer. Read only; changes nothing. | unset (off) |
+| VITE_BATTLE_REPLAY_ENABLED | Build time. `true` shows "Step by step" on a finished battle. Needs the server switch as well. | unset (off) |
+| HEALTH_CHECKS | `true` adds `GET /health/status`: ok, warn or down for each part, without any detail. See docs/BACKUPS.md. | unset (off) |
+| VITE_LIVING_ARCHITECTURE_ENABLED | **Experimental**, build time. `true` draws settlements as places you can visit (Walk, on foot, subplots, officers' posts). Without it the globe is as before and none of the code is downloaded. | unset (off) |
+| OFFICER_EFFECTS | `false` keeps officer careers but switches every effect on production, construction and battles off, for comparison. Only read where OFFICER_EVOLUTION is on. | unset (effects on) |
 | ATOMIC_PURCHASE | `true` sells plots as one atomic group (payment, opt-in, NFT). Always on for LocalNet. Off elsewhere until tested with a real wallet. | unset |
 | ASCEND_ASA_ID | **Pins the ASCEND token ASA ID.** Positive integer (the Algorand asset ID). When set, the server uses this ID directly at startup instead of doing a name-based on-chain lookup. Validated at boot by `assertChainConfig()` — invalid values (non-integer, zero, negative) fail fast. **Strongly recommended in production** to prevent accidental ASA drift on restart. | `755818217` (TestNet) |
 | FREE_PURCHASES | **TestNet testing only.** `true` makes plot + commander purchases free (no ALGO/ASCEND charge, no on-chain payment). **Force-disabled on mainnet / `ECONOMY_MODE=production`** by `computeFreePurchases` — it can never make mainnet purchases free. Unset/`false` = normal paid purchases. | `true` (testnet) / unset (prod) |
@@ -42,8 +48,6 @@
 | PURCHASE_INTENT_REAP_INTERVAL_MS | How often the stale-purchase-intent reaper runs. Best-effort and `unref`'d; a failed run never throws or crashes the server. Floor `60000` (1 min). | `3600000` (hourly default) |
 | BATTLE_TICK_INTERVAL_MS | Cadence of the `battle_tick` WS broadcast (the server's active-battle set, so clients drop resolved battles promptly). Gated — no work/broadcast when no clients are connected or no battles are active. Floor `250`. | `1000` (1s default) |
 | BATTLE_RESOLVE_INTERVAL_MS | How often the battle auto-resolver polls for due battles (`resolveBattles`). **Player-felt:** a battle resolves up to one interval after its countdown reaches 0:00. Lower = snappier resolution but more frequent DB queries. Floor `1000` (1s) to protect the DB. | `5000` (5s default) |
-| ELEVENLABS_API_KEY | **Optional.** ElevenLabs key for Comm Terminal whisper voice (text-to-speech). If unset, the Comm Terminal runs **text-only** — no network call is made. Never commit a real key. | _(unset → text-only)_ |
-| COMM_TERMINAL_VOICE_ID | **Optional.** ElevenLabs voice id used for Comm Terminal whispers. Voice synthesis requires **both** this and `ELEVENLABS_API_KEY`; absent either, the terminal is text-only. | _(unset → text-only)_ |
 | ADVICE_RATE_LIMIT | Per-IP limit (per minute) on the LLM terraform-advice **and** plot terminal-brief endpoints (they share one limiter). | `30` (default) |
 | ANTHROPIC_API_KEY | **Optional.** Anthropic key enabling the LLM paths of the terraform advisor **and** the plot-select Tactical AI Terminal (`GET /api/plots/:plotId/terminal-brief`). If unset, both fall back to deterministic heuristics — no network call is made. On Fly.io: `fly secrets set ANTHROPIC_API_KEY=...`. Never commit a real key. | _(unset → heuristic)_ |
 | ADVISOR_MODEL | **Optional.** Model override for the terraform advisor. | `claude-haiku-4-5-20251001` (default) |
@@ -94,6 +98,7 @@
 - **VITE_ALGOD_URL / VITE_INDEXER_URL**: Currently default to testnet URLs; must be overridden for mainnet
 - **SESSION_SECRET**: Listed as required in chain config validation but session middleware is not currently initialized — verify if sessions are needed before go-live
 - **AI_ENABLED**: Should be `false` for initial multiplayer launch
+- All switches with their safe defaults: [docs/FEATURE_FLAGS.md](../../docs/FEATURE_FLAGS.md)
 
 ---
 
@@ -162,3 +167,7 @@ After the first successful TestNet startup, record the new ASA ID from server lo
 - Fund the admin wallet with at least 5 ALGO before first run (covers ASA creation fees)
 
 The disposable LocalNet bootstraps its first ASCEND ASA automatically and reuses it on later starts.
+
+## Object storage (optional, off by default)
+
+`OBJECT_STORE`, `OBJECT_STORE_*`, `ASSET_ORIGIN` and `ASSET_MANIFEST` are described in [docs/OBJECT_STORAGE.md](docs/OBJECT_STORAGE.md). `OBJECT_STORE_KEY_ID` and `OBJECT_STORE_SECRET` are server secrets.

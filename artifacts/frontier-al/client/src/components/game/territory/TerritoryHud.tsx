@@ -4,9 +4,11 @@
  */
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Factory, TerminalSquare, Wrench, Zap } from "lucide-react";
+import { Factory, MessageSquareText, Wrench, Zap } from "lucide-react";
 import type { CommanderAction } from "@shared/commander";
-import { errorText, useTerritory, useTerritoryActions } from "@/hooks/useTerritory";
+import { errorText, refreshTerritory, useTerritory, useTerritoryActions } from "@/hooks/useTerritory";
+import { useDevMode } from "@/lib/devMode";
+import { serverNow } from "@/lib/serverClock";
 import { collectSummary } from "@/lib/collectSummary";
 import { territoryUi, useTerritoryUi } from "@/lib/territoryUi";
 import { useToast } from "@/hooks/use-toast";
@@ -23,9 +25,11 @@ interface Props {
   selected: { id: string; plotId: number; ownerId: string | null } | null;
   onShowOnMap: (parcelId: string) => void;
   onPlanAttack: (parcelId: string) => void;
+  /** A place is open over the planet: the buttons step aside. */
+  quiet?: boolean;
 }
 
-export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: Props) {
+export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack, quiet = false }: Props) {
   const ui = useTerritoryUi();
   const overview = useTerritory(playerId).data;
 
@@ -40,10 +44,19 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
     return () => window.removeEventListener("keydown", onKey);
   }, [ui.terminal]);
   const dev = useDevTools();
+  const devMode = useDevMode();
   const { claimStarter, build, collect } = useTerritoryActions(playerId);
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [quickOpen, setQuickOpen] = useState(false);
+
+  // The moment a building is due, ask again: the planet and the guide then show it finished without waiting for the next poll.
+  const due = Math.min(...(overview?.territories ?? []).map((t) => t.base.construction?.completesAt ?? Infinity));
+  useEffect(() => {
+    if (!Number.isFinite(due)) return;
+    const timer = setTimeout(refreshTerritory, Math.max(250, due - serverNow() + 250));
+    return () => clearTimeout(timer);
+  }, [due]);
 
   if (!playerId) return null;
 
@@ -104,7 +117,12 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
     <>
       {createPortal(
         <nav
-          className="fixed bottom-36 right-3 z-[49] flex flex-col items-end gap-2 md:bottom-4 md:left-1/2 md:right-auto md:-translate-x-1/2 md:flex-row"
+          className={cn(
+            "fixed bottom-36 right-3 z-[49] flex flex-col items-end gap-2 md:bottom-4 md:left-1/2 md:right-auto md:-translate-x-1/2 md:flex-row md:gap-1.5 lg:-ml-4 xl:gap-2",
+            // On a narrower or zoomed window the open base would cover "Quick": start beside it, as icons only.
+            quiet && "hidden",
+            (ui.base || ui.terminal) && "md:left-[28rem] md:translate-x-0 xl:left-1/2 xl:-translate-x-1/2 md:max-xl:[&_[data-label]]:sr-only",
+          )}
           aria-label="Territory and command"
         >
           <HudButton label="Quick" active={quickOpen} onClick={() => setQuickOpen((o) => !o)} testid="hud-quick">
@@ -124,14 +142,14 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
             <Factory className="h-4 w-4" />
           </HudButton>
           <HudButton
-            label="Commander"
+            label="Briefing"
             active={ui.terminal}
             onClick={() => (ui.terminal ? territoryUi.closeTerminal() : territoryUi.openTerminal())}
             testid="hud-commander"
           >
-            <TerminalSquare className="h-4 w-4" />
+            <MessageSquareText className="h-4 w-4" />
           </HudButton>
-          {dev.data && (
+          {dev.data && devMode && (
             <HudButton label="Dev" active={ui.dev} onClick={territoryUi.toggleDev} testid="hud-dev">
               <Wrench className="h-4 w-4" />
             </HudButton>
@@ -170,7 +188,7 @@ export function TerritoryHud({ playerId, selected, onShowOnMap, onPlanAttack }: 
         }}
       />
       <WelcomeBackBriefing playerId={playerId} onAction={(action) => void onCommanderAction(action)} />
-      {ui.dev && dev.data && <DevPanel playerId={playerId} />}
+      {ui.dev && dev.data && devMode && <DevPanel playerId={playerId} />}
     </>
   );
 }
@@ -197,13 +215,13 @@ function HudButton({
       data-testid={testid}
       aria-pressed={active}
       className={cn(
-        "flex h-10 items-center gap-1.5 rounded-full border bg-card/95 px-3 font-display text-[11px] uppercase tracking-wider shadow-lg backdrop-blur",
+        "flex h-10 items-center gap-1.5 rounded-full border bg-card/95 px-3 font-display text-[11px] uppercase tracking-wide md:px-2.5 xl:px-3 xl:tracking-wider shadow-lg backdrop-blur",
         active ? "border-cyan-400 text-cyan-200" : "border-border text-foreground hover:border-cyan-500/60",
         attention && "animate-pulse border-amber-400 text-amber-300",
       )}
     >
       {children}
-      {label}
+      <span data-label>{label}</span>
     </button>
   );
 }

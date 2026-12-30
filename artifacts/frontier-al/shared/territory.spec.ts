@@ -7,6 +7,7 @@ import {
   collectStock,
   costOf,
   emptyStock,
+  leavesNoMine,
   newBase,
   powerOf,
   ratesPerMinute,
@@ -169,5 +170,17 @@ describe("tutorial", () => {
   it("ticks steps off from real state", () => {
     const steps = tutorialSteps({ hasTerritory: true, collections: 0, territories: [base({ headquarters: 2 })] });
     expect(steps.filter((s) => s.done).map((s) => s.id)).toEqual(["claim", "headquarters", "upgrade"]);
+  });
+});
+
+describe("leavesNoMine", () => {
+  const start = { iron: 140, fuel: 110, crystal: 50, food: 80, research: 0 }; // after the first Headquarters
+  const hq = { ...newBase(0), buildings: { headquarters: 1 } };
+  it("warns only when a purchase takes away the last chance of a Mine", () => {
+    expect(leavesNoMine(hq, "power_plant", start)).toBe(false); // 80 iron left, a Mine is 50
+    expect(leavesNoMine(hq, "power_plant", { ...start, iron: 100 })).toBe(true);
+    expect(leavesNoMine(hq, "mine", { ...start, iron: 60 })).toBe(false);
+    expect(leavesNoMine({ ...hq, buildings: { headquarters: 1, mine: 1 } }, "power_plant", { ...start, iron: 100 })).toBe(false);
+    expect(leavesNoMine(hq, "power_plant", { ...start, iron: 45 })).toBe(false); // already too late: nothing to warn about
   });
 });

@@ -54,21 +54,21 @@ export function heuristicBrief(input: PlotTerminalInput): PlotTerminalBrief {
     case "player":
       lines = [
         `> SCAN COMPLETE — ${biome} sector, plot ${input.plotId}.`,
-        `> Held under your command. Defense: ${dTier} (${defenseLevel}). Yield: ${rTier} (${richness}).`,
+        `> Held under your command. Defence: ${dTier} (${defenseLevel}). Yield: ${rTier} (${richness}).`,
         `> Status: HOLDING.`,
       ];
       break;
     case "ai_enemy":
       lines = [
         `> HOSTILE SIGNATURE — AI faction, ${biome} sector.`,
-        `> Defense: ${dTier} (${defenseLevel}). Engagement risk ${defenseLevel >= 7 ? "high" : defenseLevel >= 3 ? "moderate" : "low"}.`,
+        `> Defence: ${dTier} (${defenseLevel}). Engagement risk ${defenseLevel >= 7 ? "high" : defenseLevel >= 3 ? "moderate" : "low"}.`,
         `> Recommend: ${defenseLevel >= 7 ? "reconnaissance before engagement" : "attack authorized"}.`,
       ];
       break;
     case "human_enemy":
       lines = [
         `> RIVAL COMMANDER DETECTED — ${biome} sector, plot ${input.plotId}.`,
-        `> Defense: ${dTier} (${defenseLevel}). Yield: ${rTier} (${richness}).`,
+        `> Defence: ${dTier} (${defenseLevel}). Yield: ${rTier} (${richness}).`,
         `> Recommend: ${defenseLevel >= 7 ? "reconnaissance before engagement" : "attack authorized"}.`,
       ];
       break;

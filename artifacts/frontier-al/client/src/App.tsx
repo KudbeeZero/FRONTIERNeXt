@@ -1,4 +1,9 @@
-import { lazy, Suspense, useMemo } from "react";
+import type { ReactNode } from "react";
+import { AlphaGate } from "@/components/alpha/AlphaGate";
+import { ALPHA_MODE } from "@/lib/devSession";
+import { closedInAlpha } from "@/lib/alpha";
+import { Suspense, useMemo } from "react";
+import { lazyPart } from "@/lib/missingPart";
 import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -8,6 +13,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { WalletProvider as UseWalletProvider } from "@txnlab/use-wallet-react";
 import { WalletProvider, shouldAutoAuthenticateForPath } from "@/contexts/WalletContext";
 import { createWalletManager } from "@/lib/walletManager";
+import { VoiceSubtitles } from "@/components/game/VoiceSubtitles";
 import NotFound from "@/pages/not-found";
 import GamePage from "@/pages/game";
 import TestnetPage from "@/pages/testnet";
@@ -16,7 +22,6 @@ import TestnetPage from "@/pages/testnet";
 // is kept, just moved to "/landing" rather than deleted — not linked from the
 // primary nav for now, easy to restore as the default later if wanted.
 import LandingPage from "@/pages/landing";
-import LandingEconomics from "@/pages/landing-economics";
 import LandingGameplay from "@/pages/landing-gameplay";
 import LandingFeatures from "@/pages/landing-features";
 import LandingUpdates from "@/pages/landing-updates";
@@ -27,11 +32,20 @@ import UniversityPage from "@/pages/university";
 import BattlePlannerPage from "@/pages/battle-planner";
 // Lazy-loaded so the dashboard's chart library (recharts) is code-split out of
 // the main bundle and only fetched when an operator opens /admin.
-const AdminDashboard = lazy(() => import("@/pages/admin"));
+const AdminDashboard = lazyPart(() => import("@/pages/admin"));
+const LandingEconomics = lazyPart(() => import("@/pages/landing-economics"));
+// Every piece and effect of the game to listen to. No account, no wallet, no game data.
+// The pages below are not part of the private alpha: its build leaves their code out as well.
+const IN_ALPHA = import.meta.env.VITE_ALPHA_MODE === "true";
+const VoicesPage = IN_ALPHA ? NotFound : lazyPart(() => import("@/pages/voices"));
+const SoundtrackPage = lazyPart(() => import("@/pages/soundtrack"));
 // Internal Mission Control dashboard — informational only, no wallet/chain.
-const MissionControl = lazy(() => import("@/pages/MissionControl"));
+const MissionControl = IN_ALPHA ? NotFound : lazyPart(() => import("@/pages/MissionControl"));
 // Continuum Lab (local developer page, off unless the server enables it). No wallet, no HUD.
-const ContinuumLab = lazy(() => import("@/components/lab/continuum/TerritoryLabPage"));
+const ContinuumLab = IN_ALPHA ? NotFound : lazyPart(() => import("@/components/lab/continuum/TerritoryLabPage"));
+
+/** In the private alpha nothing but the administration page loads before a tester is signed in. */
+function Door({ open, children }: { open: boolean; children: ReactNode }) { return open ? <>{children}</> : <AlphaGate>{children}</AlphaGate>; }
 
 function App() {
   const [location] = useLocation();
@@ -46,8 +60,11 @@ function App() {
       <ThemeProvider>
         <TooltipProvider>
           <Toaster />
+          <VoiceSubtitles />
+          <Door open={!ALPHA_MODE || location === "/admin"}>
           <UseWalletProvider manager={walletManager}>
             <Switch>
+              {ALPHA_MODE && closedInAlpha(location) && <Route><NotFound /></Route>}
               {/* /university and /admin deliberately mount with NO wallet
                   context — neither touches chain/funds (see roadmap M2-3 /
                   U1 audit note). Kept outside the shared provider below. */}
@@ -57,6 +74,16 @@ function App() {
               <Route path="/mission-control">
                 <Suspense fallback={null}>
                   <MissionControl />
+                </Suspense>
+              </Route>
+              <Route path="/soundtrack">
+                <Suspense fallback={null}>
+                  <SoundtrackPage />
+                </Suspense>
+              </Route>
+              <Route path="/voices">
+                <Suspense fallback={null}>
+                  <VoicesPage />
                 </Suspense>
               </Route>
               <Route path="/lab/continuum">
@@ -92,7 +119,7 @@ function App() {
                       <LandingPage />
                     </Route>
                     <Route path="/info/economics">
-                      <LandingEconomics />
+                      <Suspense fallback={null}><LandingEconomics /></Suspense>
                     </Route>
                     <Route path="/info/gameplay">
                       <LandingGameplay />
@@ -126,6 +153,7 @@ function App() {
               </Route>
             </Switch>
           </UseWalletProvider>
+          </Door>
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>

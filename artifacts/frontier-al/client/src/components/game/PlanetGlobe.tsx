@@ -4,9 +4,17 @@
  * Scene internals live in ./globe/ and hooks in @/hooks/.
  */
 
+import { plotLookup } from "@/lib/plotIndex";
 import * as THREE from "three";
-import { useRef, useMemo, useState, useEffect } from "react";
-import { Canvas } from "@react-three/fiber";
+import { latLngToVec3 } from "@/lib/globe/globeUtils";
+import type { GroundSite } from "@/lib/globe/groundTint";
+import { useDevMode } from "@/lib/devMode";
+import { lazy, Suspense, useRef, useMemo, useState, useEffect } from "react";
+import { LIVING } from "@/lib/living/flag";
+import { leaveInspect, useInspect } from "@/lib/globe/inspect";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { warmShaders } from "@/lib/globe/warmShaders";
+import { graphicsChoice, reportFrames, useGraphics } from "@/lib/globe/graphics";
 import { OrbitControls } from "@react-three/drei";
 import { useQuery } from "@tanstack/react-query";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -40,6 +48,7 @@ import { useContextRecovery } from "@/lib/globe/contextRecovery";
 import { AttackPathPreview } from "./globe/AttackPathPreview";
 import { GlobeHUD, GlobeCompass, PlayerLegend, ParcelHUD } from "./globe/GlobeHUD";
 import { GlobeColorSettings } from "./globe/GlobeColorSettings";
+import { CameraLevels } from "./globe/CameraLevels";
 import { CameraController } from "@/hooks/useGlobeCamera";
 import { factionColor } from "@/lib/battle/factionColor";
 import type { BattleScarRecord } from "@/lib/battle/battleScars";
@@ -89,6 +98,10 @@ import { useTerritoryMap } from "@/hooks/useTerritory";
 import type { MapBase } from "@shared/territory";
 import type { PurchaseMode } from "@/lib/purchaseMode";
 
+// Living Architecture, off by default: with the flag off neither file is part of what the browser loads.
+const LivingBases = LIVING ? lazy(() => import("./globe/LivingBases")) : null;
+const InspectOverlay = LIVING ? lazy(() => import("./globe/InspectOverlay")) : null;
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 import type { LivePulse } from "@/lib/globe/globeTypes";
@@ -129,19 +142,29 @@ function Scene({
   replayEvents, replayTime, replayVisibleTypes, streamMode, flyRequestId, returnRequestId, onReturnAvailable,
   onObserverOffset, battleScarSeed, plannerOriginParcel, plannerTargetParcel, bases,
 }: SceneProps) {
-  const prefs = useVisualPrefs();
+  const prefs = useVisualPrefs(), graphicsNow = useGraphics();
   // The same colour as the owner's tiles.
   const colourOf = useMemo(() => {
-    const plots = new Map(parcels.map((p) => [p.id, p]));
+    const plots = plotLookup(parcels).byId;
     const custom = { player: new THREE.Color(prefs.territoryColor), enemy: new THREE.Color(prefs.enemyColor) };
     return (parcelId: string) => {
       const plot = plots.get(parcelId);
       return getPlotColor(plot, currentPlayerId, custom, plot?.effectiveFaction ?? null);
     };
   }, [parcels, currentPlayerId, prefs.territoryColor, prefs.enemyColor]);
+  const factionOf = useMemo(() => { const plots = plotLookup(parcels).byId; return (parcelId: string) => plots.get(parcelId)?.effectiveFaction ?? null; }, [parcels]);
+  // Where the real terrain has to show up close: every settlement, the player's land and whatever is selected.
+  const dividedOf = useMemo(() => { const plots = plotLookup(parcels).byId; return (parcelId: string) => !!plots.get(parcelId)?.isSubdivided; }, [parcels]);
+  const biomeOf = useMemo(() => { const plots = plotLookup(parcels).byId; return (parcelId: string) => plots.get(parcelId)?.biome ?? null; }, [parcels]);
+  const groundSites = useMemo<GroundSite[]>(() => {
+    const settled = new Set(bases.map((b) => b.parcelId));
+    return parcels
+      .filter((p) => settled.has(p.id) || p.id === selectedPlotId || (!!currentPlayerId && p.ownerId === currentPlayerId))
+      .map((p) => ({ id: p.id, direction: latLngToVec3(p.lat, p.lng, 1), biome: p.biome }));
+  }, [parcels, bases, selectedPlotId, currentPlayerId]);
   const battleHotspots = useMemo(() => {
     if (!streamMode) return [];
-    const parcelMap = new Map(parcels.map(p => [p.id, p]));
+    const parcelMap = plotLookup(parcels).byId;
     return battles
       .filter(b => b.status === "pending")
       .map(b => parcelMap.get(b.targetParcelId))
@@ -168,8 +191,8 @@ function Scene({
       <directionalLight position={[-6, -2, -4]} intensity={1.2} color="#c0d4ff" />
       <directionalLight position={[0, 8, 0]}   intensity={0.7} color="#e0eeff" />
       <group>
-        <GlobeTerrain />
-        <GlobeClouds />
+        <GlobeTerrain sites={groundSites} />
+        {graphicsNow.clouds && <GlobeClouds />}
         <GlobeAtmosphere />
         <PlotOverlay
           parcels={parcels}
@@ -178,10 +201,13 @@ function Scene({
           selectedPlotId={selectedPlotId}
           onPlotSelect={onPlotSelect}
         />
-        <GlobeBases bases={bases} currentPlayerId={currentPlayerId} colourOf={colourOf} onSelect={onPlotSelect} />
+        {LivingBases
+          ? <Suspense fallback={<GlobeBases bases={bases} currentPlayerId={currentPlayerId} colourOf={colourOf} onSelect={onPlotSelect} />}><LivingBases bases={bases} currentPlayerId={currentPlayerId} colourOf={colourOf} factionOf={factionOf} biomeOf={biomeOf} dividedOf={dividedOf} onSelect={onPlotSelect} /></Suspense>
+          : <GlobeBases bases={bases} currentPlayerId={currentPlayerId} colourOf={colourOf} onSelect={onPlotSelect} />}
         <SelectionMarker lat={targetLat} lng={targetLng} requestId={flyRequestId} />
         {/* Sub-parcel 3×3 grids — archetype-colored, LOD-gated (only visible when zoomed in) */}
-        {!streamMode && (
+        {/* The living settlements show subplots as places of their own; the low graphics setting keeps the plain grid. */}
+        {!streamMode && (!LIVING || graphicsChoice() === "low") && (
           <SubParcelOverlay
             parcels={parcels}
             players={players}
@@ -203,7 +229,7 @@ function Scene({
       <BattleArcs battles={battles} parcels={parcels} players={players} currentPlayerId={currentPlayerId} />
       <AttackPathPreview originParcel={plannerOriginParcel ?? null} targetParcel={plannerTargetParcel ?? null} />
       <GlobeIncomingTelegraph battles={battles} parcels={parcels} />
-      <GlobeMusterLayer battles={battles} parcels={parcels} players={players} />
+      <GlobeMusterLayer battles={prefs.calmMap ? battles.filter((b) => !!currentPlayerId && (b.attackerId === currentPlayerId || b.defenderId === currentPlayerId)) : battles} parcels={parcels} players={players} />
       <GlobeBattleScars seedRecords={battleScarSeed} parcels={parcels} />
       <MiningPulseLayer pulses={livePulses} />
       <OrbitalZoneLayer events={orbitalEvents} />
@@ -233,6 +259,25 @@ function Scene({
       />
     </>
   );
+}
+
+/** Sits beside the scene, so it runs once the scene's own parts are in place. */
+function WarmShaders({ onReady }: { onReady: () => void }) {
+  const gl = useThree((s) => s.gl), scene = useThree((s) => s.scene), camera = useThree((s) => s.camera);
+  useEffect(() => {
+    let here = true;
+    void warmShaders(gl, scene, camera).then(() => { if (here) onReady(); });
+    return () => { here = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per canvas
+  }, [gl, scene, camera]);
+  return null;
+}
+
+/** Tells "automatic" graphics how long frames take, once every few seconds. */
+function FrameWatch() {
+  const frames = useRef<number[]>([]);
+  useFrame((_, delta) => { if (frames.current.push(delta * 1000) >= 300) { reportFrames(frames.current); frames.current = []; } });
+  return null;
 }
 
 /** Formats an observer look-back offset (ms) as "LIVE" / "T-MINUS Xh Ym". */
@@ -318,12 +363,19 @@ export default function PlanetGlobe({
 }: PlanetGlobeProps) {
   const controlsRef = useRef<OrbitControlsImpl>(null!);
   const { canvasKey, onCanvas } = useContextRecovery();
+  /** The canvas whose materials are ready to draw; a new canvas starts again. */
+  const [warm, setWarm] = useState<string | null>(null);
   const prefs = useVisualPrefs();
+  const quality = useGraphics();
+  // Smooth edges can only be chosen when a canvas is made, so changing them makes a new one.
+  const stage = `${canvasKey}${quality.smoothEdges ? "" : "-plain"}`;
   const [drills, setDrills] = useState(() =>
     typeof window !== "undefined" && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
     && readDrillPreference()
   );
-  const canShowDrills = !streamMode && !prefs.observerMode
+  const devMode = useDevMode();
+  // Practice missiles look like a real attack to a new player, so they are a developer tool.
+  const canShowDrills = devMode && !streamMode && !prefs.observerMode
     && !selectedParcelId && !plannerTargetParcel;
   const [observerOffset, setObserverOffset] = useState(0);
   // Planet view hides every panel and button so only the world is left.
@@ -340,6 +392,14 @@ export default function PlanetGlobe({
       window.removeEventListener("keydown", leave);
     };
   }, [planetView]);
+  // Walking round a settlement also puts the panels away; its own small bar takes their place.
+  const walking = useInspect();
+  useEffect(() => {
+    if (!walking) return;
+    document.body.classList.add("planet-view");
+    return () => document.body.classList.remove("planet-view");
+  }, [!!walking]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => leaveInspect(), []);
   const battleScarSeed = useBattleScarSeed();
   // Read outside the canvas and passed in, like the rest of the scene's data.
   const bases = useTerritoryMap().data?.bases ?? [];
@@ -355,13 +415,18 @@ export default function PlanetGlobe({
     [parcels, selectedParcelId]
   );
 
+  const ownLand = useMemo(() => (currentPlayerId ? parcels.find((p) => p.ownerId === currentPlayerId) : undefined), [parcels, currentPlayerId]);
+
   return (
     <div className={className} data-planet style={{ position: "relative", width: "100%", height: "100%", background: "#000000" }}>
       <Canvas
-        key={canvasKey}
+        key={stage}
+        dpr={quality.dpr}
+        shadows={LIVING && quality.shadows && graphicsChoice() !== "low" ? "soft" : false}
+        frameloop={warm === stage ? "always" : "never"}
         onCreated={({ gl }) => onCanvas(gl.domElement)}
         camera={{ position: [0, 0, GLOBE_RADIUS * 3.8], fov: 45, near: 0.05, far: 200 }}
-        gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
+        gl={{ antialias: quality.smoothEdges, alpha: false, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
         style={{ background: "#000000", touchAction: "none" }}
       >
         <Scene
@@ -390,16 +455,18 @@ export default function PlanetGlobe({
           plannerTargetParcel={plannerTargetParcel}
           bases={bases}
         />
+        <FrameWatch />
+        <WarmShaders onReady={() => setWarm(stage)} />
       </Canvas>
 
-      <div className={`absolute inset-0 pointer-events-none ${hudClassName}`} data-testid="globe-hud-layer">
+      <div className={`map-area absolute inset-0 pointer-events-none ${hudClassName}`} data-testid="globe-hud-layer">
       {prefs.observerMode && !streamMode && (
         <div style={{
           position: "absolute", top: 12, left: "50%", transform: "translateX(-50%)",
           zIndex: 30, pointerEvents: "none",
           background: "rgba(4,8,20,0.72)", border: "1px solid rgba(167,139,250,0.4)",
           borderRadius: 6, padding: "5px 12px", fontFamily: "monospace",
-          fontSize: 11, letterSpacing: "0.15em", color: "rgba(190,170,255,0.95)",
+          fontSize: 12, letterSpacing: "0.15em", color: "rgba(190,170,255,0.95)",
           textTransform: "uppercase", display: "flex", alignItems: "center", gap: 8,
         }}>
           <span style={{ color: "#a78bfa" }}>◎ OBSERVER</span>
@@ -449,9 +516,9 @@ export default function PlanetGlobe({
         {canShowDrills && (
           <button
             type="button"
-            aria-label="AI missile drill"
+            aria-label="Demo strikes"
             aria-pressed={drills}
-            title="Loop simulated AI strikes • visual only, no damage or cost"
+            title="Demo strikes: practice missiles drawn on the map. They are not real attacks and cost nothing."
             data-testid="missile-drills"
             onClick={() => {
               setDrills(!drills);
@@ -464,7 +531,7 @@ export default function PlanetGlobe({
               color: drills ? "#ffc176" : "#96a7b9", font: "bold 10px/14px monospace",
             }}
           >
-            AI SIM<br />{drills ? "Ⅱ ON" : "▷ OFF"}
+            DEMO<br />{drills ? "ON" : "OFF"}
           </button>
         )}
         {returnAvailable && (
@@ -500,8 +567,18 @@ export default function PlanetGlobe({
       </div>
 
       <PlayerLegend />
+      {!streamMode && <CameraLevels bases={bases} currentPlayerId={currentPlayerId} selected={selectedParcel} land={ownLand} />}
 
       {!streamMode && <GlobeColorSettings />}
+      {/* "Planet" brings a player back out; this puts the raw camera back for a developer. */}
+      {devMode && <button
+        data-chrome
+        onClick={() => controlsRef.current?.reset()}
+        className="pointer-events-auto absolute bottom-24 right-4 z-20 backdrop-blur-xl text-white/50 hover:text-white/90 px-3 py-2 rounded-lg transition-all"
+        style={{ background: "rgba(4, 8, 20, 0.6)", border: "1px solid rgba(79, 195, 247, 0.15)", fontSize: 12, fontFamily: "monospace", letterSpacing: "0.2em" }}
+      >
+        RESET
+      </button>}
       </div>
       {/* end globe-hud-layer */}
 
@@ -526,6 +603,8 @@ export default function PlanetGlobe({
         </div>
       )}
 
+      {InspectOverlay && walking && <Suspense fallback={null}><InspectOverlay bases={bases} parcels={parcels} players={players} currentPlayerId={currentPlayerId} onOpenBase={onOpenBase} /></Suspense>}
+
       {planetView && (
         <button
           onClick={() => setPlanetView(false)}
@@ -536,14 +615,6 @@ export default function PlanetGlobe({
         </button>
       )}
 
-      <button
-        data-chrome
-        onClick={() => controlsRef.current?.reset()}
-        className="absolute bottom-24 right-4 z-20 backdrop-blur-xl text-white/50 hover:text-white/90 px-3 py-2 rounded-lg transition-all"
-        style={{ background: "rgba(4, 8, 20, 0.6)", border: "1px solid rgba(79, 195, 247, 0.15)", fontSize: 10, fontFamily: "monospace", letterSpacing: "0.2em" }}
-      >
-        RESET
-      </button>
     </div>
   );
 }

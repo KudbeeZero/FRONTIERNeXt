@@ -20,9 +20,12 @@ function commanderPanelBlocks(src: string): string[] {
 
 describe("War Room target lists", () => {
   it("every CommanderPanel in GameLayout receives the world parcels, so target lists are not empty", () => {
-    const blocks = commanderPanelBlocks(read("../components/game/GameLayout.tsx"));
+    const src = read("../components/game/GameLayout.tsx");
+    const blocks = commanderPanelBlocks(src);
     expect(blocks.length).toBeGreaterThanOrEqual(3);
-    for (const b of blocks) expect(b).toMatch(/allParcels=\{/);
+    for (const b of blocks) expect(b).toMatch(/\{\.\.\.commanderPanelProps\}|allParcels=\{/);
+    const shared = src.slice(src.indexOf("const commanderPanelProps: CommanderPanelProps = {"));
+    expect(shared.slice(0, shared.indexOf("\n  };"))).toContain("allParcels: gameState?.parcels ?? []");
   });
 
   it("the Commander panel scroll area cannot grow wider than its rail", () => {

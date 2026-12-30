@@ -19,10 +19,10 @@ export interface VisualPrefs {
   observerMode: boolean;
   /** Battle cinematics (globe resolution FX, incoming telegraph, HUD callout). On by default. */
   battleCinematics: boolean;
+  /** Fewer things on the planet: no moving details at settlements, no full-store marks, no lines of other players' raids. */
+  calmMap: boolean;
   /** Cinematic camera: gently follow YOUR battles' strikes. Opt-in (off by default). */
   cinematicCamera: boolean;
-  /** Battle sound cues (synth hits on launch/impact/swing/resolve). Opt-in (off by default). */
-  battleSound: boolean;
 }
 
 export const DEFAULT_PREFS: VisualPrefs = {
@@ -31,8 +31,8 @@ export const DEFAULT_PREFS: VisualPrefs = {
   fogOfWar: false,
   observerMode: false,
   battleCinematics: true,
+  calmMap: false,
   cinematicCamera: false,
-  battleSound: false,
 };
 
 function load(): VisualPrefs {
@@ -47,8 +47,8 @@ function load(): VisualPrefs {
       fogOfWar: parsed.fogOfWar ?? DEFAULT_PREFS.fogOfWar,
       observerMode: parsed.observerMode ?? DEFAULT_PREFS.observerMode,
       battleCinematics: parsed.battleCinematics ?? DEFAULT_PREFS.battleCinematics,
+      calmMap: parsed.calmMap ?? DEFAULT_PREFS.calmMap,
       cinematicCamera: parsed.cinematicCamera ?? DEFAULT_PREFS.cinematicCamera,
-      battleSound: parsed.battleSound ?? DEFAULT_PREFS.battleSound,
     };
   } catch {
     return DEFAULT_PREFS;

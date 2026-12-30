@@ -10,12 +10,13 @@
  * the existing 30-second refetchInterval in useGameState remains active.
  */
 
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useEffect, useRef, useCallback, useState, useSyncExternalStore } from "react";
 import { queryClient } from "@/lib/queryClient";
 import { getAuthToken, clearAuthToken } from "@/lib/authToken";
 import { resolveBackendWsBase } from "@/lib/backendOrigin";
 import { setServerTime } from "@/lib/serverClock";
 import { applyPushedDelta, isBehind } from "@/lib/stateSync";
+import { refreshSubParcelData } from "@/lib/subParcelRefresh";
 import type { GameState } from "@shared/schema";
 import type { WorldEvent } from "@shared/worldEvents";
 import type { SubplotWarRecord } from "@shared/subplotWar";
@@ -39,8 +40,8 @@ export interface ChainHealth {
   };
 }
 
-const WS_RECONNECT_DELAY_MS = 3_000;
-const WS_MAX_RECONNECTS = 10;
+/** 3 s after the first drop, doubling to at most 30 s. It never gives up: an outage can outlast any number of tries. */
+const reconnectDelay = (attempt: number) => Math.min(30_000, 3_000 * 2 ** (attempt - 1));
 
 /**
  * WS close codes that mean "your session token was rejected" (auth failure) —
@@ -69,6 +70,13 @@ export function onSocketOpen(cb: () => void): () => void {
   _socketOpenCallbacks.set(id, cb);
   return () => _socketOpenCallbacks.delete(id);
 }
+
+/** Whether a live connection was lost and is not back yet. */
+let _lost = false;
+const _lostCallbacks = new Set<() => void>();
+const setLost = (lost: boolean) => { if (lost === _lost) return; _lost = lost; for (const cb of _lostCallbacks) cb(); };
+export const useConnectionLost = (): boolean =>
+  useSyncExternalStore((cb) => { _lostCallbacks.add(cb); return () => { _lostCallbacks.delete(cb); }; }, () => _lost);
 
 type WorldEventCallback = (event: WorldEvent) => void;
 const _worldEventCallbacks: Map<number, WorldEventCallback> = new Map();
@@ -218,13 +226,12 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
   onAuthRejectRef.current = onAuthReject;
 
   useEffect(() => {
-    // Auth state changed — restart the attempt budget so a re-auth (new token)
-    // reconnects cleanly.
+    // Auth state changed — start again at the shortest delay.
     reconnectCount.current = 0;
     let stopped = false;
 
     function connect() {
-      if (stopped || reconnectCount.current >= WS_MAX_RECONNECTS) return;
+      if (stopped || wsRef.current) return;
 
       // Only open an AUTHENTICATED socket. The server rejects token-less sockets
       // with close 1008 when wallet-auth is on, and `authTrigger` is falsy until
@@ -248,7 +255,11 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
 
       ws.onopen = () => {
         reconnectCount.current = 0;
+        setLost(false);
         setAuthFailed(false);
+        // Sub-parcel messages sent while this socket was away are lost.
+        refreshSubParcelData(queryClient);
+        void queryClient.invalidateQueries({ queryKey: ["/api/trade/history"] });
         for (const cb of _socketOpenCallbacks.values()) { try { cb(); } catch { /* ignore */ } }
       };
 
@@ -281,6 +292,11 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
               msg.payload as GameState
             );
           }
+          // An accepted offer: the player who posted it is told from the history.
+          if (msg.type === "TRADE_FILLED") void queryClient.invalidateQueries({ queryKey: ["/api/trade/history"] });
+          if (typeof msg.type === "string" && msg.type.startsWith("sub_parcel_")) {
+            refreshSubParcelData(queryClient);
+          }
           // Stream individual world events to Activity Feed
           if (msg.type === "world_event" && msg.payload) {
             dispatchWorldEvent(msg.payload as WorldEvent);
@@ -310,8 +326,8 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
       };
 
       ws.onclose = (event) => {
-        wsRef.current = null;
         if (stopped) return;
+        wsRef.current = null;
         // Auth reject (stale token / rotated SESSION_SECRET): DON'T hammer the
         // server with a dead token. Clear it and ask the consumer to re-auth —
         // a fresh token + bumped authTrigger re-runs this effect to reconnect.
@@ -323,18 +339,28 @@ export function useGameSocket(authTrigger?: unknown, onAuthReject?: () => void) 
         }
         // Transient network drop: bounded backoff reconnect.
         reconnectCount.current += 1;
-        reconnectTimer.current = setTimeout(connect, WS_RECONNECT_DELAY_MS);
+        setLost(true);
+        reconnectTimer.current = setTimeout(connect, reconnectDelay(reconnectCount.current));
       };
 
       ws.onerror = () => ws.close();
     }
 
     connect();
+    // The browser knows when the network is back: no need to sit out the delay.
+    const back = () => {
+      if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
+      connect();
+    };
+    window.addEventListener("online", back);
 
     return () => {
       stopped = true;
+      setLost(false);
+      window.removeEventListener("online", back);
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
       wsRef.current?.close();
+      wsRef.current = null;
     };
   }, [authTrigger]);
 

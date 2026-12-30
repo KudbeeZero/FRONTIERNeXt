@@ -3,6 +3,8 @@
  * the player can always step back toward the globe one layer at a time.
  */
 export interface OpenPanels {
+  /** A place (headquarters, War Room, market…) open over the planet on a desktop. */
+  destination: boolean;
   /** The full plot sheet (LandSheet) with upgrades, terraform and subplots. */
   plotSheet: boolean;
   /** The territory base window. */
@@ -15,11 +17,14 @@ export interface OpenPanels {
 
 export type PanelKey = keyof OpenPanels;
 
-const ORDER: PanelKey[] = ["plotSheet", "base", "terminal", "fullscreenTab"];
+const ORDER: PanelKey[] = ["destination", "plotSheet", "base", "terminal", "fullscreenTab"];
 
 export function panelToClose(open: OpenPanels): PanelKey | null {
   return ORDER.find((k) => open[k]) ?? null;
 }
+
+/** A dialog or menu opened on top of a panel answers Escape itself, before the panel under it. */
+export const OPEN_LAYER = '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"],[role="menu"][data-state="open"],[role="listbox"][data-state="open"]';
 
 interface EscapeLike {
   key: string;

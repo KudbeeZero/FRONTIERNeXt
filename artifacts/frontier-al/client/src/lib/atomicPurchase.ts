@@ -6,6 +6,7 @@
 import algosdk from "algosdk";
 import { apiRequest } from "@/lib/queryClient";
 import { signGroupedTransactionsWithActiveWallet } from "@/lib/algorand";
+import { AtomicPurchaseError, type AtomicStage } from "@/lib/paymentWords";
 
 export interface AtomicPurchaseResult {
   plotId: number;
@@ -21,12 +22,22 @@ export async function buyPlotAtomically(
   parcelId: string,
   address: string,
 ): Promise<AtomicPurchaseResult> {
-  const prepared = await (await apiRequest("POST", "/api/actions/purchase-atomic/prepare", { playerId, parcelId })).json();
-  const txns: string[] = prepared.txns;
+  // Each stage is named, so a failure can say truthfully whether anything was sent.
+  const at = async <T,>(stage: AtomicStage, run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      throw new AtomicPurchaseError(stage, error);
+    }
+  };
+
+  const txns = await at("prepare", async () => (await (await apiRequest("POST", "/api/actions/purchase-atomic/prepare", { playerId, parcelId })).json()).txns as string[]);
 
   // A connected wallet signs; a local test player's account is signed for by the server.
-  const decoded = txns.map((t) => algosdk.decodeUnsignedTransaction(toBytes(t)));
-  const signed = (await signGroupedTransactionsWithActiveWallet(decoded, address)).map(toBase64);
+  const signed = await at("sign", async () => {
+    const decoded = txns.map((t) => algosdk.decodeUnsignedTransaction(toBytes(t)));
+    return (await signGroupedTransactionsWithActiveWallet(decoded, address)).map(toBase64);
+  });
 
-  return (await apiRequest("POST", "/api/actions/purchase-atomic/submit", { playerId, parcelId, signed })).json();
+  return at("submit", async () => (await apiRequest("POST", "/api/actions/purchase-atomic/submit", { playerId, parcelId, signed })).json());
 }

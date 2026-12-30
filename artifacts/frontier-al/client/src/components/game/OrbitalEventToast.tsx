@@ -57,7 +57,7 @@ export function OrbitalEventToast({ events, className = "" }: OrbitalEventToastP
 
   return (
     <div
-      className={`absolute top-16 right-3 z-20 flex flex-col gap-2 pointer-events-none ${className}`}
+      className={`absolute top-[var(--top-h)] right-3 z-20 flex flex-col gap-2 pointer-events-none ${className}`}
       aria-label="Orbital event notifications"
     >
       {active.map((event) => {

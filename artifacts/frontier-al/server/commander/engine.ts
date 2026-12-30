@@ -266,7 +266,7 @@ function briefingLines(ctx: CommanderContext): { lines: string[]; actions: Comma
   if (since !== null) {
     for (const b of ctx.battles.filter((x) => x.won !== null && x.resolveTs > since)) {
       const result = b.won ? "you won" : "you lost";
-      lines.push(`${b.role === "defender" ? "Defense" : "Attack"} on plot #${b.plotId ?? "?"} against ${b.opponent}: ${result}.`);
+      lines.push(`${b.role === "defender" ? "Defence" : "Attack"} on plot #${b.plotId ?? "?"} against ${b.opponent}: ${result}.`);
     }
   }
   const views = ctx.overview.territories;

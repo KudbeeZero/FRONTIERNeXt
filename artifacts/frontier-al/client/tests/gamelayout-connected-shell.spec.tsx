@@ -8,7 +8,7 @@
  *
  * HARNESS: `react-dom/server` `renderToStaticMarkup` of the real `<App/>` at
  * wouter `ssrPath="/game"`. The connected shell's chrome — the root container
- * (`game-layout`), `TopBar` (`top-bar`), and `BottomNav` (`bottom-nav`) — is
+ * (`game-layout`), `TopBar` (`top-bar`), and the game menu (`bottom-nav`) — is
  * rendered OUTSIDE the `gameState ? … : null` block (GameLayout.tsx:765, 807,
  * 1128), so it mounts WebGL-free. PR #23 proved this whole main return is
  * SSR-clean. jsdom was therefore NOT required and (per the unit's "no dependency
@@ -59,7 +59,7 @@ vi.mock("@/components/game/WalletConnect", () => ({
 vi.mock("@/lib/testMode", () => ({ TEST_GLOBE: false }));
 // WebGL/Three boundary — never rendered for real here.
 vi.mock("@/components/game/PlanetGlobe", () => ({ default: () => null }));
-vi.mock("@/hooks/useGameSocket", () => ({ useGameSocket: () => {}, useLiveWorldEvents: () => {} }));
+vi.mock("@/hooks/useGameSocket", () => ({ useConnectionLost: () => false, useGameSocket: () => {}, useLiveWorldEvents: () => {} }));
 vi.mock("@/hooks/useOrbitalEngine", () => ({ useOrbitalEngine: () => ({ events: [], impactEvents: [] }) }));
 vi.mock("@/hooks/useWorldEvents", () => ({ useWorldEvents: () => ({ data: [] }) }));
 vi.mock("@/hooks/useBlockchainActions", () => ({

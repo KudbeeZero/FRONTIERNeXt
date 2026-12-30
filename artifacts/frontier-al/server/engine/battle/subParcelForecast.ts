@@ -12,7 +12,7 @@
 import { commandAuthority } from "@shared/personalCommander";
 import type { Player, SubParcel } from "@shared/schema";
 import { validateCommitment } from "./commitment";
-import { exactWinOdds, type WinOdds } from "./forecast";
+import { exactWinOdds, type OfficerInputs, type WinOdds } from "./forecast";
 import { resolveBattle } from "./resolve";
 import {
   BIOME_DEFENSE_MOD,
@@ -70,6 +70,8 @@ export function buildSubParcelBattleInput(args: {
   biome: string;
   improvements: { type: ImprovementType; level: number }[];
   randomSeed: number;
+  /** Whole defence levels from a garrison officer (server/officers). */
+  garrison?: number;
 }): BattleInput {
   return {
     battleId: args.battleId,
@@ -82,7 +84,7 @@ export function buildSubParcelBattleInput(args: {
     // for a territory attack (see profileAdapter.buildLegacyBattleInput).
     commanderBonus: args.commanderBonus + args.plan.crystal * CRYSTAL_POWER_FACTOR,
     moraleDebuffActive: args.moraleActive,
-    defenseLevel: SUB_PARCEL_BASE_DEFENSE,
+    defenseLevel: SUB_PARCEL_BASE_DEFENSE + (args.garrison ?? 0),
     biome: args.biome as BiomeType,
     improvements: args.improvements,
     orbitalHazardActive: false,
@@ -97,6 +99,7 @@ export type SubParcelBlocker =
   | "no_commander"
   | "commander_not_found"
   | "commander_locked"
+  | "commander_posted"
   | "insufficient_resources"
   | "insufficient_crystal"
   | "invalid_commitment";
@@ -129,7 +132,7 @@ export function forecastSubParcelAttack(
   plan: SubParcelPlan,
   commanderId: string | null | undefined,
   now: number,
-  options: { hasPersonalCommander?: boolean } = {},
+  options: { hasPersonalCommander?: boolean; officers?: OfficerInputs } = {},
 ): SubParcelForecast {
   const blockers: SubParcelBlocker[] = [];
   if (!sp.ownerId) blockers.push("unowned");
@@ -151,7 +154,8 @@ export function forecastSubParcelAttack(
     if (!cmd) blockers.push("commander_not_found");
     else {
       if (cmd.lockedUntil && now < cmd.lockedUntil) blockers.push("commander_locked");
-      commanderBonus = cmd.attackBonus;
+      if (options.officers?.problem) blockers.push("commander_posted");
+      commanderBonus = cmd.attackBonus + (options.officers?.attack ?? 0);
     }
   }
 
@@ -168,6 +172,7 @@ export function forecastSubParcelAttack(
     biome: parentBiome,
     improvements,
     randomSeed: 1,
+    garrison: options.officers?.defense,
   }));
   const attackerPower = result.attackerPower / (1 + result.randFactor / 100);
   const defenderPower = result.defenderPower;
@@ -190,7 +195,7 @@ export function forecastSubParcelAttack(
       radarActive: false,
       biome: parentBiome,
       biomeMod: BIOME_DEFENSE_MOD[parentBiome as BiomeType] ?? 1.0,
-      defenseLevel: SUB_PARCEL_BASE_DEFENSE,
+      defenseLevel: SUB_PARCEL_BASE_DEFENSE + (options.officers?.defense ?? 0),
       improvementBonus: improvements.reduce((s, i) => s + i.level * IMPROVEMENT_DEFENSE_PER_LEVEL, 0),
     },
     blockers,

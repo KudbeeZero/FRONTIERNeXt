@@ -72,8 +72,8 @@ export function getDesktopPanelPosition(
  */
 export const DEFAULT_DESKTOP_POSITION: PanelPosition = {
   top: "80px",
-  // Clear of the desktop right tab rail (≤ 18rem wide) so the card never sits
+  // Clear of the desktop menu on the right edge (4.75rem wide) so the card never sits
   // behind it. SelectedPlotPanel portals the card to <body> for its own
   // stacking context; max-height clamps it inside the viewport vertically.
-  right: "calc(18rem + 16px)",
+  right: "calc(4.75rem + 12px)",
 };

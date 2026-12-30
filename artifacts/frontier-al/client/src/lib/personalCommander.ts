@@ -124,7 +124,9 @@ export function evaluatePersonalLead(playerId: string, battles: Battle[], locked
 export type AttackReadiness =
   | { kind: "officer" }
   | { kind: "personal"; lead: PersonalLead }
-  | { kind: "needs_naming" };
+  | { kind: "needs_naming" }
+  /** The answer has not arrived (or failed). Not the same as having none. */
+  | { kind: "unknown" };
 
 /** Which kind of leader an attack would use right now. Officers keep their own selection and limits. */
 export function attackReadiness(input: {
@@ -138,11 +140,11 @@ export function attackReadiness(input: {
   if (input.personalCommander) {
     return { kind: "personal", lead: evaluatePersonalLead(input.playerId, input.battles, input.personalCommander.lockedUntil, input.now) };
   }
-  return { kind: "needs_naming" };
+  return { kind: input.personalCommander === undefined ? "unknown" : "needs_naming" };
 }
 
 export interface StrikeLeaderStatus {
-  state: "officer" | "officers_locked" | "ready" | "regrouping" | "needs_naming";
+  state: "officer" | "officers_locked" | "ready" | "regrouping" | "needs_naming" | "unknown";
   canStrike: boolean;
   /** Time left on the personal Commander's deployment lock; 0 otherwise. */
   remainingMs: number;
@@ -166,6 +168,7 @@ export function strikeLeaderStatus(input: {
       : { state: "officer", canStrike: true, remainingMs: 0, label: "Your Officer leads this strike" };
   }
   const commander = input.personalCommander;
+  if (commander === undefined) return { state: "unknown", canStrike: false, remainingMs: 0, label: "Reaching your commander…" };
   if (!commander) return { state: "needs_naming", canStrike: false, remainingMs: 0, label: NO_COMMANDER_MESSAGE };
   const remainingMs = commander.lockedUntil && commander.lockedUntil > input.now ? commander.lockedUntil - input.now : 0;
   if (remainingMs > 0) {

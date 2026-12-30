@@ -9,7 +9,7 @@ const read = (p: string) => readFileSync(path.join(root, p), "utf8");
 
 describe("self-hosted fonts", () => {
   it("no page or stylesheet loads fonts from a third-party host", () => {
-    for (const f of ["index.html", "src/components/game/hud/hud.css", "src/index.css"]) {
+    for (const f of ["index.html", "src/index.css"]) {
       expect(read(f), f).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
     }
   });

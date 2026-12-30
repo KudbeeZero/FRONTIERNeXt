@@ -1,9 +1,11 @@
 import { GameLayout } from "@/components/game/GameLayout";
 import { IntroCinematic } from "@/components/game/IntroCinematic";
 import { FactionSelectGate } from "@/components/game/FactionSelectGate";
+import { usePageSound } from "@/hooks/useGameSound";
 import { DevSessionGuard } from "@/components/game/DevSessionGuard";
 
 export default function GamePage() {
+  usePageSound();
   return (
     <>
       {/* Entry cinematic (replaces the old launch counter) → faction-select gate →

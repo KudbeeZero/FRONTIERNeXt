@@ -6,3 +6,6 @@ server/public
 vite.config.ts.*
 *.tar.gz__out.txt
 .env
+
+# Recorded voices stay private until the rights of the account plan are settled (docs/SOUNDTRACK.md)
+client/public/audio/voices/

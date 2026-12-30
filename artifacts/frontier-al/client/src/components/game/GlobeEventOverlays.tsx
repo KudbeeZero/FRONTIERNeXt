@@ -2,6 +2,7 @@
  * GlobeEventOverlays — renders replay world events on the Three.js globe.
  * Mount this INSIDE a <Canvas> scene alongside the existing globe.
  */
+import { eventInk } from "@/lib/globe/eventInk";
 import * as THREE from "three";
 import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -191,7 +192,7 @@ function EventCard({ event, replayTime }: { event: WorldEvent; replayTime: numbe
           pointerEvents: "none",
           userSelect: "none",
           fontFamily: "monospace",
-          fontSize: "9px",
+          fontSize: "12px",
           letterSpacing: "0.12em",
           lineHeight: "1.4",
           whiteSpace: "nowrap",
@@ -201,18 +202,17 @@ function EventCard({ event, replayTime }: { event: WorldEvent; replayTime: numbe
           border: `1px solid ${color}50`,
           boxShadow: `0 0 12px ${color}30`,
           color: color,
-          opacity: 0.92,
           transform: "translateY(-4px)",
         }}
       >
         {isCritical && (
           <span style={{ color: "#ff1744", marginRight: "4px" }}>⬤</span>
         )}
-        <span style={{ color: `${color}99`, marginRight: "4px" }}>
+        <span style={{ color: eventInk(color), marginRight: "4px" }}>
           {label}
         </span>
         <span style={{ color: "#ffffff" }}>{detail}</span>
-        <span style={{ color: `${color}60`, marginLeft: "6px" }}>{ageStr}</span>
+        <span style={{ color: eventInk(color), marginLeft: "6px" }}>{ageStr}</span>
       </div>
     </Html>
   );

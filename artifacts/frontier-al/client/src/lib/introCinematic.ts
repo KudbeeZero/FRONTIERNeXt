@@ -1,28 +1,27 @@
 /**
  * client/src/lib/introCinematic.ts
  *
- * Timing + "seen" state for the entry cinematic that replaces the old launch
- * counter: a short orbital push-in → title → hand-off to the faction-select gate.
- * The phase math is pure (testable); the component just renders the current phase.
- * Shown once per browser, and skippable.
+ * Timing + "seen" state for the opening screen: the planet comes out of the dark, the name
+ * appears, then a short mission text stays until the player continues or skips. It never ends
+ * by itself, so nobody loses the text halfway through reading it. The phase math is pure
+ * (testable); the component just renders the current phase. Shown once per browser.
  */
-export const INTRO_DURATION_MS = 4200;
+/** How long the approach takes before everything is on screen. */
+export const INTRO_APPROACH_MS = 3400;
 
-export type IntroPhase = "ignition" | "approach" | "title" | "done";
+/** "reveal" only exists with music: the planet is there, the name waits for the theme. */
+export type IntroPhase = "ignition" | "reveal" | "approach" | "briefing";
 
-/** Phase of the intro at a given elapsed time. Pure + total over the timeline. */
-export function introPhaseAt(elapsedMs: number): IntroPhase {
-  if (elapsedMs < 1200) return "ignition";   // deep space, engines light
-  if (elapsedMs < 2600) return "approach";   // planet rushes up
-  if (elapsedMs < INTRO_DURATION_MS) return "title"; // title card holds
-  return "done";
+/** Phase of the intro at a given elapsed time. Reduced motion starts with everything in place. */
+export function introPhaseAt(elapsedMs: number, reducedMotion = false): IntroPhase {
+  if (reducedMotion || elapsedMs >= INTRO_APPROACH_MS) return "briefing"; // mission text and Continue
+  return elapsedMs < 900 ? "ignition" : "approach"; // the dark, then the planet and the name
 }
 
-/** 0→1 progress through the whole cinematic (clamped). */
-export function introProgress(elapsedMs: number): number {
-  if (elapsedMs <= 0) return 0;
-  if (elapsedMs >= INTRO_DURATION_MS) return 1;
-  return elapsedMs / INTRO_DURATION_MS;
+/** Phase of the intro by the position in its music, whose own notes say where the planet, the name and the words belong. */
+export function introPhaseWithMusic(seconds: number, cues: Record<string, number> | undefined): IntroPhase {
+  const { planet = 3.6, title = 10.9, words = 14.5 } = cues ?? {};
+  return seconds >= words ? "briefing" : seconds >= title ? "approach" : seconds >= planet ? "reveal" : "ignition";
 }
 
 const INTRO_KEY = "frontier_intro_seen";

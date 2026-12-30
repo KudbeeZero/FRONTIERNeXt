@@ -20,13 +20,14 @@ describe("globe controls stay clear of the desktop panels", () => {
   });
 
   it("insets the layer by the width of the side panels", () => {
-    expect(layout).toContain("w-60 lg:w-72");
-    // Each side is inset only while its panel is open.
+    expect(layout).toContain("w-60 lg:w-72"); // left panel
+    // The left side is inset only while its panel is open; the slim menu on the right is always there.
     expect(layout).toContain('panels.left && "md:left-60 lg:left-72"');
-    expect(layout).toContain('panels.right && "md:right-60 lg:right-72"');
+    expect(layout).toContain('"md:right-[4.75rem]"');
+    expect(read("../src/components/game/destination/NavDock.tsx")).toContain("w-[4.75rem]");
   });
 
-  it("keeps orbital event notices out from under the right panel", () => {
-    expect(layout).toContain("md:right-[15.75rem] lg:right-[18.75rem]");
+  it("keeps orbital event notices out from under the menu", () => {
+    expect(layout).toContain("md:right-[5.5rem]");
   });
 });

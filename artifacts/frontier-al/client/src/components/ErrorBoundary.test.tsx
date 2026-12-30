@@ -37,3 +37,12 @@ describe("ErrorBoundary fallback", () => {
     expect(html).not.toMatch(/hardware acceleration/i);
   });
 });
+
+describe("ErrorBoundary for a part that could not be loaded", () => {
+  it("says what happened in plain words, without a file address", () => {
+    const html = fallbackFor("Failed to fetch dynamically imported module: http://localhost:5090/assets/soundtrack-DpKbn1oI.js");
+    expect(html).toContain("This page could not be loaded");
+    expect(html).not.toContain("soundtrack-DpKbn1oI");
+    expect(html).not.toContain("Something went wrong");
+  });
+});

@@ -17,3 +17,10 @@ export function plotMintCard(status: string | undefined): PlotMintCard {
   if (status === "refund_failed") return { kind: "refund", label: "Mint failed — refund did not go through, needs support" };
   return { kind: "none" };
 }
+
+/**
+ * How long to wait before asking again for a collectible that has no record. Right after a purchase one can appear at any moment, so the
+ * first three answers come 5 seconds apart; after that once a minute. Asking every 5 seconds for ever, once per officer, used up the
+ * request limit of a player with eight officers. A new purchase or a retry asks at once (its own invalidation).
+ */
+export const missingRecordInterval = (answers: number): number => (answers < 3 ? 5_000 : 60_000);

@@ -7,7 +7,7 @@
  */
 import { useState } from "react";
 import { AlertTriangle, ArrowDownToLine, Gem } from "lucide-react";
-import { TERRITORY_RESOURCES, type TerritoryResource, type TerritoryView } from "@shared/territory";
+import { TERRITORY_RESOURCES, type TerritoryView } from "@shared/territory";
 import { summarizeProduction, type BaseProduction, type ProductionStatus } from "@shared/production";
 import { errorText, useTerritoryActions } from "@/hooks/useTerritory";
 import { collectSummary, mergeCollections } from "@/lib/collectSummary";
@@ -16,7 +16,6 @@ import { territoryUi } from "@/lib/territoryUi";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const SHORT: Record<TerritoryResource, string> = { iron: "Fe", fuel: "Fu", crystal: "Cr", food: "Fd", research: "Rs" };
 const STATUS_STYLE: Record<ProductionStatus, string> = {
   producing: "text-emerald-400",
   partly_full: "text-amber-400",
@@ -43,7 +42,8 @@ export function formatMinutes(m: number | null): string {
   return `${Math.floor(t / 60)}h ${t % 60}m`;
 }
 
-const perHour = (n: number) => (n >= 10 ? Math.round(n).toLocaleString() : n.toFixed(1));
+/** The same unit as everywhere else in the base window. */
+const perMinute = (hourly: number) => (hourly <= 0 ? "—" : `+${(hourly / 60).toFixed(1)}`);
 
 export function ProductionOverview({ playerId, territories, activeParcelId }: { playerId: string; territories: TerritoryView[]; activeParcelId: string | null }) {
   const summary = summarizeProduction(territories);
@@ -85,9 +85,9 @@ export function ProductionOverview({ playerId, territories, activeParcelId }: { 
       <div className="mt-2 grid grid-cols-5 gap-1 text-center font-mono" data-testid="production-totals">
         {TERRITORY_RESOURCES.map((r) => (
           <div key={r}>
-            <p className="text-[9px] uppercase text-muted-foreground">{SHORT[r]}</p>
-            <p className="text-[11px]">{perHour(summary.perHour[r])}<span className="text-[8px] text-muted-foreground">/h</span></p>
-            <p className="text-[9px] text-muted-foreground" title="Waiting to be collected">{Math.floor(summary.uncollected[r])} waiting</p>
+            <p className="font-sans text-[11px] capitalize text-muted-foreground">{r}</p>
+            <p className="text-[13px]">{perMinute(summary.perHour[r])}{summary.perHour[r] > 0 && <span className="text-[10px] text-muted-foreground">/min</span>}</p>
+            <p className="font-sans text-[10px] text-muted-foreground" title="Waiting to be collected">{Math.floor(summary.uncollected[r])} waiting</p>
           </div>
         ))}
       </div>
@@ -106,6 +106,24 @@ export function ProductionOverview({ playerId, territories, activeParcelId }: { 
         ))}
       </ul>
     </section>
+  );
+}
+
+/** How a single base is doing, without the totals its own table already shows. */
+export function BaseStatus({ territory }: { territory: TerritoryView }) {
+  const base = summarizeProduction([territory]).bases[0];
+  if (!base) return null;
+  const quiet = base.status === "producing";
+  const rolls = Math.floor(base.rareRolls + 1e-9);
+  return (
+    <div className="text-xs leading-relaxed" data-testid="base-status">
+      <p className={cn("font-semibold", STATUS_STYLE[base.status])}>
+        {STATUS_LABEL[base.status]}
+        {quiet && base.minutesToFull !== null && <span className="font-normal text-muted-foreground"> · a store is full in {formatMinutes(base.minutesToFull)}</span>}
+      </p>
+      {!quiet && <p className="text-muted-foreground">{base.statusText}</p>}
+      {base.mineLevel > 0 && <p className="flex items-center gap-1.5 text-purple-300"><Gem className="h-3.5 w-3.5" aria-hidden />{rolls} of {base.rareRollsCap} chances of a rare find, used when you collect</p>}
+    </div>
   );
 }
 
@@ -132,8 +150,8 @@ function BaseRow({ base: b, active }: { base: BaseProduction; active: boolean })
         {b.mineLevel > 0 && (
           <span className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-purple-300" data-testid={`production-rare-${b.plotId}`}>
             <Gem className="h-3 w-3" aria-hidden />
-            Rare drops {b.rareRolls.toFixed(1)}/{b.rareRollsCap} rolls banked
-            {b.rareRolls >= b.rareRollsCap - 1e-9 ? " · bank full: collect to roll them" : b.minutesToNextRoll !== null ? ` · next roll in ~${formatMinutes(b.minutesToNextRoll)} of mining` : " · not mining now"}
+            Rare finds: {Math.floor(b.rareRolls + 1e-9)} of {b.rareRollsCap} chances saved
+            {b.rareRolls >= b.rareRollsCap - 1e-9 ? " · full: collect to use them" : b.minutesToNextRoll !== null ? ` · next in ~${formatMinutes(b.minutesToNextRoll)} of mining` : " · not mining now"}
           </span>
         )}
       </button>

@@ -1,6 +1,10 @@
-import { resolveApiUrl } from "@/lib/queryClient";
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInPlace } from "./destination/inPlace";
+import { apiRequest, resolveApiUrl } from "@/lib/queryClient";
+import { serverErrorText } from "@/lib/battleForecast";
+import { readList } from "@/lib/readList";
+import { CouldNotLoad } from "./CouldNotLoad";
+import { useRef, useState } from "react";
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Zap, Plus, X, ArrowRight, RefreshCw, ArrowLeftRight, Trophy, MapPin, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { refreshSubParcelData } from "@/lib/subParcelRefresh";
 import { useToast } from "@/hooks/use-toast";
 import type { TradeOrder, TradeResource, SubParcelListing } from "@shared/schema";
 
@@ -17,6 +22,14 @@ interface TradeStationPanelProps {
   currentPlayerName: string;
   className?: string;
 }
+
+/** Every trade goes out signed in, and never later than the press: offline it fails at once instead of waiting. */
+const send = async (method: "POST" | "DELETE", url: string, body: object) => (await apiRequest(method, url, body)).json();
+/** What a player holds, wherever it is shown. */
+const refreshBalances = (client: QueryClient) => {
+  void client.invalidateQueries({ queryKey: ["territory"] });
+  void client.invalidateQueries({ queryKey: ["/api/game/state"] });
+};
 
 const RESOURCES: TradeResource[] = ["iron", "fuel", "crystal", "ascend"];
 
@@ -65,7 +78,7 @@ function RatioLabel({ giveAmount, wantAmount }: { giveAmount: number; wantAmount
 
 // ── Orders Tab ────────────────────────────────────────────────────────────────
 
-function OrdersTab({ currentPlayerId }: { currentPlayerId: string }) {
+export function OrdersTab({ currentPlayerId }: { currentPlayerId: string }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -75,25 +88,18 @@ function OrdersTab({ currentPlayerId }: { currentPlayerId: string }) {
   const [giveAmount, setGiveAmount] = useState("");
   const [wantAmount, setWantAmount] = useState("");
 
-  const { data: orders = [], isFetching, refetch } = useQuery<TradeOrder[]>({
+  const { data: orders = [], isFetching, isError, refetch } = useQuery<TradeOrder[]>({
     queryKey: ["/api/trade/orders"],
-    queryFn: () => fetch(resolveApiUrl("/api/trade/orders")).then(r => r.json()),
+    queryFn: () => readList("/api/trade/orders"),
     refetchInterval: 10_000,
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["/api/trade/orders"] });
 
   const createMutation = useMutation({
-    mutationFn: async (body: object) => {
-      const r = await fetch(resolveApiUrl("/api/trade/orders"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error ?? "Failed to post order");
-      return data;
-    },
+    meta: { sound: "confirmed" },
+    mutationFn: (body: object) => send("POST", "/api/trade/orders", body),
+    networkMode: "always",
     onSuccess: () => {
       toast({ title: "Order Posted", description: "Your trade offer is now live." });
       setShowForm(false);
@@ -101,43 +107,37 @@ function OrdersTab({ currentPlayerId }: { currentPlayerId: string }) {
       setWantAmount("");
       invalidate();
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: "Offer not posted", description: serverErrorText(e), variant: "destructive" }),
   });
 
   const cancelMutation = useMutation({
-    mutationFn: async (orderId: string) => {
-      const r = await fetch(resolveApiUrl(`/api/trade/orders/${orderId}`), {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playerId: currentPlayerId }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error ?? "Failed to cancel");
-      return data;
-    },
+    mutationFn: (orderId: string) => send("DELETE", `/api/trade/orders/${orderId}`, { playerId: currentPlayerId }),
+    networkMode: "always",
     onSuccess: () => { toast({ title: "Order Cancelled" }); invalidate(); },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => { toast({ title: "Offer not cancelled", description: serverErrorText(e), variant: "destructive" }); invalidate(); },
   });
 
   const fillMutation = useMutation({
-    mutationFn: async (orderId: string) => {
-      const r = await fetch(resolveApiUrl(`/api/trade/orders/${orderId}/fill`), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playerId: currentPlayerId }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error ?? "Failed to fill order");
-      return data;
-    },
+    meta: { sound: "confirmed" },
+    mutationFn: (orderId: string) => send("POST", `/api/trade/orders/${orderId}/fill`, { playerId: currentPlayerId }),
+    networkMode: "always",
     onSuccess: () => {
       toast({ title: "Trade Complete", description: "Resources exchanged successfully." });
       invalidate();
       queryClient.invalidateQueries({ queryKey: ["/api/trade/history"] });
       queryClient.invalidateQueries({ queryKey: ["/api/trade/leaderboard"] });
+      refreshBalances(queryClient);
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => { toast({ title: "Trade not made", description: serverErrorText(e), variant: "destructive" }); invalidate(); refreshBalances(queryClient); },
   });
+
+  // The button is only disabled with the next drawing. Until the server has answered, further presses do nothing.
+  const waiting = useRef(false);
+  const once = (go: (answered: { onSettled: () => void }) => void) => {
+    if (waiting.current) return;
+    waiting.current = true;
+    go({ onSettled: () => { waiting.current = false; } });
+  };
 
   const handlePost = () => {
     const ga = parseInt(giveAmount, 10);
@@ -150,7 +150,7 @@ function OrdersTab({ currentPlayerId }: { currentPlayerId: string }) {
       toast({ title: "Invalid trade", description: "Cannot trade a resource for itself.", variant: "destructive" });
       return;
     }
-    createMutation.mutate({ playerId: currentPlayerId, giveResource, giveAmount: ga, wantResource, wantAmount: wa });
+    once((o) => createMutation.mutate({ playerId: currentPlayerId, giveResource, giveAmount: ga, wantResource, wantAmount: wa }, o));
   };
 
   return (
@@ -223,11 +223,17 @@ function OrdersTab({ currentPlayerId }: { currentPlayerId: string }) {
         )}
 
         {/* Orders list */}
-        {orders.length === 0 ? (
+        {orders.length === 0 && isError ? (
+          <CouldNotLoad what="the offers" busy={isFetching} onRetry={() => void refetch()} />
+        ) : orders.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center gap-2">
-            <ArrowLeftRight className="w-10 h-10 text-muted-foreground/30" />
-            <p className="text-sm text-muted-foreground">No open orders</p>
-            <p className="text-xs text-muted-foreground/60">Be the first to post a trade offer.</p>
+            <ArrowLeftRight className="w-8 h-8 text-muted-foreground" />
+            <p className="text-sm font-semibold">{isFetching ? "Looking for offers…" : "No offers right now"}</p>
+            <p className="max-w-[16rem] text-xs leading-relaxed text-muted-foreground">
+              {currentPlayerId
+                ? "Have too much of one thing and too little of another? Post an offer and anyone can accept it."
+                : "Sign in to post an offer or accept one."}
+            </p>
           </div>
         ) : (
           orders.map(order => {
@@ -256,13 +262,13 @@ function OrdersTab({ currentPlayerId }: { currentPlayerId: string }) {
                     <div className="shrink-0">
                       {isOwn ? (
                         <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive gap-1"
-                          onClick={() => cancelMutation.mutate(order.id)} disabled={cancelMutation.isPending}>
+                          onClick={() => once((o) => cancelMutation.mutate(order.id, o))} disabled={cancelMutation.isPending}>
                           <X className="w-3 h-3" /> Cancel
                         </Button>
                       ) : (
                         <Button size="sm"
                           className="h-7 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white"
-                          onClick={() => fillMutation.mutate(order.id)}
+                          onClick={() => once((o) => fillMutation.mutate(order.id, o))}
                           disabled={fillMutation.isPending || !currentPlayerId}>
                           Accept
                         </Button>
@@ -281,19 +287,20 @@ function OrdersTab({ currentPlayerId }: { currentPlayerId: string }) {
 
 // ── History Tab ───────────────────────────────────────────────────────────────
 
-function HistoryTab() {
-  const { data: history = [], isFetching } = useQuery<TradeOrder[]>({
+export function HistoryTab() {
+  const { data: history = [], isFetching, isError, refetch } = useQuery<TradeOrder[]>({
     queryKey: ["/api/trade/history"],
-    queryFn: () => fetch(resolveApiUrl("/api/trade/history")).then(r => r.json()),
+    queryFn: () => readList("/api/trade/history"),
     refetchInterval: 15_000,
   });
 
+  if (history.length === 0 && isError) return <CouldNotLoad what="past trades" busy={isFetching} onRetry={() => void refetch()} />;
   if (history.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full py-12 text-center gap-2">
-        <Zap className="w-10 h-10 text-muted-foreground/30" />
-        <p className="text-sm text-muted-foreground">No completed trades yet.</p>
-        {isFetching && <p className="text-xs text-muted-foreground/50">Loading…</p>}
+        <Zap className="w-8 h-8 text-muted-foreground" />
+        <p className="text-sm font-semibold">{isFetching ? "Loading trades…" : "No completed trades yet"}</p>
+        <p className="max-w-[16rem] text-xs leading-relaxed text-muted-foreground">Accepted offers are listed here for everyone.</p>
       </div>
     );
   }
@@ -334,18 +341,20 @@ interface LeaderEntry {
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
-function RankingsTab() {
-  const { data: board = [] } = useQuery<LeaderEntry[]>({
+export function RankingsTab() {
+  const { data: board = [], isFetching, isError, refetch } = useQuery<LeaderEntry[]>({
     queryKey: ["/api/trade/leaderboard"],
-    queryFn: () => fetch(resolveApiUrl("/api/trade/leaderboard")).then(r => r.json()),
+    queryFn: () => readList("/api/trade/leaderboard"),
     refetchInterval: 30_000,
   });
 
+  if (board.length === 0 && isError) return <CouldNotLoad what="the trader rankings" busy={isFetching} onRetry={() => void refetch()} />;
   if (board.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full py-12 text-center gap-2">
-        <Trophy className="w-10 h-10 text-muted-foreground/30" />
-        <p className="text-sm text-muted-foreground">No trades yet — post the first order!</p>
+        <Trophy className="w-8 h-8 text-muted-foreground" />
+        <p className="text-sm font-semibold">No traders ranked yet</p>
+        <p className="max-w-[16rem] text-xs leading-relaxed text-muted-foreground">Post or accept an offer to appear here.</p>
       </div>
     );
   }
@@ -381,50 +390,48 @@ function RankingsTab() {
 
 // ── Parcels Tab ───────────────────────────────────────────────────────────────
 
-function ParcelsTab({ currentPlayerId }: { currentPlayerId: string }) {
+export function ParcelsTab({ currentPlayerId }: { currentPlayerId: string }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: listingsData, isFetching, refetch } = useQuery<{ listings: SubParcelListing[] }>({
+  const { data: listingsData, isFetching, isError, refetch } = useQuery<{ listings: SubParcelListing[] }>({
     queryKey: ["/api/sub-parcels/listings"],
-    queryFn: () => fetch(resolveApiUrl("/api/sub-parcels/listings")).then(r => r.json()),
+    queryFn: async () => {
+      const r = await fetch(resolveApiUrl("/api/sub-parcels/listings"));
+      if (!r.ok) throw new Error(`Listings ${r.status}`);
+      return r.json();
+    },
     refetchInterval: 15_000,
   });
   const listings = listingsData?.listings ?? [];
 
   const cancelMutation = useMutation({
-    mutationFn: async (listingId: string) => {
-      const r = await fetch(resolveApiUrl(`/api/sub-parcels/listings/${listingId}`), {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sellerId: currentPlayerId }),
-      });
-      if (!r.ok) { const e = await r.json(); throw new Error(e.error || "Cancel failed"); }
-      return r.json();
-    },
+    mutationFn: (listingId: string) => send("DELETE", `/api/sub-parcels/listings/${listingId}`, { sellerId: currentPlayerId }),
+    networkMode: "always",
     onSuccess: () => {
       toast({ title: "Listing Cancelled" });
-      queryClient.invalidateQueries({ queryKey: ["/api/sub-parcels/listings"] });
+      return refreshSubParcelData(queryClient);
     },
-    onError: (e) => toast({ title: "Error", description: (e as Error).message, variant: "destructive" }),
+    onError: (e) => {
+      toast({ title: "Listing not cancelled", description: serverErrorText(e), variant: "destructive" });
+      return refreshSubParcelData(queryClient);
+    },
   });
 
   const buyMutation = useMutation({
-    mutationFn: async (listingId: string) => {
-      const r = await fetch(resolveApiUrl(`/api/sub-parcels/listings/${listingId}/buy`), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buyerId: currentPlayerId }),
-      });
-      if (!r.ok) { const e = await r.json(); throw new Error(e.error || "Purchase failed"); }
-      return r.json();
-    },
+    meta: { sound: "confirmed" },
+    mutationFn: (listingId: string) => send("POST", `/api/sub-parcels/listings/${listingId}/buy`, { buyerId: currentPlayerId }),
+    networkMode: "always",
     onSuccess: (_, listingId) => {
       const listing = listings.find(l => l.id === listingId);
       toast({ title: "Sub-Parcel Purchased!", description: `Plot #${listing?.parentPlotId} Cell ${(listing?.subIndex ?? 0) + 1} is now yours.` });
-      queryClient.invalidateQueries({ queryKey: ["/api/sub-parcels/listings"] });
+      // Returned, so the button stays busy until the new listings arrive.
+      return refreshSubParcelData(queryClient, { balances: true });
     },
-    onError: (e) => toast({ title: "Purchase Failed", description: (e as Error).message, variant: "destructive" }),
+    onError: (e) => {
+      toast({ title: "Purchase Failed", description: serverErrorText(e), variant: "destructive" });
+      return refreshSubParcelData(queryClient, { balances: true });
+    },
   });
 
   return (
@@ -438,14 +445,20 @@ function ParcelsTab({ currentPlayerId }: { currentPlayerId: string }) {
         </Button>
       </div>
 
+      {isError && (
+        <p role="alert" className="px-3 py-2 text-[10px] text-destructive">
+          Listings could not be refreshed. Use the refresh button before trading.
+        </p>
+      )}
+
       <div className="flex-1 overflow-y-auto">
-        {listings.filter(l => l.status === "open").length === 0 ? (
+        {listings.filter(l => l.status === "open").length === 0 ? (isError ? null : (
           <div className="flex flex-col items-center justify-center h-full py-12 text-muted-foreground">
             <ShoppingBag className="w-8 h-8 mb-2 opacity-30" />
             <p className="text-xs">No sub-parcels listed for sale</p>
             <p className="text-[10px] mt-1 text-center px-4">Open a parcel in the map and click "List for Sale" on an owned sub-parcel.</p>
           </div>
-        ) : (
+        )) : (
           <div className="divide-y divide-border/40">
             {listings.filter(l => l.status === "open").map(listing => {
               const isOwn = listing.sellerId === currentPlayerId;
@@ -467,12 +480,12 @@ function ParcelsTab({ currentPlayerId }: { currentPlayerId: string }) {
                       {isOwn ? (
                         <Button size="sm" variant="outline" className="h-6 text-[9px] px-2 border-destructive/50 text-destructive hover:bg-destructive/10"
                           onClick={() => cancelMutation.mutate(listing.id)}
-                          disabled={cancelMutation.isPending}
+                          disabled={cancelMutation.isPending || isError}
                         >Cancel</Button>
                       ) : (
                         <Button size="sm" variant="outline" className="h-6 text-[9px] px-2 border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
                           onClick={() => buyMutation.mutate(listing.id)}
-                          disabled={buyMutation.isPending}
+                          disabled={buyMutation.isPending || isError}
                         >Buy</Button>
                       )}
                     </div>
@@ -488,10 +501,11 @@ function ParcelsTab({ currentPlayerId }: { currentPlayerId: string }) {
 }
 
 export function TradeStationPanel({ currentPlayerId, currentPlayerName: _currentPlayerName, className }: TradeStationPanelProps) {
+  const inPlace = useInPlace();
   return (
     <div className={cn("flex flex-col h-full", className)}>
       {/* Header */}
-      <div className="p-4 border-b border-border flex items-center gap-2 shrink-0">
+      <div className={cn("p-4 border-b border-border flex items-center gap-2 shrink-0", inPlace && "hidden")}>
         <Zap className="w-5 h-5 text-amber-400" />
         <div>
           <h2 className="font-display text-lg font-bold uppercase tracking-wide leading-none">Trade Station</h2>
@@ -501,7 +515,7 @@ export function TradeStationPanel({ currentPlayerId, currentPlayerName: _current
 
       {/* Tabs */}
       <Tabs defaultValue="orders" className="flex flex-col flex-1 overflow-hidden">
-        <TabsList className="mx-3 mt-2 shrink-0 grid grid-cols-4 h-8">
+        <TabsList className={cn("mx-3 mt-2 shrink-0 grid grid-cols-4 h-8", inPlace && "mt-3 h-10")}>
           <TabsTrigger value="orders"   className="text-[11px]">Orders</TabsTrigger>
           <TabsTrigger value="history"  className="text-[11px]">History</TabsTrigger>
           <TabsTrigger value="rankings" className="text-[11px]">Rankings</TabsTrigger>

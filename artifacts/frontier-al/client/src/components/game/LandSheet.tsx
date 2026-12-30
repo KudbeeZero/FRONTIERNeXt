@@ -92,6 +92,7 @@ export function LandSheet({
   const TERRAFORM_COST = TERRAFORM_COSTS.convert_biome;
 
   const terraformMutation = useMutation({
+    meta: { sound: "construction" },
     mutationFn: (targetBiome: string) =>
       apiRequest("POST", `/api/plots/${parcel?.plotId}/terraform`, {
         playerId: player?.id,
@@ -125,7 +126,7 @@ export function LandSheet({
   return (
     <div
       className={cn(
-        "fixed bottom-0 left-0 right-0 md:left-60 md:right-60 lg:left-72 lg:right-72 transition-all duration-300 ease-out",
+        "fixed bottom-0 left-0 right-0 md:left-60 md:right-[4.75rem] lg:left-72 transition-all duration-300 ease-out",
         ZClass.plotSheet, // was hardcoded z-40 — sat BELOW the mobile bottom nav (z-50), invisible on mobile
         expanded ? "max-h-[75vh]" : "max-h-[280px]"
       )}
@@ -223,7 +224,7 @@ export function LandSheet({
           <div className="grid grid-cols-3 gap-2 mb-2">
             <div className="p-2.5 rounded-lg bg-gradient-to-br from-muted/60 to-muted/30 border border-border/40 text-center hover:border-primary/40 transition-colors">
               <Shield className={cn("w-4 h-4 mx-auto mb-1", parcel.defenseLevel > 5 ? "text-green-500" : parcel.defenseLevel > 2 ? "text-yellow-500" : "text-red-500")} />
-              <span className="text-[9px] text-muted-foreground block font-display uppercase tracking-wide">Defense</span>
+              <span className="text-[9px] text-muted-foreground block font-display uppercase tracking-wide">Defence</span>
               <span className="font-mono text-sm font-bold" data-testid="text-defense-level">{parcel.defenseLevel}</span>
               <span className="text-[8px] text-muted-foreground block">{(parcel.defenseLevel * 15).toFixed(0)} power</span>
             </div>
@@ -587,7 +588,7 @@ export function LandSheet({
             <div className="mt-3 pt-3 border-t border-border space-y-3">
               <div>
                 <h4 className="text-xs font-display uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5" /> Defense (Iron/Fuel)
+                  <Shield className="w-3.5 h-3.5" /> Defence (Iron/Fuel)
                 </h4>
                 <div className="grid grid-cols-2 gap-2">
                   {(Object.entries(DEFENSE_IMPROVEMENT_INFO) as [DefenseImprovementType, typeof DEFENSE_IMPROVEMENT_INFO[DefenseImprovementType]][]).map(([type, info]) => {

@@ -6,6 +6,7 @@
  * No route logic, no game logic — only client construction.
  */
 
+import { isAlpha } from "../../alpha/mode";
 import algosdk from "algosdk";
 import type { ChainNetwork } from "./types";
 
@@ -107,8 +108,11 @@ export function assertChainConfig(): void {
     throw new Error(`[FRONTIER] Missing required secrets: ${missingCore.join(', ')}`);
   }
 
-  const missingChain = chainRequired.filter(k => !process.env[k]);
-  if (missingChain.length > 0) {
+  // The private alpha runs without any blockchain key, on purpose.
+  const missingChain = isAlpha() ? [] : chainRequired.filter(k => !process.env[k]);
+  if (isAlpha()) {
+    console.log('[FRONTIER] Private alpha: no blockchain account; nothing can be sent or minted.');
+  } else if (missingChain.length > 0) {
     // Admin-wallet chain actions are deferred for TestNet deployments. The
     // game may boot without this wallet there; any supplied-but-incomplete
     // credentials still fail closed, and MainNet still requires both values.

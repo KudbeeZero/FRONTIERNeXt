@@ -46,9 +46,10 @@ export interface ReplayRecordLike {
   outcome: "attacker_wins" | "defender_wins";
   plotId?: number;
   biome?: string;
-  pillagedIron?: number;
-  pillagedFuel?: number;
-  pillagedCrystal?: number;
+  /** Null: not told to this viewer. */
+  pillagedIron?: number | null;
+  pillagedFuel?: number | null;
+  pillagedCrystal?: number | null;
 }
 
 /** Battle context the public record does not carry — injected by the caller. */
@@ -88,9 +89,10 @@ export function buildSequenceFromReplay(
     troopsCommitted: ctx.troopsCommitted,
     hasCommander: ctx.hasCommander,
     fortificationLevel: fortificationLevel(ctx.improvements),
-    pillagedIron: replay.pillagedIron,
-    pillagedFuel: replay.pillagedFuel,
-    pillagedCrystal: replay.pillagedCrystal,
+    pillagedIron: replay.pillagedIron ?? undefined,
+    pillagedFuel: replay.pillagedFuel ?? undefined,
+    pillagedCrystal: replay.pillagedCrystal ?? undefined,
+    forcesHidden: replay.pillagedIron === null,
   });
 }
 

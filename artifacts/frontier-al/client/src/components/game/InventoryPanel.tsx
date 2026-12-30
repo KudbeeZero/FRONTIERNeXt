@@ -1,7 +1,8 @@
+import { useInPlace } from "./destination/inPlace";
 import { useState, useEffect, useMemo } from "react";
 import {
   Package, Pickaxe, Fuel, Gem, MapPin, Shield,
-  ArrowDownToLine, Zap, Search, Sparkles, Factory,
+  ArrowDownToLine, Zap, Search, Sparkles, Factory, Wheat, FlaskRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,12 +11,15 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Player, LandParcel } from "@shared/schema";
+import type { Stock } from "@shared/territory";
 import { biomeColors } from "@shared/schema";
 import { ascendRatePerDay, pendingAscendTotal } from "@/lib/ascendPending";
 
 interface InventoryPanelProps {
   player: Player | null;
   parcels: LandParcel[];
+  /** The same stores the top bar shows; food and research are only known here. */
+  stores?: Stock | null;
   onCollectAll: () => void;
   onSelectParcel: (id: string) => void;
   /** Opens Base Management for a plot: mining, collecting and upgrades live there. */
@@ -121,6 +125,7 @@ function LandCard({
 export function InventoryPanel({
   player,
   parcels,
+  stores,
   onCollectAll,
   onClaimAscend,
   onSelectParcel,
@@ -142,7 +147,7 @@ export function InventoryPanel({
   // The body owns all hooks, so signing in (player null -> set) never changes the hook order.
   return (
     <InventoryPanelBody
-      player={player} parcels={parcels} onCollectAll={onCollectAll} onClaimAscend={onClaimAscend}
+      player={player} parcels={parcels} stores={stores} onCollectAll={onCollectAll} onClaimAscend={onClaimAscend}
       onSelectParcel={onSelectParcel} onOpenBase={onOpenBase}
       isCollecting={isCollecting} isClaimingAscend={isClaimingAscend} className={className}
       onOpenLootBox={onOpenLootBox} openingLootBoxId={openingLootBoxId}
@@ -153,6 +158,7 @@ export function InventoryPanel({
 function InventoryPanelBody({
   player,
   parcels,
+  stores,
   onCollectAll,
   onClaimAscend,
   onSelectParcel,
@@ -163,6 +169,7 @@ function InventoryPanelBody({
   onOpenLootBox,
   openingLootBoxId,
 }: InventoryPanelProps & { player: Player }) {
+  const inPlace = useInPlace();
   const [now, setNow] = useState(() => Date.now());
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -193,8 +200,8 @@ function InventoryPanelBody({
   return (
     <div className={cn("flex flex-col h-full", className)} data-testid="inventory-panel">
       {/* ── Header ── */}
-      <div className="p-4 border-b border-border">
-        <div className="flex items-center gap-2 mb-3">
+      <div className={cn("p-4", !inPlace && "border-b border-border")}>
+        <div className={cn("flex items-center gap-2 mb-3", inPlace && "hidden")}>
           <Package className="w-5 h-5 text-primary" />
           <h2 className="font-display text-lg font-bold uppercase tracking-wide">Inventory</h2>
           <span className="text-xs text-muted-foreground ml-auto font-mono">
@@ -203,28 +210,44 @@ function InventoryPanelBody({
         </div>
 
         {/* Wallet resource balances */}
-        <div className="grid grid-cols-4 gap-2 mb-3">
+        <div className="grid grid-cols-3 gap-2 mb-1.5">
           <div className="p-2.5 rounded-md bg-muted/50 text-center">
             <Pickaxe className="w-4 h-4 mx-auto mb-1 text-iron" />
-            <span className="font-mono text-lg font-bold block" data-testid="text-wallet-iron">{player.iron}</span>
+            <span className="font-mono text-lg font-bold tabular-nums block" data-testid="text-wallet-iron">{Math.floor(stores?.iron ?? player.iron).toLocaleString("en-US")}</span>
             <span className="text-[10px] text-muted-foreground font-display uppercase">Iron</span>
           </div>
           <div className="p-2.5 rounded-md bg-muted/50 text-center">
             <Fuel className="w-4 h-4 mx-auto mb-1 text-fuel" />
-            <span className="font-mono text-lg font-bold block" data-testid="text-wallet-fuel">{player.fuel}</span>
+            <span className="font-mono text-lg font-bold tabular-nums block" data-testid="text-wallet-fuel">{Math.floor(stores?.fuel ?? player.fuel).toLocaleString("en-US")}</span>
             <span className="text-[10px] text-muted-foreground font-display uppercase">Fuel</span>
           </div>
           <div className="p-2.5 rounded-md bg-muted/50 text-center">
             <Gem className="w-4 h-4 mx-auto mb-1 text-crystal" />
-            <span className="font-mono text-lg font-bold block" data-testid="text-wallet-crystal">{player.crystal}</span>
+            <span className="font-mono text-lg font-bold tabular-nums block" data-testid="text-wallet-crystal">{Math.floor(stores?.crystal ?? player.crystal).toLocaleString("en-US")}</span>
             <span className="text-[10px] text-muted-foreground font-display uppercase">Crystal</span>
           </div>
+          {stores && (
+            <div className="p-2.5 rounded-md bg-muted/50 text-center">
+              <Wheat className="w-4 h-4 mx-auto mb-1 text-lime-300" />
+              <span className="font-mono text-lg font-bold tabular-nums block" data-testid="text-wallet-food">{Math.floor(stores.food).toLocaleString("en-US")}</span>
+              <span className="text-[10px] text-muted-foreground font-display uppercase">Food</span>
+            </div>
+          )}
+          {stores && (
+            <div className="p-2.5 rounded-md bg-muted/50 text-center">
+              <FlaskRound className="w-4 h-4 mx-auto mb-1 text-violet-300" />
+              <span className="font-mono text-lg font-bold tabular-nums block" data-testid="text-wallet-research">{Math.floor(stores.research).toLocaleString("en-US")}</span>
+              <span className="text-[10px] text-muted-foreground font-display uppercase">Research</span>
+            </div>
+          )}
           <div className="p-2.5 rounded-md bg-muted/50 text-center">
             <Zap className="w-4 h-4 mx-auto mb-1 text-primary" />
-            <span className="font-mono text-lg font-bold block" data-testid="text-wallet-frontier">{player.ascend.toFixed(1)}</span>
+            <span className="font-mono text-lg font-bold tabular-nums block" data-testid="text-wallet-frontier">{player.ascend.toLocaleString("en-US", { maximumFractionDigits: 1 })}</span>
             <span className="text-[10px] text-muted-foreground font-display uppercase">ASCEND</span>
           </div>
         </div>
+
+        <p className="mb-3 text-xs leading-snug text-muted-foreground">In your stores, ready to spend. What your bases produce is added when you collect it.</p>
 
         {/* Rare Mineral Vaults */}
         {((player.xenoriteVault ?? 0) > 0 || (player.voidShardVault ?? 0) > 0 || (player.plasmaCoreVault ?? 0) > 0 || (player.darkMatterVault ?? 0) > 0) && (
@@ -302,7 +325,7 @@ function InventoryPanelBody({
             <Button
               onClick={onCollectAll}
               disabled={isCollecting}
-              className="flex-1 font-display uppercase tracking-wide text-xs"
+              className="flex-1 min-w-0 h-auto whitespace-normal py-2 font-display uppercase tracking-wide text-xs"
               data-testid="button-collect-all"
             >
               <ArrowDownToLine className="w-3.5 h-3.5 mr-1.5" />
@@ -311,15 +334,15 @@ function InventoryPanelBody({
           )}
         </div>
 
-        {!hasStored && !hasPending && ownedParcels.length > 0 && (
+        {!inPlace && !hasStored && !hasPending && ownedParcels.length > 0 && (
           <p className="text-[10px] text-muted-foreground text-center mt-1">
             Open the side menu (≡) to manage plots and mint tokens
           </p>
         )}
       </div>
 
-      {/* ── Territories header + search ── */}
-      <div className="px-4 pt-3 pb-2 shrink-0">
+      {/* ── Territories header + search ── (a place shows the territories itself) */}
+      {!inPlace && <div className="px-4 pt-3 pb-2 shrink-0">
         <div className="flex items-center gap-2 mb-2">
           <span className="text-xs font-display uppercase tracking-wide text-muted-foreground flex-1">
             Your Territories ({ownedParcels.length})
@@ -339,16 +362,16 @@ function InventoryPanelBody({
             />
           </div>
         )}
-      </div>
+      </div>}
 
       {/* ── Territory list ── */}
-      <ScrollArea className="flex-1 px-4 pb-4">
+      {!inPlace && <ScrollArea className="flex-1 px-4 pb-4">
         <div className="space-y-2">
           {ownedParcels.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               <MapPin className="w-8 h-8 mx-auto mb-2 opacity-30" />
               <p className="text-sm">No territories yet</p>
-              <p className="text-xs mt-1">Purchase land from the map</p>
+              <p className="text-xs mt-1">Your first one is free. Press &ldquo;Start here&rdquo; on the map.</p>
             </div>
           ) : filteredParcels.length === 0 && searchQuery ? (
             <div className="text-center py-6 text-muted-foreground">
@@ -366,7 +389,7 @@ function InventoryPanelBody({
             ))
           )}
         </div>
-      </ScrollArea>
+      </ScrollArea>}
     </div>
   );
 }

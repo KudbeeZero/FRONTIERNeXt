@@ -1,25 +1,18 @@
 /**
- * BattleSoundLayer — the audio half of the battle telegraphy.
- *
- * A headless DOM component (renders nothing). Subscribes to the cinematic bus
- * and, as a battle plays, fires a synth cue at the start of each punchy beat
- * (launch / impact / swing / resolve) off the SAME clock the globe + HUD use —
- * so the sound lands with the picture. Opt-in (`battleSound` pref, off by
- * default) and gated by the cinematics master toggle.
- *
- * Pure mapping is the tested `beatSound`; synthesis is `battleSoundPlayer`.
+ * The sound of the player's own battles on the planet, on the same clock as the picture. Battles between others are
+ * seen but not heard: the planet is never quiet for long otherwise. Which sound a beat has is `beatCue`; how loud, and
+ * whether at all, is the player's Battle volume.
  */
 import { useEffect, useRef } from "react";
 import { onCinematic, type CinematicHandle } from "@/lib/battle/cinematicBus";
 import { beatAt } from "@shared/battle-sequence";
-import { beatSound } from "@/lib/battle/beatSound";
-import { playBeatSpec } from "@/lib/battle/battleSoundPlayer";
+import { beatCue, cue } from "@/audio/director";
 import { useVisualPrefs } from "@/hooks/useVisualPrefs";
 
 export function BattleSoundLayer() {
   const prefs = useVisualPrefs();
   const enabledRef = useRef(false);
-  enabledRef.current = prefs.battleSound && prefs.battleCinematics;
+  enabledRef.current = prefs.battleCinematics;
 
   useEffect(() => {
     let raf = 0;
@@ -33,8 +26,8 @@ export function BattleSoundLayer() {
           current.lastKind = kind;
           // The swing only sounds when it actually decided the battle.
           if (enabledRef.current && (kind !== "swing" || current.handle.seq.swingDecided)) {
-            const spec = beatSound(kind);
-            if (spec) playBeatSpec(spec);
+            const sound = beatCue(kind);
+            if (sound) cue(sound);
           }
         }
         if (elapsed >= current.handle.seq.durationMs) current = null;
@@ -44,7 +37,7 @@ export function BattleSoundLayer() {
     raf = requestAnimationFrame(tick);
 
     const unsub = onCinematic((handle) => {
-      current = { handle, lastKind: null };
+      if (handle.involvesPlayer) current = { handle, lastKind: null };
     });
     return () => {
       cancelAnimationFrame(raf);

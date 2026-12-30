@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plotMintCard } from "./nftMintStatus";
+import { missingRecordInterval, plotMintCard } from "./nftMintStatus";
 
 describe("plotMintCard", () => {
   it("offers Retry Mint only for a plain failed mint", () => {
@@ -26,5 +26,13 @@ describe("plotMintCard", () => {
     for (const status of ["delivered", "refunded", undefined, "something_new"]) {
       expect(plotMintCard(status)).toEqual({ kind: "none" });
     }
+  });
+});
+
+describe("missingRecordInterval", () => {
+  it("asks often right after a purchase and rarely later, so a large roster stays under the request limit", () => {
+    expect(missingRecordInterval(0)).toBe(5_000);
+    expect(missingRecordInterval(2)).toBe(5_000);
+    expect(missingRecordInterval(3)).toBe(60_000);
   });
 });

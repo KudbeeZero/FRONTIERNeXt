@@ -4,18 +4,45 @@
 > [docs/HANDOFF_LOG.md](./HANDOFF_LOG.md) (frozen at the baton split) and the git history of this file.
 > Protocol: [docs/SESSION_PROTOCOL.md](./SESSION_PROTOCOL.md). One agent runs the loop end-to-end via **/ship**.
 
-## Gameplay handoff (2026-12-24)
+## Current (2026-12-29): private alpha live, everything else local
 
-GitHub main at `1f5fd7c` (2026-12-25) includes everything through #356; the shared checkout may be on another branch. Check the current head and active writer before editing. The older Genesis branch is historical. Keep one application writer and leave other agents' stashes intact.
+Owner: build and test locally; the private alpha on Fly.io is the one exception, and each deployment needs approval. No other deployment, no public website rebuild, no hosted database, no paid services, no real blockchain transactions, and no merge that deploys. Public release is a separate decision.
 
-- **Already on main.** War Room and Strike forecasts (#316–317), AI and Commander performance (#318–321), upgrades, economy and panels (#322–324), base mining and Collect All (#325–328), local verification and TypeScript 7 (#329–330), wallet-free development entry (#331), personal Commander, Genesis and memory (#332–334).
-- **Unit 1 merged (#338, squash `ccab3ac`, 2026-12-25).** Main-plot raids keep ownership; capture wording replaced by raid wording in reports, memories, replay log and the manual. Subplot strikes leave a durable record (migration `0023`, additive) for attacker and defender, with private live notices, an offline-safe re-read on every socket open, a War Room Subplots tab, a mobile Battles section and a returning-player report section with Show Plot. Per the application writer's report: gates passed on `04c1b15`; `0023` was applied to the local playtest database after a verified backup (local check: `subplot_battle_records` exists and the API answers). Not done: ownership transfer or occupation design, NFT changes, mem-storage records, a live subplot strike on the real game. Detail: `artifacts/frontier-al/session-notes/2026-12-24-warfare-truth-notifications.md`.
-- **Unit 2 step 1 (#340): pure governance module.** `shared/aiGovernance.ts` holds candidate AI military and territorial rules with 26 tests and no wiring; the human-first preset carries the owner pacing (at most 6 plots per faction per day, 2 h apart). Activating any rule is an owner decision after a shadow run. Detail: `artifacts/frontier-al/session-notes/2026-12-24-ai-governance-pure-module.md`.
-- **Merged 2026-12-25 (AI and tooling).** #345 shadow-mode governance (off by default), #346 faction membership history (`0024`), #347 dev enemy tool (dev-only, gated), #348 drill guard, #349/#350 database-suite time limits and temp cleanup, #351/#353 one `verify:full` at a time on this machine (lock), #352 plan status, #354 AI-02 step 1 (human protection from one source, flag off). **In flight:** AI-01 (one authorization path and atomic launch for AI attacks, flag off); #302 on financial hold with a review evidence pack in progress.
-- **Gameplay and menu audit (2026-12-25).** Fixed and merged: network label from `ALGORAND_NETWORK` (#355), a clear message when the browser has no WebGL (#356). Open, in order: C1 faction cards blocked on first entry (likely the Commander ceremony, a modal dialog, opening behind the picker), N4 unowned plots without a price ("Price Unavailable"), F8 phone top bar overflow, F9 War Room clipping. Evidence: local folder `FRONTIER_EVIDENCE/gameplay-menu-audit/`.
-- **Next gameplay check.** Reproduce a won main-plot raid with two disposable players. The resolver preserves ownership. Verify the manual and returning report describe the actual outcome. Check subplot transfers separately, including what an offline defender sees. Keep current ownership and ASCEND rules pending owner decisions.
-- **Playtest evidence.** The local sibling folder `FRONTIER_PLAYTEST/GAMEPLAY_HANDOFF.md` records the mobile and desktop findings. Quick-auth can reuse a seeded account even in a fresh browser. Use disposable identities for onboarding and spending tests.
-- **Held separately.** #302 requires independent financial review and owner approval. This handoff grants no financial, migration or deployment approval. The persistent-world cache experiment remains separate.
+Roles: Claude 1 leads and integrates (only Claude 1 merges, with owner approval). Codex implements. Kilo is independent QA. Claude 2 is not used this cycle.
+
+## Done
+- **Private alpha is live** (owner approved, 2026-12-29) at version `061ac7b`. It stays frozen while Kilo checks it.
+- **Overnight line** (local only, not deployed), last branch `research/battle-v2`: settlement and replay together, sealed backups, object storage
+  (off), Redis time limit, replay page, Living Architecture page, battle engine V2 experiment. See `session-notes/2026-12-29-overnight.md`.
+- **Living world** (local only, not deployed), branch `security/battle-disclosure` on `cb3cda3`: settlements as places on the real globe, officers' posts,
+  subplots, replay inside the game, all switched off by default; replay privacy and the first testers' defects fixed; daily sealed backups and a health
+  answer prepared, not switched on. See `session-notes/2026-12-29-living-world.md`.
+  `verify:full` on `cbbcc7e`: PASS-PENDING-MANUAL (server 1,732 passed and 315 skipped, client 1,606, database 316; browser acceptance is Kilo's).
+- **Local main candidate** `integration/frontier-main-v1` (local only): every finished unit in one line, from the economic integrity work to the
+  officer careers (switched off), plus security updates of packages. Start with [MAIN_INTEGRATION.md](./MAIN_INTEGRATION.md), then
+  [RELEASE_NOTES_LOCAL.md](./RELEASE_NOTES_LOCAL.md), [FEATURE_FLAGS.md](./FEATURE_FLAGS.md) and [DATABASE_MIGRATIONS.md](./DATABASE_MIGRATIONS.md).
+- Records of the parts: [performance](./PR_WORLD_REFRESH.md), [second part](./PR_VELOCITY_2.md), [officer careers](./PR_OFFICER_EVOLUTION.md), and the dated session notes.
+- The `verify:full` stamp of each final commit is the record of verification.
+
+## NEXT
+0. Kilo's Phase 7 report on `cb3cda3` is in (`FRONTIER_EVIDENCE/phase7-world-quality/kilo/`). P7-ECON-05 is fixed in `cbbcc7e`; P7-REPLAY-04 (a replay
+   changed inside the database is not noticed) is open and needs a design. Next: Kilo checks the living-world line.
+   Earlier order: Kilo's result on the live alpha, then on the overnight and living-world lines. After a GO and the owner's word: deploy the corrections. Not before.
+   Then, with approval: daily sealed backups outside Fly, an outside uptime alert, the new headquarters on the globe behind a switch.
+1. Kilo checks the candidate (`FRONTIER_EVIDENCE/main-v1/KILO_HANDOFF.md`). Fix what is confirmed.
+2. Only then: move local `main` forward and set the local tag `frontier-local-integrated-v1`. Never push either.
+3. Owner plays the integrated game on 5300 and decides about 5090 (`FRONTIER_EVIDENCE/velocity2/OWNER_UPDATE_PLAN.md`). Never reset it.
+4. Next unit, recommended: the owner's land rules for the computer players (`feat/ai04-acquisition-limits`, unfinished).
+5. Then: officer career ambitions (a wish of the owner), the studying balance point, `drizzle-orm` and `zod`, tablet layout.
+6. Open: no spoken lines recorded (needs credit approval); music not judged by ear.
+
+## Definition of done
+The owner can play from the opening to the end of the campaign without help, on a phone and a desktop, `verify:full` passes on the exact head, Kilo accepts, owner decides about release.
+
+## Cautions
+- Port 5000 is the owner's live local game, 5020 a frozen playtest, 5050 Kilo's QA game, 5070 the owner's onboarding game, 5080 the new-look game, 5090 the living-command game, 5100 the frozen performance candidate, 5200 the performance trial, 5210 the officer demonstration, 5300 the integrated game. Do not restart or reset them.
+- The integrity and payment branches stay **unpushed**: the repository is public. Backups are in the local `testLM/backups/` folder.
+- Draft PRs #302 (held) and #365–#368 are unmerged. Merging to `main` rebuilds the public website.
 
 ### Saved research
 
@@ -29,34 +56,6 @@ These links pin preserved snapshots. Treat experimental results as research unti
 ### AI Civilization Engine (partly built, 2026-12-25)
 
 Owner directive received; plan in [FRONTIER_AI_CIVILIZATION_PLAN.md](./FRONTIER_AI_CIVILIZATION_PLAN.md), roadmap Phase 27. Research runs in a private sibling workspace (`FRONTIER_AI_CIVILIZATION/`); the repo gets only sanitized, flag-gated units AI-01…AI-10, within the PR limits below. Built and merged: #345–#348 (see above); AI rules stay off by default. First facts (live, read-only): AI hold 2,436 of 21,000 parcels, 0 ASCEND, 0 Officers; `commandAuthority` lets any AI attack; `deployAttack` enforces cooldown and caps for humans only. AI-02 step 1 merged (#354); AI-01 is next (both touch `launchAttack`). Owner decision open: whether the retired 2026-12-23 retaliation exception returns in AI-02 step 2.
-
-## Historical baton (2026-12-21)
-- **Focus (owner, 2026-12-20): local development only. Do not deploy to Fly.** The `Deploy to Fly` GitHub workflow (id `299422168`) was **disabled** by API on 2026-12-20 at the owner's request, so merges to `main` no longer deploy (re-enable: `gh api -X PUT repos/KudbeeZero/FRONTIERNeXt/actions/workflows/299422168/enable`). Fly and production are parked. `DB Push` and the production DB diagnose workflow are manual-only; do not dispatch them. Verify on the local stack (`corepack pnpm run local`) and say "not on production" when claiming results.
-- **Unit:** the **closeout of PR #300** (commander stuck-mint retry, merged as `509a256`, 2026-12-21 05:23 UTC). This docs-only PR rewrites the baton and adds the session note and audit to match. Branch `docs/baton-pr-300-closeout`. `main` CI was green on `509a256` and on `8b4c6f3`; no `Deploy to Fly` run followed the merge.
-- **Next unit is not started.** It is funds/ASA-lane (see NEXT 1), so it needs an owner decision and the independent-auditor gate before code.
-- **Parked owner items (not work for now):** apply migrations `0017` then `0018` to a production database if one is ever used (the local stack database already has both; take a `pg_dump` first, `0018` casts the queue `amount` column); pay the Fly.io invoice and turn off `HALT_DB=true` (PR #280) before any Fly deploy; `/mainnet-gate` + `algo-auditor` + independent security review before anything moves toward MainNet.
-- **🔴 OWNER ACTION (carried over, not re-checked):** rotate the exposed GitHub token from PR #278.
-
-## LAST RESULT
-- **#312 (merged `405622f`, 2026-12-21):** Commander "Show on Globe" works. Root cause: every terminal action button was disabled while any question was pending. Read-only navigation now ignores a pending question; asks time out at 30 s with a visible alert and late refreshes; the territory flight is clock-timed (same duration at 60 and 1.33 fps) and honours reduced motion. Verified in a headless browser on plot 1211 (normal and reduced motion). Not tried on a GPU browser. Follow-ups: no server idempotency key for asks; `send` can overlap a pending question (pre-existing).
-- **#300 (merged `509a256`):** a commander mint whose idempotency row stayed `pending` after a restart (or a failed DB write in the failure handler) was stuck: the status route showed "Minting…" forever and the retry route answered `already_minting`. A `pending` row older than 10 minutes (`COMMANDER_MINT_STALE_MS`) with no mint running in this process now shows as failed, so Retry Mint appears and a retry is allowed. Before that retry mints, `server/services/chain/commanderAsaLookup.ts` checks whether an ASA for that commander already exists: found → `already_minted`; chain unreachable → `503 chain_unverified`, nothing minted (fails closed); none → mints. Fresh rows, rows of unknown age and mints running here still block. Failing-first: 7 + 6 new assertions failed before the change. Local at PR time: `tsc` exit 0; server 908 passed / 49 skipped; client 624 passed; coverage 94.64% lines. **Not tried** against a real node or indexer (fakes only), nor on the local stack with a real mint and restart. **Still open:** a commander retry after a plain `failed` row has no chain check; neither do plots or weapons.
-- **#299 (merged `fed38b1`):** owed-refund rows (`refund_needed`, `refund_failed`) are now reported as `refund_pending` / `refund_failed`, not `"failed"`, so the claim card shows no Retry button for them (`server/services/chain/plotMintStatus.ts`, shared by both routes). The retry route's 409 is unchanged. Failing-first: 4 server and 2 client assertions. Local: `tsc` exit 0; server 887 passed / 49 skipped; client 624 passed. Not tried in a browser or against a real mint failure. **Side effect:** the plot Retry button is now unreachable (see NEXT 1).
-- **#298 (merged `7088eef`):** Living Territory (a base per plot, six buildings, timers, production), the rule-based Commander terminal, atomic land purchase (off unless `ATOMIC_PURCHASE`), a one-command local stack, close-range terrain detail, and a wallet-popup header fix (`Cross-Origin-Opener-Policy: same-origin-allow-popups`).
-- **Earlier fixes in #298:** mining no longer sticks on "EXTRACTING…"; a full plot starts no cooldown; the ASCEND transfer queue stores fractional amounts, cannot double-send on overlapping drains, and keeps non-opted-in recipients pending; MainNet config needs explicit `ALGOD_URL`, `INDEXER_URL` and a pinned `ASCEND_ASA_ID`; ASA auto-creation is refused off LocalNet; payments need algod to confirm the same round as the Indexer.
-- **Not verified:** real LocalNet transfers, opt-in and reconciliation; a real wallet popup; TestNet; MainNet; production. Whether a MainNet endpoint or ASCEND ID really is MainNet. Algod's retention for late payment retries (a late re-submission may get 402). Existing queue rows against the `0018` cast. CI green is not a claim about production.
-- **Repo hygiene this session (local and remote, not in this PR):** deleted 7 local branches whose PRs were squash-merged (#288–#294, #298), after checking each tip matched its merged PR head. Left alone: the worktree `C:/w/p301` on `fix/shared-asa-chain-check` (uncommitted work, no PR) and about nine old `origin/session/agent_*` branches from July (no open PRs; awaiting owner go-ahead to delete).
-- Detail: `artifacts/frontier-al/docs/audit/2026-12-20-pr-298-no-cost-readiness-review.md`, `docs/MINING_QUEUE_VERIFICATION.md`. The #300 PR body holds its audit checklist; no separate `docs/audits/` file was written for it.
-
-## NEXT
-1. **Duplicate-ASA gap (owner-approved 2026-12-20; funds/ASA lane; LocalNet only; failing test first).** Every mint path creates the ASA, waits only 2 rounds (`waitForConfirmation(…, 2)`), then writes the DB. An exception after the create marks the row failed and retries, so a slow confirmation, a failed DB write or a crash leaves an orphan ASA and the retry mints a second one. Callers: `mintLandNft` in the legacy purchase (`routes.ts` ~2288); the retry worker (`mintRetryQueue.ts` ~224; every 60 s, `MAX_ATTEMPTS = 5`, so up to 5 orphans); `purchase/service.ts` `ensureNft`; the commander retry after a `failed` row; and `weapon.ts` (same pattern, not examined). Plan: generalise `commanderAsaLookup` into one fail-closed check before any re-mint; for plots use the indexer name filter plus an exact URL match (the admin holds up to 21,000 plot ASAs), and the node on LocalNet. Found by reading code, **not reproduced**. Because it touches `server/services/chain/`, the independent-auditor gate (`USE_INDEPENDENT_AUDITOR=1`) applies, so it does not start on self-audit alone.
-   - **Owner decision before starting:** should a `pending` row that has already failed attempts expose Retry Mint? Today the plot button never shows, and a manual retry resets attempts and delays the refund.
-2. **Refund path, not yet verified.** A row with no payment txId or amount makes `handleRefund` return without refunding, so it stays `refund_needed`. An earlier audit says legacy purchases store no price (not re-verified). The "refund is owed" label is literal: nothing in the code sends the refund. Weapon NFTs have no opt-in or delivery endpoint or UI (roadmap M2-5).
-3. Confirm the mining collect card and stored counts agree after the fix.
-4. UI brief (not started): collapsible/floating panels, immersive mode, menu review, notification centre, responsive matrix (2560×1440 → 360×800), `docs/UI_UX_MENU_AUDIT.md`, `docs/NFT_QUEUE_VERIFICATION.md`; re-capture screenshots after the `data-chrome` change.
-5. Roadmap: month 2 still has on-chain sub-plots/upgrades (M2-4). Owner approval is needed before any sub-plot combat application PR. The untracked `docs/SUBPLOTS_AND_TERRAFORMING_AUDIT.md` and `docs/subplot-audit/` need the owner's read first.
-6. Owner decisions pending: whether biomes should follow the painted map (affects yields and defence; `GlobeAtmosphere` and `GlobeSpaceProps` are never imported); whether a hit plot gets a protection window; which domain the faction ASAs point at (`frontierprotocol.app/faction/<name>` returns the web page; only `/nft/metadata/*` is proxied); reconfigure ASCEND ASA `764083761`'s on-chain URL (signed by the ASA manager) after confirming which ASA is live (root `CLAUDE.md` says `755818217`).
-- Weapon follow-ups: in-flight shots are lost on restart; `feat/combat-convergence` in the roadmap; the armory loads slowly.
-- Local dev: `pnpm dev` reload-loops (HMR socket); no Windows native binaries; `reusePort` fails on Windows; `check` rewrites `client/src/components/mission-control/generated.ts`, so restore it; server specs need `--config vitest.server.config.ts`.
 
 ## 🛑 HARD RULES / off-limits (absolute)
 - No funds/ASA/transfer code toward mainnet without **`/mainnet-gate` PASS + `algo-auditor` PASS** (both required).

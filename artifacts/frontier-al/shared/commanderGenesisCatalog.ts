@@ -40,3 +40,12 @@ export const ARCHETYPE_SPECIALIZATIONS: Readonly<Record<Archetype, string>> = {
 
 /** Legacy display name retained as an alias; it is not a sixth archetype or tier. */
 export const ARCHETYPE_ALIASES: Readonly<Record<string, Archetype>> = { guardian: "sentinel" };
+
+/** How far each doctrine leans from the neutral 50 on each trait, in TRAIT_ORDER. Public: only the seed is private. */
+export const ARCHETYPE_BIASES: Readonly<Record<Archetype, Dna>> = {
+  sentinel: [0, 12, -8, 8, -4, 0, 4, -8, 8, -12],
+  phantom: [10, -5, 5, -10, 10, -5, -5, -10, 15, -5],
+  reaper: [-5, 0, 15, -10, 5, -5, -5, -10, 10, 5],
+  architect: [10, -5, -15, 5, 0, 15, 15, -5, -5, -15],
+  diplomat: [8, 10, -10, 10, 0, -8, -5, 15, -10, -10],
+};

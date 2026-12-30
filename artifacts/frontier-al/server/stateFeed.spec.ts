@@ -41,7 +41,7 @@ function setup() {
 
 /** What a client holds after a snapshot. */
 function decode(feed: StateFeed, snap: Snapshot): GameState {
-  return { ...structuredClone(snap.rest), parcels: unpackParcels(feed.worldFile(), snap.parcels) };
+  return { ...structuredClone(snap.rest), parcels: unpackParcels(feed.worldFile()!, snap.parcels) };
 }
 const byId = <T extends { id: string }>(list: T[]) => [...list].sort((a, b) => a.id.localeCompare(b.id));
 const normalise = (s: GameState) => JSON.parse(JSON.stringify({ ...s, parcels: byId(s.parcels), players: byId(s.players) }));
@@ -58,6 +58,7 @@ describe("state feed", () => {
       const { feed, write } = setup();
       write(buy);
       await feed.refresh();
+      feed.snapshot("alice"); feed.snapshot(null); // answers to others must not show in this one
       const snap = feed.snapshot(viewer);
       expect(normalise(decode(feed, snap))).toEqual(normalise(scopeGameStateFor(await feed.refresh(), viewer)));
     }
@@ -81,6 +82,27 @@ describe("state feed", () => {
     }
   });
 
+  it("gives every viewer the true world after hundreds of mixed changes, packing only what changed", async () => {
+    const { feed, write } = setup(); let seed = 7;
+    const chance = (n: number) => (seed = (seed * 16807) % 2147483647) % n;
+    await feed.refresh(); feed.snapshot(null);
+    for (let round = 0; round < 150; round++) {
+      write((s) => {
+        for (let k = chance(4); k >= 0; k--) {
+          const p = s.parcels[chance(50)] as unknown as Record<string, unknown>;
+          [() => { p.ownerId = ["alice", "bravo", null][chance(3)]; }, () => { p.ironStored = chance(5); }, () => { p.ascendAccumulated = chance(300) / 1000; },
+            () => { p.improvements = chance(2) ? [] : [{ type: "turret", level: 1 + chance(3) }]; }, () => { if (chance(2)) p.isSubdivided = true; else delete p.isSubdivided; },
+            () => { if (chance(6)) p.defenseLevel = chance(3); else delete p.defenseLevel; }][chance(6)]();
+        }
+      });
+      const truth = await feed.refresh();
+      if (chance(3)) for (const viewer of [null, "alice", "bravo"]) {
+        const got = normalise(decode(feed, JSON.parse(JSON.stringify(feed.snapshot(viewer)))));
+        expect(got).toEqual(normalise(JSON.parse(JSON.stringify(scopeGameStateFor(truth, viewer)))));
+      }
+    }
+  });
+
   it("never sends one player's stored resources to another", async () => {
     const { feed, write } = setup();
     await feed.refresh();
@@ -99,6 +121,16 @@ describe("state feed", () => {
     expect(feed.delta({ ...later, viewer: "alice" }, "alice")!.parcels[0].ironStored).toBe(99);
   });
 
+  it("sends a player's collection to that player alone, also as a change", async () => {
+    const { feed, write } = setup();
+    await feed.refresh();
+    const since = { alice: { ...feed.head, viewer: "alice" }, bravo: { ...feed.head, viewer: "bravo" } };
+    write((s) => { s.events = [{ id: "e1", type: "mine", playerId: "alice", description: "alice collected 500 iron", timestamp: 1 }] as GameState["events"]; });
+    await feed.refresh();
+    expect(JSON.stringify(feed.delta(since.alice, "alice"))).toContain("500 iron");
+    expect(JSON.stringify(feed.delta(since.bravo, "bravo"))).not.toContain("500 iron");
+  });
+
   it("has nothing to say when nothing changed, and keeps the client's object", async () => {
     const { feed, write } = setup();
     await feed.refresh();
@@ -109,6 +141,21 @@ describe("state feed", () => {
     const delta = feed.delta(snap.sync, null)!;
     expect(delta.sync.version).toBe(snap.sync.version);
     expect(applyDelta(state, delta)).toBe(state);
+  });
+
+  it("notices a list that was edited in place, and a field that went away", async () => {
+    const state = world(), feed = new StateFeed(async () => ({ ...state, parcels: [...state.parcels] }), 60_000);
+    buy(state); (state.parcels[2] as { isSubdivided?: boolean }).isSubdivided = true;
+    await feed.refresh();
+    const changed = async (viewer: string) => { const since = { ...feed.head, viewer }; return async () => { feed.markStale(); await feed.refresh(); return feed.delta(since, viewer)!.parcels.map((p) => p.id); }; };
+    let after = await changed("bravo");
+    (state.parcels[6].improvements as { level: number }[])[0].level = 2;
+    expect(await after()).toEqual(["p7"]);
+    after = await changed("bravo");
+    delete (state.parcels[2] as { isSubdivided?: boolean }).isSubdivided;
+    expect(await after()).toEqual(["p3"]);
+    after = await changed("bravo");
+    expect(await after()).toEqual([]);
   });
 
   it("ignores ASCEND accrual smaller than a hundredth", async () => {
@@ -122,6 +169,11 @@ describe("state feed", () => {
     write((s) => { s.parcels[6].ascendAccumulated = 1.02; });
     await feed.refresh();
     expect(feed.delta(since, "alice")!.parcels).toHaveLength(1);
+    // From 1.02 to 102 is a change, although 102 is also 1.02 in hundredths.
+    const later = feed.snapshot("alice").sync;
+    write((s) => { s.parcels[6].ascendAccumulated = 102; });
+    await feed.refresh();
+    expect(feed.delta(later, "alice")!.parcels).toHaveLength(1);
   });
 
   it("reads the database once for many readers, and again after a write", async () => {
@@ -149,7 +201,7 @@ describe("state feed", () => {
 
 describe("state endpoints", () => {
   it("serve the old full state, a snapshot, then changes, and notice writes", async () => {
-    const { feed, current } = setup();
+    const { feed, load, current } = setup();
     const app = express();
     app.use("/api", markStaleOnWrite(feed));
     registerStateRoutes(app, feed, () => "alice");
@@ -165,6 +217,15 @@ describe("state endpoints", () => {
       expect(snap.kind).toBe("snapshot");
       const fixed = await fetch(`${base}/api/game/world?v=${snap.world}`);
       expect(fixed.headers.get("cache-control")).toContain("immutable");
+      expect(await fixed.json()).toEqual(feed.worldFile());
+      // A known name needs no database read; a first visit is led to the name; an old name gets the current world, not kept.
+      const reads = load.mock.calls.length; for (let i = 0; i < 3; i++) feed.markStale();
+      expect((await fetch(`${base}/api/game/world?v=${snap.world}`, { headers: { "Accept-Encoding": "gzip" } })).status).toBe(200);
+      expect(load.mock.calls.length).toBe(reads);
+      const first = await fetch(`${base}/api/game/world?v=latest`);
+      expect(first.url).toBe(`${base}/api/game/world?v=${snap.world}`); expect((await first.json()).hash).toBe(snap.world);
+      const old = await fetch(`${base}/api/game/world?v=older`);
+      expect(old.headers.get("cache-control")).toBe("no-cache"); expect((await old.json()).hash).toBe(snap.world);
 
       // The write does not tell the feed itself: the middleware does.
       dbWrite = () => buy(current());

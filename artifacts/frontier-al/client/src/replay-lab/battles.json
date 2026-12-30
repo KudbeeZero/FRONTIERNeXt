@@ -1,0 +1,1198 @@
+[
+ {
+  "id": "demo-ridge",
+  "title": "Raid on the ridge",
+  "views": {
+   "attacker": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-ridge",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 8128,
+     "biome": "mountain"
+    },
+    "attacker": {
+     "name": "Ilse Varga",
+     "power": 78.8
+    },
+    "defender": {
+     "name": "Tomas Reyk",
+     "power": 62.99999999999999
+    },
+    "chance": -5,
+    "outcome": "attacker_wins",
+    "sent": {
+     "troops": 6,
+     "iron": 12,
+     "fuel": 6,
+     "crystal": 0,
+     "led": true
+    },
+    "works": {
+     "level": 2,
+     "improvements": [
+      {
+       "type": "turret",
+       "level": 2
+      },
+      {
+       "type": "shield_gen",
+       "level": 1
+      }
+     ]
+    },
+    "spoils": {
+     "iron": 192,
+     "fuel": 93,
+     "crystal": 12
+    },
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "Ilse Varga attacks plot 8128"
+     },
+     {
+      "seq": 1,
+      "at": 0,
+      "kind": "strength",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "6 troops, 12 iron, 6 fuel, led by an officer",
+      "power": 78.8
+     },
+     {
+      "seq": 2,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Defence level 2",
+      "power": 30
+     },
+     {
+      "seq": 3,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Turret, level 2",
+      "power": 10
+     },
+     {
+      "seq": 4,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Shield generator, level 1",
+      "power": 5
+     },
+     {
+      "seq": 5,
+      "at": 0,
+      "kind": "terrain",
+      "basis": "rules",
+      "side": "defender",
+      "text": "The mountain multiplies the defence by 1.4"
+     },
+     {
+      "seq": 7,
+      "at": 360000,
+      "kind": "meanwhile",
+      "basis": "recorded",
+      "side": "attacker",
+      "text": "Ilse Varga collected from another base"
+     },
+     {
+      "seq": 8,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by -5%"
+     },
+     {
+      "seq": 9,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Ilse Varga wins the raid: 74.86 against 63"
+     },
+     {
+      "seq": 10,
+      "at": 600000,
+      "kind": "spoils",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Taken: 192 iron, 93 fuel, 12 crystal. The plot keeps its owner"
+     }
+    ],
+    "role": "attacker"
+   },
+   "defender": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-ridge",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 8128,
+     "biome": "mountain"
+    },
+    "attacker": {
+     "name": "Ilse Varga",
+     "power": 78.8
+    },
+    "defender": {
+     "name": "Tomas Reyk",
+     "power": 62.99999999999999
+    },
+    "chance": -5,
+    "outcome": "attacker_wins",
+    "sent": {
+     "troops": 6,
+     "iron": 12,
+     "fuel": 6,
+     "crystal": 0,
+     "led": true
+    },
+    "works": {
+     "level": 2,
+     "improvements": [
+      {
+       "type": "turret",
+       "level": 2
+      },
+      {
+       "type": "shield_gen",
+       "level": 1
+      }
+     ]
+    },
+    "spoils": {
+     "iron": 192,
+     "fuel": 93,
+     "crystal": 12
+    },
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "Ilse Varga attacks plot 8128"
+     },
+     {
+      "seq": 1,
+      "at": 0,
+      "kind": "strength",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "6 troops, 12 iron, 6 fuel, led by an officer",
+      "power": 78.8
+     },
+     {
+      "seq": 2,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Defence level 2",
+      "power": 30
+     },
+     {
+      "seq": 3,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Turret, level 2",
+      "power": 10
+     },
+     {
+      "seq": 4,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Shield generator, level 1",
+      "power": 5
+     },
+     {
+      "seq": 5,
+      "at": 0,
+      "kind": "terrain",
+      "basis": "rules",
+      "side": "defender",
+      "text": "The mountain multiplies the defence by 1.4"
+     },
+     {
+      "seq": 6,
+      "at": 180000,
+      "kind": "meanwhile",
+      "basis": "recorded",
+      "side": "defender",
+      "text": "Tomas Reyk raised a shield generator. It counts from the next battle"
+     },
+     {
+      "seq": 8,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by -5%"
+     },
+     {
+      "seq": 9,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Ilse Varga wins the raid: 74.86 against 63"
+     },
+     {
+      "seq": 10,
+      "at": 600000,
+      "kind": "spoils",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Taken: 192 iron, 93 fuel, 12 crystal. The plot keeps its owner"
+     }
+    ],
+    "role": "defender"
+   },
+   "spectator": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-ridge",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 8128,
+     "biome": "mountain"
+    },
+    "attacker": {
+     "name": "Ilse Varga",
+     "power": 78.8
+    },
+    "defender": {
+     "name": "Tomas Reyk",
+     "power": 62.99999999999999
+    },
+    "chance": -5,
+    "outcome": "attacker_wins",
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "Ilse Varga attacks plot 8128"
+     },
+     {
+      "seq": 8,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by -5%"
+     },
+     {
+      "seq": 9,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Ilse Varga wins the raid: 74.86 against 63"
+     }
+    ],
+    "role": "spectator"
+   }
+  }
+ },
+ {
+  "id": "demo-wall",
+  "title": "The wall that held",
+  "views": {
+   "attacker": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-wall",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 4410,
+     "biome": "mountain"
+    },
+    "attacker": {
+     "name": "KRONOS",
+     "power": 91.8
+    },
+    "defender": {
+     "name": "Nara Solberg",
+     "power": 118.99999999999999
+    },
+    "chance": -4,
+    "outcome": "defender_wins",
+    "sent": {
+     "troops": 9,
+     "iron": 20,
+     "fuel": 10,
+     "crystal": 0,
+     "led": false
+    },
+    "works": {
+     "level": 4,
+     "improvements": [
+      {
+       "type": "fortress",
+       "level": 2
+      },
+      {
+       "type": "turret",
+       "level": 3
+      }
+     ]
+    },
+    "spoils": {
+     "iron": 0,
+     "fuel": 0,
+     "crystal": 0
+    },
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "KRONOS attacks plot 4410"
+     },
+     {
+      "seq": 1,
+      "at": 0,
+      "kind": "strength",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "9 troops, 20 iron, 10 fuel",
+      "power": 91.8
+     },
+     {
+      "seq": 2,
+      "at": 0,
+      "kind": "morale",
+      "basis": "rules",
+      "side": "attacker",
+      "text": "Low morale weakens the attack by 15%"
+     },
+     {
+      "seq": 3,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Defence level 4",
+      "power": 60
+     },
+     {
+      "seq": 4,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Fortress, level 2",
+      "power": 10
+     },
+     {
+      "seq": 5,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Turret, level 3",
+      "power": 15
+     },
+     {
+      "seq": 6,
+      "at": 0,
+      "kind": "terrain",
+      "basis": "rules",
+      "side": "defender",
+      "text": "The mountain multiplies the defence by 1.4"
+     },
+     {
+      "seq": 8,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by -4%"
+     },
+     {
+      "seq": 9,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "defender",
+      "text": "Nara Solberg holds: 88.13 against 119"
+     }
+    ],
+    "role": "attacker"
+   },
+   "defender": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-wall",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 4410,
+     "biome": "mountain"
+    },
+    "attacker": {
+     "name": "KRONOS",
+     "power": 91.8
+    },
+    "defender": {
+     "name": "Nara Solberg",
+     "power": 118.99999999999999
+    },
+    "chance": -4,
+    "outcome": "defender_wins",
+    "sent": {
+     "troops": 9,
+     "iron": 20,
+     "fuel": 10,
+     "crystal": 0,
+     "led": false
+    },
+    "works": {
+     "level": 4,
+     "improvements": [
+      {
+       "type": "fortress",
+       "level": 2
+      },
+      {
+       "type": "turret",
+       "level": 3
+      }
+     ]
+    },
+    "spoils": {
+     "iron": 0,
+     "fuel": 0,
+     "crystal": 0
+    },
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "KRONOS attacks plot 4410"
+     },
+     {
+      "seq": 1,
+      "at": 0,
+      "kind": "strength",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "9 troops, 20 iron, 10 fuel",
+      "power": 91.8
+     },
+     {
+      "seq": 2,
+      "at": 0,
+      "kind": "morale",
+      "basis": "rules",
+      "side": "attacker",
+      "text": "Low morale weakens the attack by 15%"
+     },
+     {
+      "seq": 3,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Defence level 4",
+      "power": 60
+     },
+     {
+      "seq": 4,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Fortress, level 2",
+      "power": 10
+     },
+     {
+      "seq": 5,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Turret, level 3",
+      "power": 15
+     },
+     {
+      "seq": 6,
+      "at": 0,
+      "kind": "terrain",
+      "basis": "rules",
+      "side": "defender",
+      "text": "The mountain multiplies the defence by 1.4"
+     },
+     {
+      "seq": 7,
+      "at": 240000,
+      "kind": "meanwhile",
+      "basis": "recorded",
+      "side": "defender",
+      "text": "Nara Solberg repaired a wall"
+     },
+     {
+      "seq": 8,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by -4%"
+     },
+     {
+      "seq": 9,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "defender",
+      "text": "Nara Solberg holds: 88.13 against 119"
+     }
+    ],
+    "role": "defender"
+   },
+   "spectator": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-wall",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 4410,
+     "biome": "mountain"
+    },
+    "attacker": {
+     "name": "KRONOS",
+     "power": 91.8
+    },
+    "defender": {
+     "name": "Nara Solberg",
+     "power": 118.99999999999999
+    },
+    "chance": -4,
+    "outcome": "defender_wins",
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "KRONOS attacks plot 4410"
+     },
+     {
+      "seq": 8,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by -4%"
+     },
+     {
+      "seq": 9,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "defender",
+      "text": "Nara Solberg holds: 88.13 against 119"
+     }
+    ],
+    "role": "spectator"
+   }
+  }
+ },
+ {
+  "id": "demo-debris",
+  "title": "Under falling debris",
+  "views": {
+   "attacker": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-debris",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 15002,
+     "biome": "plains"
+    },
+    "attacker": {
+     "name": "Dayo Okoro",
+     "power": 53
+    },
+    "defender": {
+     "name": "SPECTRE",
+     "power": 48
+    },
+    "chance": -6,
+    "outcome": "attacker_wins",
+    "sent": {
+     "troops": 4,
+     "iron": 10,
+     "fuel": 5,
+     "crystal": 0,
+     "led": true
+    },
+    "works": {
+     "level": 3,
+     "improvements": [
+      {
+       "type": "turret",
+       "level": 3
+      }
+     ]
+    },
+    "spoils": {
+     "iron": 126,
+     "fuel": 78,
+     "crystal": 22
+    },
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "Dayo Okoro attacks plot 15002"
+     },
+     {
+      "seq": 1,
+      "at": 0,
+      "kind": "strength",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "4 troops, 10 iron, 5 fuel, led by an officer",
+      "power": 53
+     },
+     {
+      "seq": 2,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Defence level 3",
+      "power": 45
+     },
+     {
+      "seq": 3,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Turret, level 3",
+      "power": 15
+     },
+     {
+      "seq": 4,
+      "at": 0,
+      "kind": "hazard",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Falling debris weakens the defence by 20%"
+     },
+     {
+      "seq": 5,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by -6%"
+     },
+     {
+      "seq": 6,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Dayo Okoro wins the raid: 49.82 against 48"
+     },
+     {
+      "seq": 7,
+      "at": 600000,
+      "kind": "spoils",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Taken: 126 iron, 78 fuel, 22 crystal. The plot keeps its owner"
+     }
+    ],
+    "role": "attacker"
+   },
+   "defender": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-debris",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 15002,
+     "biome": "plains"
+    },
+    "attacker": {
+     "name": "Dayo Okoro",
+     "power": 53
+    },
+    "defender": {
+     "name": "SPECTRE",
+     "power": 48
+    },
+    "chance": -6,
+    "outcome": "attacker_wins",
+    "sent": {
+     "troops": 4,
+     "iron": 10,
+     "fuel": 5,
+     "crystal": 0,
+     "led": true
+    },
+    "works": {
+     "level": 3,
+     "improvements": [
+      {
+       "type": "turret",
+       "level": 3
+      }
+     ]
+    },
+    "spoils": {
+     "iron": 126,
+     "fuel": 78,
+     "crystal": 22
+    },
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "Dayo Okoro attacks plot 15002"
+     },
+     {
+      "seq": 1,
+      "at": 0,
+      "kind": "strength",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "4 troops, 10 iron, 5 fuel, led by an officer",
+      "power": 53
+     },
+     {
+      "seq": 2,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Defence level 3",
+      "power": 45
+     },
+     {
+      "seq": 3,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Turret, level 3",
+      "power": 15
+     },
+     {
+      "seq": 4,
+      "at": 0,
+      "kind": "hazard",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Falling debris weakens the defence by 20%"
+     },
+     {
+      "seq": 5,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by -6%"
+     },
+     {
+      "seq": 6,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Dayo Okoro wins the raid: 49.82 against 48"
+     },
+     {
+      "seq": 7,
+      "at": 600000,
+      "kind": "spoils",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Taken: 126 iron, 78 fuel, 22 crystal. The plot keeps its owner"
+     }
+    ],
+    "role": "defender"
+   },
+   "spectator": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-debris",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 15002,
+     "biome": "plains"
+    },
+    "attacker": {
+     "name": "Dayo Okoro",
+     "power": 53
+    },
+    "defender": {
+     "name": "SPECTRE",
+     "power": 48
+    },
+    "chance": -6,
+    "outcome": "attacker_wins",
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "Dayo Okoro attacks plot 15002"
+     },
+     {
+      "seq": 5,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by -6%"
+     },
+     {
+      "seq": 6,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Dayo Okoro wins the raid: 49.82 against 48"
+     }
+    ],
+    "role": "spectator"
+   }
+  }
+ },
+ {
+  "id": "demo-close",
+  "title": "Decided by fortune",
+  "views": {
+   "attacker": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-close",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 11873,
+     "biome": "forest"
+    },
+    "attacker": {
+     "name": "Idris Kael",
+     "power": 52.5
+    },
+    "defender": {
+     "name": "VANGUARD",
+     "power": 55.00000000000001
+    },
+    "chance": 5,
+    "outcome": "attacker_wins",
+    "sent": {
+     "troops": 4,
+     "iron": 25,
+     "fuel": 0,
+     "crystal": 0,
+     "led": false
+    },
+    "works": {
+     "level": 3,
+     "improvements": [
+      {
+       "type": "turret",
+       "level": 1
+      }
+     ]
+    },
+    "spoils": {
+     "iron": 90,
+     "fuel": 45,
+     "crystal": 6
+    },
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "Idris Kael attacks plot 11873"
+     },
+     {
+      "seq": 1,
+      "at": 0,
+      "kind": "strength",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "4 troops, 25 iron, 0 fuel",
+      "power": 52.5
+     },
+     {
+      "seq": 2,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Defence level 3",
+      "power": 45
+     },
+     {
+      "seq": 3,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Turret, level 1",
+      "power": 5
+     },
+     {
+      "seq": 4,
+      "at": 0,
+      "kind": "terrain",
+      "basis": "rules",
+      "side": "defender",
+      "text": "The forest multiplies the defence by 1.1"
+     },
+     {
+      "seq": 5,
+      "at": 480000,
+      "kind": "meanwhile",
+      "basis": "recorded",
+      "side": "attacker",
+      "text": "Idris Kael trained an officer"
+     },
+     {
+      "seq": 6,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by +5%"
+     },
+     {
+      "seq": 7,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Idris Kael wins the raid: 55.13 against 55"
+     },
+     {
+      "seq": 8,
+      "at": 600000,
+      "kind": "spoils",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Taken: 90 iron, 45 fuel, 6 crystal. The plot keeps its owner"
+     }
+    ],
+    "role": "attacker"
+   },
+   "defender": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-close",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 11873,
+     "biome": "forest"
+    },
+    "attacker": {
+     "name": "Idris Kael",
+     "power": 52.5
+    },
+    "defender": {
+     "name": "VANGUARD",
+     "power": 55.00000000000001
+    },
+    "chance": 5,
+    "outcome": "attacker_wins",
+    "sent": {
+     "troops": 4,
+     "iron": 25,
+     "fuel": 0,
+     "crystal": 0,
+     "led": false
+    },
+    "works": {
+     "level": 3,
+     "improvements": [
+      {
+       "type": "turret",
+       "level": 1
+      }
+     ]
+    },
+    "spoils": {
+     "iron": 90,
+     "fuel": 45,
+     "crystal": 6
+    },
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "Idris Kael attacks plot 11873"
+     },
+     {
+      "seq": 1,
+      "at": 0,
+      "kind": "strength",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "4 troops, 25 iron, 0 fuel",
+      "power": 52.5
+     },
+     {
+      "seq": 2,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Defence level 3",
+      "power": 45
+     },
+     {
+      "seq": 3,
+      "at": 0,
+      "kind": "defence",
+      "basis": "rules",
+      "side": "defender",
+      "text": "Turret, level 1",
+      "power": 5
+     },
+     {
+      "seq": 4,
+      "at": 0,
+      "kind": "terrain",
+      "basis": "rules",
+      "side": "defender",
+      "text": "The forest multiplies the defence by 1.1"
+     },
+     {
+      "seq": 6,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by +5%"
+     },
+     {
+      "seq": 7,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Idris Kael wins the raid: 55.13 against 55"
+     },
+     {
+      "seq": 8,
+      "at": 600000,
+      "kind": "spoils",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Taken: 90 iron, 45 fuel, 6 crystal. The plot keeps its owner"
+     }
+    ],
+    "role": "defender"
+   },
+   "spectator": {
+    "format": "frontier-replay/1",
+    "ruleset": "battle-rules/1",
+    "battleId": "demo-close",
+    "launchedAt": 1798509600000,
+    "settledAt": 1798510200000,
+    "place": {
+     "plotId": 11873,
+     "biome": "forest"
+    },
+    "attacker": {
+     "name": "Idris Kael",
+     "power": 52.5
+    },
+    "defender": {
+     "name": "VANGUARD",
+     "power": 55.00000000000001
+    },
+    "chance": 5,
+    "outcome": "attacker_wins",
+    "events": [
+     {
+      "seq": 0,
+      "at": 0,
+      "kind": "launched",
+      "basis": "launch",
+      "side": "attacker",
+      "text": "Idris Kael attacks plot 11873"
+     },
+     {
+      "seq": 6,
+      "at": 600000,
+      "kind": "chance",
+      "basis": "settled",
+      "side": null,
+      "text": "Fortune changes the attack by +5%"
+     },
+     {
+      "seq": 7,
+      "at": 600000,
+      "kind": "outcome",
+      "basis": "settled",
+      "side": "attacker",
+      "text": "Idris Kael wins the raid: 55.13 against 55"
+     }
+    ],
+    "role": "spectator"
+   }
+  }
+ }
+]

@@ -27,7 +27,7 @@ import type { Server, IncomingMessage } from "http";
 import type { StateFeed } from "./stateFeed";
 import { getPoolStats } from "./db";
 import { isDbHalted } from "./dbHaltMiddleware";
-import { verifySession, isWalletAuthRequired, SESSION_COOKIE } from "./auth";
+import { tokenIssuedAt, verifySession, isWalletAuthRequired, SESSION_COOKIE } from "./auth";
 
 const FLUSH_INTERVAL_MS = 1_500;
 
@@ -93,6 +93,14 @@ let _feed: StateFeed | null = null;
 let _dirty = false;
 let _flushTimer: ReturnType<typeof setInterval> | null = null;
 
+let _sessionCheck: ((playerId: string, issuedAt: number) => Promise<boolean>) | null = null;
+/** Asks, besides a valid signature, whether the account is still welcome (private alpha). */
+export function useSessionCheck(check: (playerId: string, issuedAt: number) => Promise<boolean>): void { _sessionCheck = check; }
+/** Ends a player's live connections, for example when their account is switched off. */
+export function closePlayerSockets(playerId: string): void {
+  _wss?.clients.forEach((ws) => { if ((ws as WsClient).playerId === playerId) ws.close(1008, "session ended"); });
+}
+
 /** The routes own the state feed; writes and broadcasts go through it. */
 export function useStateFeed(feed: StateFeed): void {
   _feed = feed;
@@ -114,7 +122,13 @@ export function initWsServer(httpServer: Server): WebSocketServer {
       ws.close(1008, "authentication required");
       return;
     }
-    (ws as WsClient).playerId = auth?.playerId ?? null;
+    if (_sessionCheck) {
+      if (!auth) return ws.close(1008, "authentication required");
+      // Until the answer is there the connection counts as nobody's, so it receives nothing personal; a refusal closes it.
+      _sessionCheck(auth.playerId, tokenIssuedAt(tokenFromReq(req)))
+        .then((ok) => { if (ok) (ws as WsClient).playerId = auth.playerId; else ws.close(1008, "authentication required"); }, () => ws.close(1013, "try again"));
+    }
+    (ws as WsClient).playerId = _sessionCheck ? null : auth?.playerId ?? null;
 
     // Enforce connection caps before doing any work (0 = disabled).
     if (WS_MAX_CONN > 0 && _wss!.clients.size > WS_MAX_CONN) {

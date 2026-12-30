@@ -9,7 +9,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Wrench, X } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { setAuthToken } from "@/lib/authToken";
-import { startDevSession } from "@/lib/devSession";
+import { ALPHA_MODE, startDevSession } from "@/lib/devSession";
 import { clearFaction } from "@/lib/factions";
 import { errorText } from "@/hooks/useTerritory";
 import { territoryUi } from "@/lib/territoryUi";
@@ -25,6 +25,8 @@ export function useDevTools() {
   return useQuery<DevState>({
     queryKey: ["dev-tools"],
     queryFn: async () => (await apiRequest("GET", "/api/dev/tools/state")).json(),
+    // The alpha server never has these endpoints.
+    enabled: !ALPHA_MODE,
     staleTime: 10_000,
   });
 }
@@ -74,7 +76,7 @@ export function DevPanel({ playerId }: { playerId: string | undefined }) {
 
   return createPortal(
     <section
-      className="fixed inset-x-0 bottom-16 top-14 z-[59] flex flex-col border border-amber-500/40 bg-card/95 backdrop-blur-md md:inset-x-auto md:bottom-4 md:right-4 md:top-16 md:w-[24rem] md:rounded-2xl md:shadow-2xl"
+      className="fixed inset-x-0 bottom-[var(--nav-h)] top-[var(--top-h)] z-[59] flex flex-col border border-amber-500/40 bg-card/95 backdrop-blur-md md:inset-x-auto md:bottom-4 md:right-4 md:top-16 md:w-[24rem] md:rounded-2xl md:shadow-2xl"
       data-testid="dev-panel"
       aria-label="Development controls"
     >

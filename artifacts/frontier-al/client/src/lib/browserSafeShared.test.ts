@@ -52,5 +52,6 @@ describe("browser-safe shared imports", () => {
       }
     }
     expect(offenders).toEqual([]);
-  });
+  // Reads every client source file: about 1 s alone, over 5 s once when the whole suite shared the disk.
+  }, 30_000);
 });

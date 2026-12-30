@@ -19,6 +19,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ChartContainer } from "@/components/ui/chart";
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
 import { resolveApiUrl } from "@/lib/queryClient";
+import { ALPHA_MODE } from "@/lib/devSession";
+import { AlphaAdmin } from "@/components/alpha/AlphaAdmin";
 
 const statusVariant = (s: string): "secondary" | "destructive" | "outline" =>
   s === "complete" ? "secondary" : s === "failed" || s === "timeout" ? "destructive" : "outline";
@@ -150,6 +152,7 @@ export default function AdminDashboard() {
       {actionMsg && <p className="text-xs font-mono text-primary">{actionMsg}</p>}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {ALPHA_MODE && <Panel title="Private alpha"><AlphaAdmin adminKey={key} /></Panel>}
         <Panel title="System Status">
           {status.error && <p className="text-xs text-destructive">{(status.error as Error).message}</p>}
           {status.data && (
@@ -245,7 +248,7 @@ export default function AdminDashboard() {
             <ChartContainer config={{ count: { label: "Count", color: "hsl(var(--primary))" } }} className="h-48 w-full">
               <BarChart data={purchaseMetrics.data.funnel} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                 <CartesianGrid vertical={false} strokeOpacity={0.15} />
-                <XAxis dataKey="state" tickLine={false} axisLine={false} interval={0} angle={-35} textAnchor="end" height={64} tick={{ fontSize: 9 }} />
+                <XAxis dataKey="state" tickLine={false} axisLine={false} interval={0} angle={-35} textAnchor="end" height={64} tick={{ fontSize: 12 }} />
                 <Bar dataKey="count" fill="hsl(var(--primary))" radius={3} />
               </BarChart>
             </ChartContainer>
