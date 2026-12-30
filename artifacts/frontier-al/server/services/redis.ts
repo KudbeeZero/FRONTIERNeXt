@@ -5,29 +5,37 @@
  * Used for:
  *   - World event persistence (survives server restarts)
  *   - Battle replay log storage (24-hour TTL)
- *   - Per-parcel plot animations (optional TTL)
  *
  * All exports fail silently if UPSTASH_REDIS_REST_URL is not set.
  * The game never depends on Redis being available — it is an enhancement layer only.
  */
 
 import { Redis } from "@upstash/redis";
-import type { ParcelAnimation } from "../../shared/schema";
 
 const BATTLE_REPLAY_TTL_S  = 86_400;
 const WORLD_EVENT_TTL_S    = 86_400;
 const WORLD_EVENT_ZSET_KEY = "frontier:world_events";
 const MAX_ZSET_MEMBERS     = 2000;
 
-let _redis: Redis | null = null;
+/** Longest wait for one answer, and how long nobody asks again after a failure: a broken Redis may cost one request a moment, never the game. */
+export const REDIS_WAIT_MS = 1_500;
+export const REDIS_PAUSE_MS = 10_000;
+
+let _redis: Redis | null = null, _pausedUntil = 0;
+/** For tests: ask at once again. */
+export function resetRedisPause(): void { _pausedUntil = 0; }
+function failed(): void { _pausedUntil = Date.now() + REDIS_PAUSE_MS; }
 
 function getRedis(): Redis | null {
+  return Date.now() < _pausedUntil ? null : client();
+}
+function client(): Redis | null {
   if (_redis) return _redis;
   const url   = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) return null;
   try {
-    _redis = new Redis({ url, token });
+    _redis = new Redis({ url, token, signal: () => AbortSignal.timeout(REDIS_WAIT_MS), retry: { retries: 1, backoff: () => 100 } });
     return _redis;
   } catch {
     return null;
@@ -41,7 +49,7 @@ function getRedis(): Redis | null {
 
 /** True when an Upstash client is configured (UPSTASH_REDIS_REST_URL/TOKEN set). */
 export function isRedisEnabled(): boolean {
-  return getRedis() !== null;
+  return client() !== null;
 }
 
 /** SET key=value with a millisecond TTL. Returns true on success. */
@@ -52,6 +60,7 @@ export async function setWithPx(key: string, value: string, ttlMs: number): Prom
     await r.set(key, value, { px: ttlMs });
     return true;
   } catch {
+    failed();
     return false;
   }
 }
@@ -68,6 +77,7 @@ export async function getDel(key: string): Promise<string | null> {
     const v = await r.getdel<string>(key);
     return v == null ? null : (typeof v === "string" ? v : String(v));
   } catch {
+    failed();
     return null;
   }
 }
@@ -101,6 +111,7 @@ export async function rlIncr(
     if (count <= 0) return null;
     return { count, ttlMs };
   } catch {
+    failed();
     return null;
   }
 }
@@ -109,14 +120,14 @@ export async function rlIncr(
 export async function rlDecr(key: string): Promise<void> {
   const r = getRedis();
   if (!r) return;
-  try { await r.decr(key); } catch { /* non-fatal */ }
+  try { await r.decr(key); } catch { failed(); }
 }
 
 /** Best-effort delete of a single key (rate-limit resetKey). */
 export async function rlDelete(key: string): Promise<void> {
   const r = getRedis();
   if (!r) return;
-  try { await r.del(key); } catch { /* non-fatal */ }
+  try { await r.del(key); } catch { failed(); }
 }
 
 // ── Battle Replay ────────────────────────────────────────────────────────────
@@ -148,6 +159,7 @@ export async function saveBattleReplay(record: BattleReplayRecord): Promise<void
       { ex: BATTLE_REPLAY_TTL_S }
     );
   } catch {
+    failed();
     // Non-fatal — game continues without replay storage
   }
 }
@@ -160,6 +172,7 @@ export async function getBattleReplay(battleId: string): Promise<BattleReplayRec
     if (!raw) return null;
     return typeof raw === "string" ? JSON.parse(raw) : raw as BattleReplayRecord;
   } catch {
+    failed();
     return null;
   }
 }
@@ -181,6 +194,7 @@ export async function redisAppendWorldEvent(event: {
     await r.zremrangebyrank(WORLD_EVENT_ZSET_KEY, 0, -(MAX_ZSET_MEMBERS + 1));
     await r.expire(WORLD_EVENT_ZSET_KEY, WORLD_EVENT_TTL_S);
   } catch {
+    failed();
     // Non-fatal
   }
 }
@@ -202,6 +216,7 @@ export async function redisGetWorldEvents(
       try { return JSON.parse(m); } catch { return null; }
     }).filter(Boolean);
   } catch {
+    failed();
     return [];
   }
 }
@@ -223,6 +238,7 @@ export async function redisRecordWaitlist(field: string, payload: object): Promi
     const n = await r.hincrby(WAITLIST_COMMIT_KEY, field, 1);
     return typeof n === "number" ? n : Number(n);
   } catch {
+    failed();
     return null;
   }
 }
@@ -281,69 +297,8 @@ export async function recordArchetypeWorldEvent(event: Omit<ArchetypeWorldEvent,
   });
 }
 
-// ── Parcel Animations ─────────────────────────────────────────────────────────
-
-function parcelAnimKey(plotId: number): string {
-  return `frontier:parcel:anim:${plotId}`;
-}
-
-export async function setParcelAnimation(
-  plotId: number,
-  anim: ParcelAnimation,
-  ttlSeconds?: number
-): Promise<void> {
-  const r = getRedis();
-  if (!r) return;
-  try {
-    const opts = ttlSeconds ? { ex: ttlSeconds } : undefined;
-    await r.set(parcelAnimKey(plotId), JSON.stringify(anim), opts);
-  } catch {
-    // Non-fatal
-  }
-}
-
-export async function getParcelAnimation(plotId: number): Promise<ParcelAnimation | null> {
-  const r = getRedis();
-  if (!r) return null;
-  try {
-    const raw = await r.get<string>(parcelAnimKey(plotId));
-    if (!raw) return null;
-    return typeof raw === "string" ? JSON.parse(raw) : raw as ParcelAnimation;
-  } catch {
-    return null;
-  }
-}
-
-export async function clearParcelAnimation(plotId: number): Promise<void> {
-  const r = getRedis();
-  if (!r) return;
-  try {
-    await r.del(parcelAnimKey(plotId));
-  } catch {
-    // Non-fatal
-  }
-}
-
-export async function getParcelAnimations(
-  plotIds: number[]
-): Promise<Record<number, ParcelAnimation>> {
-  const r = getRedis();
-  if (!r || plotIds.length === 0) return {};
-  try {
-    const keys = plotIds.map(parcelAnimKey);
-    const values = await r.mget<string[]>(...keys);
-    const result: Record<number, ParcelAnimation> = {};
-    for (let i = 0; i < plotIds.length; i++) {
-      const raw = values[i];
-      if (!raw) continue;
-      try {
-        result[plotIds[i]] = typeof raw === "string" ? JSON.parse(raw) : raw as ParcelAnimation;
-      } catch {
-        // skip malformed entry
-      }
-    }
-    return result;
-  } catch {
-    return {};
-  }
+/** One small question, for the health answer. Throws when Redis does not answer; reads no key of the game. */
+export async function pingRedis(): Promise<void> {
+  const r = client(); if (!r) throw new Error("redis is not configured");
+  await r.ping();
 }

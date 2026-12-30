@@ -4,9 +4,16 @@
 set -euo pipefail
 
 VERSION="5.1.2"
-HOME_DIR="$HOME/frontier-localnet"
+SHARED="$HOME/frontier-localnet"
+HOME_DIR="$HOME/${LOCALNET_HOME:-frontier-localnet}"
 BASE="https://github.com/algorand/go-algorand/releases/download/v${VERSION}-stable"
 ARCHIVE="node_stable_linux-amd64_${VERSION}.tar.gz"
+
+# A second instance uses the programs already installed for the first.
+if [ "$HOME_DIR" != "$SHARED" ] && [ ! -e "$HOME_DIR/bin" ] && [ -x "$SHARED/bin/algod" ]; then
+  mkdir -p "$HOME_DIR"
+  ln -s "$SHARED/bin" "$HOME_DIR/bin"
+fi
 
 if [ -x "$HOME_DIR/bin/algod" ] && [ -x "$HOME_DIR/bin/goal" ] && [ -x "$HOME_DIR/bin/kmd" ]; then
   echo "already installed: $("$HOME_DIR/bin/algod" -v | head -2 | tr '\n' ' ')"

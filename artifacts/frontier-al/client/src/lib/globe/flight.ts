@@ -6,21 +6,30 @@
 import * as THREE from "three";
 import { GLOBE_RADIUS } from "./globeConstants";
 import { latLngToVec3 } from "./globeUtils";
+import type { CameraLevel } from "./cameraLevel";
 import { ramp } from "./lod";
 
-export const MIN_DISTANCE = GLOBE_RADIUS * 1.2;
+/** Close enough to stand over one settlement, far enough to stay out of its tallest building. */
+export const MIN_DISTANCE = GLOBE_RADIUS * 1.07;
 export const MAX_DISTANCE = GLOBE_RADIUS * 6;
 /** Where a flight to a territory ends. */
 export const TERRITORY_DISTANCE = GLOBE_RADIUS * 1.3;
 export const FLIGHT_SECONDS = 1.8;
 
-/** The camera stands this far south of the plot, which gives the tilt. */
-const LEAN = THREE.MathUtils.degToRad(9);
+/** How far south of what it looks at the camera stands, in degrees. Less when lower, so the view stays about 45 degrees down. */
+export const leanAt = (distance: number): number => 4.2 + 4.8 * ramp(1.08, 1.3, distance / GLOBE_RADIUS);
 
 /** The camera position for looking at a plot; never pulls back a camera that is already closer. */
 export function territoryView(lat: number, lng: number, currentDistance: number): THREE.Vector3 {
-  const south = THREE.MathUtils.radToDeg(LEAN);
-  return latLngToVec3(Math.max(-89, lat - south), lng, Math.max(MIN_DISTANCE, Math.min(currentDistance, TERRITORY_DISTANCE)));
+  const distance = Math.max(MIN_DISTANCE, Math.min(currentDistance, TERRITORY_DISTANCE));
+  return latLngToVec3(Math.max(-89, lat - leanAt(distance)), lng, distance);
+}
+
+/** Where each camera level puts the camera. With no place given, it keeps looking the same way. */
+export function levelView(level: CameraLevel, at: { lat: number; lng: number } | null, current: THREE.Vector3): THREE.Vector3 {
+  const distance = GLOBE_RADIUS * (level === "planet" ? 3.2 : level === "region" ? 1.42 : 1.078);
+  if (!at) return current.clone().setLength(distance);
+  return latLngToVec3(Math.max(-89, at.lat - (level === "planet" ? 0 : leanAt(distance))), at.lng, distance);
 }
 
 /** Position `t` (0..1) of the way along an arc from one view to another, pulling out on long hops. */
@@ -89,7 +98,25 @@ export function flightStartElapsed(reduced: boolean): number {
   return reduced ? FLIGHT_SECONDS : 0;
 }
 
-/** 0 = look at the planet's centre, 1 = look at the selected plot's ground. */
-export function tiltWeight(camera: THREE.Vector3, focus: THREE.Vector3): number {
-  return (1 - ramp(1.35, 2.1, camera.length() / GLOBE_RADIUS)) * (1 - ramp(0.25, 0.6, camera.angleTo(focus)));
+const POLE = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Where a low camera looks, and which way is up on the screen. Null from orbit, where it looks at the centre.
+ *
+ * Up is the camera's own north, never the planet's axis: seen from a tilt in the south the axis points out of the
+ * bottom of the screen, which hung settlements upside down. The view always leans north, so buildings stand upright
+ * wherever the player drags to; it is held on the selected plot while that plot lies ahead.
+ */
+export function closeView(camera: THREE.Vector3, focus: THREE.Vector3): { aim: THREE.Vector3; up: THREE.Vector3 } | null {
+  const tilt = 1 - ramp(1.35, 2.1, camera.length() / GLOBE_RADIUS);
+  if (tilt <= 0) return null;
+  const below = camera.clone().normalize();
+  const north = POLE.clone().addScaledVector(below, -below.y);
+  if (north.lengthSq() < 1e-6) north.set(0, 0, below.y > 0 ? -1 : 1);
+  north.normalize();
+  const lean = THREE.MathUtils.degToRad(leanAt(camera.length()));
+  const aim = below.clone().multiplyScalar(Math.cos(lean)).addScaledVector(north, Math.sin(lean)).multiplyScalar(GLOBE_RADIUS);
+  const target = focus.clone().normalize();
+  const hold = ramp(0.01, 0.06, target.dot(north)) * (1 - ramp(0.25, 0.6, below.angleTo(target)));
+  return { aim: aim.lerp(target.multiplyScalar(GLOBE_RADIUS), hold).multiplyScalar(tilt), up: north };
 }

@@ -53,7 +53,21 @@ export interface Terrain {
   fertility: number;
   /** The plot's purchased yield upgrade (1 = none). Scales iron, fuel and crystal, never food or research. */
   yield: number;
+  /** What the officers posted here add (shared/officers.ts). Missing or null: nothing, exactly the rules without officers. */
+  crew?: Crew | null;
 }
+
+/** Hundredths of a percent, worked out by the server when a post changes and kept with the base. Always applied forward in time only. */
+export interface Crew {
+  make?: Partial<Record<TerritoryResource, number>>;
+  power?: number;
+  storage?: number;
+  /** Shorter construction, for works started from now on. */
+  build?: number;
+  /** Whole defence levels while an attack is launched. */
+  defense?: number;
+}
+const more = (bp: number | undefined) => 1 + (bp ?? 0) / 10_000;
 
 export function terrainOf(biome: BiomeType, richness: number, yieldMultiplier = 1): Terrain {
   const b = biomeBonuses[biome];
@@ -94,12 +108,14 @@ export function newBase(now: number): BaseState {
 const level = (b: Buildings, t: BuildingType) => b[t] ?? 0;
 
 /** Storage cap, applied to each resource separately. */
-export function capacityOf(b: Buildings): number {
-  return 100 + 200 * level(b, "headquarters") + 400 * level(b, "warehouse");
+export function capacityOf(b: Buildings, crew?: Crew | null): number {
+  const base = 100 + 200 * level(b, "headquarters") + 400 * level(b, "warehouse");
+  return crew?.storage ? Math.floor(base * more(crew.storage)) : base;
 }
 
-export function powerOf(b: Buildings): { supply: number; demand: number; efficiency: number } {
-  const supply = 10 * level(b, "headquarters") + 25 * level(b, "power_plant");
+export function powerOf(b: Buildings, crew?: Crew | null): { supply: number; demand: number; efficiency: number } {
+  const plain = 10 * level(b, "headquarters") + 25 * level(b, "power_plant");
+  const supply = crew?.power ? Math.round(plain * more(crew.power) * 10) / 10 : plain;
   const demand =
     8 * level(b, "mine") + 5 * level(b, "farm") + 12 * level(b, "research_facility") + 2 * level(b, "warehouse");
   return { supply, demand, efficiency: demand > supply ? supply / demand : 1 };
@@ -107,15 +123,17 @@ export function powerOf(b: Buildings): { supply: number; demand: number; efficie
 
 export function ratesPerMinute(b: Buildings, terrain: Terrain): Stock {
   const rich = terrain.richness / 100;
-  const { efficiency } = powerOf(b);
+  const { efficiency } = powerOf(b, terrain.crew);
   const y = terrain.yield ?? 1; // older clients/snapshots without the field
-  return {
+  const rates: Stock = {
     iron: 8 * level(b, "mine") * terrain.ore * rich * efficiency * y,
     crystal: 1 * level(b, "mine") * terrain.crystal * rich * efficiency * y,
     fuel: 4 * level(b, "power_plant") * terrain.fuel * y,
     food: 5 * level(b, "farm") * terrain.fertility * efficiency,
     research: 2 * level(b, "research_facility") * efficiency,
   };
+  if (terrain.crew?.make) for (const r of TERRITORY_RESOURCES) rates[r] *= more(terrain.crew.make[r]);
+  return rates;
 }
 
 /**
@@ -133,7 +151,7 @@ export function productiveMineMinutes(stock: Stock, rates: Stock, cap: number, m
 function produce(state: BaseState, terrain: Terrain, until: number): BaseState {
   const minutes = (until - state.accruedAt) / 60_000;
   if (minutes <= 0) return state;
-  const cap = capacityOf(state.buildings);
+  const cap = capacityOf(state.buildings, terrain.crew);
   const rates = ratesPerMinute(state.buildings, terrain);
   const stock = { ...state.stock };
   const productive = productiveMineMinutes(state.stock, rates, cap, minutes, level(state.buildings, "mine") > 0);
@@ -188,9 +206,9 @@ export function costOf(type: BuildingType, targetLevel: number): Cost {
 }
 
 /** Short timers, tuned for TestNet play-testing. */
-export function buildSeconds(type: BuildingType, targetLevel: number): number {
-  if (targetLevel === 1) return type === "headquarters" ? 20 : 30;
-  return targetLevel === 2 ? 90 : 240;
+export function buildSeconds(type: BuildingType, targetLevel: number, crew?: Crew | null): number {
+  const plain = targetLevel === 1 ? (type === "headquarters" ? 20 : 30) : targetLevel === 2 ? 90 : 240;
+  return crew?.build ? Math.ceil(plain * (1 - crew.build / 10_000)) : plain;
 }
 
 export function missingFor(cost: Cost, have: Stock): Cost {
@@ -229,6 +247,7 @@ export function startBuild(
   targetLevel: number,
   inventory: Stock,
   now: number,
+  crew?: Crew | null,
 ): { ok: true; state: BaseState; cost: Cost } | { ok: false; error: string } {
   const blocker = buildBlocker(state, type);
   if (blocker) return { ok: false, error: blocker };
@@ -243,9 +262,19 @@ export function startBuild(
     cost,
     state: {
       ...state,
-      construction: { type, level: targetLevel, startedAt: now, completesAt: now + buildSeconds(type, targetLevel) * 1000 },
+      construction: { type, level: targetLevel, startedAt: now, completesAt: now + buildSeconds(type, targetLevel, crew) * 1000 },
     },
   };
+}
+
+/**
+ * True when starting this would leave a base with no Mine and too little to build one. Iron comes only from a Mine, so
+ * the player would then depend on trade. Allowed, but worth saying before it happens.
+ */
+export function leavesNoMine(state: BaseState, type: BuildingType, inventory: Stock): boolean {
+  if (type === "mine" || type === "headquarters" || level(state.buildings, "mine") > 0) return false;
+  const cost = costOf(type, level(state.buildings, type) + 1), mine = costOf("mine", 1);
+  return TERRITORY_RESOURCES.some((r) => inventory[r] >= (mine[r] ?? 0) && inventory[r] - (cost[r] ?? 0) < (mine[r] ?? 0));
 }
 
 /** Move whole units out of the base's stock. Fractions stay behind. */
@@ -275,7 +304,7 @@ export function advise(input: { base: BaseState | null; terrain: Terrain | null;
     return { code: "claim_starter", title: "Claim your first territory", detail: "You need land before you can build." };
   }
   const stored = TERRITORY_RESOURCES.reduce((n, r) => n + Math.floor(base.stock[r]), 0);
-  const cap = capacityOf(base.buildings);
+  const cap = capacityOf(base.buildings, terrain.crew);
   const full = TERRITORY_RESOURCES.filter((r) => base.stock[r] >= cap);
   if (full.length) {
     return { code: "collect", title: "Collect your production", detail: `Storage is full for ${full.join(", ")}; production of it has stopped.` };
@@ -286,7 +315,7 @@ export function advise(input: { base: BaseState | null; terrain: Terrain | null;
   }
 
   const hq = level(base.buildings, "headquarters");
-  const power = powerOf(base.buildings);
+  const power = powerOf(base.buildings, terrain.crew);
   const wanted: BuildingType[] = [];
   if (hq === 0) wanted.push("headquarters");
   else {

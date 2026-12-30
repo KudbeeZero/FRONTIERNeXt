@@ -13,7 +13,8 @@
  *   pnpm local --rebuild      force a client build
  *
  * LOCAL_FREE_PURCHASES=false also charges for commander avatars (land is always
- * paid for with local ALGO).
+ * paid for with local ALGO). LOCAL_INSTANCE=1..9 runs a second, separate game
+ * from another checkout (see instance.ts).
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -26,15 +27,13 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import algosdk from "algosdk";
 import { APP_DIR, migrate, startPostgres } from "./database";
+import { localInstance } from "./instance";
 import { privateIPv4s, startRelay, type Relay } from "./relay";
 
 const LOCAL = path.join(APP_DIR, ".local");
 const REPO = path.resolve(APP_DIR, "..", "..");
-const PORT = Number(process.env.LOCAL_PORT ?? 5000);
-const PG_PORT = 5544;
-const ALGOD_PORT = 4001;
-const KMD_PORT = 4002;
-const RELAY_PORT = 4101;
+const INSTANCE = localInstance(process.env);
+const { port: PORT, pgPort: PG_PORT, algodPort: ALGOD_PORT, kmdPort: KMD_PORT, relayPort: RELAY_PORT } = INSTANCE;
 const TOKEN = "a".repeat(64);
 const WINDOWS = process.platform === "win32";
 const LOG_FILE = path.join(LOCAL, "stack.log");
@@ -189,7 +188,8 @@ async function startChain(): Promise<{ child: ChildProcess; host: string }> {
     writeFileSync(copy, readFileSync(path.join(REPO, "ops", "localnet", name), "utf8").replace(/\r\n/g, "\n"));
     return linuxPath(copy);
   };
-  const [installCmd, installArgs] = linux(["bash", script("install.sh")]);
+  const chainEnv = ["env", `LOCALNET_HOME=${INSTANCE.chainHome}`, `LOCALNET_ALGOD_PORT=${ALGOD_PORT}`, `LOCALNET_KMD_PORT=${KMD_PORT}`];
+  const [installCmd, installArgs] = linux([...chainEnv, "bash", script("install.sh")]);
   const installed = spawnSync(installCmd, installArgs, { encoding: "utf8", windowsHide: true });
   console.log(`  ${(installed.stdout ?? "").trim()}`);
   if (installed.status !== 0) throw new Error(`Algorand node install failed: ${installed.stderr}`);
@@ -197,7 +197,7 @@ async function startChain(): Promise<{ child: ChildProcess; host: string }> {
   stopChain();
   await waitFor("The previous chain to stop", async () => (await findNode()) === null, 20);
 
-  const [cmd, a] = linux(["bash", script("run-node.sh"), ...(args.has("--reset") ? ["reset"] : [])]);
+  const [cmd, a] = linux([...chainEnv, "bash", script("run-node.sh"), ...(args.has("--reset") ? ["reset"] : [])]);
   const log: string[] = [];
   const child = spawn(cmd, a, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   const keep = (d: Buffer) => { log.push(d.toString()); if (log.length > 40) log.shift(); };
@@ -220,7 +220,7 @@ async function startChain(): Promise<{ child: ChildProcess; host: string }> {
 }
 
 function stopChain() {
-  const [cmd, a] = linux(["bash", "-c", '~/frontier-localnet/bin/goal node stop -d ~/frontier-localnet/net/node; pkill -f "frontier-localnet/bin/kmd" || true']);
+  const [cmd, a] = linux(["bash", "-c", INSTANCE.stopCommand]);
   spawnSync(cmd, a, { stdio: "ignore", timeout: 20_000, windowsHide: true });
 }
 
@@ -271,14 +271,15 @@ function newest(dir: string): number {
 
 async function buildClient() {
   step("Game client");
-  // The stamp records which chain address was compiled in.
+  // The stamp records what was compiled in: the chain address and the inspector.
   const stamp = path.join(LOCAL, "client-built");
+  const compiledIn = process.env.VITE_CONTINUUM_INSPECTOR === "true" ? `${ALGOD_URL} inspector` : ALGOD_URL;
   const sources = ["client/src", "client/index.html", "client/public", "shared", "vite.config.ts"];
   const changed = Math.max(...sources.map((s) => newest(path.join(APP_DIR, s))));
   const built = path.join(APP_DIR, "dist", "public", "index.html");
   if (
     !args.has("--rebuild") && existsSync(built) && existsSync(stamp) &&
-    statSync(stamp).mtimeMs >= changed && readFileSync(stamp, "utf8") === ALGOD_URL
+    statSync(stamp).mtimeMs >= changed && readFileSync(stamp, "utf8") === compiledIn
   ) {
     return ok("up to date");
   }
@@ -295,7 +296,7 @@ async function buildClient() {
   child.stderr?.on("data", (d) => (output += d));
   const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
   if (code !== 0) throw new Error(`Client build failed:\n${output.slice(-3000)}`);
-  writeFileSync(stamp, ALGOD_URL);
+  writeFileSync(stamp, compiledIn);
   ok("built");
 }
 

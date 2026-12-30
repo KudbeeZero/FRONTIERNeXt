@@ -1,52 +1,64 @@
 /**
  * client/src/components/game/IntroCinematic.tsx
  *
- * Short entry cinematic that replaces the old launch counter: a deep-space
- * ignition → orbital push-in on the planet → "AI BATTLE TEST" title card, then it
- * hands off to the faction-select gate beneath it. Page-level overlay (highest
- * z-index) — never touches the globe/combat canvas. Plays once per browser and is
- * skippable. All timing comes from the tested pure helpers in lib/introCinematic.
+ * The opening screen: a slowly turning planet, the name, a short mission text, then Continue. It hands off to the
+ * faction-select gate beneath it. Page-level overlay (highest z-index) with its own small scene; it never touches the
+ * game's globe. Shown once per browser, skippable at any moment, still under reduced motion.
  */
-import { useEffect, useRef, useState } from "react";
-import {
-  introPhaseAt,
-  introProgress,
-  introSeen,
-  markIntroSeen,
-  factionCardBeneath,
-  INTRO_DURATION_MS,
-} from "@/lib/introCinematic";
+import { Suspense, useEffect, useState } from "react";
+import { INTRO_APPROACH_MS, introPhaseAt, introPhaseWithMusic, introSeen, markIntroSeen, factionCardBeneath } from "@/lib/introCinematic";
 import { setFirstEntryOverlay } from "@/lib/firstEntry";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { lazyPart } from "@/lib/missingPart";
+import { Volume2 } from "lucide-react";
+import { audio } from "@/audio/engine";
+import { hear } from "@/audio/director";
+import { commanderVoice } from "@/audio/voice";
+import { useAudioSettings } from "@/audio/settings";
+
+const IntroPlanet = lazyPart(() => import("./IntroPlanet"));
 
 export function IntroCinematic() {
+  const reduced = usePrefersReducedMotion();
   const [visible, setVisible] = useState(() => !introSeen());
   const [elapsed, setElapsed] = useState(0);
-  const startRef = useRef<number | null>(null);
-  const rafRef = useRef<number | null>(null);
+
+  /** The player asked for the opening with its music; the pictures then follow the bars of that piece. */
+  const [scored, setScored] = useState(false);
+  const [bar, setBar] = useState<number | null>(null);
+  const silent = useAudioSettings();
+  const canPlay = !scored && !silent.muted && !silent.off.music;
+
+  const playWithMusic = () => {
+    // The clock starts again with the press: without music the pictures still play from the beginning.
+    hear({ opening: true }); setScored(true); setBar(0); setElapsed(0);
+    void audio.unlock().then(() => commanderVoice.passage(["intro.welcome.001", "intro.planet-reveal.001", "intro.world.001", "intro.mission.001"]));
+  };
+  // The music leads. Without it (no file, no sound device) the screen goes on by the clock, so nobody waits in the dark.
+  useEffect(() => {
+    if (!visible || !scored) return;
+    const began = Date.now(), timer = setInterval(() => {
+      const s = audio.status();
+      if (s.music === "a-world-awakens" && s.at > 0) setBar(s.at);
+      else if (Date.now() - began > 2500 && !(s.music === "a-world-awakens" && s.at > 0)) { setBar(null); clearInterval(timer); }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [visible, scored]);
 
   const finish = () => {
+    // The piece goes on under the faction picker: leaving the opening never cuts it off.
+    hear({ opening: false }); commanderVoice.stop();
     markIntroSeen();
     setVisible(false);
   };
 
+  // Two moments matter: the name, then the mission text. No per-frame work here.
   useEffect(() => {
     if (!visible) return;
-    const tick = (t: number) => {
-      if (startRef.current == null) startRef.current = t;
-      const e = t - startRef.current;
-      setElapsed(e);
-      if (e >= INTRO_DURATION_MS) {
-        finish();
-        return;
-      }
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+    const timers = [900, INTRO_APPROACH_MS].map((ms) => setTimeout(() => setElapsed(ms), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [visible, scored]);
 
   // While the intro plays, the Commander ceremony waits (lib/firstEntry).
   useEffect(() => {
@@ -56,15 +68,7 @@ export function IntroCinematic() {
 
   if (!visible) return null;
 
-  const phase = introPhaseAt(elapsed);
-  const p = introProgress(elapsed);
-
-  // Planet rushes up: small + low in the ignition phase, filling the frame by the
-  // title card. Eased so the approach feels like deceleration into orbit.
-  const eased = 1 - Math.pow(1 - p, 3);
-  const planetScale = 0.35 + eased * 1.9;
-  const planetY = 120 - eased * 120;
-  const titleOn = phase === "title";
+  const phase = bar === null || reduced ? introPhaseAt(elapsed, reduced) : introPhaseWithMusic(bar, audio.entry("a-world-awakens")?.cues);
 
   // A click anywhere on the intro ends it, and a click over a faction card also picks that card, so one click both
   // dismisses the intro and selects the faction (audit C1; owner 2026-12-25). The intro is opaque and covers the
@@ -83,70 +87,53 @@ export function IntroCinematic() {
   return (
     <div
       onClick={onLayerClick}
-      style={{
-        position: "fixed", inset: 0, zIndex: 300, overflow: "hidden", cursor: "pointer",
-        background: "radial-gradient(circle at 50% 120%, #0a1230 0%, #050818 55%, #01030a 100%)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        fontFamily: "'Courier New', 'SF Mono', monospace", color: "#e0eaff",
-      }}
+      role="dialog" aria-label="Frontier" data-testid="intro" data-phase={phase}
+      className="fixed inset-0 z-[300] cursor-pointer overflow-hidden bg-[radial-gradient(circle_at_50%_120%,#0a1230_0%,#050818_55%,#01030a_100%)] text-slate-100"
     >
-      {/* Starfield drift */}
-      <div style={{
-        position: "absolute", inset: 0, opacity: 0.5,
-        background:
-          "radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 40%, #cde, transparent), radial-gradient(1px 1px at 40% 70%, #fff, transparent), radial-gradient(1px 1px at 85% 75%, #bdf, transparent), radial-gradient(1px 1px at 55% 20%, #fff, transparent)",
-        transform: `scale(${1 + eased * 0.4})`,
-      }} />
-
-      {/* Planet — pushes in toward orbit */}
-      <div style={{
-        position: "absolute", left: "50%", top: "50%",
-        width: 240, height: 240, borderRadius: "50%",
-        transform: `translate(-50%, calc(-50% + ${planetY}px)) scale(${planetScale})`,
-        background: "radial-gradient(circle at 35% 32%, #2f55a0 0%, #1c2f60 32%, #0e1a3e 58%, #060e22 82%, #02050c 100%)",
-        boxShadow: "0 0 80px 18px rgba(50,90,210,0.35), inset -26px -18px 50px rgba(0,0,0,0.65), inset 12px 12px 34px rgba(70,110,210,0.12)",
-      }}>
-        <div style={{
-          position: "absolute", inset: 0, borderRadius: "50%",
-          background: "radial-gradient(circle at 30% 28%, rgba(120,170,255,0.16) 0%, transparent 60%)",
-        }} />
+      {/* The planet is decoration: without 3D the screen still works. */}
+      <div aria-hidden className={`absolute inset-0 transition-opacity duration-[2000ms] ${phase === "ignition" ? "opacity-0" : "opacity-100"}`}>
+        <ErrorBoundary fallback={<span />}><Suspense fallback={null}><IntroPlanet still={reduced} /></Suspense></ErrorBoundary>
       </div>
+      <div aria-hidden className="absolute inset-0 bg-[linear-gradient(to_top,rgba(1,3,10,0.94)_8%,rgba(1,3,10,0.55)_38%,transparent_68%)]" />
 
-      {/* Title card */}
-      <div style={{
-        position: "relative", zIndex: 2, textAlign: "center",
-        opacity: titleOn ? 1 : 0, transform: `translateY(${titleOn ? 0 : 16}px)`,
-        transition: "opacity 0.6s ease, transform 0.6s ease",
-      }}>
-        <div style={{ fontSize: 11, letterSpacing: "0.4em", color: "rgba(120,170,255,0.7)", textTransform: "uppercase", marginBottom: 10 }}>
-          ⬡ Frontier
+      <div className="absolute inset-x-0 bottom-0 flex flex-col items-center px-6 pb-[max(2.5rem,7vh)] text-center">
+        {(phase === "approach" || phase === "briefing") && (
+          <h1 className="intro-logo pl-[0.22em] font-display text-[clamp(2.4rem,8vw,5.5rem)] font-bold leading-none text-white drop-shadow-[0_0_30px_rgba(80,130,255,0.6)]">FRONTIER</h1>
+        )}
+        <div className={`mt-4 transition-opacity duration-1000 ${phase === "briefing" ? "opacity-100" : "opacity-0"}`}>
+          <p className="text-base text-sky-100 sm:text-xl">A living planet. Rival powers. Your civilization.</p>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
+            Establish your territory. Command your forces. Shape the future of a world that never stops evolving.
+          </p>
         </div>
-        <div style={{
-          fontSize: "clamp(28px, 6vw, 52px)", fontWeight: 800, letterSpacing: "0.06em", color: "#fff",
-          textShadow: "0 0 26px rgba(80,130,255,0.5)",
-        }}>
-          AI BATTLE TEST
+        <div className="mt-6 flex min-h-12 items-center gap-3">
+          {phase === "briefing" ? (
+            <button
+              type="button" autoFocus data-testid="intro-continue"
+              onClick={(e) => { e.stopPropagation(); finish(); }}
+              className="min-h-12 rounded-lg bg-amber-100 px-8 text-base font-bold text-slate-950 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+            >
+              Continue
+            </button>
+          ) : (
+            <button
+              type="button" data-testid="intro-skip"
+              onClick={(e) => { e.stopPropagation(); finish(); }}
+              className="min-h-11 rounded-lg border border-white/25 px-5 text-sm text-white/75 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+            >
+              Skip ▶
+            </button>
+          )}
+          {canPlay && (
+            <button
+              type="button" data-testid="intro-sound"
+              onClick={(e) => { e.stopPropagation(); playWithMusic(); }}
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-white/25 px-5 text-sm text-white/85 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+            >
+              <Volume2 className="h-4 w-4" aria-hidden /> Play with music
+            </button>
+          )}
         </div>
-        <div style={{ fontSize: 12, color: "rgba(170,200,255,0.7)", marginTop: 8, letterSpacing: "0.12em" }}>
-          Choose a faction. Take the frontier.
-        </div>
-      </div>
-
-      {/* Bottom progress + skip */}
-      <div style={{ position: "absolute", bottom: 26, left: "50%", transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-        <div style={{ width: 200, height: 2, background: "rgba(70,90,150,0.3)", borderRadius: 2, overflow: "hidden" }}>
-          <div style={{ height: "100%", width: `${Math.round(p * 100)}%`, background: "linear-gradient(90deg,#4fc3f7,#a78bfa)" }} />
-        </div>
-        <button
-          onClick={(e) => { e.stopPropagation(); finish(); }}
-          style={{
-            background: "transparent", border: "1px solid rgba(120,150,210,0.4)", borderRadius: 7,
-            padding: "6px 16px", color: "rgba(180,205,255,0.8)", fontSize: 11, letterSpacing: "0.14em",
-            textTransform: "uppercase", cursor: "pointer", fontFamily: "inherit",
-          }}
-        >
-          Skip ▶
-        </button>
       </div>
     </div>
   );

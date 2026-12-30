@@ -4,6 +4,7 @@
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { announceCollected } from "@/lib/globe/settlementLife";
 import { CommanderAskTimeout, refreshAfterTimeout, requestCommanderAnswer } from "@/lib/commanderAsk";
 import type { BuildingType, MapBase, TerritoryOverview } from "@shared/territory";
 import type { CommanderMessage, CommanderSession, TerminalPrefs } from "@shared/commander";
@@ -48,22 +49,29 @@ export function useTerritoryMap() {
 }
 
 export function useTerritoryActions(playerId: string | undefined) {
-  const onSuccess = () => refreshTerritory();
+  // Pending until the new state is on screen, so a second press cannot repeat an action that already went through.
+  const onSuccess = async () => {
+    refreshTerritory();
+    await queryClient.refetchQueries({ queryKey: ["territory", playerId], type: "active" }, { cancelRefetch: false });
+  };
   return {
     claimStarter: useMutation({
+      meta: { sound: "confirmed" },
       mutationFn: (parcelId: string | null) =>
         post<{ parcelId: string; plotId: number }>("/api/actions/territory/starter", { playerId, parcelId }),
       onSuccess,
     }),
     build: useMutation({
+      meta: { sound: "construction" },
       mutationFn: (input: { parcelId: string; building: BuildingType; targetLevel: number }) =>
         post("/api/actions/territory/build", { playerId, ...input }),
       onSuccess,
     }),
     collect: useMutation({
+      meta: { sound: "collect" },
       mutationFn: (parcelId: string) =>
         post<{ moved: Record<string, number>; rewards?: { minerals?: Record<string, number>; lootBoxes?: number } }>("/api/actions/territory/collect", { playerId, parcelId }),
-      onSuccess,
+      onSuccess: (_moved, parcelId) => { announceCollected(parcelId); return onSuccess(); },
     }),
   };
 }

@@ -88,7 +88,7 @@ function StatusBadge({ status }: { status: "in_progress" | "complete" | "planned
   }[status];
   return (
     <span style={{
-      fontSize: 9, letterSpacing: "0.15em", fontWeight: 700, padding: "2px 7px",
+      fontSize: 12, letterSpacing: "0.15em", fontWeight: 700, padding: "2px 7px",
       borderRadius: 3, color: cfg.color, background: cfg.bg, border: `1px solid ${cfg.border}`,
       textTransform: "uppercase",
     }}>{cfg.label}</span>
@@ -119,7 +119,7 @@ export default function LandingUpdates() {
         <LandingNav activePath="/info/updates" />
 
         <div style={{ width: "100%", maxWidth: 900, textAlign: "center", marginBottom: 48, animation: "fadeInUp 0.8s ease-out forwards" }}>
-          <div style={{ fontSize: 10, letterSpacing: "0.3em", color: "rgba(100,160,255,0.55)", textTransform: "uppercase", marginBottom: 12 }}>— Live Development Log —</div>
+          <div style={{ fontSize: 12, letterSpacing: "0.3em", color: "rgba(100,160,255,0.55)", textTransform: "uppercase", marginBottom: 12 }}>— Live Development Log —</div>
           <h1 className="glitch-text" style={{ fontSize: "clamp(26px, 5vw, 36px)", fontWeight: 700, color: "#fff", margin: "0 0 12px", letterSpacing: "-0.01em" }}>
             Updates &amp; Roadmap
           </h1>
@@ -137,7 +137,7 @@ export default function LandingUpdates() {
             { label: "Parcels Claimed",   value: worldData?.ownedParcelCount   != null ? worldData.ownedParcelCount.toLocaleString()                 : "—" },
           ].map(({ label, value }) => (
             <div key={label} className="border-glow" style={{ ...CARD, textAlign: "center" }}>
-              <div style={{ fontSize: 9, letterSpacing: "0.2em", color: "rgba(100,150,255,0.5)", textTransform: "uppercase", marginBottom: 6 }}>{label}</div>
+              <div style={{ fontSize: 12, letterSpacing: "0.2em", color: "rgba(100,150,255,0.5)", textTransform: "uppercase", marginBottom: 6 }}>{label}</div>
               <div style={{ fontSize: 20, fontWeight: 700, color: "#7eb8ff" }}>{value}</div>
             </div>
           ))}
@@ -154,7 +154,7 @@ export default function LandingUpdates() {
                   <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: "#c0d8ff" }}>{u.label}</span>
                     <StatusBadge status={u.status} />
-                    <span style={{ fontSize: 10, color: "rgba(120,150,200,0.5)", marginLeft: "auto" }}>{u.date}</span>
+                    <span style={{ fontSize: 12, color: "rgba(120,150,200,0.5)", marginLeft: "auto" }}>{u.date}</span>
                   </div>
                   <p style={{ fontSize: 12, color: "rgba(150,180,230,0.7)", margin: 0, lineHeight: 1.6 }}>{u.detail}</p>
                 </div>
@@ -169,11 +169,11 @@ export default function LandingUpdates() {
               {UPCOMING.map((u) => (
                 <div key={u.label} style={{ ...CARD, display: "flex", flexDirection: "column", gap: 6 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontSize: 9, padding: "2px 6px", background: "rgba(60,90,200,0.2)", border: "1px solid rgba(80,120,255,0.25)", borderRadius: 3, color: "rgba(120,170,255,0.7)", letterSpacing: "0.1em" }}>{u.phase}</span>
+                    <span style={{ fontSize: 12, padding: "2px 6px", background: "rgba(60,90,200,0.2)", border: "1px solid rgba(80,120,255,0.25)", borderRadius: 3, color: "rgba(120,170,255,0.7)", letterSpacing: "0.1em" }}>{u.phase}</span>
                     <StatusBadge status="planned" />
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: "#c0d8ff" }}>{u.label}</div>
-                  <div style={{ fontSize: 11, color: "rgba(140,170,220,0.6)", lineHeight: 1.5 }}>{u.detail}</div>
+                  <div style={{ fontSize: 12, color: "rgba(140,170,220,0.6)", lineHeight: 1.5 }}>{u.detail}</div>
                 </div>
               ))}
             </div>
@@ -185,10 +185,10 @@ export default function LandingUpdates() {
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {BACKLOG.map((b) => (
                 <div key={b.label} style={{ ...CARD, display: "flex", alignItems: "flex-start", gap: 16 }}>
-                  <span style={{ fontSize: 9, padding: "3px 7px", background: "rgba(30,30,60,0.6)", border: "1px solid rgba(60,90,180,0.2)", borderRadius: 3, color: "rgba(100,130,200,0.6)", letterSpacing: "0.1em", whiteSpace: "nowrap", marginTop: 2 }}>{b.phase}</span>
+                  <span style={{ fontSize: 12, padding: "3px 7px", background: "rgba(30,30,60,0.6)", border: "1px solid rgba(60,90,180,0.2)", borderRadius: 3, color: "rgba(100,130,200,0.6)", letterSpacing: "0.1em", whiteSpace: "nowrap", marginTop: 2 }}>{b.phase}</span>
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: "rgba(180,200,240,0.8)", marginBottom: 4 }}>{b.label}</div>
-                    <div style={{ fontSize: 11, color: "rgba(120,150,200,0.55)", lineHeight: 1.5 }}>{b.detail}</div>
+                    <div style={{ fontSize: 12, color: "rgba(120,150,200,0.55)", lineHeight: 1.5 }}>{b.detail}</div>
                   </div>
                 </div>
               ))}
@@ -200,7 +200,7 @@ export default function LandingUpdates() {
             <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: "linear-gradient(90deg, transparent, rgba(100,160,255,0.6), transparent)" }} />
             <div style={{ textAlign: "center", marginBottom: 20 }}>
               <div style={{ display: "inline-block", background: "rgba(255,150,0,0.15)", border: "1px solid rgba(255,150,0,0.5)", borderRadius: 4, padding: "4px 14px", marginBottom: 14 }}>
-                <span style={{ fontSize: 9, letterSpacing: "0.2em", color: "rgba(255,185,0,0.9)", textTransform: "uppercase", fontWeight: 700 }}>🔜 Coming Soon</span>
+                <span style={{ fontSize: 12, letterSpacing: "0.2em", color: "rgba(255,185,0,0.9)", textTransform: "uppercase", fontWeight: 700 }}>🔜 Coming Soon</span>
               </div>
               <h3 style={{ fontSize: 20, fontWeight: 700, color: "#ffffff", marginBottom: 10 }}>Pre-Buy Land Parcels</h3>
               <p style={{ fontSize: 12, color: "rgba(150,180,230,0.7)", maxWidth: 520, margin: "0 auto" }}>
@@ -215,13 +215,13 @@ export default function LandingUpdates() {
               ].map(({ icon, label, desc }) => (
                 <div key={label} style={{ background: "rgba(10,20,50,0.5)", border: "1px solid rgba(60,90,180,0.22)", borderRadius: 6, padding: 14, textAlign: "center" }}>
                   <div style={{ fontSize: 26, marginBottom: 8 }}>{icon}</div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: "#a0d0ff", marginBottom: 5 }}>{label}</div>
-                  <div style={{ fontSize: 10, color: "rgba(120,150,200,0.6)", lineHeight: 1.5 }}>{desc}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#a0d0ff", marginBottom: 5 }}>{label}</div>
+                  <div style={{ fontSize: 12, color: "rgba(120,150,200,0.6)", lineHeight: 1.5 }}>{desc}</div>
                 </div>
               ))}
             </div>
             <div style={{ textAlign: "center" }}>
-              <p style={{ fontSize: 10, color: "rgba(100,140,200,0.5)", marginBottom: 0 }}>Launching at mainnet activation — follow <a href="https://x.com/ascendancyalgox" target="_blank" rel="noopener noreferrer" style={{ color: "rgba(100,180,255,0.7)", textDecoration: "none" }}>@ascendancyalgox</a> for announcement</p>
+              <p style={{ fontSize: 12, color: "rgba(100,140,200,0.5)", marginBottom: 0 }}>Launching at mainnet activation — follow <a href="https://x.com/ascendancyalgox" target="_blank" rel="noopener noreferrer" style={{ color: "rgba(100,180,255,0.7)", textDecoration: "none" }}>@ascendancyalgox</a> for announcement</p>
             </div>
           </section>
 

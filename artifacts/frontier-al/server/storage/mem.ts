@@ -1,3 +1,4 @@
+import { applyGuideChange, readGuide, type GuideChange, type GuideProgress } from "@shared/onboarding";
 import { checkPlotUpgrade, applyPlotUpgrade } from "@shared/upgradeRules";
 import { randomUUID } from "crypto";
 import type { TradeOrder, InsertTradeOrder } from "../db-schema";
@@ -44,6 +45,8 @@ import type {
   OpenLootBoxResult,
   LootBoxReward,
 } from "@shared/schema";
+import { defenderPenalty, pillageOf } from "@shared/battlefront";
+import { PaymentRedemptionError } from "../purchase/redemption";
 import {
   biomeBonuses,
   MINE_COOLDOWN_MS,
@@ -67,9 +70,6 @@ import {
   MAX_SATELLITES,
   SATELLITE_YIELD_BONUS,
   calculateAscendPerDay,
-  MORALE_DEBUFF_BASE_MS,
-  ATTACK_COOLDOWN_PER_LOSS_MS,
-  PILLAGE_RATE,
   CASCADE_DEFENSE_PENALTY,
   COMMANDER_LOCK_MS,
   ORBITAL_IMPACT_CHANCE,
@@ -584,6 +584,14 @@ export class MemStorage implements IStorage {
     return [...next];
   }
 
+  async updateGuide(playerId: string, change: GuideChange): Promise<GuideProgress> {
+    await this.initialize();
+    if (!this.players.has(playerId)) throw new Error("Player not found");
+    const next = applyGuideChange(this.universityPassed.get(playerId) ?? [], change);
+    this.universityPassed.set(playerId, next);
+    return readGuide(next);
+  }
+
   async spendAscend(playerId: string, amountAscend: number): Promise<void> {
     await this.initialize();
     const player = this.players.get(playerId);
@@ -788,8 +796,15 @@ export class MemStorage implements IStorage {
     return parcel;
   }
 
-  async purchaseLand(action: PurchaseAction): Promise<LandParcel> {
+  private redeemedPlotPayments = new Map<string, string>();
+
+  async purchaseLand(action: PurchaseAction, payment?: { txId: string }): Promise<LandParcel> {
     await this.initialize();
+    if (payment) {
+      const used = this.redeemedPlotPayments.get(payment.txId);
+      const mine = `${action.playerId}:${action.parcelId}`;
+      if (used) throw new PaymentRedemptionError(used === mine ? "already_granted" : "payment_used");
+    }
 
     const parcel = this.parcels.get(action.parcelId);
     const player = this.players.get(action.playerId);
@@ -806,6 +821,7 @@ export class MemStorage implements IStorage {
     parcel.lastAscendClaimTs = Date.now();
     player.ownedParcels.push(parcel.id);
     player.territoriesCaptured++;
+    if (payment) this.redeemedPlotPayments.set(payment.txId, `${action.playerId}:${action.parcelId}`);
 
     this.events.push({
       id: randomUUID(),
@@ -977,8 +993,13 @@ export class MemStorage implements IStorage {
     return battle;
   }
 
-  async mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar> {
+  async mintAvatar(action: MintAvatarAction, payment?: { txId: string }): Promise<CommanderAvatar> {
     await this.initialize();
+    const paidFor = `${action.playerId}:officer:${action.tier}`;
+    if (payment) {
+      const used = this.redeemedPlotPayments.get(payment.txId);
+      if (used) throw new PaymentRedemptionError(used === paidFor ? "already_granted" : "payment_used");
+    }
     const player = this.players.get(action.playerId);
     if (!player) throw new Error("Player not found");
 
@@ -989,6 +1010,7 @@ export class MemStorage implements IStorage {
     player.ascend -= info.mintCostAscend;
     player.totalAscendBurned += info.mintCostAscend;
     this.ascendCirculating -= info.mintCostAscend;
+    if (payment) this.redeemedPlotPayments.set(payment.txId, paidFor);
 
     const bonusRoll = Math.random() * 0.3;
     const avatar: CommanderAvatar = {
@@ -1387,9 +1409,9 @@ export class MemStorage implements IStorage {
 
           if (attackerWins) {
             // ── Pillage stored resources ────────────────────────────────────
-            const pillagedIron    = Math.floor(targetParcel.ironStored    * PILLAGE_RATE);
-            const pillagedFuel    = Math.floor(targetParcel.fuelStored    * PILLAGE_RATE);
-            const pillagedCrystal = Math.floor(targetParcel.crystalStored * PILLAGE_RATE);
+            const { iron: pillagedIron, fuel: pillagedFuel, crystal: pillagedCrystal } = pillageOf({
+              iron: targetParcel.ironStored, fuel: targetParcel.fuelStored, crystal: targetParcel.crystalStored,
+            });
             targetParcel.ironStored    -= pillagedIron;
             targetParcel.fuelStored    -= pillagedFuel;
             targetParcel.crystalStored -= pillagedCrystal;
@@ -1401,13 +1423,12 @@ export class MemStorage implements IStorage {
               defender.attacksLost++;
 
               // ── Morale debuff: scales with consecutive losses ─────────────
-              const prevConsecutive = defender.consecutiveLosses ?? 0;
-              defender.consecutiveLosses = prevConsecutive + 1;
-              const debuffMs = MORALE_DEBUFF_BASE_MS * (1 + prevConsecutive * 0.5);
-              defender.moraleDebuffUntil = now + debuffMs;
+              const penalty = defenderPenalty(defender.consecutiveLosses ?? 0);
+              defender.consecutiveLosses = penalty.consecutiveLosses;
+              defender.moraleDebuffUntil = now + penalty.moraleMs;
 
               // ── Attack cooldown: stacks per consecutive loss ──────────────
-              defender.attackCooldownUntil = now + ATTACK_COOLDOWN_PER_LOSS_MS * defender.consecutiveLosses;
+              defender.attackCooldownUntil = now + penalty.cooldownMs;
 
               // ── Cascade vulnerability: adjacent defender parcels lose 1 def
               const adjacentDefenderParcels = this.findNearbyParcels(targetParcel, 0.05)
@@ -1434,7 +1455,7 @@ export class MemStorage implements IStorage {
               playerId: attacker.id,
               parcelId: targetParcel.id,
               battleId: battle.id,
-              description: `Military victory at plot #${targetParcel.plotId}.${pillageMsg}${penaltyMsg}`,
+              description: `Raid won at plot #${targetParcel.plotId}. The plot keeps its owner.${pillageMsg}${penaltyMsg}`,
               timestamp: now,
             });
           } else {
@@ -1450,7 +1471,7 @@ export class MemStorage implements IStorage {
               playerId: defender?.id || attacker.id,
               parcelId: targetParcel.id,
               battleId: battle.id,
-              description: `Defense held at plot #${targetParcel.plotId}. ${attacker.name}'s attack was repelled.`,
+              description: `Defence held at plot #${targetParcel.plotId}. ${attacker.name}'s attack was repelled.`,
               timestamp: now,
             });
           }

@@ -20,6 +20,7 @@
  * `sequenceFromBattle`; this is a thin renderer. (R3F — typecheck/build-verified,
  * not browser-verified in CI, like the other globe layers.)
  */
+import { plotLookup } from "@/lib/plotIndex";
 import * as THREE from "three";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -167,8 +168,8 @@ export function GlobeBattleSequence({ battles, parcels, players, currentPlayerId
   // Caches kept current from props so a resolution can be choreographed even
   // after the battle drops off the active list.
   const battleCache = useRef<Map<string, Battle>>(new Map());
-  const parcelById = useRef<Map<string, LandParcel | SlimParcel>>(new Map());
-  const parcelByPlotId = useRef<Map<number, LandParcel | SlimParcel>>(new Map());
+  const parcelById = useRef<ReadonlyMap<string, LandParcel | SlimParcel>>(new Map());
+  const parcelByPlotId = useRef<ReadonlyMap<number, LandParcel | SlimParcel>>(new Map());
   const firstParcelOf = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
@@ -176,8 +177,8 @@ export function GlobeBattleSequence({ battles, parcels, players, currentPlayerId
   }, [battles]);
 
   useEffect(() => {
-    parcelById.current = new Map(parcels.map((p) => [p.id, p]));
-    parcelByPlotId.current = new Map(parcels.map((p) => [p.plotId, p]));
+    parcelById.current = plotLookup(parcels).byId;
+    parcelByPlotId.current = plotLookup(parcels).byPlotId;
   }, [parcels]);
 
   useEffect(() => {
@@ -218,6 +219,7 @@ export function GlobeBattleSequence({ battles, parcels, players, currentPlayerId
           improvements: improvements as { type: string; level: number }[] | undefined,
           troopsCommitted: battle?.troopsCommitted,
           hasCommander: !!battle?.commanderId,
+          forcesHidden: !battle || battle.forcesHidden,
           attackerColor: factionColor(event.attackerName),
           defenderColor: factionColor(event.defenderName === "Unclaimed" ? null : event.defenderName),
         },

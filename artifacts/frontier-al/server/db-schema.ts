@@ -400,7 +400,7 @@ export const battles = pgTable(
 // ─── battle_replays ───────────────────────────────────────────────────────────
 // Durable copy of the battle replay record (mirrors services/redis.ts
 // BattleReplayRecord) so the cinematic replays survive past the Redis 24h TTL.
-// Written fire-and-forget at resolution; read as a fallback by
+// Written inside the settlement since readiness/recovery-v1; read as a fallback by
 // GET /api/battle/replay/:battleId when Redis misses. Carries only the same
 // already-public data the Redis record does (no wallet addresses / UUIDs).
 
@@ -816,7 +816,55 @@ export const territoryBases = pgTable("territory_bases", {
   accruedAt:    bigint("accrued_at", { mode: "number" }).notNull(),
   /** Rare-drop progress in rolls (see shared/baseRewards.ts); fractions are kept. */
   rewardProgress: doublePrecision("reward_progress").notNull().default(0),
+  /** What the owner's posted officers add here (migration 0025, server/officers). NULL: nobody is posted. */
+  crew:         jsonb("crew").$type<object>(),
 });
+
+// ─── Officer careers (migration 0025, experimental: OFFICER_EVOLUTION) ────────
+// The officer itself stays in players.commanders; these tables hold only what a career adds to it.
+export const officerRecords = pgTable("officer_records", {
+  officerId:   varchar("officer_id", { length: 36 }).primaryKey(),
+  playerId:    varchar("player_id", { length: 36 }).notNull().references(() => players.id, { onDelete: "cascade" }),
+  rank:        integer("rank").notNull().default(0),
+  allocation:  jsonb("allocation").$type<object>().notNull().default({}),
+  /** Minutes served per kind of post, up to the last change of duty. */
+  service:     jsonb("service").$type<object>().notNull().default({}),
+  duty:        varchar("duty", { length: 20 }),
+  dutySince:   bigint("duty_since", { mode: "number" }),
+  /** Set by the database when the land under the last post changed hands. */
+  dutyEndedAt: bigint("duty_ended_at", { mode: "number" }),
+  courses:     jsonb("courses").$type<object>().notNull().default({}),
+  training:    jsonb("training").$type<object>(),
+  quals:       jsonb("quals").$type<object>().notNull().default({}),
+  weaponId:    varchar("weapon_id", { length: 36 }).unique(),
+  version:     integer("version").notNull().default(0),
+}, (t) => ({ playerIdx: index("officer_records_player_idx").on(t.playerId) }));
+
+export const officerPosts = pgTable("officer_posts", {
+  /** One officer per post: "mine:<plot>", "territory:<plot>", "subplot:<subplot>". */
+  key:         varchar("key", { length: 80 }).primaryKey(),
+  officerId:   varchar("officer_id", { length: 36 }).notNull().references(() => officerRecords.officerId, { onDelete: "cascade" }),
+  playerId:    varchar("player_id", { length: 36 }).notNull(),
+  duty:        varchar("duty", { length: 20 }).notNull(),
+  parcelId:    varchar("parcel_id", { length: 36 }).notNull(),
+  subParcelId: varchar("sub_parcel_id", { length: 36 }),
+  since:       bigint("since", { mode: "number" }).notNull(),
+  effect:      jsonb("effect").$type<object>().notNull(),
+}, (t) => ({
+  officerIdx: index("officer_posts_officer_idx").on(t.officerId),
+  playerIdx:  index("officer_posts_player_idx").on(t.playerId),
+  parcelIdx:  index("officer_posts_parcel_idx").on(t.parcelId),
+}));
+
+export const officerLog = pgTable("officer_log", {
+  id:        bigserial("id", { mode: "number" }).primaryKey(),
+  officerId: varchar("officer_id", { length: 36 }).notNull(),
+  /** No foreign key on purpose, see migration 0025. */
+  playerId:  varchar("player_id", { length: 36 }).notNull(),
+  ts:        bigint("ts", { mode: "number" }).notNull(),
+  kind:      varchar("kind", { length: 20 }).notNull(),
+  text:      text("text").notNull(),
+}, (t) => ({ officerIdx: index("officer_log_officer_idx").on(t.officerId, t.id) }));
 
 /** What each paid rare-drop collection was based on and granted. One row per paying collection. */
 export const territoryRewards = pgTable(
@@ -958,3 +1006,27 @@ export const factionMembershipHistory = pgTable(
     kindCheck: check("faction_membership_history_kind_check", sql`${t.kind} IN ('baseline','join','switch','leave')`),
   }),
 );
+
+/** Private alpha (migrations/0026): single-use invitations and the tester accounts made with them. Only hashes of codes and keys. */
+export const alphaInvites = pgTable("alpha_invites", {
+  id:        varchar("id", { length: 36 }).primaryKey(),
+  codeHash:  varchar("code_hash", { length: 64 }).notNull().unique(),
+  label:     varchar("label", { length: 80 }).notNull().default(""),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
+  revokedAt: bigint("revoked_at", { mode: "number" }),
+  usedAt:    bigint("used_at", { mode: "number" }),
+});
+
+export const alphaAccounts = pgTable("alpha_accounts", {
+  id:           varchar("id", { length: 36 }).primaryKey(),
+  inviteId:     varchar("invite_id", { length: 36 }).notNull().unique().references(() => alphaInvites.id),
+  address:      varchar("address", { length: 64 }).notNull().unique(),
+  playerId:     varchar("player_id", { length: 36 }).unique().references(() => players.id, { onDelete: "set null" }),
+  name:         varchar("name", { length: 40 }).notNull(),
+  keyHash:      varchar("key_hash", { length: 64 }).notNull().unique(),
+  createdAt:    bigint("created_at", { mode: "number" }).notNull(),
+  lastSeenAt:   bigint("last_seen_at", { mode: "number" }).notNull(),
+  disabledAt:   bigint("disabled_at", { mode: "number" }),
+  sessionsFrom: bigint("sessions_from", { mode: "number" }).notNull().default(0),
+});

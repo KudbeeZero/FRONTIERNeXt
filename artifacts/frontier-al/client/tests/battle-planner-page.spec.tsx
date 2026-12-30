@@ -36,6 +36,12 @@ describe("BattlePlannerPage", () => {
     expect(renderPage()).toContain("Loading battle planner");
   });
 
+  it("offers a way to sign in when there is no player", () => {
+    const html = renderPage({ players: [], parcels: [], battles: [] });
+    expect(html).toContain("Connect your wallet");
+    expect(html).toContain('href="/"');
+  });
+
   it("renders the planner for a connected wallet that has a player", () => {
     h.wallet = { isConnected: true, address: "ADDR" };
     const html = renderPage({

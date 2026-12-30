@@ -5,8 +5,9 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import type { GameState, LandParcel, Player } from "@shared/schema";
-import { WORLD_FIELDS, packParcels, type Delta, type Snapshot, type SyncStamp, type World } from "@shared/stateSync";
-import { redactParcelResources, redactPlayerEconomics, scopeGameStateFor } from "./stateScope";
+import { WORLD_FIELDS, packParcel, packParcels, type Delta, type PackedParcels, type Snapshot, type SyncStamp, type World } from "@shared/stateSync";
+import { redactParcelResources, redactPlayerEconomics, scopeEvents, scopeGameStateFor } from "./stateScope";
+import { battleForViewer } from "./battlefront/disclosure";
 
 interface Tracked<T> {
   value: T;
@@ -18,11 +19,45 @@ interface Tracked<T> {
   openAt: number;
 }
 
-/** ASCEND accrues continuously; only a change of 0.01 or more is worth sending. */
-function parcelKey(p: LandParcel): string {
-  return JSON.stringify(
-    p.ascendAccumulated ? { ...p, ascendAccumulated: Math.floor(p.ascendAccumulated * 100) } : p,
-  );
+type PackedRow = PackedParcels["rows"][number][1];
+/** After this many plots packed again, the common values may have moved: choose them afresh. */
+const REPACK_AFTER = 5_000;
+
+type Seen = Record<string, unknown>;
+interface TrackedParcel {
+  value: LandParcel;
+  /** The fields as last compared: plain values as they are, lists and records as text. */
+  seen: Seen;
+  /** The version at which the owner's view last changed, and everyone else's. */
+  fullAt: number;
+  openAt: number;
+}
+
+/** What redaction hides of an owned plot: a change in these alone is news to its owner only. */
+const HIDDEN = new Set(Object.keys(redactParcelResources({} as LandParcel)));
+
+/** A field as compared. ASCEND accrues continuously; only a change of 0.01 or more is worth sending. */
+function cell(key: string, v: unknown): unknown {
+  if (typeof v === "object" && v !== null) return Array.isArray(v) && !v.length ? "[]" : JSON.stringify(v);
+  return key === "ascendAccumulated" && v !== undefined ? Math.floor((v as number) * 100) : v;
+}
+
+function seenOf(p: LandParcel): Seen {
+  const seen = { ...p } as unknown as Seen; // a copy keeps the shape, which keeps comparing fast
+  for (const key in seen) seen[key] = cell(key, seen[key]);
+  return seen;
+}
+
+/** Who has something new to see: nobody, the owner, or everybody. An unowned plot has nothing to hide. */
+function news(was: Seen, now: Seen): "none" | "owner" | "all" {
+  let found: "none" | "owner" = "none";
+  for (const key in now) {
+    if (was[key] === cell(key, now[key])) continue;
+    if (!now.ownerId || !HIDDEN.has(key)) return "all";
+    found = "owner";
+  }
+  for (const key in was) if (now[key] === undefined && was[key] !== undefined) return "all";
+  return found;
 }
 
 /** The database returns plots in no fixed order; that is not a change. */
@@ -38,12 +73,14 @@ export class StateFeed {
   private loadedAt = 0;
   private inflight: Promise<void> | null = null;
   private state: GameState | null = null;
-  private parcels = new Map<string, Tracked<LandParcel>>();
+  private parcels = new Map<string, TrackedParcel>();
   private players = new Map<string, Tracked<Player>>();
   private battles = new Map<string, Tracked<GameState["battles"][number]>>();
   private sections = new Map<string, { key: string; at: number }>();
   private world: World | null = null;
   private rowOf = new Map<string, number>();
+  /** Every plot packed as a stranger sees it, and the version that shows. Only plots changed since are packed again. */
+  private strangers: { version: number; template: PackedParcels["template"]; rows: Map<number, PackedRow>; repacked: number } | null = null;
 
   constructor(
     private readonly load: () => Promise<GameState>,
@@ -87,6 +124,7 @@ export class StateFeed {
       this.battles.clear();
       this.sections.clear();
       this.world = null;
+      this.strangers = null;
     }
     const next = this.version + 1;
     let changed = false;
@@ -103,9 +141,19 @@ export class StateFeed {
     };
 
     for (const p of state.parcels) {
-      const full = parcelKey(p);
-      // An unowned plot has nothing to hide, so there is no second view to compare.
-      track(this.parcels, p, full, p.ownerId ? parcelKey(redactParcelResources(p)) : full);
+      const was = this.parcels.get(p.id);
+      if (!was) {
+        this.parcels.set(p.id, { value: p, seen: seenOf(p), fullAt: next, openAt: next });
+        changed = true;
+        continue;
+      }
+      was.value = p;
+      const who = news(was.seen, p as unknown as Seen);
+      if (who === "none") continue;
+      was.seen = seenOf(p);
+      was.fullAt = next;
+      if (who === "all") was.openAt = next;
+      changed = true;
     }
     for (const p of state.players) {
       const full = playerKey(p);
@@ -141,19 +189,47 @@ export class StateFeed {
     this.rowOf = new Map(sorted.map((p, i) => [p.id, i]));
   }
 
-  worldFile(): World {
-    return this.world!;
+  /** The unchanging part of every plot, or null before the first load. */
+  worldFile(): World | null {
+    return this.world;
   }
 
   snapshot(viewer: string | null): Snapshot {
-    const { parcels, ...rest } = scopeGameStateFor(this.state!, viewer);
+    const { parcels: _, ...rest } = scopeGameStateFor({ ...this.state!, parcels: [] }, viewer);
     return {
       kind: "snapshot",
       sync: { ...this.head, viewer },
       world: this.world!.hash,
-      parcels: packParcels(parcels, this.world!, this.rowOf),
+      parcels: this.packedFor(viewer),
       rest,
     };
+  }
+
+  /** The strangers' view, shared by all viewers, with this viewer's own plots put in as they are. */
+  private packedFor(viewer: string | null): PackedParcels {
+    const state = this.state!, world = this.world!, { template, rows } = this.asStranger();
+    if (viewer === null) return { template, rows: [...rows] };
+    const own = new Map(rows);
+    for (const p of state.parcels) if (p.ownerId === viewer) { const at = this.rowOf.get(p.id)!; own.set(at, packParcel(p, world.rows[at], template) ?? {}); }
+    return { template, rows: [...own] };
+  }
+
+  private asStranger() {
+    const kept = this.strangers, world = this.world!;
+    if (kept && kept.repacked < REPACK_AFTER) {
+      if (kept.version === this.version) return kept;
+      const changed: LandParcel[] = [];
+      for (const t of this.parcels.values()) if (t.openAt > kept.version) changed.push(redactParcelResources(t.value));
+      // A plot without a value the template gives would be unpacked with that value: then everything is packed anew.
+      const fits = changed.every((p) => Object.keys(kept.template).every((key) => (p as unknown as Seen)[key] !== undefined));
+      if (fits) {
+        for (const p of changed) { const at = this.rowOf.get(p.id)!, row = packParcel(p, world.rows[at], kept.template); if (row) kept.rows.set(at, row); else kept.rows.delete(at); }
+        kept.version = this.version; kept.repacked += changed.length;
+        return kept;
+      }
+    }
+    const { template, rows } = packParcels(this.state!.parcels.map(redactParcelResources), world, this.rowOf);
+    return (this.strangers = { version: this.version, template, rows: new Map(rows), repacked: 0 });
   }
 
   /** Changes after `since` as `viewer` sees them, or null when only a snapshot will do. */
@@ -173,7 +249,7 @@ export class StateFeed {
     }
     const sections: Record<string, unknown> = { lastUpdateTs: state.lastUpdateTs };
     for (const [name, s] of Array.from(this.sections.entries())) {
-      if (s.at > from) sections[name] = state[name as keyof GameState];
+      if (s.at > from) sections[name] = name === "events" ? scopeEvents(state, viewer) : state[name as keyof GameState];
     }
     return {
       kind: "delta",
@@ -181,7 +257,7 @@ export class StateFeed {
       from,
       parcels,
       players,
-      battles: Array.from(this.battles.values()).filter((t) => t.fullAt > from).map((t) => t.value),
+      battles: Array.from(this.battles.values()).filter((t) => t.fullAt > from).map((t) => battleForViewer(t.value, viewer)),
       sections: sections as Delta["sections"],
     };
   }

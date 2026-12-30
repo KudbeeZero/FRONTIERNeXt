@@ -13,6 +13,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { AcademyHall, LessonFrame } from "./AcademyHall";
 import {
   CURRICULUM,
   gradeQuiz,
@@ -21,7 +22,7 @@ import {
   type QuizResult,
 } from "@shared/university";
 
-const SYSTEM_LABEL: Record<GameSystem, string> = {
+export const SYSTEM_LABEL: Record<GameSystem, string> = {
   globe: "Planet",
   builds: "Builds",
   combat: "Combat",
@@ -38,7 +39,7 @@ const SYSTEM_LABEL: Record<GameSystem, string> = {
   basics: "First Steps",
 };
 
-const SYSTEM_COLOR: Record<GameSystem, string> = {
+export const SYSTEM_COLOR: Record<GameSystem, string> = {
   globe: "#6ad1ff",
   builds: "#22d3ee",
   combat: "#fb7185",
@@ -55,12 +56,12 @@ const SYSTEM_COLOR: Record<GameSystem, string> = {
   basics: "#f97316",
 };
 
-export function UniversityPanel({ playerId }: { playerId?: string }) {
+export function UniversityPanel({ playerId, wide = false, instructor }: { playerId?: string; /** Inside the large Academy window. */ wide?: boolean; /** The commander's portrait, who presents the lessons there. */ instructor?: React.ReactNode }) {
   const [openId, setOpenId] = useState<string | null>(null);
 
   // Persisted progress — only when a player is present (the standalone page and
   // tests render the panel bare, with no player and no network call).
-  const { data: passedData } = useQuery<{ passed: string[] }>({
+  const { data: passedData, isError: progressFailed, refetch: retryProgress } = useQuery<{ passed: string[] }>({
     queryKey: ["university-passed", playerId],
     enabled: !!playerId,
     queryFn: async () =>
@@ -69,6 +70,7 @@ export function UniversityPanel({ playerId }: { playerId?: string }) {
   const passedSet = useMemo(() => new Set(passedData?.passed ?? []), [passedData]);
 
   const markPassed = useMutation({
+    meta: { sound: "lesson" },
     mutationFn: async (moduleId: string) =>
       (await apiRequest("POST", "/api/university/complete", { playerId, moduleId })).json(),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["university-passed", playerId] }),
@@ -83,23 +85,43 @@ export function UniversityPanel({ playerId }: { playerId?: string }) {
     return (
       <ModuleView
         module={openModule}
+        wide={wide}
         onExit={() => setOpenId(null)}
         onPassed={(id) => { if (playerId) markPassed.mutate(id); }}
+        saving={!playerId ? "off" : markPassed.isPending ? "saving" : markPassed.isError ? "failed" : "saved"}
+        onSaveAgain={() => markPassed.mutate(openModule.id)}
       />
     );
   }
-  return <Catalog onOpen={setOpenId} passedSet={passedSet} />;
+  if (wide) return <AcademyHall instructor={instructor} onOpen={setOpenId} passedSet={passedSet} progressFailed={progressFailed} onRetry={() => void retryProgress()} />;
+  return <Catalog onOpen={setOpenId} passedSet={passedSet} progressFailed={progressFailed} onRetry={() => void retryProgress()} />;
 }
 
 // ── Catalog ──────────────────────────────────────────────────────────────────
 
-function Catalog({ onOpen, passedSet }: { onOpen: (id: string) => void; passedSet: Set<string> }) {
+function Catalog({ onOpen, passedSet, progressFailed, onRetry }: { onOpen: (id: string) => void; passedSet: Set<string>; progressFailed: boolean; onRetry: () => void }) {
+  const passed = CURRICULUM.filter((m) => passedSet.has(m.id)).length;
+  // The curriculum starts with the basics, so the first lesson not passed yet is a sensible next one.
+  const next = CURRICULUM.find((m) => m.system === "basics" && !passedSet.has(m.id)) ?? CURRICULUM.find((m) => !passedSet.has(m.id));
   return (
     <Shell>
-      <h1 className="font-display text-sm font-bold uppercase tracking-wide text-slate-100">FRONTIER UNIVERSITY</h1>
-      <p className="mt-1 text-xs text-slate-400">
-        Interactive how-to-play courses. Take any of them, any time — repeat as often as you like.
+      <h1 className="font-display text-base font-bold uppercase tracking-wide text-slate-100">Lessons</h1>
+      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+        A few minutes each, with a short quiz at the end. All are free, none is locked, and nothing in the game waits for them. Officers are not trained here: you recruit them under Officers.
       </p>
+      {progressFailed ? (
+        <p role="alert" className="mt-3 text-xs text-rose-300">Your progress could not be loaded. You can still take any lesson. <button type="button" onClick={onRetry} className="font-semibold underline">Try again</button></p>
+      ) : (
+        <div className="mt-3">
+          <p className="text-xs text-slate-200">{passed} of {CURRICULUM.length} passed</p>
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800" aria-hidden><div className="h-full bg-emerald-400" style={{ width: `${(passed / CURRICULUM.length) * 100}%` }} /></div>
+        </div>
+      )}
+      {next && !progressFailed && (
+        <button type="button" onClick={() => onOpen(next.id)} className="mt-3 min-h-10 w-full rounded-lg bg-cyan-500 px-3 text-sm font-semibold text-slate-950 hover:bg-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" data-testid="lesson-next">
+          {passed === 0 ? "Start with" : "Next"}: {next.title}
+        </button>
+      )}
       <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
         {CURRICULUM.map((m) => {
           const isPassed = passedSet.has(m.id);
@@ -125,8 +147,8 @@ function Catalog({ onOpen, passedSet }: { onOpen: (id: string) => void; passedSe
                 </span>
               </div>
             </div>
-            <div className="mt-1 text-xs text-slate-400">{m.summary}</div>
-            <div className="mt-2 text-[11px] text-slate-500">
+            <div className="mt-1 text-xs text-slate-300">{m.summary}</div>
+            <div className="mt-2 text-xs text-slate-300">
               {m.steps.length} steps · {m.quiz.length} questions · ~{m.estMinutes} min
             </div>
           </button>
@@ -139,11 +161,13 @@ function Catalog({ onOpen, passedSet }: { onOpen: (id: string) => void; passedSe
 
 // ── Module (walkthrough → quiz → result) ─────────────────────────────────────
 
-type Phase = "walkthrough" | "quiz" | "result";
+export type Phase = "walkthrough" | "quiz" | "result";
+
+type Saving = "off" | "saving" | "failed" | "saved";
 
 function ModuleView({
-  module, onExit, onPassed,
-}: { module: TutorialModule; onExit: () => void; onPassed: (moduleId: string) => void }) {
+  module, onExit, onPassed, saving, onSaveAgain, wide,
+}: { wide: boolean; module: TutorialModule; onExit: () => void; onPassed: (moduleId: string) => void; saving: Saving; onSaveAgain: () => void }) {
   const [phase, setPhase] = useState<Phase>("walkthrough");
   const [stepIndex, setStepIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number | undefined>>({});
@@ -158,10 +182,11 @@ function ModuleView({
 
   const accent = SYSTEM_COLOR[module.system];
 
+  const Frame = wide ? LessonFrame : Shell;
   return (
-    <Shell>
-      <button onClick={onExit} className="text-xs text-slate-400 hover:text-slate-200">
-        ← All courses
+    <Frame module={module} phase={phase} stepIndex={stepIndex}>
+      <button onClick={onExit} className="text-xs text-slate-300 hover:text-slate-200">
+        ← All lessons
       </button>
       <h1 className="mt-1 font-display text-sm font-bold uppercase tracking-wide text-slate-100">{module.title}</h1>
 
@@ -193,9 +218,14 @@ function ModuleView({
       )}
 
       {phase === "result" && result && (
-        <Result module={module} result={result} onRetake={restart} onExit={onExit} accent={accent} />
+        <>
+          {result.passed && saving === "failed" && (
+            <p role="alert" className="mt-3 text-xs text-rose-300">You passed, but it could not be saved. <button type="button" onClick={onSaveAgain} className="font-semibold underline">Save again</button></p>
+          )}
+          <Result module={module} result={result} onRetake={restart} onExit={onExit} accent={accent} />
+        </>
       )}
-    </Shell>
+    </Frame>
   );
 }
 
@@ -222,7 +252,7 @@ function Walkthrough({
         ))}
       </div>
       <div className="rounded-lg border border-slate-700/60 bg-slate-900/50 p-4">
-        <div className="text-[11px] uppercase tracking-wide text-slate-500">
+        <div className="text-xs text-slate-300">
           Step {stepIndex + 1} of {module.steps.length}
         </div>
         <h2 className="mt-1 text-base font-semibold text-slate-100">{step.title}</h2>
@@ -332,7 +362,7 @@ function Result({
               <div className="mt-1 text-slate-400">
                 Correct answer: <span className="text-slate-200">{q.options[q.correctIndex]}</span>
               </div>
-              <div className="mt-1 text-slate-500">{q.explanation}</div>
+              <div className="mt-1 text-slate-300">{q.explanation}</div>
             </div>
           );
         })}
@@ -347,14 +377,14 @@ function Result({
           Retake
         </button>
         <button onClick={onExit} className="rounded bg-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100">
-          Back to courses
+          Back to lessons
         </button>
       </div>
     </section>
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children }: { children: React.ReactNode; module?: TutorialModule; phase?: Phase; stepIndex?: number }) {
   return (
     <div className="flex h-full flex-col overflow-y-auto backdrop-blur-md bg-card/80 border border-card-border rounded-md">
       <div className="mx-auto w-full max-w-3xl p-4 text-slate-100">{children}</div>

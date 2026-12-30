@@ -5,6 +5,8 @@
  * APP_ENV is optional. Where it is unset (today's deployments) only the MainNet
  * rules apply, so existing hosts keep booting.
  */
+import { alphaErrors, isAlpha } from "../alpha/mode";
+
 export type AppEnv = "local" | "testnet" | "mainnet";
 
 type Env = Record<string, string | undefined>;
@@ -72,6 +74,7 @@ export function environmentErrors(env: Env = process.env): string[] {
       if (isLoopbackUrl(env[key])) errors.push(`${key} points at this machine; MainNet must not use local services`);
     }
   }
+  errors.push(...alphaErrors(env));
   return errors;
 }
 
@@ -87,8 +90,8 @@ export function devToolsEnabled(env: Env = process.env): boolean {
 
 /**
  * Free starter territories: one per player with no land (the store enforces
- * that). Local stack only until public eligibility and abuse controls exist.
+ * that). Local stack, and the private alpha, where an invitation makes exactly one account.
  */
 export function starterEnabled(env: Env = process.env): boolean {
-  return devToolsEnabled(env) && env.ECONOMY_MODE !== "production";
+  return (devToolsEnabled(env) || isAlpha(env)) && env.ECONOMY_MODE !== "production";
 }

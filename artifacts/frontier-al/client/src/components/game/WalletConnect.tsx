@@ -1,4 +1,5 @@
 import { useNetworkName } from "@/hooks/useNetworkName";
+import { ALPHA_MODE } from "@/lib/devSession";
 import { Wallet, LogOut, Loader2, AlertCircle, CheckCircle2, X, ExternalLink, Smartphone, Puzzle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -230,6 +231,22 @@ export function WalletConnect({ className }: { className?: string }) {
     );
   }
 
+  // The private alpha has no wallet and no ALGO: only an account to sign out of.
+  if (ALPHA_MODE) return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" className={cn("gap-2 border-primary/30 text-sm max-sm:px-2.5", className)} aria-label="Your account" data-testid="button-alpha-account">
+          <CheckCircle2 className="h-4 w-4 text-success" /><span className="max-sm:hidden">Account</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <p className="px-2 py-2 text-sm text-muted-foreground">Private alpha. Everything you own here is for testing only. You need your personal key to come back.</p>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={disconnect} className="text-destructive focus:text-destructive" data-testid="button-alpha-sign-out"><LogOut className="mr-2 h-4 w-4" />Sign out</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   const walletName = availableWallets.find((w) => w.id === walletType)?.name ?? walletType ?? "Wallet";
 
   return (
@@ -237,16 +254,17 @@ export function WalletConnect({ className }: { className?: string }) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          className={cn("gap-2 font-mono text-sm border-primary/30", className)}
+          className={cn("gap-2 font-mono text-sm border-primary/30 max-sm:px-2.5", className)}
+          aria-label={`Wallet, ${balance?.toFixed(2) ?? "balance not read yet"} ALGO`}
           data-testid="button-wallet-connected"
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-success" />
-            <span className="hidden sm:inline" data-testid="text-wallet-address">
+            <span className="hidden lg:inline" data-testid="text-wallet-address">
               {displayAddress || address}
             </span>
-            <Badge variant="secondary" className="font-mono text-xs" data-testid="badge-wallet-balance">
-              {balance.toFixed(2)} ALGO
+            <Badge variant="secondary" className="font-mono text-xs max-sm:hidden" data-testid="badge-wallet-balance">
+              {balance?.toFixed(2) ?? "…"} ALGO
             </Badge>
           </div>
         </Button>
@@ -257,12 +275,13 @@ export function WalletConnect({ className }: { className?: string }) {
             {walletName}
           </p>
           <p className="font-mono text-sm mt-1 break-all">{address}</p>
+          <p className="mt-1 font-mono text-sm sm:hidden">{balance?.toFixed(2) ?? "…"} ALGO</p>
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-muted-foreground">
           <span className="flex items-center justify-between w-full">
             <span>Balance</span>
-            <span className="font-mono">{balance.toFixed(6)} ALGO</span>
+            <span className="font-mono">{balance?.toFixed(6) ?? "…"} ALGO</span>
           </span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

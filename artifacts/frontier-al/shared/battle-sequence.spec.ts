@@ -46,6 +46,13 @@ function baseInput(over: Partial<BattleSequenceInput> = {}): BattleSequenceInput
 }
 
 describe("buildBattleSequence — structure", () => {
+  it("keeps only the coordinates of a plot handed to it: a sequence is shown to people who may not see its stores", () => {
+    const plot = { lat: 1, lng: 2, ironStored: 500, ownerId: "someone" };
+    const seq = buildBattleSequence(baseInput({ source: plot, target: plot }));
+    expect(seq.source).toEqual({ lat: 1, lng: 2 });
+    expect(seq.target).toEqual({ lat: 1, lng: 2 });
+  });
+
   it("emits exactly the 10 canonical beats, in canonical order", () => {
     const seq = buildBattleSequence(baseInput());
     expect(seq.beats).toHaveLength(10);

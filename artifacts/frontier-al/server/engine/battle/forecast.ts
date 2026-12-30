@@ -61,6 +61,17 @@ export interface AttackPlan {
   pendingAttacks?: number;
   /** The attacker has named their free personal Commander (see shared/personalCommander.ts). */
   hasPersonalCommander?: boolean;
+  /** What the server worked out for the officers on both sides (server/officers). Missing: the rules without officer careers. */
+  officers?: OfficerInputs;
+}
+
+export interface OfficerInputs {
+  /** Added to the leading officer's own attack bonus. */
+  attack: number;
+  /** Whole defence levels from the officer posted on the target. */
+  defense: number;
+  /** Why the chosen officer may not lead now. */
+  problem: string | null;
 }
 
 export type ForecastBlocker =
@@ -70,6 +81,7 @@ export type ForecastBlocker =
   | "no_commander"
   | "commander_not_found"
   | "commander_locked"
+  | "commander_posted"
   | "insufficient_resources"
   | "insufficient_crystal"
   | "invalid_commitment"
@@ -139,11 +151,13 @@ export function forecastAttack(
       blockers.push("commander_not_found");
     } else {
       if (cmd.lockedUntil && now < cmd.lockedUntil) blockers.push("commander_locked");
-      commanderBonus = cmd.attackBonus;
+      if (plan.officers?.problem) blockers.push("commander_posted");
+      commanderBonus = cmd.attackBonus + (plan.officers?.attack ?? 0);
       commanderId = cmd.id;
     }
   }
 
+  const defenseLevel = target.defenseLevel + (plan.officers?.defense ?? 0);
   const improvements = target.improvements ?? [];
   const hasRadar = improvements.some((i) => i.type === "radar");
   const moraleActive = !!(attacker.moraleDebuffUntil && now < attacker.moraleDebuffUntil);
@@ -179,7 +193,7 @@ export function forecastAttack(
         parcelId: target.id,
         plotId: target.plotId,
         biome: target.biome,
-        defenseLevel: target.defenseLevel,
+        defenseLevel,
         ownerId: target.ownerId,
         improvements,
         hasRadar,
@@ -211,7 +225,7 @@ export function forecastAttack(
       radarActive: hasRadar,
       biome: target.biome,
       biomeMod,
-      defenseLevel: target.defenseLevel,
+      defenseLevel,
       improvementBonus,
     },
     blockers,

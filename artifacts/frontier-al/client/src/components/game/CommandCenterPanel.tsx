@@ -1,12 +1,11 @@
 import { useState, useMemo, useEffect } from "react";
 import {
-  MapPin, Pickaxe, Fuel, Gem, Shield, Zap, TrendingUp,
+  MapPin, Shield,
   Search, Swords, Hammer,
   Factory, ArrowDownToLine,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -37,10 +36,9 @@ function PlotRow({
   onOpenBase: (parcelId: string) => void;
   now: number;
 }) {
-  const storagePercent =
-    ((parcel.ironStored + parcel.fuelStored + parcel.crystalStored) /
-      parcel.storageCapacity) *
-    100;
+  const ready = liveAscendAccumulated(parcel, now);
+  // Only plots mined before mining moved to the base still have any.
+  const old = ([["iron", parcel.ironStored], ["fuel", parcel.fuelStored], ["crystal", parcel.crystalStored]] as const).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`).join(", ");
 
   return (
     <div
@@ -72,35 +70,12 @@ function PlotRow({
           </Badge>
         </div>
 
-        {/* Resource storage bar */}
-        <Progress value={storagePercent} className="h-1 mb-1.5" />
-
-        {/* Bottom row: resources + ASCEND rate */}
-        <div className="flex items-center gap-3 text-[10px]">
-          <span className="flex items-center gap-0.5 text-iron">
-            <Pickaxe className="w-2.5 h-2.5" /> {parcel.ironStored}
-          </span>
-          <span className="flex items-center gap-0.5 text-fuel">
-            <Fuel className="w-2.5 h-2.5" /> {parcel.fuelStored}
-          </span>
-          <span className="flex items-center gap-0.5 text-crystal">
-            <Gem className="w-2.5 h-2.5" /> {parcel.crystalStored}
-          </span>
-          <span className="flex items-center gap-0.5 text-primary ml-auto">
-            <Zap className="w-2.5 h-2.5" />
-            {ascendRatePerDay(parcel).toFixed(1)}/day
-          </span>
-          <span className="flex items-center gap-0.5 text-muted-foreground">
-            <Shield className="w-2.5 h-2.5" /> Lv{parcel.defenseLevel}
-          </span>
-        </div>
-
-        {/* Pending ASCEND — live computed */}
-        {liveAscendAccumulated(parcel, now) > 0.001 && (
-          <div className="mt-1.5 text-[9px] text-yellow-400 font-mono">
-            {liveAscendAccumulated(parcel, now).toFixed(4)} ASCEND accumulated
-          </div>
-        )}
+        <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-xs">
+          <dt className="text-muted-foreground">Earns</dt><dd className="text-primary">{ascendRatePerDay(parcel).toFixed(0)} ASCEND a day</dd>
+          {ready > 0.001 && <><dt className="text-muted-foreground">Ready to claim</dt><dd className="tabular-nums text-yellow-300">{ready.toFixed(2)} ASCEND</dd></>}
+          <dt className="text-muted-foreground">Defence</dt><dd>Level {parcel.defenseLevel}</dd>
+          {old && <><dt className="text-muted-foreground">Left on the plot</dt><dd>{old}</dd></>}
+        </dl>
       </button>
 
       {/* Mining lives in the base: one place to produce, collect and upgrade. */}
@@ -207,7 +182,7 @@ function SelectedParcelActions({
               data-testid="button-open-base-cc"
             >
               <Factory className="w-3.5 h-3.5 mr-2" />
-              Open base to produce and collect
+              Open this base
             </Button>
 
             {/* Upgrade status only. Upgrades are bought in one place: the plot's upgrade panel. */}
@@ -363,13 +338,13 @@ export function CommandCenterPanel({
       {/* ── Header ── */}
       <div className="px-4 py-3 border-b border-sidebar-border shrink-0">
         <h2 className="font-display text-base font-bold uppercase tracking-widest text-primary">
-          Command Center
+          Your territories
         </h2>
         {player && (
-          <p className="text-[10px] text-muted-foreground mt-0.5 font-mono">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {ownedParcels.length} plot{ownedParcels.length !== 1 ? "s" : ""} owned
             {player.totalAscendEarned > 0 && (
-              <> · {player.totalAscendEarned.toFixed(1)} ASCEND earned lifetime</>
+              <> · {player.totalAscendEarned.toFixed(1)} ASCEND earned</>
             )}
           </p>
         )}
@@ -389,30 +364,19 @@ export function CommandCenterPanel({
             <ArrowDownToLine className="w-3.5 h-3.5 mr-1.5" />
             {isCollecting
               ? "Collecting..."
-              : `Collect stored plot resources — +${totalStoredIron}Fe +${totalStoredFuel}Fu +${totalStoredCrystal}Cr`}
+              : `Collect what is left on your plots: ${totalStoredIron} iron, ${totalStoredFuel} fuel, ${totalStoredCrystal} crystal`}
           </Button>
         </div>
       )}
 
 
-      {/* ── Divider ── */}
-      <div className="mx-3 mt-3 mb-1 shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="flex-1 h-px bg-border" />
-          <span className="text-[9px] font-display uppercase tracking-wider text-muted-foreground">
-            Your Territories ({ownedParcels.length})
-          </span>
-          <div className="flex-1 h-px bg-border" />
-        </div>
-      </div>
-
       {/* ── Search ── */}
-      {ownedParcels.length > 0 && (
-        <div className="mx-3 mb-2 shrink-0">
+      {ownedParcels.length > 4 && (
+        <div className="mx-3 mt-3 shrink-0">
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
             <Input
-              placeholder="Search by plot ID…"
+              placeholder="Find a plot by number"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-8 h-8 text-xs font-mono"
@@ -423,7 +387,7 @@ export function CommandCenterPanel({
       )}
 
       {/* ── Plot list ── */}
-      <ScrollArea className="flex-1 px-3 pb-2">
+      <ScrollArea className="flex-1 px-3 pb-2 pt-3">
         <div className="space-y-1.5">
           {!player ? (
             <div className="text-center py-8 text-muted-foreground">
@@ -441,7 +405,7 @@ export function CommandCenterPanel({
               <p className="text-xs font-display uppercase tracking-wide">
                 No Territories Yet
               </p>
-              <p className="text-[10px] mt-1">Tap a hex tile to purchase land</p>
+              <p className="text-xs mt-1">Your first one is free. Press &ldquo;Start here&rdquo; below the map.</p>
             </div>
           ) : (
             filteredParcels.map((p) => (

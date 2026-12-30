@@ -5,13 +5,14 @@
  * FACTION, align, and drop into the game. Optionally — purely if you want — leave
  * a wallet address and/or email to join the early-access waitlist "by playing":
  * no committed actions, but the more you come back the higher your engagement
- * tier, which converts to rewards in the real game later (that payout is a
- * separate, gated on-chain unit — this gate never moves funds).
+ * tier, which is only a record: nothing is promised for it, and
+ * this gate never moves funds.
  *
  * Mounted as a page-level overlay above <GameLayout>, so it never touches the
  * globe/combat canvas. Shows once (remembered in localStorage); pick a faction to
  * dismiss it.
  */
+import { ALPHA_MODE } from "@/lib/devSession";
 import { useNetworkName } from "@/hooks/useNetworkName";
 import { useEffect, useState } from "react";
 import { setFirstEntryOverlay } from "@/lib/firstEntry";
@@ -25,7 +26,7 @@ import { goToGame } from "@/lib/gameUrl";
 import { validateWaitlistSignup, type PlayerFactionId } from "@shared/waitlist";
 import { missionBriefing } from "@shared/battleObjective";
 import { Starfield } from "@/pages/landing-shared";
-import { startAmbientHum, stopAmbientHum, playHoverBeep } from "@/lib/factionGateSound";
+import { cue, hear } from "@/audio/director";
 
 /** Small glowing tick mark in each corner of the HUD frame — pure decoration. */
 function CornerTick({ corner }: { corner: "tl" | "tr" | "bl" | "br" }) {
@@ -76,16 +77,10 @@ export function FactionSelectGate() {
     return () => { cancelled = true; };
   }, []);
 
-  // Ambient hum starts on the first user gesture (browsers gate audio until
-  // then) and fades out when the gate is dismissed/unmounted.
+  // The main theme plays here from the player's first click on.
   useEffect(() => {
-    if (!visible) return;
-    const start = () => startAmbientHum();
-    window.addEventListener("pointerdown", start, { once: true });
-    return () => {
-      window.removeEventListener("pointerdown", start);
-      stopAmbientHum();
-    };
+    hear({ choosing: visible });
+    return () => hear({ choosing: false });
   }, [visible]);
 
   // While the picker is up, the Commander ceremony (a modal dialog that would block these cards) waits.
@@ -205,29 +200,29 @@ export function FactionSelectGate() {
       <CornerTick corner="tr" />
       <CornerTick corner="bl" />
       <CornerTick corner="br" />
-      <div style={{ position: "fixed", top: 18, left: 34, display: "flex", alignItems: "center", gap: 8, fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "0.15em", color: "rgba(150,220,255,0.75)" }}>
+      <div style={{ position: "fixed", top: 18, left: 34, display: "flex", alignItems: "center", gap: 8, fontFamily: "var(--font-mono)", fontSize: 12, letterSpacing: "0.15em", color: "rgba(150,220,255,0.75)" }}>
         <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#34d399", boxShadow: "0 0 6px #34d399", display: "inline-block" }} />
         SYSTEM ONLINE
       </div>
-      <div style={{ position: "fixed", top: 18, right: 34, textAlign: "right", fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "0.12em", color: "rgba(150,180,255,0.55)", lineHeight: 1.6 }}>
+      <div style={{ position: "fixed", top: 18, right: 34, textAlign: "right", fontFamily: "var(--font-mono)", fontSize: 12, letterSpacing: "0.12em", color: "rgba(150,180,255,0.55)", lineHeight: 1.6 }}>
         <div>SECTOR: 7X-19</div>
         <div>FRONTIER · {network.toUpperCase()}</div>
       </div>
-      <div style={{ position: "fixed", bottom: 16, right: 34, fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "0.1em", color: "rgba(120,170,255,0.4)" }}>
+      <div style={{ position: "fixed", bottom: 16, right: 34, fontFamily: "var(--font-mono)", fontSize: 12, letterSpacing: "0.1em", color: "rgba(120,170,255,0.4)" }}>
         LINK STABLE
       </div>
 
       <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 26, padding: "48px 20px" }}>
         <div style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 10, letterSpacing: "0.35em", color: "rgba(120,170,255,0.65)", textTransform: "uppercase", marginBottom: 12, fontFamily: "var(--font-mono)" }}>
+          <div style={{ fontSize: 12, letterSpacing: "0.35em", color: "rgba(120,170,255,0.65)", textTransform: "uppercase", marginBottom: 12, fontFamily: "var(--font-mono)" }}>
             Frontier — Choose your allegiance
           </div>
           <h1 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(30px,5.5vw,46px)", fontWeight: 700, margin: 0, color: "#fff", letterSpacing: "0.01em" }}>
             Pick Your Faction
           </h1>
           <div style={{ width: 64, height: 2, background: "linear-gradient(90deg, transparent, #4fc3f7, transparent)", margin: "14px auto" }} />
-          <p style={{ fontSize: 13, color: "rgba(170,200,255,0.7)", marginTop: 6 }}>
-            Align with one of the four powers and drop into the live frontier.
+          <p style={{ fontSize: 14, color: "rgba(200,218,255,0.9)", marginTop: 6 }}>
+            Whose colours do you fly? Each has a rival. It gives no bonus or penalty, and you can change sides later.
           </p>
         </div>
 
@@ -248,16 +243,16 @@ export function FactionSelectGate() {
           }
         `}</style>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 22, justifyContent: "center", maxWidth: 1240 }}>
-          {PLAYER_FACTIONS.map((f, i) => {
+          {PLAYER_FACTIONS.map((f) => {
             const active = selected === f.id;
             return (
               <button
                 key={f.id}
                 className="faction-card"
-                onClick={() => setSelected(f.id)}
-                onMouseEnter={() => playHoverBeep(950 + i * 140)}
+                aria-pressed={active}
+                onClick={() => { setSelected(f.id); cue("select"); }}
                 style={{
-                  position: "relative", width: 260, textAlign: "left", cursor: "pointer",
+                  position: "relative", width: 260, textAlign: "left", display: "flex", flexDirection: "column", alignItems: "flex-start", cursor: "pointer",
                   background: active
                     ? `linear-gradient(160deg, ${f.color}30 0%, rgba(8,12,32,0.88) 70%)`
                     : `linear-gradient(160deg, ${f.color}18 0%, rgba(8,12,32,0.8) 70%)`,
@@ -276,14 +271,14 @@ export function FactionSelectGate() {
                   style={{ width: 56, height: 56, marginBottom: 14, filter: `drop-shadow(0 0 10px ${f.color})` }}
                 />
                 <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 700, color: f.color, letterSpacing: "0.03em", textShadow: `0 0 18px ${f.color}90` }}>{f.name}</div>
-                <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.14em", color: "rgba(150,180,255,0.6)", margin: "4px 0 14px" }}>
+                <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: "0.14em", color: "rgba(150,180,255,0.6)", margin: "4px 0 14px" }}>
                   {f.behavior}
                 </div>
                 <div style={{ width: "100%", height: 1, background: `linear-gradient(90deg, ${f.color}90, transparent)`, marginBottom: 12 }} />
                 <div style={{ fontSize: 13, color: "rgba(200,220,255,0.85)", lineHeight: 1.55 }}>“{f.tagline}” {f.blurb}</div>
                 {/* Bottom tick pattern + accent bar, matching the faction's color. */}
-                <div style={{ marginTop: 18, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: 9, letterSpacing: "0.2em", color: `${f.color}88`, fontFamily: "var(--font-mono)" }}>×××</span>
+                <div style={{ marginTop: "auto", paddingTop: 18, width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span style={{ fontSize: 12, letterSpacing: "0.2em", color: `${f.color}88`, fontFamily: "var(--font-mono)" }}>×××</span>
                   <span style={{ width: 32, height: 3, borderRadius: 2, background: f.color, opacity: active ? 1 : 0.55, boxShadow: `0 0 8px ${f.color}` }} />
                 </div>
               </button>
@@ -301,7 +296,7 @@ export function FactionSelectGate() {
               background: "rgba(255,90,90,0.08)", border: "1px solid rgba(255,120,120,0.35)",
               borderRadius: 10,
             }}>
-              <div style={{ fontSize: 10, letterSpacing: "0.18em", textTransform: "uppercase", color: "rgba(255,150,150,0.8)", marginBottom: 4, fontFamily: "var(--font-mono)" }}>
+              <div style={{ fontSize: 12, letterSpacing: "0.18em", textTransform: "uppercase", color: "rgba(255,150,150,0.8)", marginBottom: 4, fontFamily: "var(--font-mono)" }}>
                 ⚔ Rivalry · {b.headline}
               </div>
               <div style={{ fontSize: 12, color: "rgba(220,225,255,0.85)" }}>{b.objective}</div>
@@ -309,10 +304,11 @@ export function FactionSelectGate() {
           );
         })()}
 
-        {/* Optional waitlist */}
+        {/* Optional waitlist. A local game has nobody to write to, so it does not ask. */}
+        {ALPHA_MODE || network.toLowerCase() === "localnet" ? note && <div role="status" style={{ fontSize: 13, color: "rgba(255,210,120,0.9)" }}>{note}</div> : (
         <div style={{ width: "100%", maxWidth: 480, textAlign: "center" }}>
-          <div style={{ fontSize: 11, color: "rgba(150,180,255,0.6)", marginBottom: 10 }}>
-            ⓘ Optional — join early access by playing. The more you commit, the more you’re rewarded in the real game.
+          <div style={{ fontSize: 12, color: "rgba(180,200,255,0.8)", marginBottom: 10 }}>
+            Optional: leave a contact for early-access news. You can play without it.
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
             <div style={{ ...inputWrapStyle }}>
@@ -332,8 +328,9 @@ export function FactionSelectGate() {
               />
             </div>
           </div>
-          {note && <div style={{ fontSize: 11, color: "rgba(255,210,120,0.9)", marginTop: 8 }}>{note}</div>}
+          {note && <div style={{ fontSize: 12, color: "rgba(255,210,120,0.9)", marginTop: 8 }}>{note}</div>}
         </div>
+        )}
 
         <button
           onClick={enter}

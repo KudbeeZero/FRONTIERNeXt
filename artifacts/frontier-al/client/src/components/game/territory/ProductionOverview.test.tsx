@@ -17,15 +17,15 @@ const render = (territories: TerritoryView[]) =>
   renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ProductionOverview, { playerId: "p", territories, activeParcelId: "a" })));
 
 describe("ProductionOverview", () => {
-  it("shows empire per-hour totals, waiting stock, each base's status and rare progress", () => {
+  it("shows empire totals per minute, waiting stock, each base's status and rare progress", () => {
     const html = render([base("a", 8, { stock: { iron: 120 }, reward: 1.5 }), base("b", 9, { stock: { iron: 300, crystal: 300, fuel: 300 }, eff: 0.5 })]);
     expect(html).toContain('data-testid="production-overview"');
-    expect(html).toContain("3,600"); // 30/min x 60 x 2 bases of iron per hour
+    expect(html).toContain("+60.0"); // 30 a minute from each of 2 bases
     expect(html).toContain("420 waiting");
     expect(html).toContain("Producing");
     expect(html).toContain("Storage full");
     expect(html).toContain("a store is full");
-    expect(html).toContain("Rare drops 1.5/6 rolls banked");
+    expect(html).toContain("Rare finds: 1 of 6 chances saved");
     expect(html).toContain("Collect all (2 bases)");
   });
 
@@ -35,7 +35,7 @@ describe("ProductionOverview", () => {
     expect(html).toContain("Build a Mine");
     expect(html).toContain("Nothing to collect yet");
     expect(html).toMatch(/data-testid="button-collect-all-bases"[^>]*disabled|disabled[^>]*data-testid="button-collect-all-bases"/);
-    expect(html).not.toContain("Rare drops");
+    expect(html).not.toContain("Rare finds");
   });
 
   it("renders nothing without bases", () => {
@@ -58,7 +58,7 @@ describe("ProductionOverview partial and capped states", () => {
     const html = render([base("a", 4, { stock: { iron: 300 }, reward: 6 })]);
     expect(html).toContain("Partly full");
     expect(html).toContain("Iron storage is full");
-    expect(html).toContain("bank full: collect to roll them");
+    expect(html).toContain("full: collect to use them");
     expect(html).not.toContain("full in full");
   });
 });

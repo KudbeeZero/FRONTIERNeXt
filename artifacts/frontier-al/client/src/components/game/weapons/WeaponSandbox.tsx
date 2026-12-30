@@ -157,7 +157,7 @@ export default function WeaponSandbox() {
             )}
           </div>
         )}
-        <div style={{ marginTop: 10, fontSize: 11, opacity: 0.5 }}>drag to orbit · scroll to zoom</div>
+        <div style={{ marginTop: 10, fontSize: 12, opacity: 0.5 }}>drag to orbit · scroll to zoom</div>
       </div>
     </div>
   );
@@ -168,7 +168,7 @@ const panelStyle: React.CSSProperties = {
   background: "rgba(8,12,24,0.82)", border: "1px solid rgba(120,160,255,0.25)",
   borderRadius: 12, color: "#dce6ff", fontFamily: "ui-sans-serif, system-ui", backdropFilter: "blur(6px)",
 };
-const labelStyle: React.CSSProperties = { display: "block", fontSize: 11, opacity: 0.6, margin: "8px 0 3px" };
+const labelStyle: React.CSSProperties = { display: "block", fontSize: 12, opacity: 0.6, margin: "8px 0 3px" };
 const selectStyle: React.CSSProperties = {
   width: "100%", padding: "6px 8px", borderRadius: 8, background: "#0d1530",
   color: "#dce6ff", border: "1px solid rgba(120,160,255,0.25)", fontSize: 12,

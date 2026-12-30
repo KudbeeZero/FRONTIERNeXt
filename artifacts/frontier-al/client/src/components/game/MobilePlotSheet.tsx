@@ -1,11 +1,12 @@
 /**
  * MobilePlotSheet — mobile-only bottom sheet for selected plot actions.
  *
- * Appears ABOVE the BottomNav (fixed at bottom-16 = 64px offset).
+ * Appears above the bottom menu (--nav-h).
  * Contains plot details, ownership state, pricing, and the primary claim CTA.
  * Designed as a reusable Plot Action Surface for future commander/battle actions.
  */
 
+import { ALPHA_MODE } from "@/lib/devSession";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, MapPin, Shield, Zap, Flame, Gem, Droplets, Snowflake, Trees, Mountain } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -92,7 +93,7 @@ export function MobilePlotSheet({
 
   const showClaimCta = isUnclaimed && player && isWalletConnected;
   const claimPrice = parcel.purchasePriceAlgo;
-  const priceLabel = claimPrice !== null ? `${claimPrice} ALGO` : "—";
+  const priceLabel = ALPHA_MODE ? "Free" : claimPrice !== null ? `${claimPrice} ALGO` : "—";
 
   // Ownership badge
   let ownershipBadge: { label: string; className: string };
@@ -118,15 +119,14 @@ export function MobilePlotSheet({
             onClick={onClose}
           />
 
-          {/* Sheet — sits above BottomNav (bottom-16 = 64px) */}
+          {/* Sheet — sits above the bottom menu */}
           <motion.div
             key="sheet"
             className={cn(
-              "md:hidden fixed left-0 right-0 bottom-16",
+              "md:hidden fixed left-0 right-0 bottom-[var(--nav-h)]",
               ZClass.plotSheet,
               "flex flex-col max-h-[60vh]",
-              "pb-[env(safe-area-inset-bottom,0px)]",
-              "bg-card border-t border-border rounded-t-2xl shadow-2xl",
+                            "bg-card border-t border-border rounded-t-2xl shadow-2xl",
               "overflow-hidden"
             )}
             initial={{ y: "100%" }}
@@ -206,7 +206,7 @@ export function MobilePlotSheet({
               {/* Defence indicator */}
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Shield className="w-3.5 h-3.5" />
-                <span>Defense Level {parcel.defenseLevel}</span>
+                <span>Defence Level {parcel.defenseLevel}</span>
               </div>
 
               {/* Pricing section — for unclaimed plots */}

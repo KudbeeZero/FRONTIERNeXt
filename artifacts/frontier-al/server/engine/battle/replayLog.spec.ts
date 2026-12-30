@@ -92,7 +92,7 @@ describe("buildReplayLog", () => {
 
   it("appends a repelled line on defender win (no spoils)", () => {
     const last = buildReplayLog(baseInput({ attackerWins: false })).at(-1)!;
-    expect(last.message).toBe("Defense held at plot #1234 — Vanguard's attack was repelled.");
+    expect(last.message).toBe("Defence held at plot #1234 — Vanguard's attack was repelled.");
   });
 
   it("never leaks UUIDs or wallet addresses in any message", () => {

@@ -1,3 +1,4 @@
+import { useInPlace } from "./destination/inPlace";
 import { Trophy, User, Bot, Shield, Pickaxe, Swords } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -40,10 +41,8 @@ function LeaderboardRow({ entry, rank, isSelf }: { entry: LeaderboardEntry; rank
           </span>
           {isSelf && <Badge variant="outline" className="text-[9px] text-primary border-primary/30">YOU</Badge>}
         </div>
-        <span className="text-[10px] text-muted-foreground font-mono">{truncAddr}</span>
-      </div>
-
-      <div className="flex items-center gap-3 shrink-0">
+        <span className="text-[10px] text-muted-foreground font-mono">{entry.isAI ? "AI faction" : truncAddr}</span>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
         <div className="text-center">
           <div className="flex items-center gap-1">
             <Shield className="w-3 h-3 text-primary" />
@@ -63,14 +62,37 @@ function LeaderboardRow({ entry, rank, isSelf }: { entry: LeaderboardEntry; rank
             <Swords className="w-3 h-3 text-destructive" />
             <span className="font-mono text-xs">{entry.attacksWon}/{entry.attacksWon + entry.attacksLost}</span>
           </div>
-          <span className="text-[9px] text-muted-foreground">W/L</span>
+          <span className="text-[9px] text-muted-foreground">Won/Fought</span>
+        </div>
         </div>
       </div>
     </div>
   );
 }
 
+/** The same standings as a table, where there is room for one. */
+function LeaderboardTable({ entries, currentPlayerId }: Pick<LeaderboardPanelProps, "entries" | "currentPlayerId">) {
+  return (
+    <table className="mx-auto w-full max-w-5xl text-left text-sm">
+      <thead className="text-xs text-white/70"><tr>{["Place", "Player", "Land", "Iron mined", "Battles won"].map((h, i) => <th key={h} scope="col" className={cn("px-4 py-3 font-medium max-sm:px-2", i > 1 && "text-right", i === 3 && "max-sm:hidden")}>{h}</th>)}</tr></thead>
+      <tbody>
+        {entries.map((e, i) => (
+          <tr key={e.playerId} data-testid={`leaderboard-row-${e.playerId}`} className={cn("border-t border-white/10", e.playerId === currentPlayerId && "bg-[color:var(--dest)]/15")}>
+            <td className={cn("px-4 py-3 font-display text-lg font-bold tabular-nums max-sm:px-2", i === 0 ? "text-amber-200" : i < 3 ? "text-white" : "text-white/65")}>{i + 1}</td>
+            <th scope="row" className="px-4 py-3 font-semibold max-sm:px-2"><span data-testid={`text-player-name-${e.playerId}`}>{e.name}</span>{e.playerId === currentPlayerId && <span className="ml-2 rounded bg-[color:var(--dest)] px-1.5 py-0.5 text-xs text-slate-950">You</span>}{e.isAI && <span className="ml-2 text-xs font-normal text-white/65">AI faction</span>}</th>
+            <td className="px-4 py-3 text-right tabular-nums max-sm:px-2">{e.territories.toLocaleString()}</td>
+            <td className="px-4 py-3 text-right tabular-nums max-sm:hidden">{Math.floor(e.totalIronMined).toLocaleString()}</td>
+            <td className="px-4 py-3 text-right tabular-nums max-sm:px-2">{e.attacksWon} of {e.attacksWon + e.attacksLost}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function LeaderboardPanel({ entries, currentPlayerId, className }: LeaderboardPanelProps) {
+  const inPlace = useInPlace();
+  if (inPlace) return <div className="flex-1 overflow-y-auto p-3 text-white lg:p-5" data-testid="leaderboard-panel"><LeaderboardTable entries={entries} currentPlayerId={currentPlayerId} /><div className="mx-auto max-w-5xl"><TopCommandersLeaderboard /></div></div>;
   return (
     <div className={cn("flex flex-col h-full", className)} data-testid="leaderboard-panel">
       <div className="p-4 border-b border-border flex items-center gap-2">

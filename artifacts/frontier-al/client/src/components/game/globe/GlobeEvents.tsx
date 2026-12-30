@@ -6,6 +6,8 @@
  *   SatelliteOrbitLayer — player-deployed satellites orbiting the globe
  */
 
+import { useInspect } from "@/lib/globe/inspect";
+import { plotLookup } from "@/lib/plotIndex";
 import * as THREE from "three";
 import { useRef, useMemo, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -107,11 +109,7 @@ function SingleArc({ arc }: { arc: ArcData }) {
 }
 
 export function BattleArcs({ battles, parcels, players, currentPlayerId }: BattleArcsProps) {
-  const parcelLatLng = useMemo(() => {
-    const m = new Map<string, { lat: number; lng: number }>();
-    parcels.forEach(p => m.set(p.id, { lat: p.lat, lng: p.lng }));
-    return m;
-  }, [parcels]);
+  const parcelLatLng = plotLookup(parcels).byId;
 
   const playerFirstParcel = useMemo(() => {
     const m = new Map<string, string>();
@@ -299,10 +297,13 @@ function CosmeticStreak({ event }: { event: OrbitalEvent }) {
 }
 
 export function OrbitalZoneLayer({ events }: { events: OrbitalEvent[] }) {
+  const visiting = !!useInspect();
   const now = Date.now();
   const impactEvents   = events.filter(e => !e.cosmetic && e.startAt <= now && e.endAt > now);
   const cosmeticEvents = events.filter(e =>  e.cosmetic && e.startAt <= now && e.endAt > now);
 
+  // A sign on the map, as wide as a settlement: it has no place on the ground one is standing on.
+  if (visiting) return null;
   if (impactEvents.length === 0 && cosmeticEvents.length === 0) return null;
   return (
     <>

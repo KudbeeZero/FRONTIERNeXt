@@ -1,7 +1,7 @@
 import { resolveApiUrl } from "@/lib/queryClient";
 import { ZClass } from "@/lib/uiLayers";
 import { useEffect, useRef, useState } from "react";
-import { Radio, X, Volume2, VolumeX, ChevronDown } from "lucide-react";
+import { Radio, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -9,8 +9,7 @@ import { cn } from "@/lib/utils";
  *
  * A purchasable facility (`comm_terminal`) that lets its owner hear the world's
  * ambient transmissions — eerie "lost souls" whispers only they receive. Polls
- * GET /api/comm-terminal/whispers; self-hides for non-owners. Voice is optional
- * (plays an ElevenLabs clip if the server returned one; text-only otherwise).
+ * GET /api/comm-terminal/whispers; self-hides for non-owners. Text only.
  *
  * NOTE: not visually verified in a browser in this environment — typecheck +
  * build + an SSR smoke test back it; the deterministic logic lives server-side.
@@ -22,12 +21,10 @@ interface WhisperWire {
   id: string;
   text: string;
   intensity: Intensity;
-  audioUrl: string | null;
 }
 interface CommResponse {
   unlocked: boolean;
   level: number;
-  voiceConfigured: boolean;
   whisper: WhisperWire | null;
 }
 
@@ -61,16 +58,11 @@ function SignalEntity({ intensity }: { intensity: Intensity }) {
 export function CommTerminal({ playerId }: { playerId?: string | null }) {
   const [unlocked, setUnlocked] = useState(false);
   const [level, setLevel] = useState(0);
-  const [voiceConfigured, setVoiceConfigured] = useState(false);
   const [log, setLog] = useState<Array<{ id: string; text: string; intensity: Intensity }>>([]);
   const [open, setOpen] = useState(true);
-  const [muted, setMuted] = useState(false);
 
   const seenRef = useRef<Set<string>>(new Set());
   const lastIdRef = useRef("");
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const mutedRef = useRef(muted);
-  mutedRef.current = muted;
 
   useEffect(() => {
     if (!playerId) return;
@@ -78,8 +70,7 @@ export function CommTerminal({ playerId }: { playerId?: string | null }) {
 
     const poll = async () => {
       try {
-        // Pass the last whisper id so the server only sends (and synthesizes) a new
-        // one when the window actually flips — no redundant audio/credits per poll.
+        // Pass the last whisper id so the server only sends a new one.
         const since = seenRef.current.size ? `&since=${encodeURIComponent(lastIdRef.current)}` : "";
         const r = await fetch(resolveApiUrl(`/api/comm-terminal/whispers?playerId=${encodeURIComponent(playerId)}${since}`));
         if (!r.ok || cancelled) return;
@@ -87,16 +78,11 @@ export function CommTerminal({ playerId }: { playerId?: string | null }) {
         if (cancelled) return;
         setUnlocked(data.unlocked);
         setLevel(data.level);
-        setVoiceConfigured(data.voiceConfigured);
         const w = data.whisper;
         if (data.unlocked && w && !seenRef.current.has(w.id)) {
           seenRef.current.add(w.id);
           lastIdRef.current = w.id;
           setLog((prev) => [{ id: w.id, text: w.text, intensity: w.intensity }, ...prev].slice(0, 12));
-          if (w.audioUrl && !mutedRef.current && audioRef.current) {
-            audioRef.current.src = w.audioUrl;
-            audioRef.current.play().catch(() => {/* autoplay may be blocked */});
-          }
         }
       } catch {
         /* best-effort */
@@ -122,7 +108,6 @@ export function CommTerminal({ playerId }: { playerId?: string | null }) {
       data-testid="comm-terminal"
       className={`fixed bottom-20 left-3 ${ZClass.toast} w-[270px] max-w-[80vw] select-none font-mono`}
     >
-      <audio ref={audioRef} className="hidden" />
       <div className="rounded-lg border border-cyan-400/20 bg-black/80 backdrop-blur-md shadow-[0_0_24px_rgba(0,0,0,0.6)] overflow-hidden">
         {/* Header */}
         <button
@@ -146,13 +131,6 @@ export function CommTerminal({ playerId }: { playerId?: string | null }) {
                   reception: {INTENSITY_STYLE[intensity].label}
                 </p>
               </div>
-              <button
-                onClick={() => setMuted((m) => !m)}
-                title={voiceConfigured ? (muted ? "Unmute" : "Mute") : "Voice not configured"}
-                className="ml-auto text-cyan-300/50 hover:text-cyan-200 transition-colors"
-              >
-                {muted || !voiceConfigured ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
             </div>
 
             {/* Whisper feed */}

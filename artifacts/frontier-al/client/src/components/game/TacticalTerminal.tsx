@@ -4,6 +4,7 @@
  * player presses one. The plot scan readout is the same component the plot card
  * shows.
  */
+import { cue } from "@/audio/director";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Keyboard, Maximize2, Minimize2, Send, Volume2, VolumeX, X } from "lucide-react";
@@ -36,22 +37,7 @@ const QUICK = [
 /** Messages that have already been typed out (or were there on opening). */
 const seen = new Set<string>();
 
-function blip(): void {
-  try {
-    const ctx = new AudioContext();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.04, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.12);
-    osc.onended = () => void ctx.close();
-  } catch {
-    /* no audio available */
-  }
-}
+const blip = (): void => cue("select", { level: 0.5 });
 
 function useTyped(text: string, animate: boolean): string {
   const [count, setCount] = useState(animate ? 0 : text.length);
@@ -194,7 +180,7 @@ export function TacticalTerminal({ playerId, parcelId, plotId, ownerId, onAction
   return createPortal(
     <section
       className={cn(
-        "fixed inset-x-0 bottom-16 top-14 z-[58] flex flex-col border-t bg-[#05080f]/95 font-mono text-[11px] leading-relaxed backdrop-blur-md md:inset-x-auto md:bottom-4 md:left-4 md:top-16 md:rounded-2xl md:border md:shadow-2xl",
+        "fixed inset-x-0 bottom-[var(--nav-h)] top-[var(--top-h)] z-[58] flex flex-col border-t bg-[#05080f]/95 font-mono text-[11px] leading-relaxed backdrop-blur-md md:inset-x-auto md:bottom-4 md:left-4 md:top-16 md:rounded-2xl md:border md:shadow-2xl",
         wide ? "md:w-[44rem] md:max-w-[calc(100vw-2rem)]" : "md:w-[26rem]",
       )}
       style={{ borderColor: `${accent}55`, boxShadow: `inset 0 0 40px ${accent}0d` }}

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { isMissingPart } from "@/lib/missingPart";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -51,6 +52,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!this.state.hasError) return this.props.children;
     if (this.props.fallback !== undefined) return this.props.fallback;
     const noWebGL = isWebGLUnavailable(this.state.message);
+    const missing = isMissingPart(this.state.message);
 
     return (
       <div
@@ -70,7 +72,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         }}
       >
         <div style={{ fontSize: 15, letterSpacing: "0.08em" }}>
-          {noWebGL ? "Your browser cannot show the 3D map" : "Something went wrong"}
+          {noWebGL ? "Your browser cannot show the 3D map" : missing ? "This page could not be loaded" : "Something went wrong"}
         </div>
         {noWebGL && (
           <div style={{ maxWidth: 480, fontSize: 13, lineHeight: 1.7, color: "rgba(255,255,255,0.8)" }}>
@@ -79,7 +81,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             If it is already on, update your graphics driver or try another browser.
           </div>
         )}
-        {this.state.message && (
+        {missing && (
+          <div style={{ maxWidth: 480, fontSize: 13, lineHeight: 1.7, color: "rgba(255,255,255,0.8)" }}>
+            The connection dropped, or the game is being updated. Nothing in your game has changed. Wait a moment, then reload.
+          </div>
+        )}
+        {this.state.message && !missing && (
           <div
             style={{
               maxWidth: 480,

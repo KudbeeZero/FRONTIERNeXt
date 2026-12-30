@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GLOBE_RADIUS as R } from "./globeConstants";
-import { detailAt, rotateSpeedAt, terrainDetailAt } from "./lod";
+import { detailAt, regionDetailAt, rotateSpeedAt, terrainDetailAt } from "./lod";
 
 describe("level of detail", () => {
   it("clears unclaimed markers and clouds where they would be in the way", () => {
@@ -33,5 +33,15 @@ describe("level of detail", () => {
   it("keeps terrain detail at the closest camera stop and fades it out in orbit", () => {
     expect(terrainDetailAt(1.2)).toBe(1);
     expect(terrainDetailAt(3)).toBe(0);
+  });
+});
+
+describe("region detail", () => {
+  it("is full at Region height, gone from orbit and hands over to the settlement ground", () => {
+    expect(regionDetailAt(1.42)).toBe(1);
+    expect(regionDetailAt(1.6)).toBeGreaterThan(0.5);
+    expect(regionDetailAt(2.2)).toBe(0);
+    expect(regionDetailAt(3.2)).toBe(0);
+    expect(regionDetailAt(1.078)).toBe(0);
   });
 });

@@ -1,4 +1,5 @@
 import "@/lib/polyfills";
+import { watchForLostPictures } from "./lib/missingPart";
 
 declare global {
   interface Window {
@@ -9,15 +10,18 @@ declare global {
 
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { startUiScale } from "@/lib/uiScale";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./fonts.css";
 import "./index.css";
-import "./components/game/hud/hud.css";
+
+startUiScale();
 
 // Root-level boundary: without this, ANY render-phase crash anywhere in the
 // tree (including wallet-connector init, which now happens during render —
 // see createWalletManager's doc comment) unmounts the whole app to a blank
 // white screen with no recovery path, invisible on a phone with no DevTools.
+watchForLostPictures();
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>
     <App />

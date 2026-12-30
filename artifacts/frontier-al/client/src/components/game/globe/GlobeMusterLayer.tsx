@@ -15,6 +15,7 @@
  * neutral for human players, same as the resolution cinematic). (R3F —
  * typecheck/build-verified, not browser-verified in CI, like the other layers.)
  */
+import { plotLookup } from "@/lib/plotIndex";
 import * as THREE from "three";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -105,11 +106,7 @@ interface GlobeMusterLayerProps {
 export function GlobeMusterLayer({ battles, parcels, players }: GlobeMusterLayerProps) {
   const play = shouldPlayBattleCinematics(useVisualPrefs().battleCinematics, usePrefersReducedMotion());
 
-  const parcelLatLng = useMemo(() => {
-    const m = new Map<string, { lat: number; lng: number }>();
-    for (const p of parcels) m.set(p.id, { lat: p.lat, lng: p.lng });
-    return m;
-  }, [parcels]);
+  const parcelLatLng = plotLookup(parcels).byId;
 
   const playerFirstParcel = useMemo(() => {
     const m = new Map<string, string>();

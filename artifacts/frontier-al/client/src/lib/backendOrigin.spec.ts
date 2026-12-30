@@ -8,10 +8,11 @@ import {
 const SAME_ORIGIN_WS = "wss://example.test";
 
 describe("hostServesBackend", () => {
-  it("is true for localhost, 127.0.0.1 and *.fly.dev", () => {
+  it("is true for localhost, 127.0.0.1, *.fly.dev and Railway service domains", () => {
     expect(hostServesBackend("localhost")).toBe(true);
     expect(hostServesBackend("127.0.0.1")).toBe(true);
     expect(hostServesBackend("frontiernext.fly.dev")).toBe(true);
+    expect(hostServesBackend("frontier-game-preview.up.railway.app")).toBe(true);
   });
 
   it("is false for the branded domain and Pages previews", () => {
@@ -37,9 +38,10 @@ describe("resolveBackendOrigin", () => {
     );
   });
 
-  it("stays same-origin (empty) on localhost and fly.dev", () => {
+  it("stays same-origin (empty) on localhost, fly.dev and Railway", () => {
     expect(resolveBackendOrigin(undefined, "localhost")).toBe("");
     expect(resolveBackendOrigin(undefined, "frontiernext.fly.dev")).toBe("");
+    expect(resolveBackendOrigin(undefined, "frontier-game-preview.up.railway.app")).toBe("");
     expect(resolveBackendOrigin(undefined, undefined)).toBe("");
   });
 });
@@ -62,5 +64,8 @@ describe("resolveBackendWsBase", () => {
       SAME_ORIGIN_WS,
     );
     expect(resolveBackendWsBase(undefined, "localhost", SAME_ORIGIN_WS)).toBe(SAME_ORIGIN_WS);
+    expect(
+      resolveBackendWsBase(undefined, "frontier-game-preview.up.railway.app", SAME_ORIGIN_WS),
+    ).toBe(SAME_ORIGIN_WS);
   });
 });

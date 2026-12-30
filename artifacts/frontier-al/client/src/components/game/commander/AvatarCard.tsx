@@ -95,7 +95,7 @@ export function AvatarCard({ cmd, isActive, onDeploy, onClaim, isClaiming, walle
               <div className="text-xs font-mono font-bold text-red-300 leading-none">+{cmd.attackBonus}</div>
             </div>
             <div className="rounded bg-blue-500/10 border border-blue-500/25 px-1.5 py-1 text-center">
-              <div className="text-[7px] uppercase tracking-wide text-white/40">Defense</div>
+              <div className="text-[7px] uppercase tracking-wide text-white/40">Defence</div>
               <div className="text-xs font-mono font-bold text-blue-300 leading-none">+{cmd.defenseBonus}</div>
             </div>
           </div>

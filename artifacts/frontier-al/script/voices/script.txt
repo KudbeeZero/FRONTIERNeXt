@@ -1,0 +1,287 @@
+# The spoken words of FRONTIER. One line each: id | character | priority | words
+# Priority: 1 warning, 2 dialogue and onboarding, 3 battle result, 4 campaign, 5 construction and settlement, 6 remark.
+# Every line must be true whenever the game can say it. No names, numbers, rewards or threats the game cannot confirm.
+
+## Opening
+intro.welcome.001 | narrator | 2 | Beyond the familiar stars lies a world waiting to be shaped.
+intro.planet-reveal.001 | narrator | 2 | Every decision carries a consequence. Every civilization begins with a single commander.
+intro.title.001 | narrator | 2 | This is the frontier.
+intro.world.001 | narrator | 2 | A living planet. Rival powers. And land that no one has claimed.
+intro.mission.001 | narrator | 2 | Establish your territory. Command your forces. Shape what comes next.
+intro.persist.001 | narrator | 2 | This world does not stop when you leave it.
+intro.factions.001 | narrator | 2 | Four powers are already here. None of them was waiting for you.
+intro.begin.001 | narrator | 2 | The planet is turning. Take your place on it.
+
+## Commander creation
+commander.call.001 | tactical-ai | 2 | Incoming transmission from Frontier Command.
+commander.need.001 | tactical-ai | 2 | A new civilization has landed. Every civilization needs a Commander.
+commander.standby.001 | tactical-ai | 2 | One is standing by for you: free, loyal to your account, and built to remember.
+commander.returning.001 | tactical-ai | 2 | Your civilization has grown without a Commander of its own. One has now been assigned to you.
+commander.name.001 | commander-advisor | 2 | Give me a name. It costs nothing, and you can change it later.
+commander.doctrine.001 | commander-advisor | 2 | Now choose what I stand for. A doctrine is permanent, so take your time.
+commander.created.001 | commander-advisor | 2 | Reporting for duty. I will remember every campaign from here on.
+commander.first-order.001 | commander-advisor | 2 | Your first order is simple. Find us a place to settle.
+
+## Doctrines
+doctrine.sentinel.intro.001 | sentinel | 2 | I am the Sentinel. I think first about what you already hold.
+doctrine.sentinel.select.001 | sentinel | 2 | Then we build with care, and we lose nothing we can keep.
+doctrine.sentinel.confirm.001 | sentinel | 2 | Sentinel doctrine is in place. Protect the confirmed line.
+doctrine.sentinel.advice.001 | sentinel | 6 | Look at your defences before you look at theirs.
+doctrine.sentinel.campaign.001 | sentinel | 4 | We held, and we grew. That is how it should be done.
+doctrine.phantom.intro.001 | phantom | 2 | I am the Phantom. I study the map before I make a move.
+doctrine.phantom.select.001 | phantom | 2 | Good. We look, we plan, and we stay free to change our minds.
+doctrine.phantom.confirm.001 | phantom | 2 | Phantom doctrine is in place. Verify the signal before committing.
+doctrine.phantom.advice.001 | phantom | 6 | Read the odds first. The War Table does not flatter anyone.
+doctrine.phantom.campaign.001 | phantom | 4 | The picture is clearer now. Let us see how far it reaches.
+doctrine.reaper.intro.001 | reaper | 2 | I am the Reaper. I look for the opening, and I take it.
+doctrine.reaper.select.001 | reaper | 2 | You came here for battles. So did I.
+doctrine.reaper.confirm.001 | reaper | 2 | Reaper doctrine is in place. Commit only to a confirmed opening.
+doctrine.reaper.advice.001 | reaper | 6 | Bold is not careless. Know what you send, and why.
+doctrine.reaper.campaign.001 | reaper | 4 | One chapter behind us. Do not slow down now.
+doctrine.architect.intro.001 | architect | 2 | I am the Architect. I see every plot as a system to improve.
+doctrine.architect.select.001 | architect | 2 | Excellent. Bases, production, and a plan that lasts.
+doctrine.architect.confirm.001 | architect | 2 | Architect doctrine is in place. Secure the systems behind the next move.
+doctrine.architect.advice.001 | architect | 6 | The Headquarters sets the limit for everything else. Raise it in time.
+doctrine.architect.campaign.001 | architect | 4 | A sound foundation. Now we can build something worth defending.
+doctrine.diplomat.intro.001 | diplomat | 2 | I am the Diplomat. I value allies, and I keep our options open.
+doctrine.diplomat.select.001 | diplomat | 2 | A wise choice. There are other people on this planet, after all.
+doctrine.diplomat.confirm.001 | diplomat | 2 | Diplomat doctrine is in place. Preserve options, and align allies.
+doctrine.diplomat.advice.001 | diplomat | 6 | Short of something? Someone out there may have too much of it.
+doctrine.diplomat.campaign.001 | diplomat | 4 | Well done. Others will have to reckon with us now.
+
+## Onboarding
+onboarding.explore.001 | commander-advisor | 2 | Every hex is a plot that someone can own. Turn the planet, and look around.
+onboarding.explore.002 | commander-advisor | 2 | Drag to turn it. Zoom in, and pick a plot to see its terrain and its owner.
+onboarding.explore.done.001 | commander-advisor | 2 | Now you have seen what is at stake.
+onboarding.terrain.001 | science | 2 | Terrain decides what land is good at. Mountains hold the most iron. Deserts, the most fuel.
+onboarding.terrain.002 | science | 2 | Water is richest in crystal, and the plains make the best farmland.
+onboarding.claim.001 | commander-advisor | 2 | Your first plot is free. Choose the one you like.
+onboarding.claim.002 | commander-advisor | 2 | There is no wrong choice here. You can always see the terrain before you claim.
+onboarding.base.001 | commander-advisor | 2 | This is your base. Six buildings, built one at a time.
+onboarding.base.002 | commander-advisor | 2 | What it produces waits in storage until you collect it.
+onboarding.resources.001 | economy | 2 | Five resources, five jobs. Each comes from a building, and pays for others.
+onboarding.resources.iron.001 | economy | 2 | Iron goes into every building you will ever make.
+onboarding.headquarters.001 | commander-advisor | 2 | Start with the Headquarters. Nothing else can be built without it.
+onboarding.headquarters.002 | science | 2 | It gives you your first power, and its level caps every other building.
+onboarding.mine.001 | commander-advisor | 2 | Now build a Mine. We need iron before we need anything else.
+onboarding.collect.001 | commander-advisor | 2 | Your Mine is producing. Bring the goods into your stores.
+onboarding.collect.002 | commander-advisor | 2 | Your base keeps working while you are away. Come back, collect, and build on.
+onboarding.command.001 | commander-advisor | 2 | This is Command. Officers, the Academy and the Armory are all found here.
+onboarding.officers.001 | military | 2 | Officers let you do more at once. They are optional, and you never need one to play.
+onboarding.lessons.001 | science | 2 | Lessons are short and free. Take one whenever you like.
+onboarding.defence.001 | military | 2 | Nobody expects you to fight today. Know where battles happen, that is all.
+onboarding.war-room.001 | military | 2 | The War Room shows who is attacking whom.
+onboarding.attack.001 | military | 2 | When you do attack, you choose the target, and confirm before anything is launched.
+onboarding.market.001 | economy | 2 | Short of something? Here you can swap resources with other players.
+onboarding.market.002 | economy | 2 | An offer is only a trade once another commander accepts it.
+onboarding.ascend.001 | economy | 2 | ASCEND is the game's own token. Your land earns it over time.
+onboarding.land.001 | economy | 2 | More land costs ALGO, and buying it is always your choice.
+onboarding.complete.001 | commander-advisor | 2 | That is all you need to know. The frontier is yours.
+onboarding.complete.002 | commander-advisor | 2 | From here, you decide what we become.
+onboarding.skip.001 | commander-advisor | 2 | Understood. You know where to find me.
+onboarding.resume.001 | commander-advisor | 2 | Let us go on from where we stopped.
+
+## Settlement and construction
+settlement.established.001 | commander-advisor | 5 | Commander, your first settlement is established. From this moment forward, the future of this territory rests in your hands.
+settlement.established.002 | commander-advisor | 5 | New land is ours. Let us make something of it.
+settlement.established.003 | commander-advisor | 5 | The territory is ours. The planet looks a little smaller already.
+settlement.second.001 | commander-advisor | 5 | A second territory. We are no longer just an outpost.
+settlement.open.001 | tactical-ai | 6 | Settlement view.
+construction.started.001 | tactical-ai | 5 | Construction has started.
+construction.started.002 | tactical-ai | 5 | Work is under way.
+construction.upgrade.started.001 | tactical-ai | 5 | Upgrade under way.
+construction.busy.001 | tactical-ai | 5 | This base is already building. One project at a time.
+construction.headquarters.complete | tactical-ai | 5 | Headquarters operational. Your settlement is ready for expansion.
+construction.headquarters.upgraded | tactical-ai | 5 | The Headquarters has grown. Your other buildings can follow.
+construction.mine.complete | tactical-ai | 5 | The Mine is working. Iron and crystal are on their way up.
+construction.mine.upgraded | tactical-ai | 5 | The Mine digs deeper now.
+construction.farm.complete | tactical-ai | 5 | The Farm is planted. Your settlement can feed itself.
+construction.farm.upgraded | tactical-ai | 5 | The Farm has expanded. Expect more food.
+construction.power-plant.complete | tactical-ai | 5 | The Power Plant is running. Power and fuel are available.
+construction.power-plant.upgraded | tactical-ai | 5 | The Power Plant has more to give.
+construction.warehouse.complete | tactical-ai | 5 | The Warehouse is open. Your base can store more.
+construction.warehouse.upgraded | tactical-ai | 5 | More storage is ready.
+construction.research-facility.complete | science | 5 | The Research Facility is open. Now we can ask better questions.
+construction.research-facility.upgraded | science | 5 | Our researchers have more room, and more to do.
+construction.defence.complete | military | 5 | New defences are in place on this plot.
+construction.power-short.001 | tactical-ai | 5 | This base needs more power.
+construction.fully-developed.001 | commander-advisor | 4 | Every building stands at its highest level. This base is complete.
+construction.free.001 | tactical-ai | 6 | Your builders are free.
+
+## Resources
+resources.collected.001 | economy | 5 | Production is in your stores.
+resources.collected.002 | economy | 5 | Collected. Spend it well.
+resources.collected.003 | economy | 5 | Everything is in.
+resources.first.001 | commander-advisor | 2 | Your first production is in. This is how it begins.
+resources.full.001 | economy | 5 | Storage is full. Some production has stopped until you collect.
+resources.full.002 | economy | 5 | There is no more room in storage. Collect when you can.
+resources.short.001 | economy | 5 | We do not have enough for that yet.
+resources.short.iron.001 | economy | 5 | We are short of iron.
+resources.short.fuel.001 | economy | 5 | We are short of fuel.
+resources.short.crystal.001 | economy | 5 | We are short of crystal.
+resources.short.food.001 | economy | 5 | We are short of food.
+resources.short.research.001 | economy | 5 | We need more research for that.
+resources.nothing.001 | economy | 5 | There is nothing to collect yet.
+resources.warehouse-tip.001 | economy | 6 | A Warehouse lets production run longer between visits.
+resources.trade-tip.001 | economy | 6 | What we have too much of, someone else may need.
+
+## Academy and Armory
+academy.welcome.001 | science | 6 | Welcome to the Academy. A few minutes here can save you a battle.
+academy.lesson.start.001 | science | 5 | Let us begin.
+academy.lesson.passed.001 | science | 5 | Lesson passed. Well reasoned.
+academy.lesson.passed.002 | science | 5 | Correct, and for the right reasons. Lesson passed.
+academy.lesson.retry.001 | science | 5 | Not quite. Read it once more, and try again.
+academy.all-passed.001 | science | 4 | You have passed every lesson. I have nothing left to teach you here.
+academy.planet.001 | science | 6 | Land, terrain, and what it means to own a piece of a planet.
+academy.battle.001 | science | 6 | Attack and defence are questions of arithmetic. We can prepare for that.
+academy.economy.001 | science | 6 | Everything has a price, and stronger things cost more.
+academy.officers.001 | military | 6 | An officer leads your attacks and adds strength to them. Choose with care.
+officer.joined.001 | military | 5 | An officer has joined your command.
+officer.ready.001 | military | 5 | An officer is ready again, and free to lead an attack.
+officer.away.001 | military | 5 | That officer is still recovering. Choose another.
+officer.in-command.001 | military | 5 | Understood. I will lead the next attack.
+armory.welcome.001 | military | 6 | This is the Armory. Your weapons belong to you, whoever is in command.
+armory.acquired.001 | military | 5 | A new weapon is in your Armory.
+armory.equipped.001 | military | 5 | Equipped and ready.
+armory.removed.001 | military | 5 | Returned to the rack.
+armory.build.001 | military | 6 | Every strength in a weapon is paid for somewhere else. Decide what you need.
+armory.empty.001 | military | 6 | The racks are empty. That can be changed.
+
+## Military command
+command.war-room.001 | military | 6 | War Room. This is everything we know.
+command.war-table.001 | military | 6 | The War Table is ready. Choose a target.
+command.target.001 | military | 5 | Target selected.
+command.target.002 | military | 5 | Marked. Let us see what stands there.
+command.source.001 | military | 5 | We launch from here.
+command.officer.001 | military | 5 | Your officer has the plan.
+command.forecast.good.001 | military | 5 | The odds are with us.
+command.forecast.even.001 | military | 5 | This could go either way.
+command.forecast.poor.001 | military | 5 | The odds are against us. I would wait.
+command.forecast.note.001 | military | 5 | The outcome is decided at launch. Prepare before, not after.
+command.review.001 | military | 2 | Review the plan. Nothing moves until you confirm.
+command.launched.001 | military | 3 | Attack launched.
+command.launched.002 | military | 3 | They are on their way.
+command.cancelled.001 | military | 3 | Attack called off. Everyone stays home.
+command.refused.001 | military | 5 | That attack cannot be launched.
+command.regroup.001 | military | 5 | Our forces need time to regroup.
+command.regrouped.001 | military | 5 | Your forces have regrouped. You can attack again.
+command.engaged.001 | military | 5 | That territory is already under attack. Choose another.
+command.own.001 | military | 5 | That land is ours.
+command.stores.001 | military | 6 | A raid takes from the stores. The land stays with its owner.
+command.battlefront.001 | military | 6 | The Battlefront. Every battle you can follow is here.
+command.watch.001 | military | 6 | You are watching this battle live.
+command.replay.001 | military | 6 | This is a recording. It shows what the battle log recorded.
+command.no-battles.001 | military | 6 | No battles of ours are under way.
+command.stand-down.001 | military | 6 | Standing down.
+
+## Battle notifications
+battle.incoming.001 | emergency | 1 | Commander, hostile activity has been detected. Review your defenses.
+battle.incoming.002 | emergency | 1 | Your territory is under attack.
+battle.incoming.003 | emergency | 1 | Attack in progress. You can still empty your stores and reinforce.
+battle.stores.001 | emergency | 1 | Your stores are at risk. Collect before they arrive.
+battle.reinforced.001 | military | 3 | Defences strengthened.
+battle.reinforce.closed.001 | military | 3 | It is too late to change the outcome of this one.
+battle.collected.001 | economy | 3 | The stores are empty. There is less for them to take.
+battle.underway.001 | military | 3 | The battle is under way.
+battle.travel.001 | military | 3 | Forces are crossing the open ground.
+battle.contact.001 | military | 3 | Contact.
+battle.impact.001 | military | 3 | Impact.
+battle.turning.001 | military | 3 | The battle is turning.
+battle.closing.001 | military | 3 | This will be over soon.
+battle.decided.001 | military | 3 | It is decided.
+battle.report.001 | tactical-ai | 3 | The battle report is ready.
+battle.second.001 | emergency | 1 | Another of your territories is under attack.
+battle.fewer.001 | military | 3 | That battle is over.
+battle.none-lost.001 | military | 3 | No land has changed hands.
+battle.reconnect.001 | tactical-ai | 5 | Contact restored. The battle went on without us.
+battle.quiet.001 | military | 6 | All quiet on our borders, as far as we can see.
+
+## Victory and defeat
+battle.victory.001 | commander-advisor | 3 | Raid successful. Well led, Commander.
+battle.victory.002 | commander-advisor | 3 | We won. What we took is in your stores.
+battle.victory.003 | commander-advisor | 3 | The raid broke through.
+battle.first-victory.001 | commander-advisor | 3 | Your first victory. They will know our name now.
+battle.defeat.001 | commander-advisor | 3 | The raid was repelled. We will prepare better.
+battle.defeat.002 | commander-advisor | 3 | They were stronger today.
+battle.defeat.003 | commander-advisor | 3 | It did not work. Let us look at why.
+battle.held.001 | commander-advisor | 3 | Our defence held.
+battle.held.002 | commander-advisor | 3 | They came, and they left with nothing.
+battle.held.003 | commander-advisor | 3 | The line held. Your territory stands.
+battle.breached.001 | commander-advisor | 3 | Our defences were breached. The land is still ours.
+battle.breached.002 | commander-advisor | 3 | They took from our stores, not from our borders.
+battle.breached.003 | commander-advisor | 3 | We were hit. Rebuild first, then answer.
+battle.aftermath.001 | commander-advisor | 6 | Read the report. Every battle teaches something.
+battle.advice.001 | commander-advisor | 6 | Goods you collect before a battle cannot be taken from the plot.
+
+## Economy and marketplace
+market.welcome.001 | economy | 6 | The Trade Station is open.
+market.empty.001 | economy | 6 | There are no offers right now. You could make the first.
+market.posted.001 | economy | 5 | Your offer is posted.
+market.filled.001 | economy | 5 | Your offer was accepted. The goods have been exchanged.
+market.accepted.001 | economy | 5 | Trade complete. The goods are in your stores.
+market.cancelled.001 | economy | 5 | Your offer is withdrawn.
+market.gone.001 | economy | 5 | That offer is no longer available.
+market.short.001 | economy | 5 | We do not have the goods for that trade.
+market.offline.001 | economy | 5 | You are offline. Nothing was sent.
+market.first.001 | economy | 4 | Your first trade. This is how neighbours are made.
+market.fair.001 | economy | 6 | A good trade leaves both sides better off.
+economy.token.001 | economy | 5 | Your ASCEND has been claimed.
+economy.income.001 | economy | 6 | Your land earns while you plan.
+economy.pending.001 | economy | 5 | Payment sent. We are waiting for confirmation.
+economy.confirmed.001 | economy | 5 | Confirmed. The purchase is complete.
+
+## Campaign
+campaign.begin.001 | narrator | 4 | Every civilization has a first chapter. This is yours.
+campaign.establishment.001 | narrator | 4 | Establishment. Make your first settlement work.
+campaign.establishment.done.001 | narrator | 4 | It began with a single plot, and it holds.
+campaign.self-sufficiency.001 | narrator | 4 | Self-sufficiency. Produce everything your settlement needs.
+campaign.self-sufficiency.done.001 | narrator | 4 | You ask no one for bread or steel.
+campaign.command.001 | narrator | 4 | Command. Prepare the people who will lead your forces.
+campaign.command.done.001 | narrator | 4 | They look to you now, and they do not look away.
+campaign.expansion.001 | narrator | 4 | Expansion. Decide what kind of power you will be.
+campaign.expansion.done.001 | narrator | 4 | What began as a foothold has become a civilization.
+campaign.influence.001 | narrator | 4 | Influence. Make your mark on the world around you.
+campaign.influence.done.001 | narrator | 4 | The planet turns as it always did. But it knows your name.
+campaign.chapter.complete.001 | commander-advisor | 4 | Chapter complete. The next one is open.
+campaign.chapter.complete.002 | commander-advisor | 4 | Chapter complete. You have earned a quiet moment.
+campaign.objective.done.001 | tactical-ai | 5 | Objective complete.
+campaign.objective.new.001 | tactical-ai | 5 | A new objective is ready.
+campaign.optional.001 | commander-advisor | 6 | That one is optional. Do it if it suits you.
+campaign.all.done.001 | narrator | 4 | Every chapter is written. The rest of the story has no script.
+campaign.faction.joined.001 | commander-advisor | 4 | We have chosen a side.
+campaign.welcome-back.001 | commander-advisor | 6 | Welcome back, Commander.
+campaign.welcome-back.002 | commander-advisor | 6 | Good to have you back. The base kept working.
+
+## Environment
+environment.planet.001 | science | 6 | From up here it all looks peaceful.
+environment.region.001 | science | 6 | Closer now. You can read the land from here.
+environment.mountain.001 | science | 6 | Mountains. More iron than anywhere else, and easier to defend.
+environment.desert.001 | science | 6 | Desert. The best place on the planet for fuel.
+environment.plains.001 | science | 6 | Open plains. The best farmland there is.
+environment.water.001 | science | 6 | Water. Very little iron, but a great deal of crystal.
+environment.forest.001 | science | 6 | Forest. A little of everything, and good crystal.
+environment.tundra.001 | science | 6 | Tundra. Cold, but rich in fuel, and hard to attack.
+environment.volcanic.001 | science | 6 | Volcanic ground. Iron and crystal in plenty, and little fuel.
+environment.swamp.001 | science | 6 | Swamp. Good crystal, but it is hard land to defend.
+environment.unclaimed.001 | tactical-ai | 6 | This land has no owner.
+environment.owned.001 | tactical-ai | 6 | This land belongs to someone else.
+environment.ours.001 | tactical-ai | 6 | This is ours.
+environment.faction.001 | tactical-ai | 6 | One of the four factions holds this land.
+environment.neighbours.001 | science | 6 | Know your neighbours. They are looking at you as well.
+
+## Warnings and recovery
+system.connection.lost.001 | tactical-ai | 1 | Connection lost. Trying to restore it.
+system.connection.back.001 | tactical-ai | 1 | Connection restored.
+system.session.expired.001 | tactical-ai | 1 | Your session has ended. Please sign in again.
+system.not-saved.001 | tactical-ai | 1 | That was not done. Nothing has changed.
+system.retry.001 | tactical-ai | 5 | Please try that once more.
+system.updated.001 | tactical-ai | 5 | The game has been updated.
+system.unknown-result.001 | tactical-ai | 1 | We have no answer yet. Check before you try again.
+system.payment.waiting.001 | tactical-ai | 1 | Your payment is still being confirmed. Do not pay again.
+system.payment.none.001 | tactical-ai | 1 | Nothing was sent, and nothing was paid.
+system.slow.001 | tactical-ai | 5 | The connection is slow. Please wait a moment.
+system.not-allowed.001 | tactical-ai | 5 | You cannot do that here.
+system.map-flat.001 | tactical-ai | 5 | The three-dimensional view stopped. The simple view shows the same battle.
+system.account.changed.001 | tactical-ai | 5 | You are signed in with a different account.
+system.voice.test.001 | commander-advisor | 2 | Reading you clearly. Standing by.
+system.voice.back.001 | tactical-ai | 5 | Voice channel open.

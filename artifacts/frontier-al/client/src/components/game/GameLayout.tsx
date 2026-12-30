@@ -1,28 +1,33 @@
+import { leaveInspect, SUBPLOTS_EVENT, VISIT_EVENT } from "@/lib/globe/inspect";
+import { ALPHA_MODE } from "@/lib/devSession";
+import { lazyPart } from "@/lib/missingPart";
+import { plotIndex } from "@/lib/plotIndex";
 import { useNetworkName } from "@/hooks/useNetworkName";
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { Suspense, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { TopBar } from "./TopBar";
 import PlanetGlobe from "./PlanetGlobe";
-import { readPanels, savePanels, type Side } from "@/lib/sidePanels";
+import { readPanels, savePanels } from "@/lib/sidePanels";
 import { territoryUi, useTerritoryUi } from "@/lib/territoryUi";
-import { panelToClose, shouldHandleEscape } from "@/lib/panelStack";
-import { claimedAscendAmount, pendingAscendTotal } from "@/lib/ascendPending";
+import { OPEN_LAYER, panelToClose, shouldHandleEscape } from "@/lib/panelStack";
+import { claimMessage, pendingAscendTotal } from "@/lib/ascendPending";
 import type { LivePulse } from "@/components/game/PlanetGlobe";
 import { BattleWatchModal } from "./BattleWatchModal";
+import { BattleLaunchDialog } from "./BattleLaunchDialog";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CommTerminal } from "./CommTerminal";
 import { type NavTab } from "@/lib/panelNav";
-import { HudShell } from "./hud/HudShell";
 import { LandSheet } from "./LandSheet";
 import { InventoryPanel } from "./InventoryPanel";
-import { BattlesPanel } from "./BattlesPanel";
 import { LeaderboardPanel } from "./LeaderboardPanel";
 import { TradeStationPanel } from "./TradeStation";
-import { CommanderPanel } from "./CommanderPanel";
-import { EconomicsPanel } from "./EconomicsPanel";
+import { CommanderPanel, type CommanderPanelProps } from "./CommanderPanel";
 import { GamerTagModal } from "./GamerTagModal";
 import { PersonalCommanderCeremony } from "./commander/PersonalCommanderCeremony";
+import { FirstCampaignGuide, type GuidePlace } from "./guide/FirstCampaignGuide";
+import { useGuideProgress } from "@/lib/guide";
+import { describeAtomicFailure } from "@/lib/paymentWords";
 import { createAccountCacheGuard } from "@/lib/accountCache";
-import { NAME_COMMANDER_EVENT, deferCeremony, isCeremonyDeferred, usePersonalCommander } from "@/lib/personalCommander";
+import { NAME_COMMANDER_EVENT, deferCeremony, isCeremonyDeferred, requestCommanderNaming, usePersonalCommander } from "@/lib/personalCommander";
 import { FIRST_ENTRY_EVENT, ceremonyMayAutoOpen, firstEntryOverlayOpen } from "@/lib/firstEntry";
 import { CommandCenterPanel } from "./CommandCenterPanel";
 import { WarRoomPanel } from "./WarRoomPanel";
@@ -44,6 +49,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { readDraft, writeDraft, clearDraft } from "@/hooks/usePlannerDraft";
 import { showsPlotSurface } from "@/lib/plotSurfaces";
 import { weaponHitNotice } from "@/lib/weaponHitNotice";
+import { IncomingRaidBanner } from "./IncomingRaidBanner";
+import { PlanetGuard } from "./PlanetGuard";
 import { TEST_GLOBE } from "@/lib/testMode";
 import { useBlockchainActions } from "@/hooks/useBlockchainActions";
 import { useGameSocket, useLiveWorldEvents } from "@/hooks/useGameSocket";
@@ -56,35 +63,66 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Coins, Shield, Globe, Trophy, ArrowLeftRight, AlertTriangle, Clock, Flag, Swords, Crosshair, GraduationCap, BarChart3, Radar, Package, PictureInPicture2, LayoutDashboard } from "lucide-react";
 import { DetachedPlaceholder, FloatingPanel, useFloatingPanels } from "./FloatingPanel";
+import { DestinationWindow } from "./destination/DestinationWindow";
+import { LandHall } from "./land/LandHall";
+import { MarketHall } from "./destination/MarketHall";
+import { WarRoomHall } from "./warroom/WarRoomHall";
+import { commandStatus } from "@/lib/headquarters";
+import { NavDock } from "./destination/NavDock";
+import { CommanderHeadquarters } from "./headquarters/CommanderHeadquarters";
+import { DoctrineEmblem } from "./commander/DoctrineEmblem";
+import { CommanderPortrait } from "./commander/CommanderIdentityMark";
+import { incomingRaids } from "./IncomingRaidBanner";
+import { placeOf, type HqSection, type WarSection } from "@/lib/destinations";
+import { WarTable } from "./warroom/WarTable";
+import { Operations } from "./warroom/Operations";
+import { placeInHistory, usePlaceHistory } from "@/hooks/usePlaceHistory";
+import { DOCTRINES } from "@shared/doctrines";
 import { cn } from "@/lib/utils";
 import { safeUuid } from "@/lib/safeUuid";
 import { serverNow } from "@/lib/serverClock";
 import { shouldRecoverGamerTag } from "@/lib/gamertag";
 import type { ImprovementType, CommanderTier, SpecialAttackType, LandParcel } from "@shared/schema";
-import { startSpaceAmbience, stopSpaceAmbience } from "@/audio/spaceAmbience";
+import { useGameSound } from "@/hooks/useGameSound";
+import { useCameraLevel } from "@/lib/globe/cameraLevel";
+import { audio } from "@/audio/engine";
+import { cue, onceFor } from "@/audio/director";
+import { commanderVoice } from "@/audio/voice";
+import { lineForEvent } from "@/audio/voiceCues";
+import { cueFor } from "@/audio/scenes";
 import { StreamOverlay } from "./StreamOverlay";
 import { NftClaimNotification } from "./NftClaimNotification";
+import { ConnectionNotice } from "./ConnectionNotice";
+import { clearShift, holdCamera, requestCamera, setViewShift } from "@/lib/globe/cameraLevel";
+import type { GoalAction, GuideFacts, GuideStep } from "@shared/onboarding";
+import { ascendRatePerDay } from "@/lib/ascendPending";
+import { useUiScale } from "@/lib/uiScale";
+import { useTerritory } from "@/hooks/useTerritory";
+import { ResourceBar } from "./ResourceBar";
 import { SelectedPlotPanel } from "./SelectedPlotPanel";
 import { TerritoryHud } from "./territory/TerritoryHud";
 import { buyPlotAtomically } from "@/lib/atomicPurchase";
+import { loadPendingPayment, officerPurchaseId, NOT_SENT_TITLE, runPaidPurchase } from "@/lib/purchaseRecovery";
+import { PurchaseRecoveryNotice, recoveryQueryKey } from "@/components/game/PurchaseRecoveryNotice";
 import { purchaseButtonLabel } from "@/lib/purchaseMode";
 import { errorText, refreshTerritory } from "@/hooks/useTerritory";
 import { sendPaymentTransaction, batchOptInToASAs } from "@/lib/algorand";
 import algosdk from "algosdk";
 import { ActivityFeed } from "./ActivityFeed";
-import { RAIL_TABS } from "@/lib/railTabs";
-import { isRailTab, resolveRailTab, type RailTab } from "@/lib/panelNav";
+import { ToastAction } from "@/components/ui/toast";
+import { useFilledTrades, useStrategicFeed } from "@/hooks/useStrategicFeed";
+import { noticeFor, type FeedPlace } from "@/lib/strategicEvents";
+import { openCampaign } from "@/lib/guide";
+import { RAIL_TABS, RAIL_GROUPS, groupOfTab } from "@/lib/railTabs";
+import { isRailTab, type RailTab } from "@/lib/panelNav";
 
-/** Panels that can be detached into floating desktop windows: the Command Center and every right-rail tab. */
+/** Brings the chart library, which only this screen needs. */
+const EconomicsPanel = lazyPart(() => import("./EconomicsPanel").then((m) => ({ default: m.EconomicsPanel })));
+
+/** Panels that can be detached into floating desktop windows: the Command Center and every section of a place. */
 const COMMAND_CENTER_ID = "command-center";
 const FLOATABLE_IDS: readonly string[] = [COMMAND_CENTER_ID, ...RAIL_TABS.map((t) => t.id)];
-const panelTitle = (id: string) => (id === COMMAND_CENTER_ID ? "Command Center" : RAIL_TABS.find((t) => t.id === id)?.label ?? id);
-
-const RAIL_ICONS: Record<RailTab, React.ElementType> = {
-  battles: Swords, armory: Crosshair, university: GraduationCap, commander: Shield,
-  inventory: Package, leaderboard: Trophy, trade: ArrowLeftRight, factions: Flag,
-  markets: Coins, economics: BarChart3, intel: Radar,
-};
+const panelTitle = (id: string) => (id === COMMAND_CENTER_ID ? "Your territories" : RAIL_TABS.find((t) => t.id === id)?.label ?? id);
 
 export function GameLayout() {
   const networkLabel = useNetworkName();
@@ -125,7 +163,7 @@ export function GameLayout() {
   // reconnects cleanly; onSessionRejected self-heals a rejected/stale token
   // instead of the old silent retry-to-death loop.
   useGameSocket(wallet.authVersion, wallet.onSessionRejected);
-  const { data: gameState, isLoading, error } = useGameState();
+  const { data: gameState, isLoading, error, refetch: retryGameState, isFetching: gameStateLoading } = useGameState();
   const player = useCurrentPlayer(wallet.address);
   const { toast } = useToast();
   // A live private notice to the attacker or defender of a subplot battle; the durable list is read again on reconnect.
@@ -138,35 +176,16 @@ export function GameLayout() {
   const { events: orbitalEvents, impactEvents } = useOrbitalEngine();
 
   const initializedAddressRef = useRef<string | null>(null);
-  const ambienceStartedRef = useRef(false);
-
-  useEffect(() => {
-    if (isConnected && !ambienceStartedRef.current) {
-      ambienceStartedRef.current = true;
-      startSpaceAmbience();
-    }
-    return () => {
-      if (ambienceStartedRef.current) {
-        stopSpaceAmbience();
-        ambienceStartedRef.current = false;
-      }
-    };
-  }, [isConnected]);
 
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   /** Planner origin parcel ID — flows from CommanderPanel to globe for attack path preview */
   const [plannerSourceParcelId, setPlannerSourceParcelId] = useState<string | null>(null);
 
-  // Compute planner parcels for globe attack path preview
-  const plannerOriginParcel = useMemo(() => {
-    if (!plannerSourceParcelId || !gameState?.parcels) return null;
-    return gameState.parcels.find(p => p.id === plannerSourceParcelId) ?? null;
-  }, [plannerSourceParcelId, gameState?.parcels]);
+  const plots = useMemo(() => plotIndex(gameState?.parcels, player?.id), [gameState?.parcels, player?.id]);
 
-  const plannerTargetParcel = useMemo(() => {
-    if (!selectedParcelId || !gameState?.parcels) return null;
-    return gameState.parcels.find(p => p.id === selectedParcelId) ?? null;
-  }, [selectedParcelId, gameState?.parcels]);
+  // Planner parcels for the globe's attack path preview
+  const plannerOriginParcel = plots.get(plannerSourceParcelId);
+  const plannerTargetParcel = plots.get(selectedParcelId);
 
   // Hydrate planner draft once parcels are available; validate IDs still exist.
   const draftHydratedRef = useRef(false);
@@ -198,21 +217,26 @@ export function GameLayout() {
   const [showFullLandSheet, setShowFullLandSheet] = useState(false);
   // Set by "Manage upgrades" shortcuts: the plot sheet opens on its upgrade panel.
   const [landSheetFocusUpgrades, setLandSheetFocusUpgrades] = useState(false);
-  const [panels, setPanels] = useState(readPanels);
+  const [savedPanels, setSavedPanels] = useState(readPanels);
+  /** The guide needs the map: the left panel steps aside while it runs, and the player's own layout comes back after. */
+  const [guideLayout, setGuideLayout] = useState<{ left: boolean } | null>(null);
+  const uiScale = useUiScale();
+  const panels = guideLayout ?? savedPanels;
   const floating = useFloatingPanels(FLOATABLE_IDS);
-  const layoutCustomized = floating.windows.length > 0 || !panels.left || !panels.right;
+  const layoutCustomized = floating.windows.length > 0 || !savedPanels.left;
   const restoreDefaultLayout = () => {
     floating.reset();
     const next = { left: true, right: true };
     savePanels(next);
-    setPanels(next);
+    setSavedPanels(next);
+    setGuideLayout(null);
   };
-  const togglePanel = (side: Side) =>
-    setPanels((current) => {
-      const next = { ...current, [side]: !current[side] };
-      savePanels(next);
-      return next;
-    });
+  const toggleLeftPanel = () => {
+    if (guideLayout) { setGuideLayout({ left: !panels.left }); return; }
+    const next = { ...savedPanels, left: !savedPanels.left };
+    savePanels(next);
+    setSavedPanels(next);
+  };
   const [isBuyingAtomically, setIsBuyingAtomically] = useState(false);
   /** Controls whether the mobile bottom sheet (MobilePlotSheet) is open.
    *  Kept separate from selectedParcelId so the sheet can be dismissed while the
@@ -249,20 +273,29 @@ export function GameLayout() {
    *  Battlefront to open (replaces the retired global AttackModal). */
   const [attackIntent, setAttackIntent] = useState(0);
   const [watchingBattleId, setWatchingBattleId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<NavTab>("map");
-  // Single source of truth for "what panel is showing" — shared by mobile's
-  // fullscreen panel and the desktop rail. The rail has no "map" equivalent
-  // (it's always visible), so it derives its own tab via resolveRailTab()
-  // below instead of keeping a second, independent piece of state.
-  const lastRailTabRef = useRef<RailTab>("battles");
-  useEffect(() => {
-    if (isRailTab(activeTab)) lastRailTabRef.current = activeTab;
-  }, [activeTab]);
-  const desktopRightTab = resolveRailTab(activeTab, lastRailTabRef.current);
+  /** The centered battle window (War Table). Every attack request opens it. */
+  const [launchOpen, setLaunchOpen] = useState(false);
+  /**
+   * What is open: the map, or one section of a place. A phone shows it full screen; a desktop shows it as a large
+   * window over the planet (DestinationWindow).
+   */
+  const [activeTab, setActiveTab] = useState<NavTab>(() => placeInHistory() ?? "map");
+  const [hqSection, setHqSection] = useState<HqSection>("overview");
+  /** Which of the three battle rooms is open, and who the player wants to lead the attack being planned. */
+  const [warSection, setWarSection] = useState<WarSection>("room");
+  const [warLeader, setWarLeader] = useState<string | null>(null);
+  usePlaceHistory(isRailTab(activeTab) ? activeTab : null, (tab) => setActiveTab(tab ?? "map"));
+  /** The guide's own place inside an open window. */
+  const [guideSlot, setGuideSlot] = useState<HTMLDivElement | null>(null);
+  const lastTabByGroupRef = useRef<Partial<Record<string, RailTab>>>({});
+  /** How the open place is being left: "return" puts the earlier view and base window back, "map" only the view,
+   *  "elsewhere" neither, because the player is being taken to something else. */
+  const leavingRef = useRef<"return" | "map" | "elsewhere">("return");
   // Draggable snap-grid dashboard. Lives in state so the TopBar toggle can flip
   // it live; seeded from the flag (?dashboard=1 / persisted). When on, the fixed
   // desktop rails are replaced by a movable widget canvas.
-  const [dashboardOn, setDashboardOn] = useState(() => isDashboardEnabled());
+  const [dashboardPref, setDashboardOn] = useState(() => isDashboardEnabled());
+  const dashboardOn = dashboardPref && !isMobile;
   const toggleDashboard = useCallback(() => {
     setDashboardOn((on) => {
       const next = !on;
@@ -271,6 +304,54 @@ export function GameLayout() {
     });
   }, []);
   const dashboard = useWidgetLayout(DEFAULT_DASHBOARD);
+  const place = !dashboardOn && isRailTab(activeTab) && (isMobile || !floating.isDetached(activeTab)) ? placeOf(activeTab, hqSection, warSection) : null;
+  const placeOpen = place !== null;
+  const inHeadquarters = place?.id === "commander";
+  // Leaving the Battlefront ends the watching; otherwise the battle opened again, as a window over the next place.
+  const onFront = place?.current.war === "front";
+  const wasOnFront = useRef(false);
+  useEffect(() => {
+    if (wasOnFront.current && !onFront) setWatchingBattleId(null);
+    wasOnFront.current = onFront;
+  }, [onFront]);
+  // A section the player keeps in a small window of its own comes forward there instead.
+  useEffect(() => {
+    if (isMobile || dashboardOn || !isRailTab(activeTab) || !floating.isDetached(activeTab)) return;
+    floating.focus(activeTab);
+    setActiveTab("map");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, isMobile, dashboardOn]);
+  // Entering a place sets the base window aside; returning opens it again.
+  const baseAtEntryRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!placeOpen) return;
+    const base = territoryUi.get().base;
+    leavingRef.current = "return";
+    baseAtEntryRef.current = base?.request ?? null;
+    territoryUi.closeBase();
+    territoryUi.closeTerminal();
+    return () => {
+      if (leavingRef.current === "return" && base) territoryUi.openBase(base.parcelId, base.section);
+    };
+  }, [placeOpen]);
+  // The Headquarters is seen with the whole planet behind it. Returning puts the camera back where it was.
+  useEffect(() => {
+    if (!inHeadquarters) return;
+    holdCamera("hold");
+    return () => holdCamera(leavingRef.current === "elsewhere" ? "drop" : "restore");
+  }, [inHeadquarters]);
+  // One step of the guide leads into the next place; opening the page on that step does not.
+  const guideStepRef = useRef<GuideStep | null>(null);
+  const handleGuideStep = useCallback((step: GuideStep | null) => {
+    const before = guideStepRef.current;
+    guideStepRef.current = step;
+    setGuideLayout(step ? { left: false } : null);
+    if (dashboardOn) { if (step === "next") requestCamera("planet"); return; }
+    if (step === "next") { leavingRef.current = "elsewhere"; setActiveTab("map"); requestCamera("planet"); return; }
+    if (!before || !step || before === step) return;
+    if (step === "commander") setHqSection("overview");
+    setActiveTab(({ commander: "commander", battle: "battles", market: "trade" } as Partial<Record<GuideStep, NavTab>>)[step] ?? "map");
+  }, [dashboardOn]);
   const [showGamerTag, setShowGamerTag] = useState(false);
   const [newPlayerId, setNewPlayerId] = useState<string | null>(null);
   // Set once the player dismisses or saves the tag modal this session, so it is
@@ -286,6 +367,7 @@ export function GameLayout() {
   // ── Personal Commander: the free, account-bound Commander every player names once ──
   const personalCommanderQuery = usePersonalCommander(player?.id, !!player && !player.isAI);
   const [ceremonyOpen, setCeremonyOpen] = useState(false);
+  const guideProgress = useGuideProgress(player?.id);
   const ceremonyMode: "new" | "returning" =
     player && ((player.ownedParcels?.length ?? 0) > 0 || (player.attacksWon ?? 0) + (player.attacksLost ?? 0) > 0) ? "returning" : "new";
   useEffect(() => {
@@ -309,11 +391,12 @@ export function GameLayout() {
       commanderStatus: personalCommanderQuery.data?.status,
       deferred: !!player && isCeremonyDeferred(player.id),
       firstEntryOverlayOpen: firstEntryOverlayOpen(),
+      guideStatus: guideProgress.isError ? "none" : guideProgress.data?.status,
     })) return;
     const timer = setTimeout(() => { if (!firstEntryOverlayOpen()) setCeremonyOpen(true); }, 2500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [player?.id, showGamerTag, personalCommanderQuery.data?.status, firstEntryTick]);
+  }, [player?.id, showGamerTag, personalCommanderQuery.data?.status, firstEntryTick, guideProgress.data?.status, guideProgress.isError]);
   const [now, setNow] = useState(() => Date.now());
   const [livePulses, setLivePulses] = useState<LivePulse[]>([]);
   const [flyRequestId, setFlyRequestId] = useState(0);
@@ -435,8 +518,7 @@ export function GameLayout() {
     toast({ title: notice.title, description: notice.description, variant: "destructive", duration: Infinity });
   }, [gameState?.events, player?.id]);
 
-  const selectedParcel = gameState?.parcels.find((p) => p.id === selectedParcelId) || null;
-  const activeBattleCount = gameState?.battles.filter(b => b.status === "pending").length || 0;
+  const selectedParcel = plots.get(selectedParcelId);
 
   // Mining lives in Base Management (owner decision 2026-12-23): every "mine" entry point opens the base.
   const handleOpenBase = () => {
@@ -500,16 +582,19 @@ export function GameLayout() {
   };
 
   /**
-   * Route an attack request to the Commander flow instead of the (retired)
-   * global AttackModal. Prefills the target from the selected parcel, surfaces
-   * the Commander panel (right rail on desktop, fullscreen on mobile), and
-   * signals the Battlefront to open. The on-chain attack still fires via
-   * handleAttackConfirm → attackMutation (unchanged).
+   * Every attack request opens the centered battle window (War Table), prefilled with the selected
+   * parcel. The attack itself still fires via handleAttackConfirm → attackMutation (unchanged).
    */
   const handleRequestAttack = (parcelId?: string) => {
     if (parcelId) setSelectedParcelId(parcelId);
-    setActiveTab("commander");
-    setAttackIntent((n) => n + 1);
+    // The War Table is the room for it; the older dashboard uses the centered window.
+    if (!dashboardOn && (isMobile || !floating.isDetached("battles"))) { setWatchingBattleId(null); setWarSection("table"); setActiveTab("battles"); }
+    else setLaunchOpen(true);
+  };
+  /** Opens one battle: on the Battlefront's stage, or in its own window on the dashboard. */
+  const watchBattle = (battleId: string) => {
+    setWatchingBattleId(battleId);
+    if (!dashboardOn && (isMobile || !floating.isDetached("battles"))) { setWarSection("front"); setActiveTab("battles"); }
   };
 
   const handleAttackConfirm = async (troops: number, iron: number, fuel: number, crystal: number, commanderId?: string, sourceParcelId?: string) => {
@@ -527,9 +612,10 @@ export function GameLayout() {
       {
         onSuccess: (data: any) => {
           queueAttackAction(selectedParcel.plotId, troops, iron, fuel, crystal);
-          const battleId = data?.id as string | undefined;
+          const battleId = (data?.battle?.id ?? data?.id) as string | undefined;
           toast({ title: "Attack Deployed", description: "Battle will resolve in 10 minutes." });
-          if (battleId) setWatchingBattleId(battleId);
+          setLaunchOpen(false);
+          if (battleId) watchBattle(battleId);
           // Battle launched — planner draft is consumed; clear it.
           clearDraft();
         },
@@ -624,11 +710,12 @@ export function GameLayout() {
       setIsBuyingAtomically(true);
       try {
         const bought = await buyPlotAtomically(player.id, selectedParcelId, wallet.address);
-        toast({ title: "Territory Acquired", description: `Plot #${bought.plotId} is yours, and NFT ${bought.assetId} is in your wallet.` });
+        cue("confirmed"); commanderVoice.say("settlement.established"); toast({ title: "Territory Acquired", description: `Plot #${bought.plotId} is yours, and NFT ${bought.assetId} is in your wallet.` });
         refreshTerritory();
       } catch (error) {
         refreshTerritory();
-        toast({ title: "Purchase Failed", description: errorText(error), variant: "destructive" });
+        const failure = describeAtomicFailure(error);
+        toast({ title: failure.title, description: failure.description, variant: failure.kind === "cancelled" ? "default" : "destructive" });
       } finally {
         setIsBuyingAtomically(false);
         void wallet.refreshBalance();
@@ -636,56 +723,50 @@ export function GameLayout() {
       return;
     }
 
-    // FREE_PURCHASES (TestNet testing toggle): skip the wallet ALGO payment
-    // entirely and let the server claim the plot for free. Otherwise sign + pay.
-    let algoPaymentTxId: string | undefined;
-    if (!freePurchases) {
-      const result = await signPurchaseAction(selectedParcel.plotId, algoAmount);
-      if (result === "cancelled") return;
-      if (typeof result !== "string") {
-        toast({ title: "Payment Required", description: "ALGO payment must be confirmed to purchase territory.", variant: "destructive" });
-        return;
+    const purchasedPlotId = selectedParcel.plotId;
+    const parcelId = selectedParcelId;
+    const playerId = player.id;
+    const claim = async (algoPaymentTxId?: string) => {
+      const send = () => purchaseMutation.mutateAsync({ playerId, parcelId, algoPaymentTxId });
+      try {
+        return await send();
+      } catch (error) {
+        // 401: the backend session is missing or expired. Re-authenticate and send the same claim once.
+        if (!/^401:/.test((error as Error)?.message ?? "") || isAuthenticating) throw error;
+        await wallet.authenticate();
+        return send();
       }
-      algoPaymentTxId = result;
+    };
+    const granted = () => {
+      setSelectedParcelId(null);
+      void pollAndAutoClaimPlotNft(purchasedPlotId);
+    };
+
+    // FREE_PURCHASES (TestNet testing toggle): the server claims the plot without a payment.
+    if (freePurchases) {
+      claim().then(
+        () => { cue("confirmed"); commanderVoice.say("settlement.established"); toast({ title: "Territory Acquired", description: "New land is now yours — delivering your Plot NFT..." }); granted(); },
+        (error) => toast({ title: "Purchase Failed", description: (error as Error)?.message ?? "Purchase failed.", variant: "destructive" }),
+      );
+      return;
     }
 
-    const purchasedPlotId = selectedParcel.plotId;
-    purchaseMutation.mutate(
-      { playerId: player.id, parcelId: selectedParcelId, algoPaymentTxId },
-      {
-        onSuccess: () => {
-          toast({ title: "Territory Acquired", description: "New land is now yours — delivering your Plot NFT..." });
-          setSelectedParcelId(null);
-          void pollAndAutoClaimPlotNft(purchasedPlotId);
-        },
-        onError: (error) => {
-          // 401 means the backend session is missing or expired — re-auth once
-          // and retry the purchase exactly once. Never auto-retry on other errors.
-          const msg = error?.message ?? String(error);
-          if (/^401:/.test(msg) && !isAuthenticating) {
-            wallet.authenticate()
-              .then(() => {
-                purchaseMutation.mutate(
-                  { playerId: player!.id, parcelId: selectedParcelId!, algoPaymentTxId },
-                  {
-                    onSuccess: () => {
-                      toast({ title: "Territory Acquired", description: "New land is now yours — delivering your Plot NFT..." });
-                      setSelectedParcelId(null);
-                      void pollAndAutoClaimPlotNft(purchasedPlotId);
-                    },
-                    onError: (retryErr) => toast({ title: "Purchase Failed", description: (retryErr as Error)?.message ?? "Purchase failed.", variant: "destructive" }),
-                  },
-                );
-              })
-              .catch(() => {
-                toast({ title: "Session Expired", description: "Reconnect your wallet to continue.", variant: "destructive" });
-              });
-            return;
-          }
-          toast({ title: "Purchase Failed", description: msg, variant: "destructive" });
-        },
-      }
-    );
+    // Paid: the payment's id is kept until the server confirms the plot, and a kept id is never paid for again.
+    const outcome = await runPaidPurchase({
+      playerId,
+      parcelId,
+      plotId: purchasedPlotId,
+      amount: algoAmount,
+      pay: (onSubmitting) => signPurchaseAction(purchasedPlotId, algoAmount, onSubmitting),
+      claim,
+      confirmDiscard: (pending) => window.confirm(
+        `An earlier payment (TX ${pending.txId}) was never confirmed. Clear it only if your wallet shows it did not go through. Clear it?`),
+    });
+    queryClient.invalidateQueries({ queryKey: recoveryQueryKey(playerId) });
+    // Nothing was sent: the signing step has already said why.
+    if (!outcome || (outcome.phase === "failed" && outcome.title === NOT_SENT_TITLE)) return;
+    toast({ title: outcome.title, description: outcome.description, variant: outcome.phase === "owned" ? "default" : "destructive" });
+    if (outcome.phase === "owned") granted();
   };
 
   const handleCollectAll = () => {
@@ -706,7 +787,7 @@ export function GameLayout() {
 
   // Total unclaimed ASCEND accumulated across the player's owned land — drives the
   // always-visible TopBar "Claim ASCEND" button.
-  const totalClaimableAscend = Math.floor(pendingAscendTotal(gameState?.parcels ?? [], player?.id));
+  const totalClaimableAscend = Math.floor(pendingAscendTotal(plots.own, player?.id));
 
   // Claim accumulated ASCEND from owned land (server-authoritative, idempotent).
   const handleClaimAscend = () => {
@@ -716,10 +797,7 @@ export function GameLayout() {
     }
     if (!player) return;
     claimAscendMutation.mutate(player.id, {
-      onSuccess: (data: any) => {
-        const amt = claimedAscendAmount(data, totalClaimableAscend);
-        toast({ title: "ASCEND Claimed", description: `+${Math.floor(amt)} ASCEND added to your balance.` });
-      },
+      onSuccess: (data: unknown) => { toast(claimMessage(data, totalClaimableAscend)); },
       onError: (error) => toast({ title: "Claim Failed", description: (error as Error).message, variant: "destructive" }),
     });
   };
@@ -943,15 +1021,17 @@ export function GameLayout() {
     // Fetch pricing — response now returns ascendCost (primary currency) and
     // algoNetworkFee (unavoidable Algorand tx fee, ~0.001 ALGO, wallet handles automatically).
     let ascendCost = 0;
+    let algoPrice = 0;
     try {
       const priceRes = await fetch(resolveApiUrl(`/api/nft/commander-price/${tier}`));
       if (!priceRes.ok) throw new Error("Could not fetch commander price");
-      const priceData: { ascendCost: number; algoNetworkFee: number; note: string; economyMode: string } = await priceRes.json();
+      const priceData: { ascendCost: number; algoGamePrice: number; algoNetworkFee: number; note: string; economyMode: string } = await priceRes.json();
       ascendCost = priceData.ascendCost;
+      algoPrice = priceData.algoGamePrice;
 
       toast({
         title: "Minting Commander",
-        description: `Cost: ${ascendCost} ASCEND${priceData.economyMode === "testing" ? " (testing price)" : ""}. The Algorand network fee (~${priceData.algoNetworkFee} ALGO) is handled by your wallet automatically.`,
+        description: `Cost: ${ascendCost} ASCEND${priceData.economyMode === "testing" ? " (testing price)" : ""}.${ALPHA_MODE ? "" : ` The Algorand network fee (~${priceData.algoNetworkFee} ALGO) is handled by your wallet automatically.`}`,
       });
     } catch (fetchErr) {
       toast({
@@ -968,51 +1048,58 @@ export function GameLayout() {
       toast({ title: "Wallet Required", description: "Connect your wallet to mint an Officer.", variant: "destructive" });
       return;
     }
-    // FREE_PURCHASES (TestNet testing toggle): skip the wallet ALGO payment for
-    // the commander mint; the server skips the ALGO + ASCEND charge to match.
-    let algoPaymentTxId: string | undefined;
-    if (!freePurchases) {
-      const txResult = await signCommanderMintAction(tier, ascendCost);
-      if (!txResult || txResult === "cancelled") return; // wallet rejected or closed
-      if (typeof txResult === "string") algoPaymentTxId = txResult;
+
+    const playerId = player.id;
+    // Step 2: Server creates avatar + fires async NFT mint (ASCEND deducted via clawback).
+    const announce = (data: any) => {
+      const nft = data?.nft;
+      const name = data?.avatar?.name || tier;
+      toast(nft?.assetId
+        ? { title: "Officer Minted + NFT Created!", description: `${name} Commander is ready. ${ascendCost} ASCEND spent. NFT ASA ${nft.assetId} held in custody — open Commander Panel to claim.` }
+        : { title: "Officer Minted!", description: `${name} — NFT claim coming to bottom-left panel.` });
+      // Invalidate the NFT status query so CommanderNftStatus begins polling
+      // for the on-chain confirmation (fire-and-forget mint in progress).
+      if (data?.avatar?.id) queryClient.invalidateQueries({ queryKey: ["/api/nft/commander", data.avatar.id] });
+    };
+    const explain = (error: unknown) => {
+      // Raw backend JSON (e.g. a 401 or validation error) is not shown to the player.
+      const raw = error instanceof Error ? error.message : "Unexpected error";
+      const clean = raw.includes("401")
+        ? "Authentication required — reconnect your wallet and try again."
+        : raw.includes("Insufficient ASCEND")
+          ? raw
+          : "Officer mint could not start. The badge will keep polling, or use Retry Mint.";
+      toast({ title: "Mint Failed", description: clean, variant: "destructive" });
+    };
+
+    // FREE_PURCHASES (TestNet testing toggle): no wallet payment; the server skips the ALGO + ASCEND charge.
+    if (freePurchases) {
+      mintAvatarMutation.mutate({ playerId, tier }, { onSuccess: announce, onError: explain });
+      return;
     }
 
-    // Step 2: Server creates avatar + fires async NFT mint (ASCEND deducted via clawback).
-    mintAvatarMutation.mutate(
-      { playerId: player.id, tier, algoPaymentTxId },
-      {
-        onSuccess: (data: any) => {
-          const nft = data.nft;
-          if (nft?.assetId) {
-            toast({
-              title: "Officer Minted + NFT Created!",
-              description: `${data.avatar?.name || tier} Commander is ready. ${ascendCost} ASCEND spent. NFT ASA ${nft.assetId} held in custody — open Commander Panel to claim.`,
-            });
-          } else {
-            toast({
-              title: "Officer Minted!",
-              description: `${data.avatar?.name || tier} — NFT claim coming to bottom-left panel.`,
-            });
-          }
-          // Invalidate the NFT status query so CommanderNftStatus begins polling
-          // for the on-chain confirmation (fire-and-forget mint in progress).
-          if (data.avatar?.id) {
-            queryClient.invalidateQueries({ queryKey: ["/api/nft/commander", data.avatar.id] });
-          }
-        },
-        onError: (error: unknown) => {
-          // Convert raw backend JSON (e.g. a 401 or validation error) into a
-          // clean user-facing status instead of leaking the raw payload.
-          const raw = error instanceof Error ? error.message : "Unexpected error";
-          const clean = raw.includes("401")
-            ? "Authentication required — reconnect your wallet and try again."
-            : raw.includes("Insufficient ASCEND")
-              ? raw
-              : "Officer mint could not start. The badge will keep polling, or use Retry Mint.";
-          toast({ title: "Mint Failed", description: clean, variant: "destructive" });
-        },
-      }
-    );
+    // Do not take a payment the server is bound to refuse. A payment already made is finished regardless.
+    if (!loadPendingPayment(playerId, officerPurchaseId(tier)) && (player.ascend ?? 0) < ascendCost) {
+      toast({ title: "Not Enough ASCEND", description: `This Officer needs ${ascendCost} ASCEND. Nothing was charged.`, variant: "destructive" });
+      return;
+    }
+
+    // Paid: the payment's id is kept until the server mints, and a kept id is never paid for again.
+    let minted: unknown;
+    const outcome = await runPaidPurchase({
+      playerId,
+      parcelId: officerPurchaseId(tier),
+      plotId: 0,
+      amount: algoPrice,
+      pay: (onSubmitting) => signCommanderMintAction(tier, ascendCost, algoPrice, onSubmitting),
+      claim: async (algoPaymentTxId) => { minted = await mintAvatarMutation.mutateAsync({ playerId, tier, algoPaymentTxId }); },
+      confirmDiscard: (pending) => window.confirm(
+        `An earlier payment (TX ${pending.txId}) was never confirmed. Clear it only if your wallet shows it did not go through. Clear it?`),
+    });
+    queryClient.invalidateQueries({ queryKey: recoveryQueryKey(playerId) });
+    if (!outcome || (outcome.phase === "failed" && outcome.title === NOT_SENT_TITLE)) return;
+    if (outcome.phase === "owned") announce(minted);
+    else toast({ title: outcome.title, description: outcome.description, variant: "destructive" });
   };
 
   const handleClaimCommanderNft = async (commanderId: string) => {
@@ -1149,6 +1236,21 @@ export function GameLayout() {
 
   // ── Panel framework: one territory panel at a time, and Escape/back steps toward the globe ──
   const territoryWindows = useTerritoryUi();
+  const soundPlace = place;
+  useGameSound({
+    place: soundPlace?.current.id ?? null, room: soundPlace?.id ?? null, base: !!territoryWindows.base,
+    // Only the raids the banner and the menu show this player as well.
+    threat: incomingRaids(gameState?.battles ?? [], player?.id, serverNow()).length > 0,
+    level: useCameraLevel(), biome: plots.get(selectedParcelId)?.biome ?? null, selected: selectedParcelId,
+  });
+  useEffect(() => {
+    // Opening the base, or the command console, from inside a place goes to it.
+    if (placeOpen && ((territoryWindows.base && territoryWindows.base.request !== baseAtEntryRef.current) || territoryWindows.terminal)) {
+      leavingRef.current = "elsewhere";
+      setActiveTab("map");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [territoryWindows.base, territoryWindows.terminal]);
   useEffect(() => {
     // Opening the base window replaces the plot sheet instead of stacking on it.
     if (territoryWindows.base) {
@@ -1159,7 +1261,9 @@ export function GameLayout() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!shouldHandleEscape({ key: e.key, defaultPrevented: e.defaultPrevented, target: e.target as HTMLElement | null })) return;
+      if (document.querySelector(OPEN_LAYER)) return; // a dialog or menu on top closes first
       const target = panelToClose({
+        destination: placeOpen,
         plotSheet: showFullLandSheet,
         base: !!territoryWindows.base,
         terminal: territoryWindows.terminal,
@@ -1171,22 +1275,138 @@ export function GameLayout() {
       if (target === "plotSheet") { setShowFullLandSheet(false); setLandSheetFocusUpgrades(false); }
       else if (target === "base") territoryUi.closeBase();
       else if (target === "terminal") territoryUi.closeTerminal();
-      else setActiveTab("map");
+      else setActiveTab("map"); // a place on a desktop, a full-screen panel on a phone
     };
     // Capture phase so an open panel closes before the globe leaves planet view.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [showFullLandSheet, territoryWindows.base, territoryWindows.terminal, isMobile, activeTab]);
+  }, [showFullLandSheet, territoryWindows.base, territoryWindows.terminal, isMobile, activeTab, placeOpen]);
 
   /** Navigate to a parcel on the globe, forcing a camera fly-to and showing a brief transition overlay. */
   const flyToParcelOnMap = (parcelId: string) => {
     setSelectedParcelId(parcelId);
     setFlyRequestId(prev => prev + 1);
+    leavingRef.current = "elsewhere";
     if (activeTab !== "map") {
       setMapTransitioning(true);
       setTimeout(() => setMapTransitioning(false), 600);
     }
     setActiveTab("map");
+  };
+
+  // ── First-game guide: opens the place an objective talks about, never acts for the player ──
+  const stores = useTerritory(player?.id);
+  // The Academy's own query, so passing a lesson there counts here at once.
+  const lessonsPassed = useQuery<{ passed: string[] }>({
+    queryKey: ["university-passed", player?.id],
+    enabled: !!player && !player.isAI,
+    queryFn: async () => (await apiRequest("GET", `/api/university/passed?playerId=${encodeURIComponent(player!.id)}`)).json(),
+  });
+  const guideActive = guideProgress.data?.status === "active";
+  // Opening a base brings the camera down to it, so building and collecting happen in view.
+  const openedBase = territoryWindows.base ? parcelOfOpenBase() : null;
+  function parcelOfOpenBase() {
+    const id = territoryWindows.base?.parcelId ?? null;
+    const own = plots.own;
+    return own.find((p) => p.id === id) ?? (id ? null : own[0] ?? null);
+  }
+  const openedBaseId = openedBase?.id ?? null;
+  useEffect(() => {
+    if (!openedBase || isMobile) return;
+    const { lat, lng } = openedBase;
+    // After a flight started by selecting the same plot, so this one decides where the camera ends.
+    const timer = setTimeout(() => requestCamera("settlement", { lat, lng }), 80);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openedBaseId, territoryWindows.base?.request]);
+
+  const leftWindowOpen = !!territoryWindows.base || territoryWindows.terminal;
+  // The base window covers the left panel, so the panel steps aside instead of showing round its edges.
+  const leftPanelShown = panels.left && !leftWindowOpen && !placeOpen;
+  useEffect(() => {
+    if (isMobile || dashboardOn) { setViewShift(0, 0); return; }
+    const rem = 16 * uiScale.scale;
+    const card = guideActive && territoryWindows.base ? 23.5 : 0;
+    setViewShift(clearShift(uiScale.width, leftWindowOpen ? 27.5 * rem : 0, (4.75 + card) * rem), territoryWindows.base ? 30 : 0);
+  }, [isMobile, dashboardOn, uiScale, guideActive, leftWindowOpen, territoryWindows.base]);
+
+  // On a desktop the Base window already shows everything about the plot it is open on.
+  const plotWindowOpen = showsPlotSurface(activeTab, isMobile) && !!selectedParcel && showSelectedPlotPanel && !launchOpen && !placeOpen
+    && (isMobile || territoryWindows.base?.parcelId !== selectedParcel.id);
+  const guideGo = (place: GuidePlace) => {
+    if (place === "name-commander") { requestCommanderNaming(); return; }
+    // A phone shows one full-screen window at a time; on a desktop the base comes back after the place is closed.
+    if (isMobile || place === "map") { territoryUi.closeBase(); territoryUi.closeTerminal(); leavingRef.current = "map"; }
+    if (place === "commander") setHqSection("overview");
+    handleTabChange(({ map: "map", commander: "commander", armory: "armory", university: "university", battle: "battles", market: "trade", faction: "factions" } as const)[place]);
+  };
+  // Somebody asked to be taken to a settlement from another screen (an officer's post): the screens step aside.
+  const goThere = useRef(guideGo); goThere.current = guideGo;
+  useEffect(() => { const go = () => goThere.current("map"); window.addEventListener(VISIT_EVENT, go); return () => window.removeEventListener(VISIT_EVENT, go); }, []);
+  // The walk hands over to the one sheet where subplots are bought and built on.
+  useEffect(() => {
+    const open = (e: Event) => { leaveInspect(); handleParcelSelect((e as CustomEvent<string>).detail); setActiveTab("map"); setShowFullLandSheet(true); };
+    window.addEventListener(SUBPLOTS_EVENT, open); return () => window.removeEventListener(SUBPLOTS_EVENT, open);
+  }, [handleParcelSelect]);
+  const guideBattles = useMemo(
+    () => (player ? (player.attacksWon ?? 0) + (player.attacksLost ?? 0) + (gameState?.battles ?? []).filter((b) => b.attackerId === player.id).length : 0),
+    [player, gameState?.battles],
+  );
+
+  const filledTrades = useFilledTrades(!!player);
+  const guideFacts: GuideFacts | null = useMemo(
+    () => (stores.data && player ? {
+      overview: stores.data, marks: guideProgress.data?.marks ?? [], commanderNamed: !!personalCommanderQuery.data?.commander, commanderUnknown: !personalCommanderQuery.data,
+      doctrine: personalCommanderQuery.data?.commander?.archetype ?? null, battles: guideBattles,
+      lessons: lessonsPassed.data?.passed.length ?? 0, officers: player.commanders?.length ?? 0,
+      trades: filledTrades?.filter((o) => o.offererId === player.id || o.filledById === player.id).length ?? 0,
+      attacksWon: player.attacksWon ?? 0, faction: player.playerFactionId ?? null,
+    } : null),
+    [stores.data, player, guideProgress.data, personalCommanderQuery.data, guideBattles, lessonsPassed.data, filledTrades],
+  );
+  const goToEvent = (place: FeedPlace) => {
+    if (place.to === "base") territoryUi.openBase(place.parcelId);
+    else if (place.to === "battle") watchBattle(place.battleId);
+    else if (place.to === "officers") { setHqSection("officers"); handleTabChange("commander"); }
+    else if (place.to === "campaign") { setActiveTab("map"); openCampaign(); }
+    else handleTabChange(place.to === "market" ? "trade" : "armory");
+  };
+  const feed = useStrategicFeed({
+    player: player ?? null, facts: guideFacts, battles: gameState?.battles, trades: filledTrades,
+    plotOf: (id) => plots.get(id)?.plotId, nameOf: (id) => gameState?.players.find((p) => p.id === id)?.name,
+    onFresh: (items) => {
+      const sound = cueFor(items);
+      // A page loaded again while the same raid runs does not sound the alarm again.
+      if (sound && (sound.cue !== "threat" || onceFor(sound.id))) cue(sound.cue, { patient: true });
+      if (sound?.cue === "chapter" && onceFor(sound.id)) audio.playMoment("beyond-the-horizon");
+      const n = noticeFor(items);
+      // The most pressing of them is also spoken, once per browser.
+      const spoken = sound && lineForEvent(sound.id);
+      if (spoken && onceFor(`said:${sound.id}`)) commanderVoice.say(spoken);
+      // The stage already shows the battle being watched, and the guide speaks for itself.
+      if (!n || guideActive || (n.item?.place.to === "battle" && n.item.place.battleId === watchingBattleId)) return;
+      const item = n.item;
+      toast({ title: n.title, description: n.detail, action: item ? <ToastAction altText={item.go} onClick={() => goToEvent(item.place)}>{item.go}</ToastAction> : undefined });
+    },
+  });
+  /** An objective or recommendation picked in the Headquarters. */
+  const goToGoal = (action: GoalAction) => {
+    if (action === "base") { territoryUi.openBase(guideFacts?.overview.territories[0]?.parcelId ?? null); return; }
+    if (action === "commander") {
+      if (personalCommanderQuery.data?.status === "none") requestCommanderNaming(); else setHqSection("doctrine");
+      return;
+    }
+    if (action === "map") { leavingRef.current = "elsewhere"; requestCamera("planet"); }
+    handleTabChange(({ map: "map", battle: "battles", market: "trade", lessons: "university", faction: "factions" } as const)[action]);
+  };
+  const openGroup = (groupId: string) => {
+    if (place?.id === groupId) { setActiveTab("map"); return; }
+    if (place) lastTabByGroupRef.current[place.id] = place.current.tab;
+    const group = RAIL_GROUPS.find((g) => g.id === groupId)!;
+    if (groupId === "commander") setHqSection("overview");
+    if (groupId === "battle") { setWarSection("room"); setWatchingBattleId(null); }
+    // The Headquarters always opens on its overview; the others where the player left them.
+    handleTabChange((groupId !== "commander" && lastTabByGroupRef.current[groupId]) || group.tabs[0]);
   };
 
   const handleParcelSelectFromInventory = (id: string) => {
@@ -1224,7 +1444,7 @@ export function GameLayout() {
     flyToParcelOnMap(parcelId);
   };
 
-  const playerHasOwnedPlots = player && gameState ? gameState.parcels.some(p => p.ownerId === player.id) : false;
+  const playerHasOwnedPlots = plots.own.length > 0;
 
   // Only show the full-screen connection error on the INITIAL load (no data yet).
   // Once gameState is cached, a transient refetch failure (flaky mobile signal,
@@ -1236,7 +1456,8 @@ export function GameLayout() {
       <div className="flex items-center justify-center h-screen bg-background" data-testid="game-error">
         <div className="text-center p-8">
           <p className="text-destructive font-display text-xl uppercase tracking-wide">Connection Error</p>
-          <p className="text-muted-foreground mt-2">Failed to connect to game server</p>
+          <p className="text-muted-foreground mt-2 max-w-xs">The game server did not answer. Nothing you own is affected. Trying again every 30 seconds.</p>
+          <Button className="mt-4" onClick={() => void retryGameState()} disabled={gameStateLoading} data-testid="game-error-retry">{gameStateLoading ? "Trying…" : "Try now"}</Button>
         </div>
       </div>
     );
@@ -1332,7 +1553,6 @@ export function GameLayout() {
     <CommandCenterPanel {...commandCenterProps} className="h-full" />
   );
 
-  const showFullscreenPanel = activeTab !== "map";
 
   // ── Panel registry ──────────────────────────────────────────────────────────
   // Single source of truth for "what panels exist and what they render." Only
@@ -1342,13 +1562,14 @@ export function GameLayout() {
   // this proves the registry shape before touching the two live-by-default
   // rendering paths every player actually uses.
   const dashboardPanelRegistry: { id: string; title: string; content: React.ReactNode }[] = [
-    { id: "commandcenter", title: "Command Center", content: <CommandCenterPanel {...commandCenterProps} className="h-full" /> },
+    { id: "commandcenter", title: "Your territories", content: <CommandCenterPanel {...commandCenterProps} className="h-full" /> },
     {
       id: "warroom",
       title: "War Room",
       content: gameState ? (
         <WarRoomPanel
           battles={gameState.battles}
+          parcels={gameState.parcels}
           events={gameState.events}
           players={gameState.players}
           equippedCommander={player?.commander ?? null}
@@ -1376,7 +1597,7 @@ export function GameLayout() {
       id: "armory",
       title: "Armory",
       content: player ? (
-        <ArmoryPanel playerId={player.id} />
+        <ArmoryPanel playerId={player.id} ascend={player.ascend ?? undefined} />
       ) : (
         <div className="p-6 text-center text-sm text-muted-foreground">
           Connect your wallet to access the Armory.
@@ -1408,7 +1629,7 @@ export function GameLayout() {
           openBattlefrontSignal={attackIntent}
           selectedParcel={selectedParcel}
           allParcels={gameState?.parcels ?? []}
-          ownedParcels={gameState?.parcels.filter(p => p.ownerId === player?.id) ?? []}
+          ownedParcels={plots.own}
           battles={gameState?.battles ?? []}
             onSelectTarget={setSelectedParcelId}
             onSourceParcelChange={setPlannerSourceParcelId}
@@ -1446,12 +1667,113 @@ export function GameLayout() {
     dashboardPanelRegistry.map(({ id, title, content }) => [id, { title, content }])
   );
 
-  /** One builder for every right-rail panel: the docked rail and its floating window render the same thing. */
+  const commanderPanelProps: CommanderPanelProps = {
+    player,
+    onMintAvatar: handleMintAvatar,
+    onDeployDrone: handleDeployDrone,
+    onDeploySatellite: handleDeploySatellite,
+    onSwitchCommander: handleSwitchCommander,
+    onClaimCommanderNft: handleClaimCommanderNft,
+    onDeliverPlotNft: handleDeliverPlotNft,
+    isDeliveringPlotNftId,
+    onClaimAllPlotNfts: handleClaimAllPlotNfts,
+    isClaimingAllPlotNfts,
+    onAttack: handleAttackConfirm,
+    isMinting: mintAvatarMutation.isPending || isSigningBusy,
+    isDeployingDrone: deployDroneMutation.isPending,
+    isDeployingSatellite: deploySatelliteMutation.isPending,
+    isClaimingCommanderNft,
+    isAttacking: attackMutation.isPending,
+    openBattlefrontSignal: attackIntent,
+    selectedParcel,
+    ownedParcels: plots.own,
+    allParcels: gameState?.parcels ?? [],
+    battles: gameState?.battles ?? [],
+    onSelectTarget: setSelectedParcelId,
+    onOpenMap: () => { leavingRef.current = "map"; setActiveTab("map"); },
+    wallet: { isConnected: wallet.isConnected, address: wallet.address },
+  };
+
+  /** What a place shows on a desktop. Anything without a layout of its own falls back to the shared panel. */
+  const renderPlace = (): React.ReactNode => {
+    const show = (id: string) => { leavingRef.current = "elsewhere"; setSelectedParcelId(id); handleViewOnGlobe(id); setActiveTab("map"); };
+    if (place?.current.tab === "commander" && player) {
+      return (
+        <CommanderHeadquarters
+          section={hqSection} onSection={setHqSection} player={player}
+          personal={personalCommanderQuery.data?.commander}
+          personalFailed={personalCommanderQuery.isError} signedOut={personalCommanderQuery.error?.message.startsWith("401")} onRetryPersonal={() => void personalCommanderQuery.refetch()}
+          facts={guideFacts} leaderboard={gameState?.leaderboard ?? []} panel={commanderPanelProps}
+          onGo={goToGoal} onOpenBase={(id) => territoryUi.openBase(id)}
+          onArmory={() => setActiveTab("armory")}
+          onLeadAttack={(id) => { setWarLeader(id); setWatchingBattleId(null); setWarSection("table"); setActiveTab("battles"); }}
+        />
+      );
+    }
+    if (place?.current.tab === "armory" && player) return <ArmoryPanel wide playerId={player.id} ascend={player.ascend} />;
+    if (place?.current.tab === "university") {
+      const c = personalCommanderQuery.data?.commander;
+      return <UniversityPanel wide playerId={player?.id} instructor={c ? <CommanderPortrait commander={{ id: c.id, name: c.name, tier: "sentinel" }} archetype={c.archetype} featured /> : undefined} />;
+    }
+    if (place?.current.war === "table" && gameState && player) {
+      return (
+        <WarTable
+          key={player.id} player={player} parcels={gameState.parcels} ownerName={(id) => gameState.players.find((p) => p.id === id)?.name}
+          target={selectedParcel} battles={gameState.battles} onTarget={setSelectedParcelId} onAttack={handleAttackConfirm} isAttacking={attackMutation.isPending}
+          leaderId={warLeader} onFindLand={() => { leavingRef.current = "elsewhere"; requestCamera("planet"); setActiveTab("map"); }}
+        />
+      );
+    }
+    if (place?.current.war === "front" && gameState && player) {
+      return (
+        <Operations
+          key={player.id} player={player} players={gameState.players} parcels={gameState.parcels} battles={gameState.battles}
+          status={(now) => commandStatus({ player, personal: personalCommanderQuery.data?.commander, battles: gameState.battles, now })}
+          watching={watchingBattleId} onWatch={setWatchingBattleId} onPlan={handleRequestAttack} onDefences={(id) => territoryUi.openBase(id)} onShowPlot={show}
+        />
+      );
+    }
+    if (place?.current.tab === "battles" && gameState) {
+      return (
+        <WarRoomHall
+          battles={gameState.battles} events={gameState.events} players={gameState.players} parcels={gameState.parcels} player={player}
+          status={(now) => (player ? commandStatus({ player, personal: personalCommanderQuery.data?.commander, battles: gameState.battles, now }) : null)}
+          onWatch={watchBattle}
+          onShowPlot={show}
+          onAttack={handleRequestAttack}
+          onBattlefront={() => { setWatchingBattleId(null); setWarSection("front"); }}
+          onDefences={(id) => territoryUi.openBase(id)}
+          recon={<CommanderPanel {...commanderPanelProps} parts={["special", "recon"]} className="h-auto border-0" />}
+        />
+      );
+    }
+    if (place?.current.tab === "inventory" && player) {
+      return (
+        <LandHall
+          overview={stores.data ?? null} failed={stores.isError && !stores.data} onRetry={() => void stores.refetch()}
+          stores={renderRailPanel("inventory")} claims={<CommanderPanel {...commanderPanelProps} parts={["claims"]} className="h-auto border-0" />}
+          onOpenBase={(id) => territoryUi.openBase(id)} onShow={show} onFindLand={() => { leavingRef.current = "elsewhere"; requestCamera("planet"); setActiveTab("map"); }}
+        />
+      );
+    }
+    if (place?.id === "market" && place.current.tab !== "economics") {
+      return (
+        <MarketHall stores={stores.data?.inventory ?? null} ascend={player?.ascend} note={place.current.tab === "trade"
+          ? "An offer swaps one thing for another. It stays open until somebody accepts it or you cancel it. Trading is never needed to play."
+          : "A bet is paid in ASCEND, and you can lose it. Nothing in the game needs one."}>
+          {renderRailPanel(place.current.tab)}
+        </MarketHall>
+      );
+    }
+    return place ? renderRailPanel(place.current.tab) : null;
+  };
+
+  /** One builder for every panel: a place and its small floating window render the same thing. */
   const renderRailPanel = (tab: RailTab): React.ReactNode => (
     tab === "armory" ? (
           <div className="flex-1 overflow-y-auto">
             {player ? (
-              <ArmoryPanel playerId={player.id} />
+              <ArmoryPanel playerId={player.id} ascend={player.ascend ?? undefined} />
             ) : (
               <div className="p-8 text-center text-muted-foreground">
                 Connect your wallet to access the Armory.
@@ -1480,35 +1802,10 @@ export function GameLayout() {
             className="flex-1 border-0 rounded-none overflow-hidden"
           />
         ) : tab === "commander" ? (
-          <CommanderPanel
-            player={player}
-            onMintAvatar={handleMintAvatar}
-            onDeployDrone={handleDeployDrone}
-            onDeploySatellite={handleDeploySatellite}
-            onSwitchCommander={handleSwitchCommander}
-            onClaimCommanderNft={handleClaimCommanderNft}
-          onDeliverPlotNft={handleDeliverPlotNft}
-          isDeliveringPlotNftId={isDeliveringPlotNftId}
-          onClaimAllPlotNfts={handleClaimAllPlotNfts}
-          isClaimingAllPlotNfts={isClaimingAllPlotNfts}
-            onAttack={handleAttackConfirm}
-            isMinting={mintAvatarMutation.isPending || isSigningBusy}
-            isDeployingDrone={deployDroneMutation.isPending}
-            isDeployingSatellite={deploySatelliteMutation.isPending}
-            isClaimingCommanderNft={isClaimingCommanderNft}
-            isAttacking={attackMutation.isPending}
-            openBattlefrontSignal={attackIntent}
-            selectedParcel={selectedParcel}
-            ownedParcels={gameState?.parcels.filter(p => p.ownerId === player?.id) ?? []}
-            allParcels={gameState?.parcels ?? []}
-              battles={gameState?.battles ?? []}
-              onSelectTarget={setSelectedParcelId}
-              onOpenMap={() => setActiveTab("map")}
-              wallet={{ isConnected: wallet.isConnected, address: wallet.address }}
-              className="flex-1 border-0 rounded-none overflow-auto"
-          />
+          <CommanderPanel {...commanderPanelProps} className="flex-1 border-0 rounded-none overflow-auto" />
         ) : tab === "inventory" && gameState ? (
           <InventoryPanel
+              stores={stores.data?.inventory ?? null}
             player={player}
             parcels={gameState.parcels}
             onCollectAll={handleCollectAll}
@@ -1519,7 +1816,7 @@ export function GameLayout() {
             openingLootBoxId={openingLootBoxId}
           />
         ) : tab === "economics" ? (
-          <EconomicsPanel className="flex-1 border-0 rounded-none overflow-auto" />
+          <Suspense fallback={<p className="p-4 text-[13px] text-white/75">Loading the economy…</p>}><EconomicsPanel className="flex-1 border-0 rounded-none overflow-auto" /></Suspense>
         ) : tab === "intel" ? (
           <div className="flex-1 overflow-y-auto">
             <WorldIntelPanel className="h-full" onReplayStateChange={handleReplayStateChange} />
@@ -1528,6 +1825,7 @@ export function GameLayout() {
           tab === "battles" ? (
             <WarRoomPanel
               battles={gameState.battles}
+              parcels={gameState.parcels}
               events={gameState.events}
               players={gameState.players}
               equippedCommander={player?.commander ?? null}
@@ -1553,6 +1851,7 @@ export function GameLayout() {
       {gameState ? (
         <>
           <div className="absolute inset-0 w-full h-full">
+            <PlanetGuard>
             <PlanetGlobe
               parcels={gameState.parcels}
               players={gameState.players}
@@ -1566,7 +1865,7 @@ export function GameLayout() {
               onPurchase={handlePurchase}
               purchaseMode={purchaseMode}
               className="absolute inset-0 w-full h-full"
-              hudClassName={dashboardOn ? "" : cn("md:top-16", panels.left && "md:left-60 lg:left-72", panels.right && "md:right-60 lg:right-72")}
+              hudClassName={dashboardOn ? "" : cn("md:top-[var(--top-h)]", placeOpen && "md:invisible", territoryWindows.base || territoryWindows.terminal ? "md:left-[27rem]" : panels.left && "md:left-60 lg:left-72", "md:right-[4.75rem]")}
               battles={gameState.battles}
               livePulses={livePulses}
               orbitalEvents={orbitalEvents}
@@ -1582,6 +1881,7 @@ export function GameLayout() {
               plannerOriginParcel={plannerOriginParcel}
               plannerTargetParcel={plannerTargetParcel}
             />
+            </PlanetGuard>
           </div>
 
           {/* Brief overlay when transitioning from a panel to the map */}
@@ -1601,10 +1901,12 @@ export function GameLayout() {
           isConnected={isConnected}
           mobileMenuContent={mobileMenuContent}
           playerFactionId={player?.playerFactionId ?? null}
-          mobileResources={player ? {
-            iron: Math.floor(player.iron), fuel: Math.floor(player.fuel),
-            crystal: Math.floor(player.crystal), ascend: player.ascend ?? 0,
-          } : null}
+          resources={player ? (
+            <ResourceBar
+              overview={stores.data} ascend={player.ascend ?? 0} ascendUnclaimed={totalClaimableAscend}
+              ascendPerDay={plots.own.reduce((n, p) => n + ascendRatePerDay(p), 0)}
+            />
+          ) : null}
           dashboardOn={dashboardOn}
           onToggleDashboard={toggleDashboard}
           claimableAscend={totalClaimableAscend}
@@ -1620,7 +1922,7 @@ export function GameLayout() {
               border: "1px solid rgba(0,229,255,0.25)",
               backdropFilter: "blur(8px)",
               fontFamily: "monospace",
-              fontSize: 10,
+              fontSize: 12,
               letterSpacing: "0.2em",
               color: "rgba(0,229,255,0.8)",
             }}
@@ -1632,22 +1934,26 @@ export function GameLayout() {
         )}
       </div>
 
-      {impactEvents.length > 0 && (
-        <OrbitalEventToast events={impactEvents} className={dashboardOn ? "" : "md:top-44 md:right-[15.75rem] lg:right-[18.75rem]"} />
+      {/* Not during the guide: it has not explained impacts yet, and the notice lay over the first settlement. */}
+      {impactEvents.length > 0 && !guideActive && (
+        <OrbitalEventToast events={impactEvents} className={dashboardOn ? "" : "md:top-44 md:right-[5.5rem]"} />
       )}
 
+
+      {/* Inside a place the mark on War Room, and War Room itself, say it. */}
+      {gameState && !placeOpen && <IncomingRaidBanner state={gameState} playerId={player?.id} onOpen={watchBattle} />}
 
       {/* Morale debuff warning badge */}
       {player?.moraleDebuffUntil && player.moraleDebuffUntil > serverNow() && (
         <div
-          // Beside the right menu when it is open, so its tabs stay readable.
-          className={cn("absolute top-16 right-4 mt-1 z-40 flex items-center gap-1.5 px-3 py-1 rounded-full pointer-events-none select-none", panels.right && "md:right-[15.75rem] lg:right-[18.75rem]")}
+          // Beside the menu on the right edge.
+          className={cn("absolute top-[var(--top-h)] right-4 mt-1 z-40 flex items-center gap-1.5 px-3 py-1 rounded-full pointer-events-none select-none", "md:right-[5.5rem]")}
           style={{
             background: "rgba(20,4,4,0.88)",
             border: "1px solid rgba(255,60,60,0.4)",
             backdropFilter: "blur(8px)",
             fontFamily: "monospace",
-            fontSize: 10,
+            fontSize: 12,
             letterSpacing: "0.15em",
             color: "rgba(255,100,100,0.9)",
           }}
@@ -1666,13 +1972,13 @@ export function GameLayout() {
       {/* Attack cooldown warning badge */}
       {player?.attackCooldownUntil && player.attackCooldownUntil > serverNow() && (
         <div
-          className="absolute top-16 right-4 mt-8 z-40 flex items-center gap-1.5 px-3 py-1 rounded-full pointer-events-none select-none"
+          className="absolute top-[var(--top-h)] right-4 mt-8 z-40 md:right-[5.5rem] flex items-center gap-1.5 px-3 py-1 rounded-full pointer-events-none select-none"
           style={{
             background: "rgba(8,8,20,0.88)",
             border: "1px solid rgba(255,165,0,0.4)",
             backdropFilter: "blur(8px)",
             fontFamily: "monospace",
-            fontSize: 10,
+            fontSize: 12,
             letterSpacing: "0.15em",
             color: "rgba(255,180,80,0.9)",
           }}
@@ -1683,38 +1989,40 @@ export function GameLayout() {
         </div>
       )}
 
-      {isConnected && ascendAsaId && isOptedInToAscend === false && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30" data-testid="opt-in-banner">
+      {/* Not while the guide runs: a wallet request is not a new player's first job, and it sat over the map. */}
+      {isConnected && ascendAsaId && isOptedInToAscend === false && !placeOpen && !guideActive && !firstEntryOverlayOpen() && !ceremonyOpen && (
+        /* On a desktop it stands above the map's distance buttons: at the top the campaign card covered it. */
+        <div className={cn("pointer-events-none absolute inset-x-0 top-[calc(var(--top-h)+0.5rem)] z-30 flex justify-center md:bottom-[7.25rem] md:top-auto", !dashboardOn && [territoryWindows.base || territoryWindows.terminal ? "md:left-[27rem]" : panels.left && "md:left-60 lg:left-72", "md:right-[4.75rem]"])} data-testid="opt-in-banner">
           <Button
             onClick={signOptInToAscend}
-            className="gap-2 font-display uppercase tracking-wide text-xs animate-pulse"
+            variant="outline"
+            size="sm"
+            className="pointer-events-auto gap-2 whitespace-nowrap border-primary/50 bg-background/95 text-xs text-foreground"
+            title={`Your wallet has to accept the ASCEND token (ASA #${ascendAsaId}) once before it can receive any`}
             data-testid="button-opt-in-frontier"
           >
-            <Coins className="w-4 h-4" />
-            Opt-In to ASCEND Token (ASA #{ascendAsaId})
+            <Coins className="w-4 h-4 text-primary" />
+            Let your wallet hold ASCEND
           </Button>
         </div>
       )}
 
-
-      {!dashboardOn && (["left", "right"] as const).map((side) => (
+      {!dashboardOn && !leftWindowOpen && !placeOpen && (
         <button
-          key={side}
-          onClick={() => togglePanel(side)}
+          onClick={toggleLeftPanel}
           className={cn(
-            "hidden md:flex absolute top-1/2 -translate-y-1/2 z-30 h-14 w-5 items-center justify-center border border-border bg-background/80 text-muted-foreground backdrop-blur-md hover:text-primary",
-            side === "left" ? "rounded-r-md border-l-0" : "rounded-l-md border-r-0",
-            side === "left" ? (panels.left ? "left-60 lg:left-72" : "left-0") : (panels.right ? "right-60 lg:right-72" : "right-0"),
+            "hidden md:flex absolute top-1/2 -translate-y-1/2 z-30 h-14 w-5 items-center justify-center rounded-r-md border border-l-0 border-border bg-background/80 text-muted-foreground backdrop-blur-md hover:text-primary",
+            panels.left ? "left-60 lg:left-72" : "left-0",
           )}
-          aria-expanded={panels[side]}
-          aria-label={`${panels[side] ? "Hide" : "Show"} ${side === "left" ? "command center" : "war room"}`}
-          data-testid={`toggle-panel-${side}`}
+          aria-expanded={panels.left}
+          aria-label={`${panels.left ? "Hide" : "Show"} command center`}
+          data-testid="toggle-panel-left"
         >
-          {(side === "left") === panels[side] ? "‹" : "›"}
+          {panels.left ? "‹" : "›"}
         </button>
-      ))}
+      )}
 
-      {!dashboardOn && panels.left && (
+      {!dashboardOn && leftPanelShown && (
       <aside className="hidden md:flex flex-col w-60 lg:w-72 absolute top-16 left-0 bottom-0 z-30 backdrop-blur-md bg-background/70 border-r border-border overflow-hidden">
         {isLoading ? (
           <div className="p-4 space-y-3">
@@ -1723,15 +2031,15 @@ export function GameLayout() {
             <Skeleton className="h-48 w-full" />
           </div>
         ) : floating.isDetached(COMMAND_CENTER_ID) ? (
-          <DetachedPlaceholder title="Command Center" onShow={() => floating.focus(COMMAND_CENTER_ID)} onDock={() => floating.dock(COMMAND_CENTER_ID)} />
+          <DetachedPlaceholder title="Your territories" onShow={() => floating.focus(COMMAND_CENTER_ID)} onDock={() => floating.dock(COMMAND_CENTER_ID)} />
         ) : (
           <div className="relative h-full flex flex-col">
             <button
               type="button"
               onClick={() => floating.detach(COMMAND_CENTER_ID)}
               className="absolute top-1.5 right-1.5 z-10 p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10"
-              title="Open the Command Center in its own window"
-              aria-label="Open the Command Center in its own window"
+              title="Open your territories in their own window"
+              aria-label="Open your territories in their own window"
               data-testid="detach-command-center"
             >
               <PictureInPicture2 className="w-3.5 h-3.5" />
@@ -1742,69 +2050,37 @@ export function GameLayout() {
       </aside>
       )}
 
-      {!dashboardOn && panels.right && (
-      <aside
-        className="hidden md:flex flex-col w-60 lg:w-72 absolute top-16 right-0 bottom-0 z-30 backdrop-blur-md bg-background/70 border-l border-border overflow-hidden"
-        style={{ "--right-menu-width": "18rem" } as React.CSSProperties}
-      >
-        <div
-          className="grid border-b border-border shrink-0"
-          style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: 1 }}
+      {!dashboardOn && !streamMode && (
+        <NavDock
+          openId={place?.id ?? null}
+          onPick={openGroup}
+          alerts={incomingRaids(gameState?.battles ?? [], player?.id, serverNow()).length ? { battle: "You are under attack." } : undefined}
+        />
+      )}
+      {place && (
+        <DestinationWindow
+          key={place.id}
+          place={place}
+          accent={inHeadquarters && place.theme === "command" && guideFacts?.doctrine ? DOCTRINES[guideFacts.doctrine].accent : undefined}
+          emblem={inHeadquarters && guideFacts?.doctrine ? <DoctrineEmblem id={guideFacts.doctrine} className="hq-emblem h-10 w-10" /> : undefined}
+          onReturn={() => setActiveTab("map")}
+          onSection={(s) => { if (s.hq) setHqSection(s.hq); if (s.war) { setWarSection(s.war); setWatchingBattleId(null); } setActiveTab(s.tab); }}
+          onDetach={() => { floating.detach(place.current.tab); setActiveTab("map"); }}
+          guideSlot={setGuideSlot}
         >
-          {RAIL_TABS.map(({ id, label }) => {
-            const Icon = RAIL_ICONS[id];
-            return (
-            <button
-              key={id}
-              onClick={() => setActiveTab(id)}
-              title={label}
-              aria-label={label}
-              className={cn(
-                "flex flex-col items-center justify-center gap-0.5 py-2 px-0.5 min-w-0 transition-colors border-b-2",
-                desktopRightTab === id
-                  ? "border-primary text-primary bg-primary/5"
-                  : "border-transparent text-muted-foreground hover:text-foreground hover:bg-white/[0.03]"
-              )}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span className="text-[8px] font-display uppercase tracking-wide leading-none truncate max-w-full">{label}</span>
-            </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => floating.detach(desktopRightTab)}
-            disabled={floating.isDetached(desktopRightTab)}
-            title={`Open ${panelTitle(desktopRightTab)} in its own window`}
-            aria-label={`Open ${panelTitle(desktopRightTab)} in its own window`}
-            className="flex flex-col items-center justify-center gap-0.5 py-2 px-0.5 min-w-0 border-b-2 border-transparent text-muted-foreground hover:text-primary hover:bg-white/[0.03] disabled:opacity-40"
-            data-testid="detach-rail-panel"
-          >
-            <PictureInPicture2 className="w-4 h-4 shrink-0" />
-            <span className="text-[8px] font-display uppercase tracking-wide leading-none">Pop out</span>
-          </button>
-        </div>
-        {isLoading ? (
-          <div className="p-4 space-y-4">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-48 w-full" />
-          </div>
-        ) : floating.isDetached(desktopRightTab) ? (
-          <DetachedPlaceholder title={panelTitle(desktopRightTab)} onShow={() => floating.focus(desktopRightTab)} onDock={() => floating.dock(desktopRightTab)} />
-        ) : (
-          renderRailPanel(desktopRightTab)
-        )}
-      </aside>
+          {isLoading ? <div className="grid gap-4 p-6" aria-label="Loading"><Skeleton className="h-12 w-1/2" /><Skeleton className="h-64 w-full" /></div>
+            : <ErrorBoundary key={place.current.id}>{renderPlace()}</ErrorBoundary>}
+        </DestinationWindow>
       )}
 
-      {!dashboardOn && !isLoading && floating.windows.map((win) => (
+      {!dashboardOn && !isMobile && !isLoading && floating.windows.map((win) => (
         <FloatingPanel key={win.id} win={win} title={panelTitle(win.id)} controller={floating}>
           {win.id === COMMAND_CENTER_ID
             ? <CommandCenterPanel {...commandCenterProps} className="h-full" />
             : isRailTab(win.id as NavTab) ? renderRailPanel(win.id as RailTab) : null}
         </FloatingPanel>
       ))}
-      {!dashboardOn && layoutCustomized && (
+      {!dashboardOn && !placeOpen && layoutCustomized && (
         <button
           type="button"
           onClick={restoreDefaultLayout}
@@ -1828,115 +2104,6 @@ export function GameLayout() {
         </div>
       )}
 
-      {showFullscreenPanel && (
-        <div className="md:hidden absolute inset-0 z-30 bg-background pt-16 pb-16 overflow-hidden" data-testid="fullscreen-panel">
-          {activeTab === "inventory" && gameState && (
-            <InventoryPanel
-              player={player}
-              parcels={gameState.parcels}
-              onCollectAll={handleCollectAll}
-              onSelectParcel={handleParcelSelectFromInventory}
-              onOpenBase={handleOpenBaseFor}
-              isCollecting={collectMutation.isPending}
-              onOpenLootBox={handleOpenLootBox}
-              openingLootBoxId={openingLootBoxId}
-            />
-          )}
-          {activeTab === "battles" && gameState && (
-            <BattlesPanel
-              battles={gameState.battles}
-              events={gameState.events}
-              players={gameState.players}
-              onWatchBattle={setWatchingBattleId}
-              onViewOnGlobe={handleViewOnGlobe}
-              playerId={player?.id}
-            />
-          )}
-          {activeTab === "armory" && (
-            <div className="h-full overflow-y-auto">
-              {player ? (
-                <ArmoryPanel playerId={player.id} />
-              ) : (
-                <div className="p-8 text-center text-muted-foreground">
-                  Connect your wallet to access the Armory.
-                </div>
-              )}
-            </div>
-          )}
-          {activeTab === "commander" && gameState && (
-            <CommanderPanel
-              player={player}
-              onMintAvatar={handleMintAvatar}
-              onDeployDrone={handleDeployDrone}
-              onDeploySatellite={handleDeploySatellite}
-              onSwitchCommander={handleSwitchCommander}
-              onClaimCommanderNft={handleClaimCommanderNft}
-          onDeliverPlotNft={handleDeliverPlotNft}
-          isDeliveringPlotNftId={isDeliveringPlotNftId}
-          onClaimAllPlotNfts={handleClaimAllPlotNfts}
-          isClaimingAllPlotNfts={isClaimingAllPlotNfts}
-              onAttack={handleAttackConfirm}
-              isMinting={mintAvatarMutation.isPending || isSigningBusy}
-              isDeployingDrone={deployDroneMutation.isPending}
-              isDeployingSatellite={deploySatelliteMutation.isPending}
-              isClaimingCommanderNft={isClaimingCommanderNft}
-              isAttacking={attackMutation.isPending}
-              openBattlefrontSignal={attackIntent}
-              selectedParcel={selectedParcel}
-              ownedParcels={gameState.parcels.filter(p => p.ownerId === player?.id)}
-              allParcels={gameState.parcels}
-              battles={gameState?.battles ?? []}
-              onSelectTarget={setSelectedParcelId}
-              onOpenMap={() => setActiveTab("map")}
-              wallet={{ isConnected: wallet.isConnected, address: wallet.address }}
-            />
-          )}
-          {activeTab === "leaderboard" && gameState && (
-            <LeaderboardPanel
-              entries={gameState.leaderboard}
-              currentPlayerId={player?.id || null}
-            />
-          )}
-          {activeTab === "university" && (
-            <div className="h-full overflow-y-auto">
-              <UniversityPanel playerId={player?.id} />
-            </div>
-          )}
-          {activeTab === "economics" && (
-            <EconomicsPanel className="h-full" />
-          )}
-          {activeTab === "trade" && (
-            <TradeStationPanel
-              currentPlayerId={player?.id ?? ""}
-              currentPlayerName={player?.name ?? ""}
-              className="h-full"
-            />
-          )}
-          {activeTab === "factions" && (
-            <FactionPanel
-              player={player}
-              className="h-full"
-            />
-          )}
-          {activeTab === "markets" && (
-            <PredictionMarketsPanel
-              currentPlayerId={player?.id ?? ""}
-              currentPlayerAscend={player?.ascend ?? 0}
-              className="h-full"
-            />
-          )}
-          <div
-            className={activeTab === "intel" ? "h-full" : "hidden"}
-            style={{ display: activeTab === "intel" ? undefined : "none" }}
-          >
-            <WorldIntelPanel
-              className="h-full"
-              onReplayStateChange={handleReplayStateChange}
-            />
-          </div>
-        </div>
-      )}
-
       {/* ── Plot Action Surface ─────────────────────────────────────────────────
            Shown for ANY selected plot (mobile + desktop). Real parcel data + the
            live claim CTA (no mock/demo values). SelectedPlotPanel portals to body
@@ -1952,7 +2119,7 @@ export function GameLayout() {
           delegates to MobilePlotSheet internally on mobile (see its own
           isMobile switch), so enabling it here is what actually makes the
           mobile terminal-readout and LandSheet fixes (above) reachable. */}
-      {showsPlotSurface(activeTab, isMobile) && selectedParcel && showSelectedPlotPanel && (
+      {plotWindowOpen && selectedParcel && (
         <SelectedPlotPanel
           parcel={selectedParcel}
           player={player}
@@ -2012,7 +2179,13 @@ export function GameLayout() {
         />
       )}
 
-      <HudShell activeTab={activeTab} onTabChange={handleTabChange} battleCount={activeBattleCount} />
+      {!streamMode && player && (
+        <PurchaseRecoveryNotice
+          playerId={player.id}
+          busy={purchaseMutation.isPending || isSigningBusy || isBuyingAtomically}
+          onGranted={() => queryClient.invalidateQueries({ queryKey: ["/api/game/state"] })}
+        />
+      )}
 
       {!streamMode && (
         <ErrorBoundary>
@@ -2021,28 +2194,74 @@ export function GameLayout() {
             selected={selectedParcel}
             onShowOnMap={flyToParcelOnMap}
             onPlanAttack={(parcelId) => handleRequestAttack(parcelId)}
+            quiet={placeOpen}
+          />
+        </ErrorBoundary>
+      )}
+
+      {!streamMode && player && !player.isAI && (
+        <ErrorBoundary>
+          <FirstCampaignGuide
+            playerId={player.id}
+            commander={personalCommanderQuery.data?.commander ?? null}
+            commanderKnown={personalCommanderQuery.data !== undefined}
+            battles={guideBattles}
+            plotSelected={!!selectedParcelId}
+            busy={
+              showGamerTag || ceremonyOpen || launchOpen || !!watchingBattleId || firstEntryOverlayOpen() ||
+              // The Commander's introduction is about to open by itself.
+              (personalCommanderQuery.data?.status === "none" && !isCeremonyDeferred(player.id) && !guideActive)
+            }
+            onGo={guideGo}
+            dock={placeOpen ? guideSlot : null}
+            placeOpen={placeOpen}
+            onStep={handleGuideStep}
+            lessons={lessonsPassed.data?.passed.length ?? 0}
+            officers={player.commanders?.length ?? 0}
+            insetClassName={dashboardOn ? undefined : cn(
+              leftWindowOpen ? cn("md:left-[27.5rem]", territoryWindows.base && guideActive && "md:justify-end")
+                // The plot window takes the right side of the map, so the guide moves to the left of it.
+                : plotWindowOpen ? cn("md:left-2 md:justify-start", panels.left && "min-[1366px]:left-[18.5rem]") : panels.left ? "md:left-60 lg:left-72" : "md:left-2 lg:justify-end",
+              "md:right-[5.25rem]",
+            )}
+          />
+        </ErrorBoundary>
+      )}
+
+      {player && gameState && (
+        <ErrorBoundary>
+          <BattleLaunchDialog
+            open={launchOpen}
+            onOpenChange={setLaunchOpen}
+            player={player}
+            allParcels={gameState.parcels}
+            ownerName={(id) => gameState.players.find((p) => p.id === id)?.name}
+            ownedParcels={plots.own}
+            selectedParcel={selectedParcel}
+            battles={gameState.battles}
+            onSelectTarget={setSelectedParcelId}
+            onAttack={handleAttackConfirm}
+            isAttacking={attackMutation.isPending}
+            onOpenMap={() => { setLaunchOpen(false); setActiveTab("map"); }}
           />
         </ErrorBoundary>
       )}
 
       <ErrorBoundary>
         <BattleWatchModal
-          open={!!watchingBattleId}
+          // On a desktop the Battlefront shows it.
+          open={!!watchingBattleId && place?.current.war !== "front"}
           onOpenChange={(o) => { if (!o) setWatchingBattleId(null); }}
           battle={watchingBattleId ? (gameState?.battles.find((b) => b.id === watchingBattleId) ?? null) : null}
           players={gameState?.players ?? []}
           targetParcel={
             watchingBattleId && gameState
-              ? (gameState.parcels.find(
-                  (p) => p.id === gameState.battles.find((b) => b.id === watchingBattleId)?.targetParcelId
-                ) ?? null)
+              ? plots.get(gameState.battles.find((b) => b.id === watchingBattleId)?.targetParcelId)
               : null
           }
           sourceParcel={
             watchingBattleId && gameState
-              ? (gameState.parcels.find(
-                  (p) => p.id === gameState.battles.find((b) => b.id === watchingBattleId)?.sourceParcelId
-                ) ?? null)
+              ? plots.get(gameState.battles.find((b) => b.id === watchingBattleId)?.sourceParcelId)
               : null
           }
         />
@@ -2053,11 +2272,11 @@ export function GameLayout() {
           playerId={player.id}
           open={ceremonyOpen}
           mode={ceremonyMode}
+          facts={{ faction: player.playerFactionId ?? null, plots: player.ownedParcels?.length ?? 0 }}
           onClose={(named) => {
             setCeremonyOpen(false);
             if (!named) deferCeremony(player.id);
           }}
-          onChooseDoctrine={() => setActiveTab("commander")}
         />
       )}
 
@@ -2074,13 +2293,15 @@ export function GameLayout() {
       )}
 
       {/* Live Activity Feed overlay — streams world events in real-time */}
-      <ActivityFeed />
+      <ActivityFeed feed={feed} onGo={goToEvent} />
+
+      <ConnectionNotice />
 
       {/* NFT claim notifications — floating cards for minted/failed NFTs */}
       {player && (
         <NftClaimNotification
           commanders={player.commanders ?? []}
-          ownedParcels={(gameState?.parcels ?? []).filter(p => player.ownedParcels?.includes(p.id))}
+          ownedParcels={plots.own}
           walletAddress={wallet?.address ?? null}
           walletConnected={wallet?.isConnected ?? false}
           playerId={player.id}

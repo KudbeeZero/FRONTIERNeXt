@@ -129,7 +129,7 @@ export function LandingNav({ activePath }: { activePath: string }) {
                 border: active ? "1px solid rgba(80,130,255,0.55)" : "1px solid rgba(60,90,180,0.22)",
                 borderRadius: 4, padding: "5px 12px",
                 color: active ? "rgba(160,210,255,0.95)" : "rgba(150,190,255,0.65)",
-                fontSize: 11, letterSpacing: "0.1em", textTransform: "uppercase",
+                fontSize: 12, letterSpacing: "0.1em", textTransform: "uppercase",
                 cursor: "pointer", fontWeight: active ? 700 : 400,
                 transition: "all 0.15s", fontFamily: "inherit",
               }}>{label}</button>
@@ -138,7 +138,7 @@ export function LandingNav({ activePath }: { activePath: string }) {
           <button onClick={handleEnterGame} style={{
             marginLeft: 8, background: "rgba(60,100,255,0.22)",
             border: "1px solid rgba(80,130,255,0.55)", borderRadius: 4,
-            padding: "5px 15px", color: "rgba(160,210,255,0.95)", fontSize: 11,
+            padding: "5px 15px", color: "rgba(160,210,255,0.95)", fontSize: 12,
             letterSpacing: "0.12em", textTransform: "uppercase",
             cursor: "pointer", fontWeight: 700, fontFamily: "inherit",
           }}>Enter Game →</button>
@@ -224,13 +224,13 @@ export function CookieConsentBanner() {
         </div>
         <div style={{ display: "flex", gap: 10, flexShrink: 0 }}>
           <a href="/privacy-policy" style={{
-            fontSize: 11, color: "rgba(100,160,255,0.7)", textDecoration: "underline",
+            fontSize: 12, color: "rgba(100,160,255,0.7)", textDecoration: "underline",
             textTransform: "uppercase", letterSpacing: "0.08em", cursor: "pointer",
           }}>Privacy Policy</a>
           <button onClick={handleAccept} style={{
             background: "rgba(60,100,255,0.3)", border: "1px solid rgba(100,160,255,0.55)",
             borderRadius: 6, padding: "8px 16px", color: "rgba(180,220,255,0.95)",
-            fontSize: 11, letterSpacing: "0.1em", textTransform: "uppercase",
+            fontSize: 12, letterSpacing: "0.1em", textTransform: "uppercase",
             cursor: "pointer", fontWeight: 600, fontFamily: "inherit",
           }}>Accept</button>
         </div>
@@ -291,7 +291,7 @@ export function LandingFooter() {
           { label: "Status",           value: `${network} Alpha` },
         ].map(({ label, value }) => (
           <div key={label} style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 9, letterSpacing: "0.15em", color: "rgba(100,130,200,0.5)", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
+            <div style={{ fontSize: 12, letterSpacing: "0.15em", color: "rgba(100,130,200,0.5)", textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
             <div style={{ fontSize: 12, color: "rgba(180,210,255,0.72)", letterSpacing: "0.05em" }}>{value}</div>
           </div>
         ))}
@@ -301,10 +301,10 @@ export function LandingFooter() {
       <div style={{
         display: "flex", flexDirection: "column", gap: 8, alignItems: "center",
       }}>
-        <div style={{ fontSize: 10, color: "rgba(100,130,180,0.32)", letterSpacing: "0.1em" }}>
+        <div style={{ fontSize: 12, color: "rgba(100,130,180,0.32)", letterSpacing: "0.1em" }}>
           © 2025–2026 FRONTIER PROTOCOL. ALL RIGHTS RESERVED.
         </div>
-        <div style={{ fontSize: 10, color: "rgba(100,130,180,0.32)", letterSpacing: "0.1em" }}>
+        <div style={{ fontSize: 12, color: "rgba(100,130,180,0.32)", letterSpacing: "0.1em" }}>
           BUILT ON ALGORAND
         </div>
       </div>

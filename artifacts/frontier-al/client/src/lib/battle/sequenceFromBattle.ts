@@ -43,6 +43,7 @@ export interface ResolvedBattleFacts {
   troopsCommitted: number;
   hasCommander?: boolean;
   improvements?: ReadonlyArray<{ type: string; level: number }> | null;
+  forcesHidden?: boolean;
 }
 
 /**
@@ -71,6 +72,7 @@ export function buildSequenceFromFacts(f: ResolvedBattleFacts): BattleSequence {
     troopsCommitted: f.troopsCommitted,
     hasCommander: f.hasCommander,
     fortificationLevel: fortificationLevel(f.improvements),
+    forcesHidden: f.forcesHidden,
   });
 }
 
@@ -96,6 +98,8 @@ export interface ResolvedEventContext {
   /** From the cached battle row (event omits it) — affects only muster pacing. */
   troopsCommitted?: number;
   hasCommander?: boolean;
+  /** Not this viewer's battle, or its row is not known: the captions then name no number of troops. */
+  forcesHidden?: boolean;
   attackerColor?: string;
   defenderColor?: string;
 }
@@ -127,6 +131,7 @@ export function factsFromResolvedEvent(
     troopsCommitted: ctx.troopsCommitted ?? 0,
     hasCommander: ctx.hasCommander ?? false,
     improvements: ctx.improvements,
+    forcesHidden: ctx.forcesHidden,
   };
 }
 
@@ -169,5 +174,6 @@ export function factsFromBattle(
     troopsCommitted: battle.troopsCommitted ?? 0,
     hasCommander: !!battle.commanderId,
     improvements: parcel.improvements,
+    forcesHidden: battle.forcesHidden,
   };
 }

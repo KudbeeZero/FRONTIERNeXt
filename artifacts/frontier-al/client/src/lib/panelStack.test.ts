@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { panelToClose, shouldHandleEscape, type OpenPanels } from "./panelStack";
 
-const none: OpenPanels = { plotSheet: false, base: false, terminal: false, fullscreenTab: false };
+const none: OpenPanels = { destination: false, plotSheet: false, base: false, terminal: false, fullscreenTab: false };
 
 describe("panelToClose (Escape / back)", () => {
   it("closes the most specific panel first", () => {
@@ -9,6 +9,9 @@ describe("panelToClose (Escape / back)", () => {
     expect(panelToClose({ ...none, base: true, fullscreenTab: true })).toBe("base");
     expect(panelToClose({ ...none, terminal: true, fullscreenTab: true })).toBe("terminal");
     expect(panelToClose({ ...none, fullscreenTab: true })).toBe("fullscreenTab");
+  });
+  it("leaves an open place before anything underneath it", () => {
+    expect(panelToClose({ ...none, destination: true, plotSheet: true, base: true })).toBe("destination");
   });
   it("returns null when only the globe is showing (the globe keeps its own Escape)", () => {
     expect(panelToClose(none)).toBeNull();

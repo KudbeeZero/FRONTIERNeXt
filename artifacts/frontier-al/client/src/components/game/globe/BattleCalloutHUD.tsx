@@ -79,7 +79,7 @@ export function BattleCalloutHUD() {
     >
       <div
         style={{
-          fontSize: 9,
+          fontSize: 12,
           letterSpacing: "0.22em",
           textTransform: "uppercase",
           color: "rgba(255,255,255,0.55)",

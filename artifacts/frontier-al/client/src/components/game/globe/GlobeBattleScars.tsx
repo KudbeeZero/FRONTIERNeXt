@@ -23,6 +23,7 @@
  * typecheck/build-verified, not browser-verified in CI, like the other globe
  * layers.)
  */
+import { plotLookup } from "@/lib/plotIndex";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -116,11 +117,7 @@ export function GlobeBattleScars({ seedRecords, parcels }: GlobeBattleScarsProps
     return () => unsub();
   }, []);
 
-  const parcelByPlotId = useMemo(() => {
-    const m = new Map<number, { lat: number; lng: number }>();
-    for (const p of parcels) m.set(p.plotId, { lat: p.lat, lng: p.lng });
-    return m;
-  }, [parcels]);
+  const parcelByPlotId = plotLookup(parcels).byPlotId;
 
   const scars = useMemo(() => {
     void tick; // periodic tick forces re-derivation as scars age out — see REFRESH_MS above

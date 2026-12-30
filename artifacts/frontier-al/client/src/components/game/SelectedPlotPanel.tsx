@@ -9,6 +9,7 @@
  * claim, manage, future attack/defend/commander assignment.
  */
 
+import { ALPHA_MODE } from "@/lib/devSession";
 import { useState } from "react";
 import { X, MapPin, Shield, Trees, Mountain, Flame, Droplets, Snowflake, Zap, GripHorizontal, Minus, Crosshair } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -25,6 +26,8 @@ import { ZClass } from "@/lib/uiLayers";
 import { canWeaponStrike } from "@/lib/plotSurfaces";
 import { StrikePanel } from "./globe/StrikePanel";
 import { biomeColors } from "@shared/schema";
+import { useDevMode } from "@/lib/devMode";
+import { PlotOutput } from "./PlotOutput";
 import type { LandParcel, Player, BiomeType } from "@shared/schema";
 
 // ─── Biome display helpers (shared with MobilePlotSheet) ─────────────────────
@@ -112,7 +115,7 @@ function DesktopPlotPanel({
   const { label: richnessLabel, className: richnessClass } = richnessBadge(parcel.richness);
 
   const claimPrice = parcel.purchasePriceAlgo;
-  const priceLabel = claimPrice !== null ? `${claimPrice} ALGO` : "—";
+  const priceLabel = ALPHA_MODE ? "Free" : claimPrice !== null ? `${claimPrice} ALGO` : "—";
 
   // Use default top-right position when no hint
   const cssPosition = DEFAULT_DESKTOP_POSITION;
@@ -131,6 +134,7 @@ function DesktopPlotPanel({
   // Drag is scoped to the header handle only (dragListener={false} +
   // dragControls), so the scrollable body and buttons stay fully clickable —
   // only grabbing the header moves the card.
+  const devMode = useDevMode();
   const dragControls = useDragControls();
 
   // Held as a plot id so selecting another plot closes the strike window.
@@ -214,10 +218,10 @@ function DesktopPlotPanel({
               </div>
               <div className="min-w-0">
                 <p className="font-display uppercase tracking-wider text-sm font-semibold text-foreground truncate">
-                  {biomeLabel} Plot #{parcel.plotId}
+                  Plot #{parcel.plotId}
                 </p>
-                <p className="text-[10px] text-muted-foreground font-mono">
-                  {parcel.lat.toFixed(2)}°, {parcel.lng.toFixed(2)}°
+                <p className="text-xs text-muted-foreground">
+                  {biomeLabel}{devMode && ` · ${parcel.lat.toFixed(2)}°, ${parcel.lng.toFixed(2)}°`}
                 </p>
               </div>
             </div>
@@ -259,26 +263,12 @@ function DesktopPlotPanel({
               )}
             </div>
 
-            {/* Resource yields */}
-            <div className="grid grid-cols-3 gap-1.5">
-              <div className="bg-muted/30 rounded-lg p-2 text-center">
-                <p className="text-[9px] uppercase tracking-wide text-muted-foreground font-display">Iron</p>
-                <p className="text-xs font-mono font-semibold text-orange-400">{(parcel.richness * 0.01).toFixed(2)}</p>
-              </div>
-              <div className="bg-muted/30 rounded-lg p-2 text-center">
-                <p className="text-[9px] uppercase tracking-wide text-muted-foreground font-display">Fuel</p>
-                <p className="text-xs font-mono font-semibold text-blue-400">{(parcel.richness * 0.008).toFixed(2)}</p>
-              </div>
-              <div className="bg-muted/30 rounded-lg p-2 text-center">
-                <p className="text-[9px] uppercase tracking-wide text-muted-foreground font-display">Crystal</p>
-                <p className="text-xs font-mono font-semibold text-purple-400">{(parcel.richness * 0.005).toFixed(2)}</p>
-              </div>
-            </div>
+            <PlotOutput parcel={parcel} />
 
             {/* Defense */}
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Shield className="w-3.5 h-3.5" />
-              <span>Defense Level {parcel.defenseLevel}</span>
+              <span>Defence level {parcel.defenseLevel}</span>
             </div>
 
             {/* Pricing block — unclaimed */}

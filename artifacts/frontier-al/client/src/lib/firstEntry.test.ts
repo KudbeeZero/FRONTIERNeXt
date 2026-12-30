@@ -13,7 +13,7 @@ import {
   setFirstEntryOverlay,
 } from "./firstEntry";
 
-const ready = { hasPlayer: true, showGamerTag: false, ceremonyOpen: false, commanderStatus: "none", deferred: false, firstEntryOverlayOpen: false };
+const ready = { hasPlayer: true, showGamerTag: false, ceremonyOpen: false, commanderStatus: "none", deferred: false, firstEntryOverlayOpen: false, guideStatus: "none" };
 
 describe("ceremonyMayAutoOpen", () => {
   it("opens for a player with no Commander once no first-entry overlay is showing", () => {
@@ -21,6 +21,11 @@ describe("ceremonyMayAutoOpen", () => {
   });
   it("waits while the intro or the faction picker is showing", () => {
     expect(ceremonyMayAutoOpen({ ...ready, firstEntryOverlayOpen: true })).toBe(false);
+  });
+  it("never interrupts a guide already under way, and waits until that is known", () => {
+    expect(ceremonyMayAutoOpen({ ...ready, guideStatus: "active" })).toBe(false);
+    expect(ceremonyMayAutoOpen({ ...ready, guideStatus: undefined })).toBe(false);
+    expect(ceremonyMayAutoOpen({ ...ready, guideStatus: "paused" })).toBe(true);
   });
   it("keeps the earlier conditions", () => {
     expect(ceremonyMayAutoOpen({ ...ready, hasPlayer: false })).toBe(false);

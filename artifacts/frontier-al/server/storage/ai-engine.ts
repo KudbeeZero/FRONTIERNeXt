@@ -69,6 +69,7 @@ const PARCEL_PROJECTION = {
   biome: parcelsTable.biome,
   defenseLevel: parcelsTable.defenseLevel,
   richness: parcelsTable.richness,
+  activeBattleId: parcelsTable.activeBattleId,
   ironStored: parcelsTable.ironStored,
   fuelStored: parcelsTable.fuelStored,
   crystalStored: parcelsTable.crystalStored,
@@ -323,7 +324,12 @@ export async function runAITurn(db: DB, ops: AiOps): Promise<GameEvent[]> {
   // Load active battles once for cap + dedup checks this tick.
   const activeBattles = ops.getActiveBattles ? await ops.getActiveBattles() : [];
   const aiActiveBattleCount = activeBattles.filter((b) => aiIds.has(b.attackerId)).length;
-  const battleTargetIds = new Set(activeBattles.map((b) => b.targetParcelId));
+  // A battle past its resolve time is no longer "active" but its plot stays locked until it resolves: picking it
+  // would be refused by deployAttack and cost the faction its turn.
+  const battleTargetIds = new Set([
+    ...activeBattles.map((b) => b.targetParcelId),
+    ...allParcels.filter((p) => p.activeBattleId).map((p) => p.id),
+  ]);
   const aiInFlightById = new Map<string, number>();
   for (const b of activeBattles) if (aiIds.has(b.attackerId)) aiInFlightById.set(b.attackerId, (aiInFlightById.get(b.attackerId) ?? 0) + 1);
 

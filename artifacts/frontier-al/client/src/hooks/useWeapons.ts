@@ -52,6 +52,7 @@ export interface FireWeaponArgs {
  */
 export function useFireWeapon() {
   return useMutation({
+    meta: { sound: "launch" },
     mutationFn: async (args: FireWeaponArgs) =>
       (await apiRequest("POST", "/api/weapons/fire", args)).json(),
     onSuccess: (data, args) => {

@@ -5,23 +5,22 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Crosshair, Hammer, MapPin, Shield, TerminalSquare, X, Zap } from "lucide-react";
+import { Check, Crosshair, MapPin, MessageSquareText, Shield, X, Zap } from "lucide-react";
 import {
   BUILDING_INFO,
   BUILDING_TYPES,
-  MAX_BUILDING_LEVEL,
   TERRITORY_RESOURCES,
-  buildBlocker,
-  buildSeconds,
-  costOf,
-  describeCost,
-  missingFor,
   type TerritoryResource,
   type TerritoryView,
 } from "@shared/territory";
 import { errorText, useTerritory, useTerritoryActions } from "@/hooks/useTerritory";
+import { useGuideProgress } from "@/lib/guide";
 import { collectSummary } from "@/lib/collectSummary";
-import { ProductionOverview } from "./ProductionOverview";
+import { BuildingCard } from "./BuildingCard";
+import { useOfficers } from "@/hooks/useOfficers";
+import { useOfficerAct } from "../officers/OfficerDesk";
+import { PostBoard } from "../officers/OfficerPosts";
+import { BaseStatus, ProductionOverview } from "./ProductionOverview";
 import { territoryUi, type BaseSection } from "@/lib/territoryUi";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useToast } from "@/hooks/use-toast";
@@ -60,13 +59,14 @@ function useNow(): number {
 const duration = (seconds: number) =>
   seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
 
-const rate = (n: number) => (n === 0 ? "—" : `+${n >= 10 ? n.toFixed(0) : n.toFixed(1)}/min`);
+const rate = (n: number) => (n === 0 ? "—" : `+${n >= 10 ? n.toFixed(0) : n.toFixed(1)}`);
 
 export function TerritoryPanel({ playerId, parcelId, section = null, request = 0, selectedUnclaimed, onShowOnMap }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const reduced = usePrefersReducedMotion();
   const [highlight, setHighlight] = useState<BaseSection | null>(null);
   const query = useTerritory(playerId);
+  const guideActive = useGuideProgress(playerId).data?.status === "active";
   const { claimStarter, build, collect } = useTerritoryActions(playerId);
   const { toast } = useToast();
   const now = useNow();
@@ -118,7 +118,8 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
   const claim = (id: string | null) =>
     claimStarter.mutate(id, {
       onSuccess: (result) => {
-        toast({ title: "Territory claimed", description: `Plot #${result.plotId} is yours. Build a Headquarters first.` });
+        // The guide says it in its own card.
+        if (!guideActive) toast({ title: "Territory claimed", description: `Plot #${result.plotId} is yours. Build a Headquarters first.` });
         onShowOnMap(result.parcelId);
         territoryUi.openBase(result.parcelId);
       },
@@ -127,14 +128,14 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
 
   return createPortal(
     <section
-      className="fixed inset-x-0 bottom-16 top-14 z-[58] flex flex-col border-t border-cyan-500/30 bg-card/95 backdrop-blur-md md:inset-x-auto md:bottom-4 md:left-4 md:top-16 md:w-[26rem] md:rounded-2xl md:border md:shadow-2xl"
+      className="fixed inset-x-0 bottom-[var(--nav-h)] top-[var(--top-h)] z-[58] flex flex-col border-t border-cyan-500/30 bg-card/95 backdrop-blur-md md:inset-x-auto md:bottom-4 md:left-4 md:top-16 md:w-[26rem] md:rounded-2xl md:border md:shadow-2xl"
       data-testid="territory-panel"
       aria-label="Territory management"
     >
       <header className="flex items-center gap-2 border-b border-border/60 px-4 py-3">
         <MapPin className="h-4 w-4 text-cyan-400" />
         <h2 className="min-w-0 flex-1 truncate font-display text-sm font-semibold uppercase tracking-wider">
-          {territory ? `Base · Plot #${territory.plotId} · ${territory.terrain.biome}` : "Territory"}
+          {territory ? <>Plot #{territory.plotId}<span className="block truncate font-sans text-xs font-normal normal-case tracking-normal text-muted-foreground">Your base · {territory.terrain.biome}</span></> : "Territory"}
         </h2>
         {territory && (
           <button
@@ -149,10 +150,10 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
         <button
           className="rounded-md p-1.5 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
           onClick={territoryUi.openTerminal}
-          aria-label="Open the commander terminal"
-          title="Commander"
+          aria-label="Open the Commander's briefing"
+          title="Briefing"
         >
-          <TerminalSquare className="h-4 w-4" />
+          <MessageSquareText className="h-4 w-4" />
         </button>
         <button
           className="rounded-md p-1.5 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
@@ -168,7 +169,9 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
         {query.isLoading && <p className="font-mono text-xs text-muted-foreground">Loading territory…</p>}
         {query.isError && <p className="font-mono text-xs text-destructive">{errorText(query.error)}</p>}
 
-        {overview && overview.territories.length > 0 && (
+        {/* One base: its own table below says it all. Several: the totals across them. */}
+        {overview?.territories.length === 1 && <BaseStatus territory={overview.territories[0]} />}
+        {overview && overview.territories.length > 1 && (
           <ProductionOverview playerId={playerId} territories={overview.territories} activeParcelId={territory?.parcelId ?? null} />
         )}
 
@@ -191,7 +194,10 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
           </div>
         )}
 
-        {overview && <Checklist steps={overview.tutorial} />}
+        {/* Once there is land, the guide and the campaign give the objectives; a second list only competes. */}
+        {overview && !guideActive && !territory && <Checklist steps={overview.tutorial} />}
+        {territory?.underAttack && <Defences territory={territory} highlight={highlight} />}
+        {territory && <ConstructionBar territory={territory} serverNow={serverNow} />}
 
         {overview && (
           <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-3" data-testid="territory-advice">
@@ -199,37 +205,6 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
               {(territory?.advice ?? overview.advice).title}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">{(territory?.advice ?? overview.advice).detail}</p>
-          </div>
-        )}
-
-        {territory && (
-          <div
-            className={cn(
-              "rounded-lg border p-3 transition-shadow",
-              territory.underAttack ? "border-red-500/50 bg-red-500/5" : "border-border/60",
-              highlight === "defenses" && "ring-2 ring-cyan-400",
-            )}
-            data-testid="territory-defenses"
-          >
-            <p className="flex items-center gap-1.5 font-display text-xs uppercase tracking-wider text-muted-foreground">
-              <Shield className="h-3.5 w-3.5" /> Defences
-            </p>
-            <div className="mt-2 grid grid-cols-3 gap-2 font-mono text-xs">
-              <div>
-                <p className="text-[10px] uppercase text-muted-foreground">Level</p>
-                <p className="text-base text-foreground" data-testid="defense-level">{territory.defenseLevel}</p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase text-muted-foreground">Influence</p>
-                <p className="text-base text-foreground">{Math.round(territory.influence)}</p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase text-muted-foreground">Status</p>
-                <p className={cn("text-base", territory.underAttack ? "text-red-400" : "text-emerald-400")} data-testid="defense-status">
-                  {territory.underAttack ? "Under attack" : "Secure"}
-                </p>
-              </div>
-            </div>
           </div>
         )}
 
@@ -279,70 +254,24 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
               Collect production
             </Button>
 
-            <ConstructionBar territory={territory} serverNow={serverNow} />
-
             <div className="space-y-2">
-              {BUILDING_TYPES.map((type) => {
-                const level = territory.base.buildings[type] ?? 0;
-                const next = level + 1;
-                const max = level >= MAX_BUILDING_LEVEL;
-                const cost = max ? {} : costOf(type, next);
-                const missing = max ? {} : missingFor(cost, overview.inventory);
-                const blocker = max ? null : buildBlocker(territory.base, type);
-                const short = Object.keys(missing).length > 0;
-                return (
-                  <article
-                    key={type}
-                    className={cn("rounded-lg border p-2.5", level > 0 ? "border-cyan-500/30 bg-muted/20" : "border-border/60")}
-                    data-testid={`building-${type}`}
-                  >
-                    <div className="flex items-start gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="font-display text-xs font-semibold uppercase tracking-wider">
-                          {BUILDING_INFO[type].name}
-                          <span className="ml-2 font-mono text-[10px] text-muted-foreground">
-                            {level === 0 ? "not built" : `level ${level}/${MAX_BUILDING_LEVEL}`}
-                          </span>
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">{BUILDING_INFO[type].description}</p>
-                        {!max && (
-                          <p className="mt-1 font-mono text-[10px] text-muted-foreground">
-                            {describeCost(cost)} · {duration(buildSeconds(type, next))}
-                          </p>
-                        )}
-                        {!max && (blocker || short) && (
-                          <p className="mt-0.5 font-mono text-[10px] text-amber-400">
-                            {blocker ?? `Need ${describeCost(missing)} more`}
-                          </p>
-                        )}
-                      </div>
-                      {max ? (
-                        <span className="font-mono text-[10px] text-green-400">MAX</span>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant={level === 0 ? "default" : "outline"}
-                          className="h-8 shrink-0 text-[11px] uppercase"
-                          disabled={!!blocker || short || build.isPending}
-                          onClick={() =>
-                            build.mutate(
-                              { parcelId: territory.parcelId, building: type, targetLevel: next },
-                              { onError },
-                            )
-                          }
-                          data-testid={`button-build-${type}`}
-                        >
-                          <Hammer className="mr-1 h-3 w-3" />
-                          {level === 0 ? "Build" : "Upgrade"}
-                        </Button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
+              {BUILDING_TYPES.map((type) => (
+                <BuildingCard
+                  key={type}
+                  type={type}
+                  territory={territory}
+                  inventory={overview.inventory}
+                  busy={build.isPending}
+                  onBuild={(targetLevel) => build.mutate({ parcelId: territory.parcelId, building: type, targetLevel }, { onError })}
+                />
+              ))}
             </div>
 
-            <p className="pb-2 font-mono text-[10px] text-muted-foreground">
+            <TerritoryOfficers playerId={playerId} parcelId={territory.parcelId} now={serverNow} />
+
+            {!territory.underAttack && <Defences territory={territory} highlight={highlight} />}
+
+            <p className="pb-2 text-[11px] leading-relaxed text-muted-foreground">
               Terrain: richness {territory.terrain.richness} · ore ×{territory.terrain.ore} · fuel ×{territory.terrain.fuel} ·
               crystal ×{territory.terrain.crystal} · fertility ×{territory.terrain.fertility}
             </p>
@@ -351,6 +280,18 @@ export function TerritoryPanel({ playerId, parcelId, section = null, request = 0
       </div>
     </section>,
     document.body,
+  );
+}
+
+/** Who serves here. Only where officer careers are switched on, and only once there is an officer to post. */
+function TerritoryOfficers({ playerId, parcelId, now }: { playerId: string; parcelId: string; now: number }) {
+  const roster = useOfficers(playerId).data, { act, busy } = useOfficerAct(playerId), place = roster?.places.find((p) => p.parcelId === parcelId);
+  if (!roster?.enabled || !roster.officers.length || !place) return null;
+  return (
+    <details className="text-white [--dest:#7dd3fc]" data-testid="territory-officers" open={roster.officers.some((o) => o.posts.some((p) => p.parcelId === parcelId))}>
+      <summary className="min-h-11 cursor-pointer py-3 font-display text-xs uppercase tracking-wider text-muted-foreground">Officers here</summary>
+      <PostBoard roster={roster} places={[place]} now={now} act={act} busy={busy} />
+    </details>
   );
 }
 
@@ -388,39 +329,76 @@ function Checklist({ steps }: { steps: { id: string; label: string; done: boolea
   );
 }
 
+function Defences({ territory, highlight }: { territory: TerritoryView; highlight: BaseSection | null }) {
+  return (
+          <div
+            className={cn(
+              "rounded-lg border p-3 transition-shadow",
+              territory.underAttack ? "border-red-500/50 bg-red-500/5" : "border-border/60",
+              highlight === "defenses" && "ring-2 ring-cyan-400",
+            )}
+            data-testid="territory-defenses"
+          >
+            <p className="flex items-center gap-1.5 font-display text-xs uppercase tracking-wider text-muted-foreground">
+              <Shield className="h-3.5 w-3.5" /> Defences
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <p className="text-muted-foreground">Level</p>
+                <p className="text-base text-foreground" data-testid="defense-level">{territory.defenseLevel}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Influence</p>
+                <p className="text-base text-foreground">{Math.round(territory.influence)}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Status</p>
+                <p className={cn("text-base", territory.underAttack ? "text-red-400" : "text-emerald-400")} data-testid="defense-status">
+                  {territory.underAttack ? "Under attack" : "Secure"}
+                </p>
+              </div>
+            </div>
+          </div>
+  );
+}
+
 function Resources({ territory, inventory, highlighted = false }: { territory: TerritoryView; inventory: Record<TerritoryResource, number>; highlighted?: boolean }) {
   const { power, capacity, base, rates } = territory;
+  const short = power.efficiency < 1;
   return (
-    <div className={cn("rounded-lg border border-border/60 p-3 transition-shadow", highlighted && "ring-2 ring-cyan-400")} data-testid="territory-resources">
-      <div className="mb-1 grid grid-cols-[4.5rem_1fr_3.5rem_4.5rem] gap-2 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
-        <span>Resource</span>
-        <span>Waiting (limit {capacity})</span>
-        <span className="text-right">Held</span>
-        <span className="text-right">Rate</span>
+    <div className={cn("rounded-lg border border-white/15 p-3 transition-shadow", highlighted && "ring-2 ring-cyan-400")} data-testid="territory-resources">
+      <table className="w-full text-xs tabular-nums">
+        <caption className="mb-2 text-left text-xs text-muted-foreground">This base holds up to {capacity} of each until you collect.</caption>
+        <thead className="text-left text-[11px] text-muted-foreground">
+          <tr><th className="pb-1 font-normal">Resource</th><th className="w-[38%] pb-1 font-normal">Waiting</th><th className="pb-1 text-right font-normal">A minute</th><th className="pb-1 text-right font-normal">You have</th></tr>
+        </thead>
+        <tbody>
+          {TERRITORY_RESOURCES.map((r) => {
+            const waiting = Math.floor(base.stock[r]);
+            const full = waiting >= capacity;
+            return (
+              <tr key={r}>
+                <th scope="row" className={cn("py-1 text-left font-semibold capitalize", RESOURCE_COLOR[r])}>{r}</th>
+                <td className="py-1 pr-2">
+                  <span className="relative block h-5 overflow-hidden rounded bg-white/10">
+                    <span className={cn("absolute inset-y-0 left-0", full ? "bg-amber-500/50" : "bg-cyan-500/35")} style={{ width: `${Math.min(100, (base.stock[r] / capacity) * 100)}%` }} />
+                    <span className="absolute inset-0 pl-2 leading-5">{full ? `${waiting} · full` : waiting}</span>
+                  </span>
+                </td>
+                <td className="py-1 text-right text-muted-foreground">{rate(rates[r])}</td>
+                <td className="py-1 text-right" data-testid={`held-${r}`}>{Math.floor(inventory[r])}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="mt-2 border-t border-white/10 pt-2 text-xs" data-testid="territory-power">
+        <p className={cn("flex items-center gap-1.5", short && "font-semibold text-amber-300")}>
+          <Zap className="h-3.5 w-3.5" aria-hidden /> Power: {power.demand} used of {power.supply}
+        </p>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-white/10" aria-hidden><div className={cn("h-full", short ? "bg-amber-400" : "bg-sky-400")} style={{ width: `${power.supply > 0 ? Math.min(100, (power.demand / power.supply) * 100) : 0}%` }} /></div>
+        {short && <p className="mt-1 text-amber-200">Too little power: the Mine, Farm and Research Facility work at {Math.round(power.efficiency * 100)}%. A Power Plant or a higher Headquarters fixes it.</p>}
       </div>
-      {TERRITORY_RESOURCES.map((r) => {
-        const waiting = Math.floor(base.stock[r]);
-        const full = waiting >= capacity;
-        return (
-          <div key={r} className="grid grid-cols-[4.5rem_1fr_3.5rem_4.5rem] items-center gap-2 py-0.5 font-mono text-[11px]">
-            <span className={cn("capitalize", RESOURCE_COLOR[r])}>{r}</span>
-            <span className="relative h-4 overflow-hidden rounded bg-muted/40">
-              <span
-                className={cn("absolute inset-y-0 left-0", full ? "bg-amber-500/50" : "bg-cyan-500/30")}
-                style={{ width: `${Math.min(100, (base.stock[r] / capacity) * 100)}%` }}
-              />
-              <span className="absolute inset-0 pl-1.5 text-[10px] leading-4">{full ? "FULL" : waiting}</span>
-            </span>
-            <span className="text-right" data-testid={`held-${r}`}>{Math.floor(inventory[r])}</span>
-            <span className="text-right text-muted-foreground">{rate(rates[r])}</span>
-          </div>
-        );
-      })}
-      <p className={cn("mt-2 flex items-center gap-1.5 font-mono text-[10px]", power.efficiency < 1 ? "text-amber-400" : "text-muted-foreground")}>
-        <Zap className="h-3 w-3" />
-        Power {power.demand}/{power.supply}
-        {power.efficiency < 1 && ` — short: production at ${Math.round(power.efficiency * 100)}%`}
-      </p>
     </div>
   );
 }
@@ -431,8 +409,8 @@ function ConstructionBar({ territory, serverNow }: { territory: TerritoryView; s
   const total = Math.max(1, c.completesAt - c.startedAt);
   const left = Math.max(0, c.completesAt - serverNow);
   return (
-    <div className="rounded-lg border border-amber-500/40 p-2.5" data-testid="construction-progress">
-      <div className="flex justify-between font-mono text-[11px]">
+    <div className="rounded-lg border border-amber-500/50 bg-amber-500/5 p-3" data-testid="construction-progress">
+      <div className="flex justify-between gap-3 text-xs font-semibold tabular-nums">
         <span>
           Building {BUILDING_INFO[c.type].name} level {c.level}
         </span>

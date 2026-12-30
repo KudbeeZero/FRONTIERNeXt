@@ -59,7 +59,7 @@ const BLOCKER_LABEL: Record<string, string> = {
   attack_cooldown: "attack cooldown",
   no_commander: "name your Commander first",
   commander_not_found: "commander not found",
-  commander_locked: "commander deployed",
+  commander_locked: "commander deployed", commander_posted: "this officer is on a post or in training; relieve them in Headquarters first",
   insufficient_resources: "not enough iron/fuel",
   insufficient_crystal: "not enough crystal",
   invalid_plan: "invalid plan",

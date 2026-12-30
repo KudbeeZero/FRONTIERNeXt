@@ -57,7 +57,8 @@ export function CommanderPortrait({
   className?: string;
 }) {
   if (!archetype) {
-    return <img src={COMMANDER_IMAGES[commander.tier]} alt={`${commander.name} Commander portrait`} loading={featured ? "eager" : "lazy"} decoding="async" className={cn("h-full w-full object-cover object-top", className)} />;
+    // The picture has a white badge edge; drawn a little larger inside its frame, only the figure shows.
+    return <span className="block h-full w-full overflow-hidden"><img src={COMMANDER_IMAGES[commander.tier]} alt={`${commander.name} Commander portrait`} loading={featured ? "eager" : "lazy"} decoding="async" className={cn("h-full w-full origin-[50%_24%] scale-[1.6] object-cover object-top", className)} /></span>;
   }
   const portrait = PORTRAITS[archetype];
   return (

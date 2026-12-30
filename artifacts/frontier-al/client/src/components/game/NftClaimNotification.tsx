@@ -11,7 +11,7 @@ import { useState, useEffect } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { Gift, X, ExternalLink, Shield, MapPin, Loader2 } from "lucide-react";
 import { devSessionActive } from "@/lib/devSession";
-import { plotMintCard } from "@/lib/nftMintStatus";
+import { missingRecordInterval, plotMintCard } from "@/lib/nftMintStatus";
 import type { Player, LandParcel } from "@shared/schema";
 
 type ClaimableItem = 
@@ -64,7 +64,8 @@ export function NftClaimNotification({
       refetchInterval: (query: any) => {
         const d = query.state.data;
         // Keep polling while minting or failed (user may trigger retry)
-        if (!d?.exists || d?.status === "minting" || d?.status === "failed") return 5_000;
+        if (!d?.exists) return missingRecordInterval(query.state.dataUpdateCount);
+        if (d.status === "minting" || d.status === "failed") return 5_000;
         return false;
       },
     })),

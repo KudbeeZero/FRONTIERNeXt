@@ -110,6 +110,9 @@ describe("resolveBattles", () => {
     const resolved = await storage.resolveBattles();
     const mine = resolved.find((b) => b.id === battle.id)!;
     expect(mine.outcome).toBe("attacker_wins");
+    // The player is told so, too: a raid is not a conquest.
+    const told = (await storage.getGameState()).events.find((e: any) => e.battleId === battle.id && e.type === "battle_resolved")!;
+    expect(told.description).toContain(`Raid won at plot #${parcel.plotId}. The plot keeps its owner.`);
     expect((await storage.getParcel(parcel.id))!.ownerId).toBe(originalOwnerId);
   });
 
@@ -162,7 +165,7 @@ describe("resolveBattles", () => {
     const battleEvent = events.find(e => e.battleId === battle.id && e.type === "battle_resolved");
     expect(battleEvent).toBeDefined();
     expect(battleEvent!.description).not.toMatch(/conquered|captured|acquired|took ownership|now owns/i);
-    expect(battleEvent!.description).toMatch(/military victory|defeated the defenses|victory at/i);
+    expect(battleEvent!.description).toMatch(/raid won|defeated the defenses|victory at/i);
   });
 });
 

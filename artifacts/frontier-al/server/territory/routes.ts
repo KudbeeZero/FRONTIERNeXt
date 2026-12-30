@@ -12,6 +12,7 @@ import { DbTerritoryStore } from "./dbStore";
 import { TerritoryError } from "./store";
 import { starterEnabled } from "../config/environment";
 import { build, collect, getOverview } from "./service";
+import { OfficerService, getLog, getRoster } from "../officers/service";
 import { sharedMapEnabled, territoryMapHandler } from "./mapRead";
 import { briefing, respond, starterClaimedReply, threatStatus } from "../commander/engine";
 import type { GameState } from "@shared/schema";
@@ -43,6 +44,18 @@ const buildSchema = z.object({ ...ids, building: z.enum(BUILDING_TYPES), targetL
 const starterSchema = z.object({ playerId: z.string().min(1), parcelId: z.string().min(1).nullish() });
 const askSchema = z.object({ playerId: z.string().min(1), text: z.string().trim().min(1).max(200), parcelId: z.string().nullish() });
 const prefsSchema = z.object({ playerId: z.string().min(1), typing: z.boolean(), sound: z.boolean(), focus: z.enum(FOCUSES).default("balanced") });
+// Officer careers (server/officers). A client sends choices only; every rating and effect is worked out on the server.
+const officerIds = { playerId: z.string().min(1), officerId: z.string().min(1) };
+const DUTY_IDS = [...BUILDING_TYPES, "territory", "garrison"] as const;
+const officerSchemas = {
+  develop: z.object({ ...officerIds, version: z.number().int(), allocation: z.record(z.string(), z.number().int().min(0).max(60)) }),
+  promote: z.object({ ...officerIds, rank: z.number().int().min(1).max(9) }),
+  award: z.object(officerIds),
+  assign: z.object({ ...officerIds, duty: z.enum(DUTY_IDS), parcelId: z.string().min(1), subParcelId: z.string().min(1).nullish(), replace: z.boolean().optional() }),
+  relieve: z.object({ ...officerIds, key: z.string().max(80).optional() }),
+  train: z.object({ ...officerIds, course: z.string().max(40), version: z.number().int() }),
+  equip: z.object({ ...officerIds, weaponId: z.string().min(1).nullable() }),
+};
 const submitSchema = z.object({ ...ids, signed: z.array(z.string().max(4000)).length(2) });
 
 function fail(res: Response, error: unknown) {
@@ -103,6 +116,19 @@ export function registerTerritoryRoutes(app: Express, deps: Deps): void {
 
   app.post("/api/actions/territory/collect", as(z.object(ids), body,
     (i) => collect(store, i.playerId, i.parcelId, Date.now()), true));
+
+  // ── Officer careers (experimental, off by default) ─────────────────────────
+
+  const officers = new OfficerService(db), database = db;
+  app.get("/api/officers/:playerId", as(z.object({ playerId: z.string() }), params, ({ playerId }) => getRoster(database, playerId, Date.now())));
+  app.get("/api/officers/:playerId/log", as(z.object({ playerId: z.string(), officerId: z.string() }), params, ({ playerId, officerId }) => getLog(database, playerId, officerId)));
+  app.post("/api/actions/officers/develop", as(officerSchemas.develop, body, (i) => officers.develop(i)));
+  app.post("/api/actions/officers/promote", as(officerSchemas.promote, body, (i) => officers.promote(i)));
+  app.post("/api/actions/officers/award", as(officerSchemas.award, body, (i) => officers.award(i)));
+  app.post("/api/actions/officers/assign", as(officerSchemas.assign, body, (i) => officers.assign(i)));
+  app.post("/api/actions/officers/relieve", as(officerSchemas.relieve, body, (i) => officers.relieve(i)));
+  app.post("/api/actions/officers/train", as(officerSchemas.train, body, (i) => officers.train(i)));
+  app.post("/api/actions/officers/equip", as(officerSchemas.equip, body, (i) => officers.equip(i)));
 
   // ── Commander (the Tactical AI Terminal) ───────────────────────────────────
 

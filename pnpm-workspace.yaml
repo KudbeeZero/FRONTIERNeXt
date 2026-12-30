@@ -155,3 +155,17 @@ overrides:
   # drizzle-kit uses esbuild internally on an older version that's vulnerable, this overrides it
   "@esbuild-kit/esm-loader": "npm:tsx@^4.21.0"
   esbuild: "0.27.3"
+  # Security corrections inside the versions our packages already ask for (2026-12-29). Remove a line once its parent brings it by itself.
+  "proxy-addr@^2.0.0": "^2.0.8"
+  "body-parser@^2.0.0": "^2.4.0"
+  "@xmldom/xmldom@^0.8.0": "^0.8.15"
+  "postcss@^8.0.0": "^8.5.23"
+  "source-map-js@^1.0.0": "^1.2.2"
+  "nanoid@^3.0.0": "^3.3.18"
+  "cross-spawn@^7.0.0": "^7.1.1"
+  "ws@7": "^7.5.16"
+  "qs@6": "^6.16.1"
+  "bn.js@4": "^4.12.3"
+  "fflate@0.6": "^0.6.11"
+  "pbkdf2@3": "^3.1.7"
+  "postcss-selector-parser@6": "^6.1.6"

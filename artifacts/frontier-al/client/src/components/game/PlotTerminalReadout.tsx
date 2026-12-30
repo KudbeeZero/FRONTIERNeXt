@@ -69,7 +69,7 @@ export function PlotTerminalReadout({ plotId, ownerId = null, expandable = true 
       style={{ boxShadow: "inset 0 0 20px rgba(0,229,255,0.06)" }}
       data-testid="plot-terminal-readout"
     >
-      <div className="mb-1.5 flex items-center gap-1.5 text-[9px] uppercase tracking-widest text-cyan-500/60">
+      <div className="mb-1.5 flex items-center gap-1.5 text-[11px] uppercase tracking-widest text-cyan-300/80">
         <span
           className="inline-block h-1.5 w-1.5 rounded-full bg-cyan-400"
           style={{ boxShadow: "0 0 6px #22d3ee", animation: query.isLoading ? "pulse 1s ease-in-out infinite" : "none" }}
@@ -87,8 +87,8 @@ export function PlotTerminalReadout({ plotId, ownerId = null, expandable = true 
           </button>
         )}
       </div>
-      {query.isLoading && <p className="text-cyan-500/50">{"> connecting…"}</p>}
-      {query.isError && <p className="text-cyan-500/50">{"> uplink failed — no readout available."}</p>}
+      {query.isLoading && <p className="text-cyan-300/80">{"> connecting…"}</p>}
+      {query.isError && <p className="text-cyan-300/80">{"> uplink failed — no readout available."}</p>}
       {query.isSuccess && (
         <pre className="whitespace-pre-wrap break-words font-mono">
           {shown}

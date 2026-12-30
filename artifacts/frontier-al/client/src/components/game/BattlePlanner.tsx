@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 import { serverNow } from "@/lib/serverClock";
+import { commanderRestNotice } from "@/lib/commanderRest";
 import { attackReadiness, requestCommanderNaming, usePersonalCommander } from "@/lib/personalCommander";
 import { COMMANDER_INFO, ATTACK_BASE_COST, type CommanderTier, type LandParcel, type Player, type Battle, type BiomeType } from "@shared/schema";
 import { classifyRelationship, type EffectiveFaction } from "@shared/factionIdentity";
@@ -70,6 +71,8 @@ function relationshipColor(rel: "ally" | "enemy" | "neutral"): string {
 export interface BattlePlannerProps {
   player: Player;
   allParcels: LandParcel[];
+  /** An owner's name; without it only the start of their id can be shown. */
+  ownerName?: (id: string) => string | undefined;
   ownedParcels: LandParcel[];
   selectedParcel: LandParcel | null | undefined;
   onSelectTarget: (id: string) => void;
@@ -99,6 +102,7 @@ export interface BattlePlannerProps {
 export function BattlePlanner({
   player,
   allParcels,
+  ownerName,
   ownedParcels,
   selectedParcel,
   onSelectTarget,
@@ -163,7 +167,7 @@ export function BattlePlanner({
   );
   // A player without an Officer leads attacks with their free personal Commander (one at a time, no bonus).
   const personalQuery = usePersonalCommander(player.id);
-  const personalCommander = personalQuery.data?.commander ?? null;
+  const personalCommander = personalQuery.data?.commander;
   const readiness = useMemo(
     () => attackReadiness({ officerCount: commanders.length, personalCommander, playerId: player.id, battles, now }),
     [commanders.length, personalCommander, player.id, battles, now],
@@ -172,6 +176,11 @@ export function BattlePlanner({
   const selectedCommanderEval = useMemo(
     () => commanderEvals.find((e) => e.commander.id === selectedCommanderId) ?? null,
     [commanderEvals, selectedCommanderId],
+  );
+
+  const restNotice = useMemo(
+    () => commanderRestNotice(commanderEvals, personalLead),
+    [commanderEvals, personalLead],
   );
 
   const launchState = useMemo(
@@ -350,10 +359,10 @@ export function BattlePlanner({
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 mt-1.5 text-[9px] font-mono text-muted-foreground">
-                  <span>Owner: <span className="text-foreground">{selectedParcel.ownerId ? selectedParcel.ownerId.slice(0, 10) : "Unowned"}</span></span>
+                  <span>Owner: <span className="text-foreground">{selectedParcel.ownerId ? ownerName?.(selectedParcel.ownerId) ?? selectedParcel.ownerId.slice(0, 10) : "Unowned"}</span></span>
                   <span>Faction: <span className="text-foreground">{selectedParcel.effectiveFaction ?? "Neutral"}</span></span>
                   <span>Biome: <span className="capitalize text-foreground">{selectedParcel.biome}</span></span>
-                  <span>Defense: <span className="text-foreground">{selectedParcel.defenseLevel}</span></span>
+                  <span>Defence: <span className="text-foreground">{selectedParcel.defenseLevel}</span></span>
                   <span>Richness: <span className="text-foreground">{selectedParcel.richness}</span></span>
                   <span>
                     Distance: <span className="text-foreground">
@@ -467,6 +476,18 @@ export function BattlePlanner({
         {step === "commander" && (
           <div className="space-y-1.5" data-testid="planner-step-commander">
             <p className="text-[10px] font-display uppercase text-muted-foreground">Select Commander</p>
+            {restNotice && (
+              <div
+                className="flex items-start gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-2.5"
+                data-testid="planner-commander-resting"
+              >
+                <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-display uppercase text-amber-300">Commander regrouping · ready in {formatCountdown(restNotice.readyInMs)}</p>
+                  <p className="text-[10px] text-muted-foreground">You can plan this strike now. Launch unlocks when your Commander returns.</p>
+                </div>
+              </div>
+            )}
             {readiness.kind === "needs_naming" && (
               <div className="rounded-md border border-primary/40 bg-primary/10 p-3 text-center space-y-2" data-testid="planner-needs-naming">
                 <p className="text-[11px] text-foreground">Name your Commander to launch an attack. It is free and takes a moment.</p>
@@ -622,7 +643,7 @@ export function BattlePlanner({
                 <>
                   <Row k="Plot" v={`#${selectedParcel.plotId}`} />
                   <Row k="Faction" v={selectedParcel.effectiveFaction ?? "Neutral"} />
-                  <Row k="Defense" v={String(selectedParcel.defenseLevel)} />
+                  <Row k="Defence" v={String(selectedParcel.defenseLevel)} />
                   <Row k="Biome" v={selectedParcel.biome} />
                   <Row k="Distance" v={distanceToTarget != null ? formatDistanceLabel(distanceToTarget) : "—"} />
                 </>

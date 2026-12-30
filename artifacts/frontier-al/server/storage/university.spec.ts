@@ -34,3 +34,15 @@ describe("MemStorage university progress (persisted memory layer)", () => {
     await expect(storage.markCoursePassed("nope", MODULE_ID)).rejects.toThrow();
   });
 });
+
+describe("MemStorage guide progress", () => {
+  it("shares the list with lessons without either losing an entry", async () => {
+    const storage = new MemStorage();
+    const player = await storage.getOrCreatePlayerByAddress("GUIDETESTADDRESS000000000000000000000000000000000000000000");
+    await storage.markCoursePassed(player.id, MODULE_ID);
+    expect(await storage.updateGuide(player.id, { mark: "explore" })).toEqual({ status: "active", marks: ["explore"] });
+    await storage.updateGuide(player.id, { restart: true });
+    expect(await storage.getPassedCourses(player.id)).toEqual([MODULE_ID, "guide:status=active"]);
+    await expect(storage.updateGuide("nope", { restart: true })).rejects.toThrow("Player not found");
+  });
+});

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Express, Request, Response } from "express";
 import type { CommanderDnaProfileV1 } from "@shared/commanderGenesis";
 import type { IStorage } from "../storage/interface";
-import { registerCommanderGenesisRoutes } from "./genesisRoutes";
+import { createCommanderGenesisRouteHandlers, registerCommanderGenesisRoutes } from "./genesisRoutes";
 
 const commanderId = "8b06066e-29a4-4d31-b8bd-27c4f4cb9661";
 const profile: CommanderDnaProfileV1 = {
@@ -146,5 +146,14 @@ describe("owner-only Commander Genesis API", () => {
     await read(request("rival"), response.response);
     expect(response.result.statusCode).toBe(404);
     expect(response.result.body).toEqual({ error: "Commander not found" });
+  });
+});
+
+describe("a session whose player no longer exists", () => {
+  it("is told the session ended, not that naming failed", async () => {
+    const handlers = createCommanderGenesisRouteHandlers({ storage: { createPersonalCommander: async () => { throw new Error("Player not found"); } } as unknown as IStorage, playerIdForRequest: () => "gone" });
+    const r = reply();
+    await handlers.personalCreate({ params: {}, body: { name: "Ada Voss" }, headers: {} } as unknown as Request, r.response);
+    expect(r.result.statusCode).toBe(401);
   });
 });

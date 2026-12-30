@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import {
   FLIGHT_SECONDS, MAX_FRAME_ADVANCE_S, MIN_DISTANCE, TERRITORY_DISTANCE,
-  advanceFlight, flightPosition, flightStartElapsed, territoryView, tiltWeight, viewForReturn, RETURN_MIN_DISTANCE, INTERRUPT_GRACE_MS,
+  advanceFlight, flightPosition, flightStartElapsed, closeView, territoryView, viewForReturn, RETURN_MIN_DISTANCE, INTERRUPT_GRACE_MS,
 } from "./flight";
 import { GLOBE_RADIUS } from "./globeConstants";
 import { latLngToVec3 } from "./globeUtils";
@@ -28,9 +28,27 @@ describe("territory flight", () => {
 
   it("tilts toward the plot only when near it", () => {
     const focus = latLngToVec3(20, 40, GLOBE_RADIUS);
-    expect(tiltWeight(territoryView(20, 40, orbit.length()), focus)).toBeGreaterThan(0.95);
-    expect(tiltWeight(latLngToVec3(20, 40, GLOBE_RADIUS * 3), focus)).toBe(0);
-    expect(tiltWeight(latLngToVec3(20, 140, TERRITORY_DISTANCE), focus)).toBe(0);
+    expect(closeView(territoryView(20, 40, orbit.length()), focus)!.aim.distanceTo(focus)).toBeLessThan(GLOBE_RADIUS * 0.01);
+    expect(closeView(latLngToVec3(20, 40, GLOBE_RADIUS * 3), focus)).toBeNull();
+    // Dragged far away, it looks at the ground there and not back across the planet.
+    const away = latLngToVec3(20, 140, TERRITORY_DISTANCE);
+    expect(closeView(away, focus)!.aim.angleTo(away)).toBeLessThan(0.2);
+  });
+
+  it("buildings stand upright on the screen in both hemispheres, at every close height, and when dragged past", () => {
+    for (const lat of [-75, -47, -10, 0, 30, 70]) {
+      for (const d of [MIN_DISTANCE, GLOBE_RADIUS * 1.078, TERRITORY_DISTANCE]) {
+        for (const drag of [0, 3, 8]) { // degrees north of the usual standing point
+          const from = territoryView(lat, 40, d);
+          const eye = from.clone().applyAxisAngle(from.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), THREE.MathUtils.degToRad(drag));
+          const view = closeView(eye, latLngToVec3(lat, 40, GLOBE_RADIUS))!;
+          const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.01, 100);
+          camera.position.copy(eye); camera.up.copy(view.up); camera.lookAt(view.aim); camera.updateMatrixWorld();
+          const base = view.aim.clone().project(camera), top = view.aim.clone().multiplyScalar(1.02).project(camera);
+          expect(top.y - base.y, `${lat} ${drag}`).toBeGreaterThan(0);
+        }
+      }
+    }
   });
 });
 

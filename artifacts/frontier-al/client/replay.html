@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex">
+<title>FRONTIER · Battle replay (prototype)</title>
+<style>
+:root{--ink:#eef2f5;--dim:#aeb9c2;--line:rgba(255,255,255,.16);--panel:rgba(13,17,22,.84);--fact:#8fd0ff;--derived:#ffc27a}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#07090d;color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+button,select{font:inherit;color:var(--ink);background:none;border:0;padding:7px 11px;border-radius:6px;cursor:pointer;min-height:36px}button:hover{background:rgba(255,255,255,.1)}button[aria-pressed=true],.main{background:var(--ink);color:#0c1014}.main:hover{background:#fff}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--derived);outline-offset:2px}select{background:#1a2027}
+header,aside,footer{position:fixed;z-index:2}header{top:14px;left:18px;right:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}h1{font-size:18px;font-weight:600;margin:0 10px 0 0;text-shadow:0 1px 8px #000}
+.bar{display:flex;gap:2px;background:var(--panel);border-radius:8px;padding:3px}
+aside{top:72px;bottom:190px;background:var(--panel);border-radius:10px;overflow:auto}#log{left:18px;width:330px}#info{right:18px;width:300px;padding:14px 16px;bottom:auto;max-height:calc(100% - 270px)}
+#events{list-style:none;margin:0;padding:6px;height:100%;overflow:auto;position:relative}#events button{display:grid;grid-template-columns:44px 1fr;width:100%;text-align:left;padding:7px 8px}#events .time{color:var(--dim);font-variant-numeric:tabular-nums}#events small:not([hidden]){display:block}#events .later{opacity:.45}#events [aria-current=true]{background:rgba(255,255,255,.13)}
+.fact{color:var(--fact)}.derived{color:var(--derived)}.none{color:var(--dim)}#info p{margin:0 0 9px}#info table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}#info th,#info td{text-align:left;padding:4px 6px 4px 0;font-weight:400;border-top:1px solid var(--line);vertical-align:top}#info th{color:var(--dim)}
+footer{left:18px;right:18px;bottom:14px;background:var(--panel);border-radius:10px;padding:12px 16px}#now{font-size:17px;min-height:26px}#honest{color:var(--dim);font-size:13px}#track{position:relative;height:30px;margin:4px 0}#track::before,#fill{content:"";position:absolute;left:0;top:13px;height:4px;border-radius:2px}#track::before{right:0;background:rgba(255,255,255,.2)}#fill{background:var(--ink)}#ticks i{position:absolute;top:9px;width:2px;height:12px;background:rgba(255,255,255,.5)}#ticks .key{background:var(--derived);height:16px;top:7px}#time{position:absolute;inset:0;width:100%;margin:0;opacity:.0;cursor:pointer}#time:focus-visible{opacity:.35}
+#row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}#controls,#speeds{display:flex;gap:3px;flex-wrap:wrap}#wait{position:fixed;inset:0;display:grid;place-items:center;color:var(--dim)}
+@media(max-width:900px){#info{display:none}}@media(max-width:700px){header{left:8px;right:8px;top:8px;gap:6px}h1{display:none}#battles{overflow-x:auto}#battles button{white-space:nowrap}#log{left:8px;right:8px;width:auto;top:auto;height:24%;bottom:268px}footer{left:8px;right:8px;bottom:8px;padding:10px}button{padding:7px 8px}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Staged scene of the battle. Drag to look around."></canvas><div id="wait" role="status">Preparing the scene…</div>
+<header><h1>Battle replay</h1><div id="battles" class="bar" role="group" aria-label="Battle"></div><div id="roles" class="bar" role="group" aria-label="Who is watching"></div></header>
+<aside id="log" aria-label="What happened"><ol id="events"></ol></aside><aside id="info" aria-label="Summary"><div id="facts"></div></aside>
+<footer><div id="now" aria-live="polite"></div><div id="honest">On screen: <span id="staged"></span>. The scene is staging and the battles are invented; the list holds what the game's rules decided.</div><div id="track"><div id="fill"></div><div id="ticks"></div><input id="time" type="range" min="0" max="1000" value="0" aria-label="Moment of the replay"></div><div id="row"><div id="controls"></div><div id="speeds" role="group" aria-label="Speed"></div></div></footer>
+<script type="module" src="/src/replay-lab/page.ts"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LandParcel } from "@shared/schema";
-import { claimedAscendAmount, pendingAscendTotal } from "./ascendPending";
+import { claimedAscendAmount, claimMessage, pendingAscendTotal } from "./ascendPending";
 
 const DAY = 86_400_000;
 const plot = (over: Partial<LandParcel>) =>
@@ -22,6 +22,17 @@ describe("claimedAscendAmount", () => {
   });
   it("falls back only when the response has no amount", () => {
     expect(claimedAscendAmount({ success: true }, 3)).toBe(3);
+  });
+});
+
+describe("claimMessage", () => {
+  it("announces ASCEND only when the server says it was paid", () => {
+    expect(claimMessage({ success: true, claimed: { amount: 4.2 } }, 99)).toMatchObject({ title: "ASCEND Claimed", description: "+4 ASCEND added to your balance." });
+    for (const answer of [{ success: false, reason: "wallet_not_opted_in" }, { success: false }, {}, null, undefined]) {
+      const m = claimMessage(answer, 7);
+      expect(m.title).toBe("Nothing claimed yet"); expect(m.variant).toBe("destructive"); expect(m.description).not.toMatch(/7|added/);
+    }
+    expect(claimMessage({ success: false, reason: "wallet_not_opted_in" }, 7).description).toMatch(/wallet has not accepted ASCEND/i);
   });
 });
 

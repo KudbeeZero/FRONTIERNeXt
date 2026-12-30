@@ -1,3 +1,4 @@
+import type { GuideChange, GuideProgress } from "@shared/onboarding";
 import type {
   GameState,
   SlimGameState,
@@ -70,12 +71,14 @@ export interface IStorage {
   /** `aiLaunch` is server-only (AI_LAUNCH_ATOMIC): AI launch options never come from a client body. */
   deployAttack(action: AttackAction, aiLaunch?: import("../engine/ai/atomicLaunch").AiLaunchOptions): Promise<Battle>;
   buildImprovement(action: BuildAction): Promise<LandParcel>;
-  purchaseLand(action: PurchaseAction): Promise<LandParcel>;
+  /** `payment` is recorded with the grant: both happen or neither does. Server-only, never from a request body. */
+  purchaseLand(action: PurchaseAction, payment?: { txId: string }): Promise<LandParcel>;
   collectAll(playerId: string): Promise<{ iron: number; fuel: number; crystal: number }>;
   updatePlayerAddress(playerId: string, address: string): Promise<void>;
   claimAscend(playerId: string): Promise<{ amount: number }>;
   restoreAscend(playerId: string, amount: number): Promise<void>;
-  mintAvatar(action: MintAvatarAction): Promise<CommanderAvatar>;
+  /** With `payment`, the ALGO transaction is claimed in the same write as the officer. */
+  mintAvatar(action: MintAvatarAction, payment?: { txId: string }): Promise<CommanderAvatar>;
   /** The player's free personal Commander, or null until they name one. Account-bound; never an NFT. */
   getPersonalCommander(playerId: string): Promise<PersonalCommander | null>;
   /** Create the personal Commander once. A second call returns the existing one unchanged (created: false). */
@@ -264,4 +267,8 @@ export interface IStorage {
    * Throws if the player does not exist.
    */
   markCoursePassed(playerId: string, moduleId: string): Promise<string[]>;
+
+  // ── First-game guide (kept in the same per-player list under its own prefix) ──
+  /** Apply one change to the player's guide progress. Lessons are never touched. Throws if the player does not exist. */
+  updateGuide(playerId: string, change: GuideChange): Promise<GuideProgress>;
 }

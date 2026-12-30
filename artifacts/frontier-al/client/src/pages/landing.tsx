@@ -214,7 +214,7 @@ export function TokenSection() {
 
   return (
     <div style={{ width: "100%", maxWidth: 940, marginBottom: 80 }}>
-      <div style={{ fontSize: 10, letterSpacing: "0.28em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", textAlign: "center", marginBottom: 8 }}>
+      <div style={{ fontSize: 12, letterSpacing: "0.28em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", textAlign: "center", marginBottom: 8 }}>
         — HOW TO ACQUIRE $ASCEND —
       </div>
       <div style={{
@@ -240,7 +240,7 @@ export function TokenSection() {
             background: "rgba(5,10,30,0.6)", border: "1px solid rgba(60,90,180,0.2)",
             borderRadius: 8, padding: "14px 16px", textAlign: "center", backdropFilter: "blur(8px)",
           }}>
-            <div style={{ fontSize: 9, letterSpacing: "0.15em", color: "rgba(100,130,200,0.55)", textTransform: "uppercase", marginBottom: 6 }}>{label}</div>
+            <div style={{ fontSize: 12, letterSpacing: "0.15em", color: "rgba(100,130,200,0.55)", textTransform: "uppercase", marginBottom: 6 }}>{label}</div>
             <div style={{ fontSize: 14, color: "rgba(180,210,255,0.85)", fontWeight: 600 }}>{value}</div>
           </div>
         ))}
@@ -266,7 +266,7 @@ export function TokenSection() {
               <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color, textTransform: "uppercase" }}>{label}</span>
             </div>
             <div style={{ fontSize: 15, color: "rgba(200,225,255,0.9)", fontWeight: 700, fontFamily: "monospace", marginBottom: 6 }}>{amount}</div>
-            <div style={{ fontSize: 11, color: "rgba(160,190,240,0.65)", lineHeight: 1.5 }}>{desc}</div>
+            <div style={{ fontSize: 12, color: "rgba(160,190,240,0.65)", lineHeight: 1.5 }}>{desc}</div>
           </div>
         ))}
       </div>
@@ -279,7 +279,7 @@ export function TokenSection() {
             display: "flex", flexDirection: "column", gap: 12,
           }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.15em", color: step.color, opacity: 0.7 }}>STEP {step.num}</div>
+              <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: "0.15em", color: step.color, opacity: 0.7 }}>STEP {step.num}</div>
               <div style={{ fontSize: 22 }}>{step.icon}</div>
             </div>
             <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.1em", color: "#a0b8ff", textTransform: "uppercase" }}>{step.title}</div>
@@ -287,7 +287,7 @@ export function TokenSection() {
             <a
               href={step.href}
               {...(step.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-              style={{ fontSize: 11, color: step.color, letterSpacing: "0.1em", textTransform: "uppercase", fontWeight: 600, borderTop: `1px solid ${step.color}30`, paddingTop: 12, marginTop: 4, textDecoration: "none", display: "block" }}
+              style={{ fontSize: 12, color: step.color, letterSpacing: "0.1em", textTransform: "uppercase", fontWeight: 600, borderTop: `1px solid ${step.color}30`, paddingTop: 12, marginTop: 4, textDecoration: "none", display: "block" }}
             >
               {step.action}
             </a>
@@ -315,14 +315,14 @@ function ClaimModal({ tier, color, onClose }: { tier: string; color: string; onC
       }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24 }}>
           <div>
-            <div style={{ fontSize: 10, letterSpacing: "0.25em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", marginBottom: 6 }}>Claim Your Rank</div>
+            <div style={{ fontSize: 12, letterSpacing: "0.25em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", marginBottom: 6 }}>Claim Your Rank</div>
             <div style={{ fontSize: 22, fontWeight: 800, color, textTransform: "uppercase", letterSpacing: "0.08em" }}>{tier}</div>
           </div>
           <button onClick={onClose} style={{ background: "none", border: "none", color: "rgba(150,180,255,0.5)", fontSize: 20, cursor: "pointer", padding: 4, fontFamily: "inherit" }}>✕</button>
         </div>
 
         <div style={{ background: "rgba(20,30,80,0.4)", border: "1px solid rgba(60,90,180,0.25)", borderRadius: 8, padding: "16px 18px", marginBottom: 20 }}>
-          <div style={{ fontSize: 11, color: "rgba(150,190,255,0.8)", lineHeight: 1.8 }}>
+          <div style={{ fontSize: 12, color: "rgba(150,190,255,0.8)", lineHeight: 1.8 }}>
             To claim your <strong style={{ color }}>{tier}</strong> rank, reach out on Twitter / X and send a DM with:
             <br /><br />
             <span style={{ color: "rgba(200,220,255,0.9)", fontFamily: "monospace" }}>Your Algorand wallet address</span><br />
@@ -352,7 +352,7 @@ function ClaimModal({ tier, color, onClose }: { tier: string; color: string; onC
           DM @ascendancyalgox on X ↗
         </a>
 
-        <div style={{ textAlign: "center", marginTop: 16, fontSize: 10, color: "rgba(100,130,180,0.4)", letterSpacing: "0.08em" }}>
+        <div style={{ textAlign: "center", marginTop: 16, fontSize: 12, color: "rgba(100,130,180,0.4)", letterSpacing: "0.08em" }}>
           BONUSES LOCKED ON-CHAIN AT MAINNET LAUNCH
         </div>
       </div>
@@ -391,7 +391,7 @@ function EarlyAdopterSection({ onEnter }: { onEnter: () => void }) {
       {claimTier && <ClaimModal tier={claimTier.rank} color={claimTier.color} onClose={() => setClaimTier(null)} />}
 
       <div style={{ width: "100%", maxWidth: 940, marginBottom: 80 }}>
-        <div style={{ fontSize: 10, letterSpacing: "0.28em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", textAlign: "center", marginBottom: 8 }}>
+        <div style={{ fontSize: 12, letterSpacing: "0.28em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", textAlign: "center", marginBottom: 8 }}>
           — EARLY COMMANDER PROGRAM —
         </div>
         <div className="glitch-text" style={{
@@ -422,7 +422,7 @@ function EarlyAdopterSection({ onEnter }: { onEnter: () => void }) {
               {(tier as any).featured && (
                 <div style={{
                   position: "absolute", top: 14, right: 14,
-                  fontSize: 9, letterSpacing: "0.15em", color: tier.color,
+                  fontSize: 12, letterSpacing: "0.15em", color: tier.color,
                   background: tier.glow, border: `1px solid ${tier.border}`,
                   borderRadius: 4, padding: "3px 8px", textTransform: "uppercase", fontWeight: 700,
                 }}>Most Popular</div>
@@ -430,7 +430,7 @@ function EarlyAdopterSection({ onEnter }: { onEnter: () => void }) {
               <div style={{ fontSize: 32 }}>{tier.icon}</div>
               <div>
                 <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: "0.08em", color: tier.color, textTransform: "uppercase" }}>{tier.rank}</div>
-                <div style={{ fontSize: 11, color: "rgba(160,190,255,0.55)", marginTop: 4, letterSpacing: "0.06em" }}>{tier.req}</div>
+                <div style={{ fontSize: 12, color: "rgba(160,190,255,0.55)", marginTop: 4, letterSpacing: "0.06em" }}>{tier.req}</div>
               </div>
               <div style={{ height: 1, background: tier.border }} />
               <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
@@ -447,7 +447,7 @@ function EarlyAdopterSection({ onEnter }: { onEnter: () => void }) {
                   style={{
                     flex: 1, background: tier.glow, border: `1px solid ${tier.border}`,
                     borderRadius: 6, padding: "12px 0",
-                    color: tier.color, fontSize: 11, letterSpacing: "0.15em",
+                    color: tier.color, fontSize: 12, letterSpacing: "0.15em",
                     textTransform: "uppercase", fontWeight: 700, cursor: "pointer",
                     transition: "all 0.2s ease", width: "100%", fontFamily: "inherit",
                   }}
@@ -459,7 +459,7 @@ function EarlyAdopterSection({ onEnter }: { onEnter: () => void }) {
                   style={{
                     background: "rgba(60,100,255,0.1)", border: "1px solid rgba(80,130,255,0.25)",
                     borderRadius: 6, padding: "12px 14px",
-                    color: "rgba(150,190,255,0.7)", fontSize: 11, cursor: "pointer",
+                    color: "rgba(150,190,255,0.7)", fontSize: 12, cursor: "pointer",
                     textTransform: "uppercase", fontWeight: 600, fontFamily: "inherit",
                     whiteSpace: "nowrap",
                   }}
@@ -472,10 +472,10 @@ function EarlyAdopterSection({ onEnter }: { onEnter: () => void }) {
         </div>
 
         <div style={{ textAlign: "center", marginTop: 24 }}>
-          <div style={{ fontSize: 11, color: "rgba(100,130,180,0.5)", letterSpacing: "0.08em", marginBottom: 8 }}>
+          <div style={{ fontSize: 12, color: "rgba(100,130,180,0.5)", letterSpacing: "0.08em", marginBottom: 8 }}>
             ⚠ Bonuses are non-transferable and permanently assigned to wallet address at mainnet launch.
           </div>
-          <div style={{ fontSize: 11, color: "rgba(100,130,180,0.4)", letterSpacing: "0.06em" }}>
+          <div style={{ fontSize: 12, color: "rgba(100,130,180,0.4)", letterSpacing: "0.06em" }}>
             Questions? DM{" "}
             <a href="https://x.com/ascendancyalgox" target="_blank" rel="noopener noreferrer" style={{ color: "rgba(100,170,255,0.65)", textDecoration: "none" }}>
               @ascendancyalgox
@@ -640,7 +640,7 @@ export default function LandingPage() {
         }}>
           {/* Left: Text */}
           <div style={{ flex: "1 1 360px", minWidth: 0, maxWidth: 560, animation: "fadeInLeft 0.9s ease-out forwards" }}>
-            <div style={{ fontSize: 10, letterSpacing: "0.35em", color: "rgba(100,160,255,0.55)", textTransform: "uppercase", marginBottom: 14, animation: "glow-pulse 3s ease-in-out infinite" }}>
+            <div style={{ fontSize: 12, letterSpacing: "0.35em", color: "rgba(100,160,255,0.55)", textTransform: "uppercase", marginBottom: 14, animation: "glow-pulse 3s ease-in-out infinite" }}>
               ⬡ FRONTIER — ALGORAND {network.toUpperCase()}
             </div>
             <h1 className="glitch-text" style={{
@@ -704,7 +704,7 @@ export default function LandingPage() {
           borderRadius: 12, padding: "28px 32px", backdropFilter: "blur(12px)",
           animation: "fadeInUp 0.8s ease-out 0.2s both",
         }}>
-          <div style={{ fontSize: 10, letterSpacing: "0.25em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", marginBottom: 20 }}>
+          <div style={{ fontSize: 12, letterSpacing: "0.25em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", marginBottom: 20 }}>
             Development Status — Testnet Alpha
           </div>
           {[
@@ -719,7 +719,7 @@ export default function LandingPage() {
             <div key={label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", borderBottom: "1px solid rgba(60,90,180,0.12)" }}>
               <span style={{ fontSize: 12, letterSpacing: "0.06em", color: "rgba(180,205,255,0.8)" }}>{label}</span>
               <span style={{
-                fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase",
+                fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase",
                 color, border: `1px solid ${color}55`, background: `${color}14`,
                 borderRadius: 4, padding: "3px 10px",
               }}>{status}</span>
@@ -729,7 +729,7 @@ export default function LandingPage() {
 
         {/* ── Feature Cards ── */}
         <div style={{ width: "100%", maxWidth: 940, marginBottom: 80, animation: "fadeInUp 0.8s ease-out 0.3s both" }}>
-          <div style={{ fontSize: 10, letterSpacing: "0.28em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", textAlign: "center", marginBottom: 8 }}>
+          <div style={{ fontSize: 12, letterSpacing: "0.28em", color: "rgba(100,140,255,0.5)", textTransform: "uppercase", textAlign: "center", marginBottom: 8 }}>
             — The Full Stack —
           </div>
           <div style={{

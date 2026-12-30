@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { UNOWNED_FILL_SCALE } from "../src/lib/globe/globeConstants";
+import { terrainFragment } from "../src/lib/globe/terrainShader";
 
 // The plot tiles are instanced planeGeometry coloured with setColorAt(). A plane
 // has no `color` attribute, so `vertexColors` multiplies every tile by black.
@@ -18,12 +19,11 @@ describe("globe plot tile colours", () => {
 });
 
 describe("globe planet art stays visible", () => {
-  it("converts the sRGB texture back for output", () => {
-    const terrain = readFileSync(
-      new URL("../src/components/game/globe/GlobeTerrain.tsx", import.meta.url),
-      "utf8",
-    );
-    expect(terrain).toContain("#include <colorspace_fragment>");
+  it.each([["from orbit", false], ["close up", true]])("converts the sRGB texture back for output, %s", (_, closeUp) => {
+    const shader = terrainFragment(closeUp);
+    expect(shader.lastIndexOf("#include <colorspace_fragment>")).toBeGreaterThan(shader.lastIndexOf("gl_FragColor ="));
+    expect(shader.lastIndexOf("#include <colorspace_fragment>")).toBeGreaterThan(shader.lastIndexOf("#endif"));
+    expect(shader).toContain("gl_FragColor =");
   });
 
   it("draws unclaimed plots smaller than claimed ones", () => {

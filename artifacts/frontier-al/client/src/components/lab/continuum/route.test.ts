@@ -7,9 +7,11 @@ const app = readFileSync(path.join(clientSrc, "App.tsx"), "utf8");
 
 describe("the /lab/continuum route", () => {
   it("is one lazy import and one route, before the catch-all and outside the wallet provider", () => {
+    // lazyPart: React.lazy that also survives an update under an open tab (lib/missingPart.ts, tested there).
+    expect(app).toMatch(/import \{ lazyPart \} from "@\/lib\/missingPart";/);
     expect((app.match(/path="\/lab\/continuum"/g) ?? []).length).toBe(1);
     expect((app.match(/components\/lab\/continuum\/TerritoryLabPage/g) ?? []).length).toBe(1);
-    expect(app).toMatch(/const\s+\w+\s*=\s*lazy\(\(\)\s*=>\s*import\("@\/components\/lab\/continuum\/TerritoryLabPage"\)\)/);
+    expect(app).toMatch(/const\s+\w+\s*=\s*(IN_ALPHA \? NotFound : )?lazyPart\(\(\)\s*=>\s*import\("@\/components\/lab\/continuum\/TerritoryLabPage"\)\)/);
     const route = app.indexOf('path="/lab/continuum"');
     expect(route).toBeGreaterThan(app.indexOf('path="/mission-control"'));
     expect(route).toBeLessThan(app.indexOf("<WalletProvider autoAuth"));

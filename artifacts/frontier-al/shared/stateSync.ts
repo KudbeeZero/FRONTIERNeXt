@@ -60,27 +60,46 @@ export function parseSince(value: unknown): SyncStamp | null {
   return { epoch, version: n, viewer: viewer.join(":") || null };
 }
 
+const bothEmpty = (a: object, b: object) => Array.isArray(a) && Array.isArray(b) && !a.length && !b.length;
 const same = (a: unknown, b: unknown) =>
-  a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
+  a === b || (typeof a === "object" && typeof b === "object" && a !== null && b !== null && (bothEmpty(a, b) || JSON.stringify(a) === JSON.stringify(b)));
 
 /** Arrays in the template must not be shared between parcels. */
 const copy = (v: unknown) => (Array.isArray(v) ? v.slice() : v);
 
+const FIXED = new Set<string>(WORLD_FIELDS);
+
+/** The fields of one plot that neither its world row nor the template gives, or null if there are none. */
+export function packParcel(parcel: LandParcel, base: unknown[], template: Fields): Fields | null {
+  const p = parcel as unknown as Fields;
+  let diff: Fields | null = null;
+  for (let c = 0; c < WORLD_FIELDS.length; c++) if (!same(p[WORLD_FIELDS[c]], base[c])) (diff ??= {})[WORLD_FIELDS[c]] = p[WORLD_FIELDS[c]];
+  for (const key in p) {
+    const v = p[key];
+    if (v === undefined || (template[key] !== undefined && same(v, template[key])) || FIXED.has(key)) continue;
+    (diff ??= {})[key] = v;
+  }
+  return diff;
+}
+
 export function packParcels(parcels: LandParcel[], world: World, rowOf: Map<string, number>): PackedParcels {
   const list = parcels as unknown as Fields[];
-  const fixed = new Set<string>(WORLD_FIELDS);
   const template: Fields = {};
   for (const key of Object.keys(list[0] ?? {})) {
-    if (fixed.has(key)) continue;
-    const counts = new Map<string, { n: number; value: unknown }>();
+    if (FIXED.has(key)) continue;
+    // Plain values are their own key; only lists and records need text to be compared.
+    const counts = new Map<unknown, { n: number; value: unknown }>();
     let everywhere = true;
+    let last: { n: number; value: unknown } | undefined; // neighbours are mostly alike
     for (const p of list) {
       const value = p[key];
       if (value === undefined) { everywhere = false; break; }
-      const k = JSON.stringify(value);
+      if (last && last.value === value) { last.n++; continue; }
+      const k = typeof value !== "object" || value === null ? value : Array.isArray(value) && !value.length ? "[]" : JSON.stringify(value);
       const found = counts.get(k);
       if (found) found.n++;
       else counts.set(k, { n: 1, value });
+      last = found ?? counts.get(k);
     }
     if (!everywhere) continue;
     let best: { n: number; value: unknown } | undefined;
@@ -89,21 +108,10 @@ export function packParcels(parcels: LandParcel[], world: World, rowOf: Map<stri
   }
 
   const rows: [number, Fields][] = [];
-  for (const p of list) {
-    const index = rowOf.get(p.id as string)!;
-    const base = world.rows[index];
-    const diff: Fields = {};
-    let differs = false;
-    WORLD_FIELDS.forEach((key, column) => {
-      if (!same(p[key], base[column])) { diff[key] = p[key]; differs = true; }
-    });
-    for (const key in p) {
-      if (fixed.has(key) || p[key] === undefined) continue;
-      if (key in template && same(p[key], template[key])) continue;
-      diff[key] = p[key];
-      differs = true;
-    }
-    if (differs) rows.push([index, diff]);
+  for (const p of parcels) {
+    const index = rowOf.get(p.id)!;
+    const diff = packParcel(p, world.rows[index], template);
+    if (diff) rows.push([index, diff]);
   }
   return { template, rows };
 }

@@ -21,7 +21,7 @@
  *
  * Fails before the hooks reorder (throws on update); passes after.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import TestRenderer, { act } from "react-test-renderer";
 import { BattleWatchModal } from "@/components/game/BattleWatchModal";
 import type { Battle, Player } from "@shared/schema";
@@ -50,6 +50,9 @@ const baseProps = {
   players: [] as Player[],
   targetParcel: null,
 };
+
+// The server read is not under test here.
+vi.mock("@/lib/battlefront/useBriefing", () => ({ useBattleBriefing: () => ({ data: null, isError: false }) }));
 
 describe("BattleWatchModal — hooks order (black-screen regression)", () => {
   it("does not throw when battle transitions from null to resolved", () => {

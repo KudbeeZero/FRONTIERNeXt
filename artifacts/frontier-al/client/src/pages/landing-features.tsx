@@ -97,7 +97,7 @@ export default function LandingFeatures() {
 
         <div style={{ width: "100%", maxWidth: 860, display: "flex", flexDirection: "column", gap: 32 }}>
           <div style={{ textAlign: "center", animation: "fadeInUp 0.8s ease-out forwards" }}>
-            <div style={{ fontSize: 10, letterSpacing: "0.3em", color: "rgba(100,160,255,0.55)", textTransform: "uppercase", marginBottom: 10 }}>— Platform Capabilities —</div>
+            <div style={{ fontSize: 12, letterSpacing: "0.3em", color: "rgba(100,160,255,0.55)", textTransform: "uppercase", marginBottom: 10 }}>— Platform Capabilities —</div>
             <div className="glitch-text" style={{ fontSize: "clamp(28px, 5vw, 38px)", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: "#e0eaff", marginBottom: 8 }}>
               Features
             </div>
@@ -116,13 +116,13 @@ export default function LandingFeatures() {
               <div style={{ flex: "0 0 180px", minWidth: 140 }}>
                 <div style={{ fontSize: 40, marginBottom: 10 }}>{feat.icon}</div>
                 <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: feat.color, marginBottom: 4 }}>{feat.title}</div>
-                <div style={{ fontSize: 10, color: "rgba(150,190,255,0.5)", fontStyle: "italic", lineHeight: 1.5 }}>{feat.tagline}</div>
+                <div style={{ fontSize: 12, color: "rgba(150,190,255,0.5)", fontStyle: "italic", lineHeight: 1.5 }}>{feat.tagline}</div>
               </div>
               <div style={{ flex: 1, minWidth: 200 }}>
                 <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
                   {feat.bullets.map((b, i) => (
                     <li key={i} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                      <span style={{ color: feat.color, fontSize: 10, marginTop: 2, flexShrink: 0 }}>◆</span>
+                      <span style={{ color: feat.color, fontSize: 12, marginTop: 2, flexShrink: 0 }}>◆</span>
                       <span style={{ fontSize: 12, color: "rgba(170,200,255,0.8)", lineHeight: 1.6 }}>{b}</span>
                     </li>
                   ))}
@@ -142,7 +142,7 @@ export default function LandingFeatures() {
             ].map(({ val, label }) => (
               <div key={label} className="border-glow" style={{ ...CARD, textAlign: "center", padding: 16 }}>
                 <div style={{ fontSize: 20, fontWeight: 700, color: "#60a5fa", marginBottom: 4 }}>{val}</div>
-                <div style={{ fontSize: 9, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(150,190,255,0.45)" }}>{label}</div>
+                <div style={{ fontSize: 12, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(150,190,255,0.45)" }}>{label}</div>
               </div>
             ))}
           </div>

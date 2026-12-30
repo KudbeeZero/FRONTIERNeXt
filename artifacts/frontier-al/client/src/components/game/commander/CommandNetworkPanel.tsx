@@ -29,7 +29,7 @@ export interface CommandNetworkPanelProps {
   className?: string;
 }
 
-function RenameForm({ playerId, commander, onDone }: { playerId: string; commander: PersonalCommander; onDone: () => void }) {
+export function RenameForm({ playerId, commander, onDone }: { playerId: string; commander: PersonalCommander; onDone: () => void }) {
   const rename = useRenamePersonalCommander(playerId);
   const [value, setValue] = useState(commander.name);
   const checked = validateCommanderName(value);

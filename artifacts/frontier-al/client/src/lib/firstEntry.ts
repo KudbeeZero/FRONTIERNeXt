@@ -38,9 +38,12 @@ export function ceremonyMayAutoOpen(o: {
   commanderStatus: string | undefined;
   deferred: boolean;
   firstEntryOverlayOpen: boolean;
+  /** Saved guide progress; undefined while loading. The guide has its own naming step, so it is never interrupted. */
+  guideStatus: string | undefined;
 }): boolean {
   if (!o.hasPlayer || o.showGamerTag || o.ceremonyOpen) return false;
   if (o.commanderStatus !== "none" || o.deferred) return false;
+  if (o.guideStatus === undefined || o.guideStatus === "active") return false;
   return !o.firstEntryOverlayOpen;
 }
 

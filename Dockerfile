@@ -37,8 +37,18 @@ RUN pnpm install --frozen-lockfile
 # on a normal/mainnet build so the dev paths compile out. Defaults to off.
 ARG VITE_DEV_MODE=""
 ARG VITE_DEV_AUTOLOGIN=""
+ARG VITE_ALPHA_MODE=""
+# Settlements on the globe and the battle replay; empty means off
+ARG VITE_LIVING_ARCHITECTURE_ENABLED=""
+ARG VITE_BATTLE_REPLAY_ENABLED=""
 ENV VITE_DEV_MODE=$VITE_DEV_MODE
 ENV VITE_DEV_AUTOLOGIN=$VITE_DEV_AUTOLOGIN
+ENV VITE_ALPHA_MODE=$VITE_ALPHA_MODE
+ENV VITE_LIVING_ARCHITECTURE_ENABLED=$VITE_LIVING_ARCHITECTURE_ENABLED
+ENV VITE_BATTLE_REPLAY_ENABLED=$VITE_BATTLE_REPLAY_ENABLED
+
+# The story prologue is not part of the private alpha: its recordings stay out of that image.
+RUN if [ "$VITE_ALPHA_MODE" = "true" ]; then rm -rf artifacts/frontier-al/client/public/story artifacts/frontier-al/client/public/globe-rebuild-preview.html; fi
 
 # Build the client (Vite → dist/public) and server (esbuild → dist/index.cjs).
 RUN pnpm --filter @workspace/frontier-al run build

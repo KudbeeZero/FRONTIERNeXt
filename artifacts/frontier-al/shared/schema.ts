@@ -352,6 +352,8 @@ export interface Battle {
   commanderId?: string;
   /** ID of the parcel the player chose to launch from (drives globe arc origin) */
   sourceParcelId?: string;
+  /** Set for whoever took no part: troops and spending are not told, nor the strengths while it runs. The zeros then mean "unknown". */
+  forcesHidden?: true;
 }
 
 export interface GameEvent {
@@ -1044,6 +1046,11 @@ export const createSubParcelListingSchema = z.object({
 });
 
 export type CreateSubParcelListingAction = z.infer<typeof createSubParcelListingSchema>;
+
+/** A listing price is a whole number of ASCEND from 1 to 100,000. Checked when listing and again when buying. */
+export function isSubParcelAskPrice(value: unknown): boolean {
+  return createSubParcelListingSchema.shape.askPriceAscend.safeParse(value).success;
+}
 
 // ─── Sub-Parcel Attack Schema ─────────────────────────────────────────────────
 

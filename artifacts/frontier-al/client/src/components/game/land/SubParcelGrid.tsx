@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { useToast } from "@/hooks/use-toast";
+import { refreshSubParcelData } from "@/lib/subParcelRefresh";
 import type { LandParcel, Player, SubParcel } from "@shared/schema";
 import { IMPROVEMENT_INFO, SUB_PARCEL_HOLD_HOURS } from "@shared/schema";
 import { SubdivisionCountdown } from "./SubdivisionCountdown";
@@ -23,6 +25,7 @@ interface SubParcelGridProps {
 
 export function SubParcelGrid({ parcel, player, onNavigate }: SubParcelGridProps) {
   const [selectedSubIndex, setSelectedSubIndex] = useState<number | null>(null);
+  const { toast } = useToast();
 
   // API returns { plotId, subParcels, isSubdivided } — select extracts the array
   const { data: subParcels = [], isLoading } = useQuery<SubParcel[]>({
@@ -32,11 +35,13 @@ export function SubParcelGrid({ parcel, player, onNavigate }: SubParcelGridProps
   });
 
   const purchaseMutation = useMutation({
+    meta: { sound: "confirmed" },
     mutationFn: (subParcelId: string) =>
       apiRequest("POST", `/api/sub-parcels/${subParcelId}/purchase`, { playerId: player?.id }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/plots/${parcel.plotId}/sub-parcels`] });
-      queryClient.invalidateQueries({ queryKey: ["/api/game/state"] });
+    onSuccess: () => refreshSubParcelData(queryClient, { balances: true }),
+    onError: (e) => {
+      toast({ title: "Purchase Failed", description: (e as Error).message, variant: "destructive" });
+      return refreshSubParcelData(queryClient, { balances: true });
     },
   });
 

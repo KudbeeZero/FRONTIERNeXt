@@ -17,6 +17,14 @@ export function claimedAscendAmount(data: unknown, fallback: number): number {
   return typeof amount === "number" ? amount : fallback;
 }
 
+/** What to tell the player after a claim. The server can answer 200 and still have paid nothing; only its own "success" counts. */
+export function claimMessage(data: unknown, fallback: number): { title: string; description: string; variant?: "destructive" } {
+  const answer = data as { success?: unknown; reason?: unknown } | null | undefined;
+  if (answer?.success === true) return { title: "ASCEND Claimed", description: `+${Math.floor(claimedAscendAmount(data, fallback))} ASCEND added to your balance.` };
+  const why = answer?.reason === "wallet_not_opted_in" ? "Your wallet has not accepted ASCEND yet. Opt in to ASCEND, then claim again." : "The claim was not completed. Try again in a moment.";
+  return { title: "Nothing claimed yet", description: `${why} What you have earned is kept.`, variant: "destructive" };
+}
+
 /** ASCEND per day this plot earns — the same formula the server pays with. */
 export function ascendRatePerDay(parcel: Pick<LandParcel, "improvements">): number {
   return calculateAscendPerDay(parcel.improvements ?? []);

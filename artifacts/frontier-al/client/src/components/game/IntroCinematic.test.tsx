@@ -34,9 +34,9 @@ describe("IntroCinematic (audit C1)", () => {
   it("a click anywhere on the intro ends it, so a player's click is never swallowed while it plays", () => {
     let r!: ReactTestRenderer;
     act(() => { r = create(createElement(IntroCinematic)); });
-    expect(JSON.stringify(r.toJSON())).toContain("AI BATTLE TEST");
+    expect(JSON.stringify(r.toJSON())).toContain("A living planet.");
 
-    const layer = r.root.findAll((n) => n.props.style?.zIndex === 300)[0];
+    const layer = r.root.findAll((n) => n.props["data-testid"] === "intro")[0];
     expect(typeof layer.props.onClick).toBe("function");
     act(() => { layer.props.onClick({}); });
     expect(r.toJSON()).toBeNull();
@@ -72,7 +72,7 @@ describe("IntroCinematic one click (audit C1, owner 2026-12-25): the click that 
     const doc = installDocument(inside(c, "button.faction-card"));
     let r!: ReactTestRenderer;
     act(() => { r = create(createElement(IntroCinematic)); });
-    const layer = r.root.findAll((n) => n.props.style?.zIndex === 300)[0];
+    const layer = r.root.findAll((n) => n.props["data-testid"] === "intro")[0];
     const overlay = { style: { pointerEvents: "" } };
     doc.bind(overlay);
     act(() => { layer.props.onClick({ clientX: 640, clientY: 410, currentTarget: overlay }); });
@@ -87,7 +87,7 @@ describe("IntroCinematic one click (audit C1, owner 2026-12-25): the click that 
     installDocument(inside(join, "button"));
     let r!: ReactTestRenderer;
     act(() => { r = create(createElement(IntroCinematic)); });
-    const layer = r.root.findAll((n) => n.props.style?.zIndex === 300)[0];
+    const layer = r.root.findAll((n) => n.props["data-testid"] === "intro")[0];
     act(() => { layer.props.onClick({ clientX: 10, clientY: 10, currentTarget: { style: { pointerEvents: "" } } }); });
     expect(r.toJSON()).toBeNull();
     expect(join.clicks).toBe(0);

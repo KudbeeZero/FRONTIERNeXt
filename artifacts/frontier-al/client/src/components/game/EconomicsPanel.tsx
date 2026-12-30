@@ -1,3 +1,4 @@
+import { useInPlace } from "./destination/inPlace";
 import { useNetworkName } from "@/hooks/useNetworkName";
 import { fetchEconomics } from "@/lib/fetchEconomics";
 import { fmtSupply as fmt } from "@/lib/fmtSupply";
@@ -117,6 +118,7 @@ interface EconomicsPanelProps {
 }
 
 export function EconomicsPanel({ className }: EconomicsPanelProps) {
+  const inPlace = useInPlace();
   const networkLabel = useNetworkName();
   const { data, isLoading, error, refetch, isFetching } = useQuery<EconomicsData>({
     queryKey: ["/api/economics"],
@@ -141,7 +143,7 @@ export function EconomicsPanel({ className }: EconomicsPanelProps) {
 
   return (
     <div className={cn("flex flex-col h-full", className)} data-testid="economics-panel">
-      <div className="p-4 border-b border-border flex items-center gap-2 shrink-0">
+      <div className={cn("p-4 border-b border-border flex items-center gap-2 shrink-0", inPlace && "[&>h2]:hidden [&>svg]:hidden py-2")}>
         <BarChart3 className="w-5 h-5 text-primary" />
         <h2 className="font-display text-lg font-bold uppercase tracking-wide">Token Economics</h2>
         <Badge variant="secondary" className="ml-auto text-[10px] font-mono">ASCEND</Badge>
@@ -158,7 +160,7 @@ export function EconomicsPanel({ className }: EconomicsPanelProps) {
       </div>
 
       <ScrollArea className="flex-1">
-        <div className="p-4 space-y-5">
+        <div className={cn("p-4", inPlace && data ? "gap-5 md:[column-count:2] [&>div]:mb-5 [&>div]:break-inside-avoid" : "space-y-5")}>
           {isLoading ? (
             <div className="space-y-3">
               {Array.from({ length: 6 }).map((_, i) => (
@@ -236,7 +238,7 @@ export function EconomicsPanel({ className }: EconomicsPanelProps) {
                         </div>
                         <Button
                           size="sm"
-                          className="w-full gap-2 font-display uppercase tracking-wide text-xs"
+                          className="w-full h-auto whitespace-normal py-2 gap-2 font-display uppercase tracking-wide text-xs"
                           disabled={isPending || isSigningBusy}
                           onClick={signOptInToAscend}
                           data-testid="button-opt-in-ascend"
@@ -398,12 +400,12 @@ export function EconomicsPanel({ className }: EconomicsPanelProps) {
                         </Pie>
                         <Tooltip
                           formatter={(value: number) => [fmt(value), ""]}
-                          contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: "6px", fontSize: "10px" }}
+                          contentStyle={{ backgroundColor: "#0a0b14", border: "1px solid #1f2937", borderRadius: "6px", fontSize: "12px" }}
                           labelStyle={{ color: "#9ca3af" }}
                         />
                         <Legend
                           iconSize={8}
-                          formatter={(value) => <span style={{ fontSize: "9px", color: "#9ca3af", fontFamily: "monospace" }}>{value}</span>}
+                          formatter={(value) => <span style={{ fontSize: "12px", color: "#9ca3af", fontFamily: "monospace" }}>{value}</span>}
                         />
                       </PieChart>
                     </ResponsiveContainer>

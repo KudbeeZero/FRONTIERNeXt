@@ -26,6 +26,11 @@ const commanderIdSchema = z.string().uuid();
 const beginSchema = z.object({ archetype: z.string().trim().min(1).max(32) }).strict();
 
 function sendGenesisError(res: Response, error: unknown): void {
+  // A session left over from a game that was reset: say so, rather than that the action failed.
+  if (error instanceof Error && error.message === "Player not found") {
+    res.status(401).json({ error: "Your session ended. Reload the page and try again." });
+    return;
+  }
   if (error instanceof Error && error.message === "Commander not found") {
     res.status(404).json({ error: "Commander not found" });
     return;

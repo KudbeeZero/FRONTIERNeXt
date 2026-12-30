@@ -1,3 +1,4 @@
+import { onChainStatus } from "@/lib/chainStatus";
 import { useState, useCallback, useEffect } from "react";
 import { useWallet } from "./useWallet";
 import { isChainAddress } from "@/lib/chainAddress";
@@ -20,6 +21,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { algorandNetworkLabel } from "@shared/networkName";
 import { queryClient } from "@/lib/queryClient";
+import { describeSigningFailure } from "@/lib/paymentWords";
 import { withWalletOperation, isWalletOperationInProgress } from "@/lib/walletOperationLock";
 
 type ActionType =
@@ -86,7 +88,7 @@ export function useBlockchainActions() {
   const isSigningBusy = isWalletOperationInProgress() || isPending;
 
   useEffect(() => {
-    fetchBlockchainStatus().then((status) => {
+    return onChainStatus((status) => {
       if (status.ascendAsaId) setAscendAsaId(status.ascendAsaId);
       if (status.adminAddress) setTreasuryAddress(status.adminAddress);
       setFreePurchases(status.freePurchases === true);
@@ -227,26 +229,33 @@ export function useBlockchainActions() {
   // Direct wallet-sign for Commander mint — opens wallet immediately (like land purchase),
   // NOT queued to the batch relay. Returns txId on success, "cancelled" if rejected, null on error.
   const signCommanderMintAction = useCallback(
-    async (tier: string, ascendCost: number): Promise<string | null | "cancelled"> => {
+    async (tier: string, ascendCost: number, algoAmount: number, onSubmitting?: (txId: string) => void): Promise<string | null | "cancelled"> => {
       if (!isReady || !address) {
         toast({ title: "Wallet Not Ready", description: "Connect your wallet first.", variant: "destructive" });
         return null;
       }
       const result = await guardSigningOperation(`mint-commander:${tier}:${ascendCost}`, async () => {
         setIsPending(true);
+        let submitted = false;
         try {
           console.log(`[ACTION-DEBUG] signCommanderMintAction | path: direct wallet sign | tier: ${tier} | ascendCost: ${ascendCost} | ts: ${Date.now()}`);
-          const txId = await createCommanderMintTransaction(address, tier, ascendCost);
+          // Never guess where to send a payment.
+          const targetAddress = treasuryAddress || getCachedTreasuryAddress() || (await fetchBlockchainStatus()).adminAddress;
+          if (!targetAddress) {
+            toast({ title: "Payment not sent", description: "The server's payment address is not available yet. Nothing was charged." });
+            return null;
+          }
+          const txId = await createCommanderMintTransaction(address, targetAddress, tier, ascendCost, algoAmount, (id) => {
+            onSubmitting?.(id); // throws when the id cannot be kept: then nothing is sent
+            submitted = true;
+          });
           setLastTxId(txId);
           return txId;
         } catch (err: unknown) {
-          const msg = (err as Error)?.message ?? String(err);
-          if (msg.toLowerCase().includes("cancel") || msg.toLowerCase().includes("reject")) {
-            toast({ title: "Mint Cancelled", description: "Transaction rejected in wallet.", variant: "destructive" });
-            return "cancelled";
-          }
-          toast({ title: "Wallet Error", description: msg, variant: "destructive" });
-          return null;
+          const failure = describeSigningFailure(err, submitted);
+          // Once sent, the caller still holds the payment's id and says how to finish it.
+          if (failure.kind !== "unknown") toast({ title: failure.title, description: failure.description, variant: failure.kind === "cancelled" ? "default" : "destructive" });
+          return failure.kind === "cancelled" ? "cancelled" : null;
         } finally {
           setIsPending(false);
         }
@@ -254,7 +263,7 @@ export function useBlockchainActions() {
       // guardSigningOperation returns null on "busy"; preserve "cancelled" sentinel.
       return result === null ? null : result;
     },
-    [isReady, address, toast, guardSigningOperation]
+    [isReady, address, treasuryAddress, toast, guardSigningOperation]
   );
 
   const queueSpecialAttackAction = useCallback(
@@ -392,7 +401,7 @@ export function useBlockchainActions() {
   );
 
   const signPurchaseAction = useCallback(
-    async (plotId: number, algoAmount: number): Promise<string | null | "cancelled"> => {
+    async (plotId: number, algoAmount: number, onSubmitting?: (txId: string) => void): Promise<string | null | "cancelled"> => {
       if (!isReady || !address) {
         toast({
           title: "Wallet Not Ready",
@@ -404,6 +413,7 @@ export function useBlockchainActions() {
 
       const result = await guardSigningOperation(`purchase:${plotId}:${algoAmount}`, async () => {
         setIsPending(true);
+        let submitted = false;
         try {
           console.log(`[ACTION-DEBUG] signPurchaseAction | path: createPurchaseWithAlgoTransaction (single txn) | plotId: ${plotId} | algo: ${algoAmount} | ts: ${Date.now()}`);
           let targetAddress = treasuryAddress || getCachedTreasuryAddress();
@@ -412,7 +422,7 @@ export function useBlockchainActions() {
             targetAddress = fresh.adminAddress || "";
           }
           if (!targetAddress) {
-            toast({ title: "On-Chain Payment Skipped", description: "Blockchain not initialized yet — land claimed in-game only.", variant: "default" });
+            toast({ title: "Payment not sent", description: "The server's payment address is not available yet. Nothing was charged.", variant: "default" });
             setIsPending(false);
             return null;
           }
@@ -420,22 +430,22 @@ export function useBlockchainActions() {
             address,
             targetAddress,
             plotId,
-            algoAmount
+            algoAmount,
+            (id) => {
+              onSubmitting?.(id); // throws when the id cannot be kept: then nothing is sent
+              submitted = true;
+            },
           );
           setLastTxId(txId);
           toast({
-            title: "Purchase Confirmed",
-            description: `Land purchased for ${algoAmount} ALGO. TX: ${txId.slice(0, 8)}...`,
+            title: "Payment confirmed",
+            description: `${algoAmount} ALGO paid. Claiming your land now; it is not yours until that finishes. TX: ${txId.slice(0, 8)}...`,
           });
           return txId;
         } catch (error: unknown) {
-          const err = error as { message?: string };
-          if (err?.message?.includes("cancelled") || err?.message?.includes("rejected")) {
-            toast({ title: "Transaction Cancelled", description: "Purchase cancelled." });
-            return "cancelled";
-          }
-          toast({ title: "On-Chain Payment Failed", description: `${err?.message || "Network error"} — land claimed in-game only.`, variant: "default" });
-          return null;
+          const failure = describeSigningFailure(error, submitted);
+          if (failure.kind !== "unknown") toast({ title: failure.title, description: failure.description, variant: failure.kind === "cancelled" ? "default" : "destructive" });
+          return failure.kind === "cancelled" ? "cancelled" : null;
         } finally {
           setIsPending(false);
         }

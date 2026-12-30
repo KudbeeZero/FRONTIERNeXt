@@ -88,10 +88,10 @@ export function GamerTagModal({ playerId, walletAddress, onComplete, onSkip }: G
 
           <div>
             <h2 className="font-display text-2xl font-bold uppercase tracking-wider">
-              Choose Your Tag
+              Your player name
             </h2>
             <p className="text-sm text-primary font-display uppercase tracking-wide mt-1">
-              Commander Identity
+              Not your Commander: you name them next
             </p>
           </div>
 

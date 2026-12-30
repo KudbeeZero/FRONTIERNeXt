@@ -40,27 +40,21 @@ describe("Fibonacci sphere client ≡ server parity", () => {
       expect(client.length).toBe(server.length);
       expect(client.length).toBe(count);
 
+      // Every plot, every field, exactly equal: index ordering and plotId must match (off by one = the wrong parcel is
+      // selected in production), and the same formulas give the same floats, so even a subtle drift trips the guard.
+      // One assertion at the end: 84,000 separate ones took longer than the computing and timed out on a busy machine.
+      const wrong: unknown[] = [];
       for (let i = 0; i < count; i++) {
-        const c = client[i];
-        const s = server[i];
-        // Index ordering + plotId mapping must be byte-identical (off-by-one
-        // here = wrong-parcel selection in production).
-        expect(c.plotId).toBe(s.plotId);
-        expect(c.plotId).toBe(i + 1);
-        // Identical formulas → identical floats. Assert exact equality so even
-        // a subtle drift (a changed multiplier/constant) trips the guard.
-        expect(c.lat).toBe(s.lat);
-        expect(c.lng).toBe(s.lng);
+        const c = client[i], s = server[i];
+        if (c.plotId !== i + 1 || !Object.is(c.plotId, s.plotId) || !Object.is(c.lat, s.lat) || !Object.is(c.lng, s.lng)) wrong.push({ i, client: c, server: s });
       }
+      expect(wrong).toEqual([]);
     });
   }
 
   it("keeps every plot inside the playable latitude band (no polar leak)", () => {
     const client = clientGen(PLOT_COUNT);
-    for (const p of client) {
-      expect(Math.abs(p.lat)).toBeLessThanOrEqual(CLIENT_POLAR);
-      expect(p.lng).toBeGreaterThanOrEqual(-180);
-      expect(p.lng).toBeLessThanOrEqual(180);
-    }
+    expect(client).toHaveLength(PLOT_COUNT);
+    expect(client.filter((p) => !(Math.abs(p.lat) <= CLIENT_POLAR && p.lng >= -180 && p.lng <= 180))).toEqual([]);
   });
 });

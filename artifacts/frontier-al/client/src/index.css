@@ -3,6 +3,22 @@
 @tailwind utilities;
 
 /* LIGHT MODE - Cyberpunk Military Theme */
+/* The room the top bar and, on a phone, the bottom menu take. Everything that must stay clear of them reads these. */
+:root { --top-h: 4rem; --nav-h: 0px; }
+@media (max-width: 767px) {
+  :root { --top-h: calc(6.25rem + env(safe-area-inset-top, 0px)); --nav-h: calc(4rem + env(safe-area-inset-bottom, 0px)); }
+  [data-testid="top-bar"] button, [data-testid="top-bar"] a > div { min-height: 44px; min-width: 44px; }
+}
+/* A tablet, or a phone held sideways: the wide layout, but still used with a finger. */
+@media (min-width: 768px) and (pointer: coarse) { [data-testid="top-bar"] button { min-height: 44px; min-width: 44px; } }
+/* Small buttons over the map and in lists grow to a finger's size where a finger is used (LIVE-005). */
+@media (pointer: coarse) { button.min-h-8, [data-testid="campaign-tracker"] button { min-height: 44px; min-width: 44px; } }
+/* The narrowest phones: still 44px tall, a little less wide, so the buttons keep to one row. */
+@media (max-width: 359px) {
+  [data-testid="top-bar"] button { min-width: 40px; }
+  [data-testid="destination-nav"]:has(> :nth-child(5)) .dest-tab { font-size: 11px; }
+}
+
 :root {
   --button-outline: rgba(0,0,0, .10);
   --badge-outline: rgba(0,0,0, .05);
@@ -27,7 +43,7 @@
   --popover-foreground: 220 20% 10%;
   --popover-border: 220 10% 80%;
   --primary: 180 100% 35%;
-  --primary-foreground: 180 100% 98%;
+  --primary-foreground: 200 70% 7%;
   --secondary: 220 15% 82%;
   --secondary-foreground: 220 15% 15%;
   --muted: 220 12% 88%;
@@ -123,11 +139,11 @@
   --popover-foreground: 180 20% 92%;
   --popover-border: 220 15% 16%;
   --primary: 180 100% 40%;
-  --primary-foreground: 180 100% 98%;
+  --primary-foreground: 200 70% 7%;
   --secondary: 220 18% 16%;
   --secondary-foreground: 180 15% 90%;
   --muted: 220 15% 14%;
-  --muted-foreground: 220 12% 55%;
+  --muted-foreground: 220 14% 68%;
   --accent: 180 40% 18%;
   --accent-foreground: 180 50% 90%;
   --destructive: 0 70% 50%;
@@ -213,7 +229,22 @@
  * Even without handling focused or not, this is six possible combinations that
  * need to be distinguished from eachother visually.
  */
+/* Scrollbars: thin and in the game's colours everywhere; no white browser bars. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--primary) / 0.35) transparent;
+}
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: hsl(var(--primary) / 0.3); border-radius: 9999px; }
+*::-webkit-scrollbar-thumb:hover { background: hsl(var(--primary) / 0.5); }
+*::-webkit-scrollbar-corner { background: transparent; }
+
 @layer utilities {
+  /* Used by strips that scroll sideways (e.g. the planner stepper); it was referenced but never defined. */
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+
 
   /* Hide ugly search cancel button in Chrome until we can style it properly */
   input[type="search"]::-webkit-search-cancel-button {
@@ -470,4 +501,122 @@ body.planet-view [data-chrome] {
 @media (prefers-reduced-motion: reduce) {
   .commander-line { opacity: 1; animation: none; }
   .commander-emblem-ring { animation: none; opacity: 0.25; }
+}
+
+/* The Commander's first call: a figure made of light, in the faction's colour. */
+.holo-figure { filter: grayscale(1) contrast(1.25) brightness(1.15); animation: holo-hold 5.5s steps(1) infinite; }
+.holo-tint { background: var(--holo); mix-blend-mode: color; opacity: 0.85; }
+.holo-lines { background: repeating-linear-gradient(0deg, rgba(2, 6, 14, 0.42) 0 1px, transparent 1px 3px); }
+.holo-sweep { top: -6rem; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--holo) 40%, transparent), transparent); animation: holo-sweep 4.2s linear infinite; }
+.holo-mark { filter: drop-shadow(0 0 10px var(--holo)); }
+.holo-live { animation: holo-live 1.6s ease-in-out infinite; }
+@keyframes holo-hold { 0%, 100% { transform: none; opacity: 1; } 41% { transform: translateX(3px) skewX(-0.6deg); opacity: 0.8; } 42.5% { transform: translateX(-2px); opacity: 0.95; } 44% { transform: none; opacity: 1; } 78% { opacity: 0.86; } 79% { opacity: 1; } }
+@keyframes holo-sweep { to { top: 100%; } }
+@keyframes holo-live { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .holo-figure, .holo-sweep, .holo-live { animation: none; } }
+
+/* Dark theme: tell the browser, so its own controls and scrollbar arrows are not white. */
+.dark { color-scheme: dark; }
+
+/* Interface size (lib/uiScale). Everything measured in rem follows; the planet does not. */
+html { font-size: calc(100% * var(--ui-scale, 1)); }
+/* Nothing in the game is written smaller than 12 pixels, whatever its class says. */
+.text-\[7px\], .text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: max(12px, calc(12px * var(--ui-scale, 1))); }
+.text-\[12px\] { font-size: calc(12px * var(--ui-scale, 1)); }
+.text-\[13px\] { font-size: calc(13px * var(--ui-scale, 1)); }
+
+/* Something to press is never lower than 28 pixels, or 44 under a thumb. A class on the button itself still wins. */
+@layer base {
+  :where(button:not([role="switch"], [role="checkbox"], [role="radio"], .touch-exact)) { min-height: 1.75rem; }
+  @media (max-width: 767px) { :where(button:not([role="switch"], [role="checkbox"], [role="radio"], .touch-exact)) { min-height: 2.75rem; } }
+}
+
+/* The opening screen, the guide and the doctrine choice. */
+@keyframes guide-pop { 0% { opacity: 0; transform: scale(0.96) translateY(-4px); } 60% { transform: scale(1.01); } 100% { opacity: 1; transform: none; } }
+@keyframes guide-tick { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.guide-pop { animation: guide-pop 0.45s ease-out both; }
+.guide-tick { animation: guide-tick 0.5s ease-out both; }
+@keyframes intro-logo { from { opacity: 0; letter-spacing: 0.6em; filter: blur(8px); } to { opacity: 1; letter-spacing: 0.22em; filter: none; } }
+.intro-logo { letter-spacing: 0.22em; animation: intro-logo 1.8s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .guide-pop, .guide-tick, .intro-logo { animation: none; }
+}
+
+/* The map left between the open panels. Its buttons lose their words (kept for screen readers) when it gets narrow. */
+.map-area { container-type: inline-size; }
+@container (max-width: 24rem) {
+  .map-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* ── Places: the large windows over the planet (components/game/destination) ─────────────────────────────────── */
+.dest-scrim { background: radial-gradient(ellipse at 50% 40%, rgb(2 6 23 / 0.1), rgb(2 6 23 / 0.7)); animation: dest-fade 0.3s ease-out both; }
+.dest-frame {
+  --edge: color-mix(in srgb, var(--dest) 38%, transparent);
+  border: 1px solid var(--edge);
+  border-radius: 0.9rem;
+  color: #fff;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--dest) 9%, transparent), transparent 9rem),
+    linear-gradient(160deg, rgb(5 11 24 / 0.9), rgb(4 8 19 / 0.95));
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  animation: dest-open 0.36s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+/* The Headquarters lets more of the planet through; the Armory is plate metal; the War Room a plotting table. */
+.dest-frame[data-theme="command"] { background: linear-gradient(180deg, color-mix(in srgb, var(--dest) 10%, transparent), transparent 10rem), linear-gradient(100deg, rgb(5 11 24 / 0.5), rgb(4 8 19 / 0.62) 32%); }
+.dest-frame[data-theme="armory"] { background: linear-gradient(180deg, rgb(240 176 96 / 0.08), transparent 9rem), repeating-linear-gradient(115deg, rgb(255 255 255 / 0.013) 0 2px, transparent 2px 7px), linear-gradient(160deg, rgb(22 24 29 / 0.96), rgb(11 13 18 / 0.97)); }
+.dest-frame[data-theme="war"] { background: linear-gradient(rgb(255 138 107 / 0.045) 1px, transparent 1px) 0 0 / 100% 3rem, linear-gradient(90deg, rgb(255 138 107 / 0.045) 1px, transparent 1px) 0 0 / 3rem 100%, linear-gradient(160deg, rgb(20 11 16 / 0.93), rgb(8 7 15 / 0.96)); }
+.dest-corners { pointer-events: none; position: absolute; inset: -1px; border-radius: inherit; }
+.dest-corners::before, .dest-corners::after { content: ""; position: absolute; width: 3.5rem; height: 2px; background: var(--dest); }
+.dest-corners::before { left: 1.5rem; top: 0; }
+.dest-corners::after { right: 1.5rem; bottom: 0; }
+.dest-body { animation: dest-fade 0.28s ease-out both; }
+.dest-card { border: 1px solid rgb(255 255 255 / 0.1); border-radius: 0.75rem; background: rgb(3 8 22 / 0.78); padding: 1rem; }
+/* The builder draws its own bar; the native slider lies over it, so touch, mouse and keyboard all work. */
+.officer-slider { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; touch-action: pan-y; }
+.officer-slider::-webkit-slider-thumb { -webkit-appearance: none; height: 1.25rem; width: 1.25rem; border-radius: 999px; background: #fff; border: 3px solid rgb(8 18 38); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.7); }
+.officer-slider::-moz-range-thumb { height: 0.9rem; width: 0.9rem; border-radius: 999px; background: #fff; border: 3px solid rgb(8 18 38); }
+.officer-slider:focus-visible { outline: 2px solid rgb(255 255 255 / 0.8); outline-offset: 2px; border-radius: 0.5rem; }
+.officer-raised { animation: officer-raised 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes officer-raised { from { opacity: 0; transform: translateY(24px) scale(0.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .officer-raised { animation: none; } }
+.dest-label { font-family: var(--font-display); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: color-mix(in srgb, var(--dest) 80%, white); }
+.dest-tab { position: relative; }
+.dest-tab.is-active { background: linear-gradient(0deg, color-mix(in srgb, var(--dest) 18%, transparent), transparent); }
+.dest-tab.is-active::before { content: ""; position: absolute; inset: -1px 0.75rem auto; height: 2px; background: var(--dest); }
+.war-line { animation: war-line 1.2s linear infinite; }
+@keyframes war-line { to { stroke-dashoffset: -14; } }
+.dest-rise { animation: dest-rise 0.42s ease-out both; }
+.hq-portrait { animation: hq-portrait 0.7s ease-out both; }
+.hq-emblem { animation: hq-emblem 0.8s 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+@keyframes dest-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dest-open { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes dest-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes hq-portrait { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+@keyframes hq-emblem { from { opacity: 0; transform: scale(1.7) rotate(-12deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .war-line, .dest-scrim, .dest-frame, .dest-body, .dest-rise, .hq-portrait, .hq-emblem { animation: none; }
+}
+/* Places with side columns become one column that scrolls, on a narrow screen: two columns under 768px, three under 1024px. */
+@media (max-width: 767px) {
+  .dest-cols { display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+  .dest-cols > *, .dest-cols > * > .min-h-0 { flex: none; min-height: 0; overflow: visible; border-left-width: 0; border-right-width: 0; }
+  body:has(.raid-notice) [data-testid="opt-in-banner"] { display: none; }
+  /* The open campaign card needs the screen: the map buttons wait until it is closed. */
+  body:has([data-testid="campaign-toggle"][aria-expanded="true"]) nav[aria-label="Territory and command"] { visibility: hidden; }
+}
+@media (max-width: 1023px) {
+  .dest-cols-3 { display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+  .dest-cols-3 > *, .dest-cols-3 > * > .min-h-0 { flex: none; min-height: 0; overflow: visible; border-left-width: 0; border-right-width: 0; }
+}
+/* A raid notice stands beside the open guide card, never under it. */
+@media (min-width: 1024px) and (max-width: 1599px) {
+  body:has([data-testid="guide-card"]) .raid-notice { left: calc((100vw - 29rem) / 2); width: max-content; max-width: calc(100vw - 31rem); }
+}
+@media (max-width: 767px) {
+  .raid-notice { width: max-content; max-width: calc(100vw - 1rem); }
+  body:has([data-testid="guide-card"]) .raid-notice { top: auto; bottom: 9.5rem; }
+}
+/* The campaign card sits at the top centre; a raid warning goes under it, not over it. */
+@media (min-width: 768px) {
+  body:has([data-testid="campaign-tracker"]) .raid-notice { top: 8.5rem; }
 }

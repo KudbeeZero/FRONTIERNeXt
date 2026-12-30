@@ -1,6 +1,8 @@
 import express, { type Express } from "express";
 import fs from "fs";
 import path from "path";
+import { deliveryFromEnv, type Delivery } from "./objectStore/delivery";
+import { keepFingerprinted, packedAssets } from "./packedAssets";
 
 export function serveStatic(app: Express) {
   const distPath = path.resolve(process.cwd(), "dist", "public");
@@ -24,7 +26,12 @@ export function serveStatic(app: Express) {
   });
 
   // Task 3: Production static serving
-  app.use(express.static(distPath));
+  // Large files from object storage, only when ASSET_ORIGIN is set and storage answers correctly (docs/OBJECT_STORAGE.md).
+  let storage: Delivery | null = null;
+  void deliveryFromEnv(distPath).then((d) => { storage = d; if (d) console.log("[assets]", JSON.stringify(d.status())); });
+  app.use((req, res, next) => (storage ? storage.handler(req, res, next) : next()));
+  app.use(packedAssets(distPath));
+  app.use(express.static(distPath, { setHeaders: keepFingerprinted }));
 
   app.get("/{*path}", (req, res, next) => {
     const pathName = req.path;
