@@ -12,7 +12,7 @@
 
 - ✅ A production TestNet server can boot with both Algorand admin credentials absent: `artifacts/frontier-al/server/services/chain/client.ts:114-124` checks explicit `ALGORAND_NETWORK=testnet`, warns that chain-admin features are disabled, and retains the production throw for all other missing-key cases.
 - ✅ MainNet and partial wallet credentials still fail closed: the production throw is at `artifacts/frontier-al/server/services/chain/client.ts:120`; `artifacts/frontier-al/server/services/chain/client.spec.ts:99-111` covers MainNet and a partial credential.
-- ✅ Faction AI stays off and no AI behavior changed: the code diff is in `client.ts:114-124`, `client.spec.ts:76-114`, and `ENV_VARS.md:8-9`. Railway's preview variable still needs explicit `AI_ENABLED=false`.
+- ✅ No faction AI code or governance settings changed: the code diff is in `client.ts:114-124`, `client.spec.ts:76-114`, and `ENV_VARS.md:8-9`. Railway preview is configured with `AI_ENABLED=false`; runtime behavior remains to be observed after startup.
 - ⚠️ A running globe is not yet demonstrated: Railway preview now tracks this branch, but deployment `25851e37-4b5c-43b0-89b0-d60381f84836` is still building.
 
 ## Tests
